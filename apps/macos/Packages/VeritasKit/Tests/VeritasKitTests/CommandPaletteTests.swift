@@ -13,21 +13,26 @@ struct CommandPaletteTests {
 
 	@Test func anEmptyQueryListsCommandsThenScreensThenAccountsThenTheBudgetFile() throws {
 		let titles = index.results(for: "  ").map(\.title)
-		#expect(titles.prefix(3) == ["Add Transaction", "Move Money", "New Bill"])
-		#expect(titles.contains("Net Profit"))
+		#expect(titles.prefix(4) == ["Add Transaction", "Move Money", "Add Card", "New Bill"])
+		#expect(titles.contains("Net profit"))
 		let carLoan = try #require(titles.firstIndex(of: "Car loan"))
 		#expect(titles[carLoan + 1] == "New Budget")
 		#expect(titles.last == "Close Budget")
 	}
 
 	@Test func aTitlePrefixRanksAboveAWordPrefixAboveAMatchInside() {
-		#expect(index.results(for: "s").map(\.title).prefix(3) == ["Sankey", "Statements", "Settings"])
-		#expect(index.results(for: "lo").map(\.title) == ["Car loan", "Close Budget"])
-		#expect(index.results(for: "ank").map(\.title) == ["Sankey", "Import a Bank File"])
+		#expect(index.results(for: "s").map(\.title).prefix(2) == ["Statements", "Settings"])
+		#expect(index.results(for: "lo").map(\.title) == ["Car loan", "Money flow", "Close Budget"])
+		#expect(index.results(for: "ank").map(\.title) == ["Import a Bank File"])
+	}
+
+	@Test func theMoneyFlowReportIsFoundByTheNameOfItsChart() {
+		#expect(index.results(for: "sankey").map(\.title) == ["Money flow"])
+		#expect(index.results(for: "reports").map(\.title).contains("Money flow"))
 	}
 
 	@Test func matchingIgnoresCaseAndAccents() {
-		#expect(index.results(for: "NET").first?.title == "Net Profit")
+		#expect(index.results(for: "NET").first?.title == "Net profit")
 		#expect(index.results(for: "chéck").first?.title == "Checking")
 	}
 

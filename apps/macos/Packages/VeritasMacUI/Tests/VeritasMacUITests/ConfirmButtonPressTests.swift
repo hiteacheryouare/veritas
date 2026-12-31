@@ -43,22 +43,69 @@ struct ConfirmButtonPressTests {
 		return nil
 	}
 
+	/// An element of a popover open over `window`. Its nodes too are only built for an assistive app.
+	static func inPopover(_ identifier: String, of window: TakeoverWindow) -> NSObject? {
+		let assistive = NSSelectorFromString("accessibilitySetValue:forAttribute:")
+		(NSApplication.shared as NSObject).perform(assistive, with: true as NSNumber, with: "AXEnhancedUserInterface")
+		defer { (NSApplication.shared as NSObject).perform(assistive, with: false as NSNumber, with: "AXEnhancedUserInterface") }
+		return popovers(of: window).lazy.compactMap { popover in
+			_ = popover.accessibilityHitTest(CGPoint(x: popover.frame.midX, y: popover.frame.midY))
+			return popover.contentView.flatMap { element(identifier, in: $0) }
+		}.first
+	}
+
+	static func popovers(of window: TakeoverWindow) -> [NSWindow] {
+		NSApp.windows.filter { $0.isVisible && $0.parent === window.window }
+	}
+
+	/// Every value and label VoiceOver would read under `root`.
+	static func spoken(in root: Any) -> [String] {
+		let own = ["accessibilityValue", "accessibilityLabel"].compactMap { name -> String? in
+			let object = root as? NSObject
+			let selector = NSSelectorFromString(name)
+			guard object?.responds(to: selector) == true else { return nil }
+			return object?.perform(selector)?.takeUnretainedValue() as? String
+		}
+		return own + (attribute("AXChildren", of: root) as? [Any] ?? []).flatMap(spoken)
+	}
+
 	/// Presses the element as VoiceOver does. SwiftUI builds its accessibility
 	/// nodes only for an assistive app, which announces itself with this attribute.
-	static func press(_ identifier: String, in window: TakeoverWindow) async throws {
+	static func press(_ identifier: String, times: Int = 1, in window: TakeoverWindow) async throws {
+		let button = try await enabled(identifier, in: window)
+		let press = NSSelectorFromString("accessibilityPerformPress")
+		try #require(button.responds(to: press))
+		for _ in 0..<times { _ = button.perform(press) }
+	}
+
+	/// The element once it takes a press. A dialog can show its button well before it has what it needs to enable it.
+	static func enabled(_ identifier: String, in window: TakeoverWindow) async throws -> NSObject {
+		var button = try await find(identifier, in: window)
+		_ = await window.until {
+			button = element(identifier, in: window.host) ?? button
+			return isEnabled(button)
+		}
+		return button
+	}
+
+	static func isEnabled(_ element: NSObject) -> Bool {
+		let selector = NSSelectorFromString("isAccessibilityEnabled")
+		guard element.responds(to: selector) else { return true }
+		typealias Getter = @convention(c) (NSObject, Selector) -> Bool
+		return unsafeBitCast(element.method(for: selector), to: Getter.self)(element, selector)
+	}
+
+	static func find(_ identifier: String, in window: TakeoverWindow) async throws -> NSObject {
 		let assistive = NSSelectorFromString("accessibilitySetValue:forAttribute:")
 		(NSApplication.shared as NSObject).perform(assistive, with: true as NSNumber, with: "AXEnhancedUserInterface")
 		defer { (NSApplication.shared as NSObject).perform(assistive, with: false as NSNumber, with: "AXEnhancedUserInterface") }
 		var found: NSObject?
-		_ = await window.until(10) {
+		_ = await window.until {
 			_ = window.window.accessibilityHitTest(window.window.convertPoint(toScreen: CGPoint(x: window.host.bounds.midX, y: window.host.bounds.midY)))
 			found = element(identifier, in: window.host)
 			return found != nil
 		}
-		let button = try #require(found, "\(identifier) is in the accessibility tree")
-		let press = NSSelectorFromString("accessibilityPerformPress")
-		try #require(button.responds(to: press))
-		_ = button.perform(press)
+		return try #require(found, "\(identifier) is in the accessibility tree")
 	}
 
 	@Test func aPlainButtonPressedByAccessibilityRunsButLeavesTheConfirmOpen() async throws {
@@ -111,8 +158,26 @@ struct ConfirmButtonPressTests {
 		#expect(ran.count == 1, "the style's close didn't run the action again")
 	}
 
+	@Test func aSecondReturnBeforeTheConfirmClosesRunsNothing() async throws {
+		let ran = Ran()
+		let window = TakeoverWindow {
+			Asking {
+				ConfirmButton("Delete", role: .destructive) { ran.count += 1 }
+					.accessibilityIdentifier("confirm.delete")
+			}
+		}
+		defer { window.close() }
+		#expect(await window.until { window.center.entries.count == 1 }, "the confirm opened")
+
+		try await Self.press("confirm.delete", times: 3, in: window)
+
+		#expect(await window.until { window.center.entries.isEmpty }, "the confirm closed")
+		#expect(ran.count == 1)
+	}
+
 	@Test func theErrorAlertsCloseClosesItWhenPressedByAccessibility() async throws {
 		let workspace = WorkspaceModel(library: StubLibrary(readOnly: nil, importError: nil), localSettings: InMemoryBudgetSettings(), format: MoneyFormat(), preferences: InMemoryDefaults())
+		await workspace.reopen(document: StubLaunch.budgetDocument)
 		let window = TakeoverWindow { Color.clear.errorAlert(model: workspace) }
 		defer { window.close() }
 		workspace.alert = ErrorAlert(title: "We couldn't save the budget.")

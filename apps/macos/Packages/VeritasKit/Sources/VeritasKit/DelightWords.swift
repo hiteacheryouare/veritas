@@ -49,10 +49,17 @@ public enum DelightWords {
 	public enum Empty {
 		public static let billsTitles = [
 			"Rent day isn't on here yet.",
-			"No bills on the calendar.",
-			"No bills yet."
+			"No bills or paychecks yet.",
+			"Payday isn't on here yet."
 		]
 		public static let billsMessage = "Add the rent, the phone bill or your paycheck, and you'll see what's left to pay and what's still coming in."
+
+		public static let scheduledTitles = [
+			"Nothing scheduled yet.",
+			"No scheduled transactions yet.",
+			"Nothing lined up for later."
+		]
+		public static let scheduledMessage = "Schedule a payment you'll make once, like new tires for the car, or a move to savings that repeats, and it waits here until its date."
 
 		public static let goalsTitles = [
 			"Something to save up for? 🎯",
@@ -63,9 +70,9 @@ public enum DelightWords {
 		public static let goalsMessage = "A goal is an envelope with a target amount and, if you like, a date to reach it by."
 
 		public static let suggestionsTitles = [
-			"Nothing from your AI app yet.",
-			"Nothing to approve yet.",
-			"No suggestions waiting."
+			"No suggestions waiting.",
+			"Nothing to approve right now.",
+			"The suggestion box is empty."
 		]
 
 		public static let whatIfsTitles = [
@@ -101,7 +108,7 @@ public enum DelightWords {
 		public static let rulesTitles = [
 			"No rules yet.",
 			"Nothing on autopilot yet.",
-			"So far you fill in every transaction by hand."
+			"No rules on the books yet."
 		]
 		public static let rulesMessage = "A rule fills in an envelope, payee or note on transactions that match it, so you stop doing it by hand."
 

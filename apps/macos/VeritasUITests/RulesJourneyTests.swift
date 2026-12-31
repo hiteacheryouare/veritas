@@ -14,8 +14,8 @@ final class RulesJourneyTests: XCTestCase {
 		XCTAssertTrue(app.staticTexts["Default"].exists)
 		XCTAssertTrue(app.staticTexts["After"].exists)
 		let amazon = app.descendants(matching: .any)["rule.amazon"]
-		XCTAssertTrue(amazon.staticTexts["When imported payee contains \u{201C}AMZN\u{201D}"].exists)
-		XCTAssertTrue(amazon.staticTexts["set payee to Amazon"].exists)
+		XCTAssertTrue(amazon.staticTexts["When imported payee contains \u{201C}GREENLEAF\u{201D}"].exists)
+		XCTAssertTrue(amazon.staticTexts["set payee to Greenleaf Market"].exists)
 		attachScreenshot(of: app, named: "rules")
 	}
 
@@ -70,10 +70,10 @@ final class RulesJourneyTests: XCTestCase {
 		let sheet = app.descendants(matching: .any)["sheet.ruleEditor"]
 		XCTAssertTrue(sheet.waitForExistence(timeout: 5))
 		let text = sheet.textFields["ruleEditor.condition.0.value"]
-		XCTAssertEqual(text.value as? String, "AMZN")
+		XCTAssertEqual(text.value as? String, "GREENLEAF")
 		text.click()
 		text.typeKey("a", modifierFlags: .command)
-		text.typeText("AMAZON")
+		text.typeText("GREENLEAF MARKET")
 		sheet.buttons["ruleEditor.addAction"].click()
 		XCTAssertTrue(sheet.popUpButtons["ruleEditor.action.2.kind"].waitForExistence(timeout: 5))
 		attachScreenshot(of: app, named: "edit-rule")
@@ -81,7 +81,7 @@ final class RulesJourneyTests: XCTestCase {
 		sheet.buttons["ruleEditor.save"].click()
 		XCTAssertTrue(sheet.waitForDisappearance())
 		let amazon = app.descendants(matching: .any)["rule.amazon"]
-		XCTAssertTrue(amazon.staticTexts["When imported payee contains \u{201C}AMAZON\u{201D}"].waitForExistence(timeout: 5))
+		XCTAssertTrue(amazon.staticTexts["When imported payee contains \u{201C}GREENLEAF MARKET\u{201D}"].waitForExistence(timeout: 5))
 	}
 
 	@MainActor
@@ -155,7 +155,7 @@ final class RulesJourneyTests: XCTestCase {
 		let template = editor.textFields["ruleEditor.action.0.value"]
 		XCTAssertTrue(template.waitForExistence(timeout: 5), "the template's field")
 		XCTAssertEqual(template.value as? String, "{{imported_payee}} via card")
-		let note = NSPredicate(format: "value == %@ OR label == %@", "Actual works this out when it runs the rule.", "Actual works this out when it runs the rule.")
+		let note = NSPredicate(format: "value == %@ OR label == %@", "We don't run rules with templates or formulas. Actual does, on transactions you add or import there.", "We don't run rules with templates or formulas. Actual does, on transactions you add or import there.")
 		XCTAssertTrue(editor.staticTexts.matching(note).firstMatch.exists, "the note says Actual runs it")
 		template.click()
 		template.typeKey("a", modifierFlags: .command)
@@ -183,7 +183,7 @@ final class RulesJourneyTests: XCTestCase {
 	private func openRules() -> XCUIApplication {
 		let app = XCUIApplication.veritas(stub: "open")
 		XCTAssertTrue(app.buttons["envelope.groceries.budgeted"].waitForExistence(timeout: 10))
-		app.sidebar("bills").click()
+		app.sidebar("automations").click()
 		app.switchPage(to: "Rules")
 		XCTAssertTrue(app.screen("rules").waitForExistence(timeout: 5))
 		XCTAssertTrue(app.descendants(matching: .any)["rule.amazon"].waitForExistence(timeout: 5))

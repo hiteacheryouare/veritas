@@ -3,6 +3,7 @@ import Foundation
 import Testing
 import VeritasDesign
 import VeritasKit
+import VeritasTestSupport
 @testable import VeritasMacUI
 
 /// Which icon the Dock shows, for every choice, in light and dark, for every
@@ -43,7 +44,7 @@ struct AppIconResolutionTests {
 
 	@Test func everyFunIconIgnoresTheAccentAndFollowsTheAppearance() {
 		let fun = AppIconChoice.allCases.filter { $0 != .standard && $0 != .matchAccent }
-		#expect(fun.count == 11)
+		#expect(fun.count == 24)
 		for choice in fun {
 			for accent in Self.accents {
 				for isDark in [false, true] {
@@ -80,7 +81,7 @@ struct AppIconResolutionTests {
 	}
 
 	@Test func theChoiceAndTheCapToggleAreAppPreferences() throws {
-		let defaults = try #require(UserDefaults(suiteName: "app-icon-\(UUID())"))
+		let defaults = try #require(UserDefaults(suiteName: TestDefaults.suite("app-icon")))
 		#expect(AppIconChoice.stored(defaults) == .standard, "Standard is the default")
 		#expect(AppIconChoice.snowCapIsOn(defaults), "the cap is on unless turned off")
 		defaults.set("pixel", forKey: AppIconChoice.storageKey)
@@ -97,9 +98,35 @@ struct AppIconResolutionTests {
 		#expect(AppIconImage.tile(.ledger, accent: .default, isDark: isDark) == .bundled(art: "ledger", isDark: isDark, snowCap: false))
 	}
 
-	@Test func everyChoiceHasATileRow() {
-		#expect(Set(AppIconChoice.rows.joined()) == Set(AppIconChoice.allCases))
-		#expect(AppIconChoice.rows.joined().count == AppIconChoice.allCases.count)
+	@Test func everyChoiceIsInExactlyOneCategory() {
+		let shown = AppIconCategory.allCases.flatMap(\.icons)
+		#expect(Set(shown) == Set(AppIconChoice.allCases))
+		#expect(shown.count == AppIconChoice.allCases.count)
+		#expect(shown.first == .standard, "Standard is always the first tile")
+		#expect(AppIconCategory.allCases.allSatisfy { $0.icons.count >= 2 })
+	}
+
+	/// A person's pick is stored under these names, so renaming one would reset it.
+	@Test func theIconsShippedBeforeTheBankNotesKeepTheirNames() {
+		let shipped = ["standard", "match-accent", "ledger", "night-deposit", "envelope", "pixel", "receipt", "copper", "nickel", "dime", "quarter", "half-dollar", "golden-dollar"]
+		#expect(shipped.allSatisfy { AppIconChoice(rawValue: $0) != nil })
+	}
+
+	@Test func arrowsRunThroughEveryIconAndCrossHeadings() {
+		func from(_ icon: AppIconChoice, _ direction: AppIconCategory.Direction) -> AppIconChoice { AppIconCategory.neighbor(of: icon, toward: direction, columns: 8) }
+		#expect(from(.matchAccent, .right) == .ledger && from(.ledger, .left) == .matchAccent)
+		#expect(from(.standard, .left) == .standard && from(.australian50, .right) == .australian50)
+		#expect(from(.pixel, .up) == .matchAccent, "the nearest tile when the row above is shorter")
+		#expect(from(.goldenDollar, .down) == .euroRivers && from(.dollar1, .down) == .franc50, "eight across, so the ninth note starts the second row")
+		#expect(from(.standard, .up) == .standard && from(.rupee500, .down) == .rupee500)
+		#expect(from(.dime, .first) == .standard && from(.dime, .last) == .australian50)
+	}
+
+	@Test func theNextEuroSaysItIsNotANoteYetAndOnlyBankNotesSayWhatTheyAreBasedOn() {
+		for choice in AppIconChoice.allCases {
+			let isNote = AppIconCategory.bankNotes.icons.contains(choice)
+			#expect((AppIconWords.basis(choice) != nil) == isNote, "\(choice)")
+		}
 	}
 
 	@MainActor

@@ -12,14 +12,22 @@ struct StatementPacketSheet: View {
 
 	var body: some View {
 		TakeoverDialog("Statement packet", scrolls: false) {
-			HStack(spacing: 0) {
-				pageList
-					.frame(width: 280)
-				Divider()
-				editor
-					.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+			if model.isUnread {
+				Text("A newer version of Veritas saved this packet, and this version can't read it. Update Veritas to see and change it.")
+					.foregroundStyle(.textSecondary)
+					.multilineTextAlignment(.center)
+					.frame(maxWidth: .infinity, maxHeight: .infinity)
+					.accessibilityIdentifier("statements.packet.unread")
+			} else {
+				HStack(spacing: 0) {
+					pageList
+						.frame(width: 280)
+					Divider()
+					editor
+						.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+				}
+				.padding(-Spacing.s5)
 			}
-			.padding(-Spacing.s5)
 		} footer: {
 			Button("Done") { dismiss() }
 				.buttonStyle(.secondary)
@@ -27,9 +35,12 @@ struct StatementPacketSheet: View {
 			Button("Export PDF…") { export() }
 				.buttonStyle(.primary)
 				.keyboardShortcut(.defaultAction)
+				.disabled(model.isUnread)
 				.accessibilityIdentifier("statements.packet.export")
 		}
 		.task { await model.loadChoices() }
+		.onAppear { model.sheetOpened() }
+		.onDisappear { Task { await model.sheetClosed() } }
 		.containerIdentifier("statements.packet")
 	}
 
@@ -46,14 +57,15 @@ struct StatementPacketSheet: View {
 				ForEach(model.packet.pages) { page in
 					row(page)
 						.tag(page.id)
-						.contextMenu { Button("Remove") { model.remove(page.id) } }
+						.contextMenu { Button("Remove Page") { model.remove(page.id) }.disabled(model.isReadOnly) }
 				}
-				.onMove { model.packet.movePages(fromOffsets: $0, toOffset: $1) }
-				.onDelete { offsets in offsets.map { model.packet.pages[$0].id }.forEach(model.remove) }
+				.onMove(perform: model.isReadOnly ? nil : { model.packet.movePages(fromOffsets: $0, toOffset: $1) })
+				.onDelete(perform: model.isReadOnly ? nil : { offsets in offsets.map { model.packet.pages[$0].id }.forEach(model.remove) })
 				fixed("Back page")
 			}
-			.listStyle(.sidebar)
-			.onDeleteCommand { if let id = model.selection { model.remove(id) } }
+			.listStyle(.inset)
+			.scrollContentBackground(.hidden)
+			.onDeleteCommand { if !model.isReadOnly, let id = model.selection { model.remove(id) } }
 			.accessibilityIdentifier("statements.packet.pages")
 			Divider()
 			HStack {
@@ -64,12 +76,14 @@ struct StatementPacketSheet: View {
 					.accessibilityIdentifier("statements.packet.reset")
 			}
 			.padding(Spacing.s2)
+			.disabled(model.isReadOnly)
 		}
 	}
 
 	private func fixed(_ title: String) -> some View {
 		Label(title, systemImage: "doc")
 			.foregroundStyle(.textTertiary)
+			.listRowSeparator(.hidden)
 			.selectionDisabled()
 			.moveDisabled(true)
 			.deleteDisabled(true)
@@ -78,7 +92,9 @@ struct StatementPacketSheet: View {
 	private func row(_ page: PacketPage) -> some View {
 		Label(model.isMissing(page) ? "\(page.title) (missing)" : page.title, systemImage: Self.symbol(page))
 			.lineLimit(1)
-			.foregroundStyle(model.isMissing(page) ? Color.textSecondary : Color.textPrimary)
+			.foregroundStyle(model.isMissing(page) && model.selection != page.id ? Color.textSecondary : Color.textPrimary)
+			.modifier(CurrentRowFill(isCurrent: model.selection == page.id))
+			.listRowSeparator(.hidden)
 			.accessibilityIdentifier("statements.packet.page.\(page.id)")
 	}
 
@@ -148,6 +164,7 @@ struct StatementPacketSheet: View {
 				}
 			}
 			.padding(Spacing.s4)
+			.disabled(model.isReadOnly)
 		} else {
 			Text("Select a page")
 				.foregroundStyle(.textSecondary)

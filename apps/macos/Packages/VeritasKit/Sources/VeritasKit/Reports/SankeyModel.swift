@@ -95,6 +95,9 @@ public final class SankeyModel {
 	public private(set) var span: SankeySpan = .month
 	public private(set) var period: ReportPeriod
 	public private(set) var report: SankeyReport?
+	/// Income, expenses, debt paydown and savings for the same dates, from the statement.
+	public private(set) var figures: NetProfitColumn?
+	public private(set) var failure: LoadFailure?
 
 	@ObservationIgnored let workspace: WorkspaceModel
 	@ObservationIgnored public let thisMonth: Month
@@ -112,9 +115,20 @@ public final class SankeyModel {
 
 	public func load() async {
 		let period = period
-		guard let report = await workspace.report({ try await $0.sankey(first: period.first.firstDay, last: period.last.lastDay) }) else { return }
-		guard period == self.period else { return }
-		self.report = report
+		let answer = await workspace.attempt { session in
+			(
+				try await session.sankey(first: period.first.firstDay, last: period.last.lastDay),
+				try await session.netProfit(first: period.first, last: period.last).total
+			)
+		}
+		guard period == self.period, let answer else { return }
+		switch answer {
+		case .success(let read):
+			(report, figures) = read
+			failure = nil
+		case .failure(let error):
+			failure = LoadFailure(error, loading: .sankey, after: failure)
+		}
 	}
 
 	public func choose(_ span: SankeySpan) async {
@@ -148,7 +162,7 @@ public final class SankeyModel {
 		await load()
 	}
 
-	/// What clicking a node opens, or `nil` for Shortfall, which has no rows.
+	/// What clicking a node opens, or `nil` for Shortfall and for a Total whose rows don't add up to it.
 	public func drilldown(_ node: SankeyNode) -> DrilldownModel? {
 		guard let report, ReportWords.drillAction(for: node) != nil else { return nil }
 		let caption = node.key.kind == .unallocated ? ReportWords.unallocatedCaption : nil

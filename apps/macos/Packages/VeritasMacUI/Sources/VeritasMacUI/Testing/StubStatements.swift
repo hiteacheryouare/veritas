@@ -33,7 +33,7 @@ enum StubStatements {
 			],
 			totalAssets: worth.assets,
 			liabilities: [
-				SheetSection(groupId: "credit", groupName: "Credit", accounts: [account("visa", "Visa", visa)], total: visa),
+				SheetSection(groupId: "credit", groupName: "Credit", accounts: [account("visa", "Credit card", visa)], total: visa),
 				SheetSection(groupId: "loans", groupName: "Loans", accounts: [account("carloan", "Car loan", carLoan)], total: carLoan)
 			],
 			totalLiabilities: worth.liabilities,
@@ -54,7 +54,7 @@ enum StubStatements {
 		return OwnersEquity(
 			first: first, last: last, opening: opening,
 			netIncome: netIncome, capitalizedTransfers: capitalized, startingBalances: none,
-			reconciliationAdjustments: reconciliation, revaluations: ReportLine(total: revaluation, count: UInt64(months.count)),
+			reconciliationAdjustments: reconciliation, revaluations: ReportLine(total: revaluation, count: UInt64(months.count)), offBudgetInterest: none, loanEntries: none,
 			unpairedTransfers: none, inTransit: none, closing: closing, unexplained: 0
 		)
 	}
@@ -78,7 +78,7 @@ enum StubStatements {
 		return IncomeStatement(
 			first: first, last: last,
 			revenue: groups(column.income.categories), totalRevenue: ReportLine(total: column.income.total, count: column.income.count),
-			expenses: groups(column.expenses.categories), totalExpenses: ReportLine(total: column.expenses.total, count: column.expenses.count),
+			expenses: groups(column.expenses.categories), addedInterest: column.addedInterest, totalExpenses: ReportLine(total: column.expenses.total, count: column.expenses.count),
 			netIncome: column.netProfit
 		)
 	}

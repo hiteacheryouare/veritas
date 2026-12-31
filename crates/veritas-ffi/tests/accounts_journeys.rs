@@ -99,6 +99,7 @@ fn import(scratch: &Scratch, zip: &Path, name: &str) -> Arc<Session> {
 	let session = block_on(Session::import_actual_zip(
 		text(zip),
 		text(&scratch.join(name)),
+		TODAY.to_owned(),
 		CancelToken::new(),
 	))
 	.unwrap();
@@ -108,7 +109,12 @@ fn import(scratch: &Scratch, zip: &Path, name: &str) -> Arc<Session> {
 
 fn reopen(scratch: &Scratch, name: &str) -> Arc<Session> {
 	let session = children::while_no_child_starts(|| {
-		block_on(Session::open(text(&scratch.join(name)), CancelToken::new())).unwrap()
+		block_on(Session::open(
+			text(&scratch.join(name)),
+			TODAY.to_owned(),
+			CancelToken::new(),
+		))
+		.unwrap()
 	});
 	pin_today(&session);
 	session
@@ -121,7 +127,12 @@ fn pin_today(session: &Session) {
 }
 
 fn export(session: &Session, zip: &Path) {
-	block_on(session.export_actual_zip(text(zip), CancelToken::new())).unwrap();
+	block_on(session.export_actual_zip(
+		text(zip),
+		veritas_ffi::ActualExportOptions::default(),
+		CancelToken::new(),
+	))
+	.unwrap();
 }
 
 fn perform(session: &Session, command: Command) -> Change {
@@ -151,6 +162,7 @@ fn new_account(
 				kind,
 				starting_balance,
 				loan: None,
+				savings_rate: None,
 			},
 		},
 	);
@@ -434,6 +446,7 @@ fn a_month_of_account_work_reads_back_in_actual_with_the_same_numbers() {
 			account_id: card.clone(),
 			transfer_to_account_id: Some(everyday.clone()),
 			category_id: None,
+			final_interest: None,
 		},
 	);
 	perform(
@@ -570,7 +583,9 @@ fn pair_view(dump: &Value, source_account: &str, notes: &str) -> (String, Value,
 #[test]
 fn transfers_across_the_budget_line_are_written_as_actual_writes_them() {
 	// §4.2's category rules, edge case 5's ground: on→off keeps the typed
-	// category, off→off and off→on rows never hold one. Both sides start
+	// category and off→off rows never hold one. An envelope chosen for off→on
+	// goes on the budget's row here (LN-17), where Actual's user sets it by
+	// hand. Both sides start
 	// from the same export, add the same three transfers, then edit them.
 	// A fourth runs off→on, the user categorizes its on-budget side, then
 	// moves the side typed in onto the budget: on→on clears both categories.
@@ -665,6 +680,12 @@ fn transfers_across_the_budget_line_are_written_as_actual_writes_them() {
 	actual_apply(&oracle, &base, Value::Array(adds), &added, 1);
 	let after_add = actual_reads(&oracle, &added);
 	let (moving, _, _) = pair_view(&after_add, &brokerage, "pair 3");
+	let (borrowed, _, dropped) = pair_view(&after_add, &loan, "pair 2");
+	assert_eq!(
+		dropped["category"],
+		Value::Null,
+		"Actual drops the envelope"
+	);
 	let edits: Vec<Value> = pairs
 		.iter()
 		.enumerate()
@@ -674,6 +695,8 @@ fn transfers_across_the_budget_line_are_written_as_actual_writes_them() {
 				"fields": {"amount": -12_001 - n as i64, "notes": format!("pair {n} edited")}})
 		})
 		.chain([
+			json!({"op": "updateTransaction", "id": {"transferOf": borrowed},
+				"fields": {"category": groceries}}),
 			json!({"op": "updateTransaction", "id": {"transferOf": moving},
 				"fields": {"category": groceries}}),
 			json!({"op": "updateTransaction", "id": moving,
@@ -1320,6 +1343,7 @@ fn undo_walks_a_session_of_account_work_back_step_by_step_and_redo_replays_it() 
 			kind,
 			starting_balance,
 			loan: None,
+			savings_rate: None,
 		},
 	};
 	step(create("Joint checking", Checking, 120_000));
@@ -1403,6 +1427,7 @@ fn undo_walks_a_session_of_account_work_back_step_by_step_and_redo_replays_it() 
 		account_id: card,
 		transfer_to_account_id: Some(everyday.clone()),
 		category_id: None,
+		final_interest: None,
 	});
 	step(Command::DuplicateTransaction {
 		transaction_id: "save".to_owned(),
@@ -1565,6 +1590,7 @@ fn closing_an_account_a_bill_pays_into_leaves_the_bill_as_actual_does() {
 			account_id: rainy.clone(),
 			transfer_to_account_id: Some(everyday.clone()),
 			category_id: None,
+			final_interest: None,
 		},
 	);
 	assert!(account(&veritas, &rainy).closed);
@@ -1839,6 +1865,7 @@ fn imported_oddities_load_close_and_duplicate_as_actual_handles_them() {
 			account_id: stale.clone(),
 			transfer_to_account_id: None,
 			category_id: None,
+			final_interest: None,
 		},
 	);
 	assert!(
@@ -1893,6 +1920,7 @@ fn closing_moves_the_whole_balance_cleared_or_not_and_files_an_expense_when_it_l
 			account_id: wallet.clone(),
 			transfer_to_account_id: Some(everyday.clone()),
 			category_id: None,
+			final_interest: None,
 		},
 	);
 	let closed = account(&session, &wallet);
@@ -1919,6 +1947,7 @@ fn closing_moves_the_whole_balance_cleared_or_not_and_files_an_expense_when_it_l
 			account_id: jar.clone(),
 			transfer_to_account_id: Some(brokerage.clone()),
 			category_id: Some(groceries.clone()),
+			final_interest: None,
 		},
 	);
 	let closing = register(&session, in_account(&jar))
@@ -2127,6 +2156,7 @@ fn a_new_accounts_starting_balance_takes_the_shells_local_date() {
 	let session = block_on(Session::import_actual_zip(
 		text(&small_zip()),
 		text(&scratch.join("budget")),
+		TODAY.to_owned(),
 		CancelToken::new(),
 	))
 	.unwrap();
@@ -2203,6 +2233,10 @@ fn a_reopened_budget_dates_a_new_account_by_the_local_date_its_first_call_carrie
 				category_id: None,
 				auto_post: false,
 				extras: None,
+				filed_as: None,
+				icon: None,
+				lines: None,
+				parties: None,
 			},
 		},
 	);
@@ -2259,6 +2293,7 @@ fn dashboards_and_custom_reports_pin_the_shells_local_date_too() {
 	let session = block_on(Session::import_actual_zip(
 		text(&zip),
 		text(&scratch.join("budget")),
+		TODAY.to_owned(),
 		CancelToken::new(),
 	))
 	.unwrap();
@@ -2303,7 +2338,7 @@ fn dashboards_and_custom_reports_pin_the_shells_local_date_too() {
 	] {
 		match pin {
 			"dashboards" => {
-				block_on(session.dashboards(local.to_owned(), CancelToken::new())).unwrap();
+				block_on(session.dashboards(local.to_owned(), 1, CancelToken::new())).unwrap();
 			}
 			"customReport" => {
 				block_on(session.custom_report(
@@ -2329,9 +2364,8 @@ fn dashboards_and_custom_reports_pin_the_shells_local_date_too() {
 
 #[test]
 fn insights_calls_pin_the_shells_local_date_too() {
-	// v16: wrapped, scenarios, forecast, budgetSuggestions and the commands
-	// that carry `today` (applySuggestions, addScenarioEvent,
-	// editScenarioEvent) set the session's local date. An account created
+	// v16: wrapped, scenarios, forecast and the commands that carry `today`
+	// (addScenarioEvent, editScenarioEvent) set the session's local date. An account created
 	// right after each is dated that day.
 	let scratch = Scratch::new("local-today-insights");
 	let zip =
@@ -2339,6 +2373,7 @@ fn insights_calls_pin_the_shells_local_date_too() {
 	let session = block_on(Session::import_actual_zip(
 		text(&zip),
 		text(&scratch.join("budget")),
+		TODAY.to_owned(),
 		CancelToken::new(),
 	))
 	.unwrap();
@@ -2379,8 +2414,6 @@ fn insights_calls_pin_the_shells_local_date_too() {
 		("wrapped", "2027-06-01"),
 		("scenarios", "2027-06-08"),
 		("forecast", "2027-06-15"),
-		("budgetSuggestions", "2027-06-22"),
-		("applySuggestions", "2027-07-06"),
 		("addScenarioEvent", "2027-07-13"),
 	] {
 		match pin {
@@ -2393,17 +2426,6 @@ fn insights_calls_pin_the_shells_local_date_too() {
 			"forecast" => {
 				block_on(session.forecast(local.to_owned(), Vec::new(), CancelToken::new()))
 					.unwrap();
-			}
-			"budgetSuggestions" => {
-				block_on(session.budget_suggestions(local.to_owned(), CancelToken::new())).unwrap();
-			}
-			"applySuggestions" => {
-				perform(
-					&session,
-					Command::ApplySuggestions {
-						today: local.to_owned(),
-					},
-				);
 			}
 			_ => {
 				perform(
@@ -2456,6 +2478,7 @@ fn the_combined_registers_list_and_total_every_matching_account_and_link_a_trans
 			account_id: old.clone(),
 			transfer_to_account_id: Some(everyday.clone()),
 			category_id: None,
+			final_interest: None,
 		},
 	);
 
@@ -2517,6 +2540,7 @@ fn the_combined_registers_list_and_total_every_matching_account_and_link_a_trans
 		&session,
 		Command::MakeTransfer {
 			transaction_ids: pair.clone(),
+			envelope: None,
 		},
 	);
 	let linked = register(&session, RegisterScope::All);
@@ -2539,6 +2563,7 @@ fn deleting_a_transfer_s_two_legs_and_another_row_is_one_undo_step() {
 		&session,
 		Command::MakeTransfer {
 			transaction_ids: vec!["leg-out".to_owned(), "leg-in".to_owned()],
+			envelope: None,
 		},
 	);
 	let ids = |session: &Session| {
@@ -2657,6 +2682,7 @@ fn moving_an_account_off_budget_confirms_first_and_one_undo_takes_it_back() {
 		Command::SetAccountOffBudget {
 			account_id: checking.clone(),
 			off_budget: true,
+			interest_category_id: None,
 		},
 	);
 	assert!(account(&session, &checking).off_budget);
@@ -2680,6 +2706,7 @@ fn moving_an_account_off_budget_confirms_first_and_one_undo_takes_it_back() {
 		Command::SetAccountOffBudget {
 			account_id: idle.clone(),
 			off_budget: true,
+			interest_category_id: None,
 		},
 	);
 	assert!(account(&session, &idle).off_budget);
@@ -2812,6 +2839,7 @@ fn a_closed_account_keeps_every_combined_graph_ending_at_its_header() {
 			account_id: old.clone(),
 			transfer_to_account_id: Some(checking.clone()),
 			category_id: None,
+			final_interest: None,
 		},
 	);
 	assert!(account(&session, &old).closed);

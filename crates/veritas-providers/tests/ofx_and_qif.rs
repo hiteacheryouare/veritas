@@ -247,7 +247,12 @@ fn qif_credit_card_keeps_signs_as_given() {
 #[test]
 fn qif_refusals_and_hostile_records() {
 	let investment = parse_qif("providers/qif/investment.qif", ImportOptions::default());
-	assert!(investment.unwrap_err().to_string().contains("Invst"));
+	assert!(
+		investment
+			.unwrap_err()
+			.to_string()
+			.contains("investment account")
+	);
 	assert!(matches!(
 		parse_qif("providers/qif/no-header.qif", ImportOptions::default()),
 		Err(ImportError::Unrecognized { .. })

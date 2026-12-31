@@ -14,7 +14,7 @@ public enum StandardReport: String, CaseIterable, Hashable, Sendable, Codable {
 		case .netWorth: "Net worth"
 		case .cashFlow: "Cash flow"
 		case .spendingByCategory: "Spending by envelope"
-		case .incomeVsExpense: "Income vs expense"
+		case .incomeVsExpense: "Income and expenses"
 		}
 	}
 }
@@ -58,6 +58,10 @@ public final class StandardReportModel {
 	/// that ends this month. Screen only.
 	public private(set) var pastUpdateFootnote: String?
 
+	public private(set) var failure: LoadFailure?
+	private var loadedKind: StandardReport?
+	public var hasLoaded: Bool { loadedKind == kind }
+
 	@ObservationIgnored let workspace: WorkspaceModel
 	@ObservationIgnored public let thisMonth: Month
 
@@ -73,6 +77,7 @@ public final class StandardReportModel {
 	public var canGoForward: Bool { period.last < thisMonth }
 
 	public func show(_ kind: StandardReport) async {
+		if self.kind != kind { failure = nil }
 		self.kind = kind
 		await load()
 	}
@@ -110,37 +115,51 @@ public final class StandardReportModel {
 
 	public func load() async {
 		let period = period
+		let kind = kind
 		switch kind {
 		case .netWorth:
-			if let points = await workspace.report({ try await $0.netWorth(first: period.first, last: period.last) }) {
-				netWorth = points
-			}
-			if period.last >= thisMonth {
-				let today = WorkspaceModel.today()
-				pastUpdateFootnote = await workspace.report { try await $0.assetValueNotes(today: today) }?.netWorthFootnote
-			} else {
-				pastUpdateFootnote = nil
+			let today = WorkspaceModel.today()
+			let endsNow = period.last >= thisMonth
+			await land(kind, period) { session in
+				(
+					try await session.netWorth(first: period.first, last: period.last),
+					endsNow ? try? await session.assetValueNotes(today: today).netWorthFootnote : nil
+				)
+			} show: { loaded in
+				netWorth = loaded.0
+				pastUpdateFootnote = loaded.1 ?? nil
 			}
 		case .cashFlow:
-			let loaded = await workspace.report { session in
+			await land(kind, period) { session in
 				(
 					try await session.cashFlow(first: period.first, last: period.last),
 					try await session.cashFlowStatement(first: period.first.firstDay, last: period.last.lastDay)
 				)
-			}
-			if let loaded {
+			} show: { loaded in
 				cashFlow = loaded.0
 				cashFlowTotal = loaded.1
 			}
 		case .spendingByCategory, .incomeVsExpense:
-			if let report = await workspace.report({ try await $0.netProfit(first: period.first, last: period.last) }) {
-				netProfit = report
-			}
+			await land(kind, period) { try await $0.netProfit(first: period.first, last: period.last) } show: { netProfit = $0 }
+		}
+	}
+
+	/// Only the answer to the report and the period still on show lands.
+	private func land<Loaded: Sendable>(_ kind: StandardReport, _ period: ReportPeriod, _ read: @escaping @Sendable (any BudgetSession) async throws -> Loaded, show: (Loaded) -> Void) async {
+		let answer = await workspace.attempt(read)
+		guard kind == self.kind, period == self.period, let answer else { return }
+		switch answer {
+		case .success(let loaded):
+			show(loaded)
+			failure = nil
+			loadedKind = kind
+		case .failure(let error):
+			failure = LoadFailure(error, loading: .report, after: failure)
 		}
 	}
 
 	public var headings: [String] {
-		period.months.map(ReportPeriod.shortMonth)
+		period.months.map(period.heading)
 	}
 
 	public var rangeHeading: String { "\(period.length) months" }
@@ -170,7 +189,8 @@ public final class StandardReportModel {
 		let unreviewed = optional(row("unreviewed", "Unreviewed transfers") { $0.unreviewedTransfers.total })
 		return [
 			row("opening", "Budget accounts balance") { $0.opening },
-			row("netProfit", "Net Profit") { $0.netProfit.total },
+			row("netProfit", "Net profit") { $0.netProfit.total },
+			optional(row("addedInterest", ReportWords.addBackInterest) { $0.addedInterest.total }),
 			row("debtPaydown", "Debt paydown") { $0.debtPaydown.total },
 			row("savings", "Savings contributions") { $0.savings.total },
 			row("netCashFlow", "Net cash flow", isTotal: true) { $0.netCashFlow.total },
@@ -186,7 +206,7 @@ public final class StandardReportModel {
 	}
 
 	public var cashFlowHeadings: [String] {
-		cashFlow.map { $0.month.map(ReportPeriod.shortMonth) ?? $0.first } + [rangeHeading]
+		cashFlow.map { $0.month.map(period.heading) ?? $0.first } + [rangeHeading]
 	}
 
 	/// Every expense category over the range, largest first. Refund-heavy
@@ -194,8 +214,11 @@ public final class StandardReportModel {
 	/// Expenses.
 	public var spending: [SpendingLine] {
 		guard let total = netProfit?.total else { return [] }
-		return total.expenses.categories
-			.sorted { $0.total > $1.total }
+		let added = SpendingLine(
+			id: "addedInterest", title: ReportWords.addedInterest, amount: total.addedInterest.total, count: total.addedInterest.count,
+			drill: .netProfit(first: total.first, last: total.last, line: .addedInterest, category: nil)
+		)
+		let envelopes = total.expenses.categories
 			.map { category in
 				SpendingLine(
 					id: category.categoryId ?? "-",
@@ -206,6 +229,7 @@ public final class StandardReportModel {
 						category: category.categoryId.map { .category(id: $0) } ?? .uncategorized)
 				)
 			}
+		return (added.amount == 0 ? envelopes : envelopes + [added]).sorted { $0.amount > $1.amount }
 	}
 
 	public var spendingTotal: Int64 { netProfit?.total.expenses.total ?? 0 }
@@ -216,7 +240,7 @@ public final class StandardReportModel {
 		return [
 			ReportRow(id: "income", title: "Income", values: columns.map(\.income.total), tones: columns.map { _ in .income }),
 			ReportRow(id: "expenses", title: "Expenses", values: columns.map(\.expenses.total)),
-			ReportRow(id: "netProfit", title: "Net Profit", values: columns.map(\.netProfit.total), isTotal: true,
+			ReportRow(id: "netProfit", title: "Net profit", values: columns.map(\.netProfit.total), isTotal: true,
 				tones: columns.map { $0.netProfit.total < 0 ? .overspent : .neutral })
 		]
 	}

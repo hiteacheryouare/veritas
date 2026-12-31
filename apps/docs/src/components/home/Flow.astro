@@ -1,34 +1,77 @@
 ---
-import { flowTones, income, notSpending, spending, totals } from "../../data/sample.ts";
-import Sankey from "./Sankey.astro";
-
-const data = {
-  sources: income.sources,
-  groups: spending.groups,
-  ends: { ...spending.ends, ...notSpending },
-  unallocated: totals.unallocated,
-  tones: flowTones,
-};
+import { withBase } from "../../lib/url.ts";
+import Shot from "./Shot.astro";
 ---
 
-<section class="flow band" aria-labelledby="flow-title">
-  <div class="wrap flow-head">
-    <h2 id="flow-title">Where did {spending.month}'s money go?</h2>
-    <p class="band-lede">The Sankey report draws any month, quarter or year as one picture. Debt paydown and savings get their own streams, so paying down a loan never looks like spending.</p>
+<section class="flow" aria-labelledby="flow-title">
+  <div class="wrap head">
+    <h2 class="title" id="flow-title">You know where the money went and where it's heading.</h2>
+    <p class="body">Money flow follows what came into your budget in a month to your spending, debt paydown and savings, and shows what was left over or how much came from money you already had. The forecast carries your net worth on from today, using your bills, paychecks, scheduled transactions and loan payments, and each envelope's typical month for the rest.</p>
   </div>
-  <Sankey id="flow-sankey" label={`${spending.month}'s income and where it went`} data={data} />
+  <div class="wrap">
+    <div class="spread">
+      <a class="went" href={withBase("/guide/reports/")}>
+        <Shot
+          name="sankey"
+          region={[800, 360, 1410, 1520]}
+          narrowRegion={[1250, 400, 960, 1480]}
+          sizes="(min-width: 80rem) 38rem, (min-width: 900px) 48vw, 95vw"
+          alt="Money flow branching into the Home, Everyday, Loans and Giving groups and on into envelopes such as Groceries at 559.37 and Mortgage Interest at 1,588.99, beside Savings at 800.00, Debt paydown at 697.14 and Unallocated at 2,575.62."
+        />
+      </a>
+      <a class="going" href={withBase("/guide/forecast/")}>
+        <Shot
+          name="forecast"
+          region={[1040, 380, 1180, 660]}
+          narrowRegion={[1040, 380, 720, 660]}
+          sizes="(min-width: 80rem) 38rem, (min-width: 900px) 48vw, 95vw"
+          alt="The forecast from December 2026 on: from a dotted Today line, net worth carries on as a dashed line that climbs steadily inside a thin shaded likely range."
+        />
+      </a>
+    </div>
+  </div>
 </section>
 
 <style lang="scss">
-  .flow-head {
+  @use "../../styles/mixins" as *;
+
+  .flow { padding-block: clamp(4.5rem, 9vw, 7.5rem); }
+
+  .head, .spread {
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    gap: 1rem 4rem;
+
+    @include below(900px) { grid-template-columns: minmax(0, 1fr); }
+  }
+
+  .head {
     align-items: end;
-    margin-bottom: clamp(2rem, 4vw, 3rem);
+    row-gap: 1.5rem;
+    margin-bottom: clamp(2rem, 4vw, 3.5rem);
+  }
 
-    @media (max-width: 900px) { grid-template-columns: 1fr; }
+  .head .title { padding-right: clamp(1rem, 4vw, 4rem); }
 
-    .band-lede { color: var(--on-indigo-soft); }
+  .spread {
+    align-items: center;
+    padding-block: clamp(0.75rem, 1.5vw, 1.25rem);
+    overflow: hidden;
+    border: 1px solid var(--home-rule);
+    border-radius: 18px;
+    background: #fcfcfd;
+    box-shadow: 0 50px 90px -60px var(--home-shadow);
+  }
+
+  .spread a { display: block; border-radius: 12px; }
+
+  .going { margin-right: 0.75rem; }
+
+  @include below(900px) {
+    .spread { row-gap: 1.25rem; }
+    .going { margin-right: 0; box-shadow: 0 -1px var(--home-rule); border-radius: 0; }
+  }
+
+  @media screen and (prefers-color-scheme: dark) {
+    .spread { background: #27272c; }
   }
 </style>

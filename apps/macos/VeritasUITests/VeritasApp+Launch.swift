@@ -52,10 +52,28 @@ extension XCUIApplication {
 		return choice
 	}
 
+	/// Picks how to start on the first screen, then continues.
+	func startBudget(from tile: String, file: StaticString = #filePath, line: UInt = #line) {
+		let choice = buttons[tile]
+		XCTAssertTrue(choice.waitForExistence(timeout: 10), tile, file: file, line: line)
+		choice.click()
+		let next = buttons["importFrom.continue"]
+		XCTAssertTrue(next.waitForEnabled(), "Continue goes on with \(tile)", file: file, line: line)
+		next.click()
+	}
+
+	/// Goes on from the save step, which the tests' launch answers without the panel.
+	func saveNewBudget(file: StaticString = #filePath, line: UInt = #line) {
+		let save = buttons["onboarding.save"]
+		XCTAssertTrue(save.waitForExistence(timeout: 10), "the save step", file: file, line: line)
+		XCTAssertTrue(save.waitForEnabled(), "Save", file: file, line: line)
+		save.click()
+	}
+
 	/// Walks New Budget's conversation, which opens on the experience question,
 	/// with the quickest answers, to the Budget screen.
 	/// `account` renames the first account row; the rest of the answers are the defaults.
-	func createBudgetThroughOnboarding(named name: String, account: String? = nil, balance: String? = nil, currency: String? = nil, asksAboutFolder: Bool = true, timeout: TimeInterval = 15) {
+	func createBudgetThroughOnboarding(named name: String, account: String? = nil, balance: String? = nil, currency: String? = nil, timeout: TimeInterval = 15) {
 		let next = buttons["onboarding.continue"]
 		let experienced = buttons["onboarding.experience.experienced"]
 		XCTAssertTrue(experienced.waitForExistence(timeout: 10), "experience")
@@ -92,24 +110,12 @@ extension XCUIApplication {
 			field.typeText(balance)
 		}
 		next.click()
+		saveNewBudget()
 		XCTAssertTrue(buttons["onboarding.envelope.Rent"].waitForExistence(timeout: timeout), "envelopes")
 		next.click()
 		XCTAssertTrue(buttons["onboarding.later"].waitForExistence(timeout: timeout), "assign")
 		buttons["onboarding.later"].click()
-		// A new budget asks about watching its folder as onboarding ends (D85
-		// section 4), over the page. A stub library without folder grants has no folder to ask about.
-		if asksAboutFolder {
-			declineWatchingTheFolder(timeout: timeout)
-		}
 		XCTAssertTrue(screen("budget").waitForExistence(timeout: timeout), "\(name) opens")
-	}
-
-	/// A budget that's new to this Mac asks about watching its folder, over the page.
-	func declineWatchingTheFolder(timeout: TimeInterval = 15) {
-		let deny = buttons["folderGrant.deny"]
-		XCTAssertTrue(deny.waitForExistence(timeout: timeout), "a budget new to this Mac asks about watching its folder")
-		deny.click()
-		XCTAssertTrue(deny.waitForDisappearance(), "the folder question closes")
 	}
 
 	/// The words an element reads, whether the system put them in its label or its value,
@@ -119,14 +125,22 @@ extension XCUIApplication {
 		return words.isEmpty ? element.title : words.joined(separator: " ")
 	}
 
-	/// A tile under Reports' cards. The tiles are a lazy grid below the fold,
-	/// so a tile is built, and found, only once the page scrolls to it.
-	func reportTile(_ report: String) -> XCUIElement {
-		buttons["reportTile.\(report)"].reveal(in: screen("dashboard"))
+	/// A row under Reports' cards: `netProfit`, `standard:cashFlow`, or `custom:` and the report's id.
+	func reportRow(_ report: String) -> XCUIElement {
+		buttons["reportRow.\(report)"].reveal(in: screen("dashboard"))
+	}
+
+	/// One of the items in a report row's ⋯ menu.
+	func chooseFromReportRow(_ report: String, _ item: String) {
+		reportRow(report)
+		menuButtons["reportRow.\(report).more"].click()
+		let choice = menuItems[item]
+		XCTAssertTrue(choice.waitForExistence(timeout: 5), item)
+		choice.click()
 	}
 
 	/// The toolbar's segments between pages that share one sidebar item:
-	/// Bills and Rules, Forecast and What-ifs.
+	/// Bills and Rules, Forecast and What-ifs, and Reports' tabs.
 	func switchPage(to title: String) {
 		let switcher = descendants(matching: .any)["toolbar.pages"]
 		XCTAssertTrue(switcher.waitForExistence(timeout: 5), "the page switcher")
@@ -218,9 +232,11 @@ extension XCUIElement {
 }
 
 extension XCTestCase {
-	@MainActor
 	/// An open menu sits outside the window, so `wholeScreen` captures it too.
+	/// With a second display there's no picture: XCTest can't take one of a window there, and the main screen may show something private.
+	@MainActor
 	func attachScreenshot(of app: XCUIApplication, named name: String, wholeScreen: Bool = false) {
+		guard XCUIScreen.screens.count == 1 else { return }
 		let screenshot = wholeScreen ? XCUIScreen.main.screenshot() : app.windows.firstMatch.screenshot()
 		let attachment = XCTAttachment(screenshot: screenshot)
 		attachment.name = name

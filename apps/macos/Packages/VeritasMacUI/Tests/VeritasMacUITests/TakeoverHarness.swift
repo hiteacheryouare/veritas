@@ -14,6 +14,7 @@ final class TakeoverWindow {
 	let center = TakeoverCenter()
 	let window: NSWindow
 	let host: NSView
+	private weak var focused: NSTextField?
 
 	init(size: CGSize = CGSize(width: 1000, height: 700), @ViewBuilder content: () -> some View) {
 		let view = TakeoverHost(center: center) {
@@ -36,6 +37,7 @@ final class TakeoverWindow {
 
 	func close() {
 		window.orderOut(nil)
+		window.contentView = nil
 		window.close()
 	}
 
@@ -49,23 +51,32 @@ final class TakeoverWindow {
 	}
 
 	/// Waits for `condition`. The default is long because a loaded CI runner queues main-actor work for minutes;
-	/// a check that something stays false passes its own short timeout.
+	/// a check that something stays false passes its own short timeout. A true `condition` is never run again, so it can be the press itself.
 	func until(_ timeout: Double = 60, _ condition: () -> Bool) async -> Bool {
 		let end = ContinuousClock.now + .milliseconds(Int(timeout * 1000))
-		while !condition(), ContinuousClock.now < end {
+		while !condition() {
+			guard ContinuousClock.now < end else { return false }
 			host.layoutSubtreeIfNeeded()
 			try? await Task.sleep(for: .milliseconds(10))
 		}
-		return condition()
+		return true
 	}
 
 	enum Key {
-		case escape, `return`
+		case escape, `return`, space, down, right, pageDown, home, end, tab, backtab
 
 		var characters: String {
 			switch self {
 			case .escape: "\u{1b}"
 			case .return: "\r"
+			case .space: " "
+			case .down: "\u{F701}"
+			case .right: "\u{F703}"
+			case .pageDown: "\u{F72D}"
+			case .home: "\u{F729}"
+			case .end: "\u{F72B}"
+			case .tab: "\t"
+			case .backtab: "\u{19}"
 			}
 		}
 
@@ -73,36 +84,178 @@ final class TakeoverWindow {
 			switch self {
 			case .escape: 53
 			case .return: 36
+			case .space: 49
+			case .down: 125
+			case .right: 124
+			case .pageDown: 121
+			case .home: 115
+			case .end: 119
+			case .tab, .backtab: 48
 			}
 		}
 	}
 
-	/// Presses a key as NSApplication would: as a key equivalent, then to the first responder.
-	func press(_ key: Key) async {
-		for type in [NSEvent.EventType.keyDown, .keyUp] {
-			let event = NSEvent.keyEvent(
-				with: type, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
-				windowNumber: window.windowNumber, context: nil, characters: key.characters,
-				charactersIgnoringModifiers: key.characters, isARepeat: false, keyCode: key.code
+	/// Clicks at a point measured from the window's top left. `count` is 2 for a double-click's second click.
+	/// The app only sets `NSApp.currentEvent` for events from its own queue, so this sets it as the queue would.
+	func click(_ point: CGPoint, count: Int = 1) {
+		mouse([.leftMouseDown, .leftMouseUp], at: point, count: count)
+	}
+
+	/// One half of a click, for what happens while the button is held.
+	func mouse(_ types: [NSEvent.EventType], at point: CGPoint, count: Int = 1) {
+		defer { NSApp.setValue(nil, forKey: "currentEvent") }
+		for type in types {
+			let finishes = finishesTracking(at: point)
+			defer { finishes() }
+			let event = NSEvent.mouseEvent(
+				with: type, location: CGPoint(x: point.x, y: host.bounds.height - point.y), modifierFlags: [],
+				timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+				context: nil, eventNumber: 0, clickCount: count, pressure: 1
 			)!
-			if type == .keyDown, window.performKeyEquivalent(with: event) { continue }
+			NSApp.setValue(event, forKey: "currentEvent")
 			window.sendEvent(event)
 		}
+	}
+
+	/// AppKit's own controls and menus wait in a loop for the mouse to come up, and a click a test sends never does, so the
+	/// whole run would stop there. Until the returned closure is called, a wait like that ends after two seconds.
+	func finishesTracking(at point: CGPoint) -> () -> Void {
+		nonisolated(unsafe) var menu: NSMenu?
+		nonisolated(unsafe) let up = NSEvent.mouseEvent(
+			with: .leftMouseUp, location: CGPoint(x: point.x, y: host.bounds.height - point.y), modifierFlags: [],
+			timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+			context: nil, eventNumber: 0, clickCount: 1, pressure: 0
+		)
+		let watch = NotificationCenter.default.addObserver(forName: NSMenu.didBeginTrackingNotification, object: nil, queue: nil) { menu = $0.object as? NSMenu }
+		let limit = Timer(timeInterval: 2, repeats: true) { _ in
+			MainActor.assumeIsolated {
+				menu?.cancelTracking()
+				up.map { NSApp.postEvent($0, atStart: true) }
+			}
+		}
+		for mode in [RunLoop.Mode.common, .eventTracking] { RunLoop.main.add(limit, forMode: mode) }
+		return {
+			limit.invalidate()
+			NotificationCenter.default.removeObserver(watch)
+		}
+	}
+
+	/// Shows a click to what watches for clicks and drops it there. On a text or date field AppKit waits for the mouse to come
+	/// up, and the test process quits, as if it had passed, when that wait ends.
+	func showClick(_ point: CGPoint) {
+		(window as? KeyWindow)?.dropsClicks = true
+		defer { (window as? KeyWindow)?.dropsClicks = false }
+		NSApp.sendEvent(NSEvent.mouseEvent(
+			with: .leftMouseDown, location: CGPoint(x: point.x, y: host.bounds.height - point.y), modifierFlags: [],
+			timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+			context: nil, eventNumber: 0, clickCount: 1, pressure: 1
+		)!)
+	}
+
+	/// The middle of an element, from the window's top left.
+	func middle(of identifier: String) async throws -> CGPoint {
+		let element = try #require(try await ConfirmButtonPressTests.find(identifier, in: self) as? any NSAccessibilityElementProtocol)
+		let frame = window.convertFromScreen(element.accessibilityFrame())
+		return CGPoint(x: frame.midX, y: host.bounds.height - frame.midY)
+	}
+
+	/// Presses a key. Return and Esc wait until a button on screen takes them: on a busy runner a dialog
+	/// is up well before its default button is drawn or enabled, and a key pressed then is lost.
+	func press(_ key: Key) async {
+		switch key {
+		case .return, .escape:
+			let taken = await until { window.performKeyEquivalent(with: event(.keyDown, key)) }
+			if taken {
+				window.sendEvent(event(.keyUp, key))
+				await settle()
+			} else {
+				await pressNow(key)
+			}
+		case .space, .down, .right, .pageDown, .home, .end, .tab, .backtab: await pressNow(key)
+		}
+	}
+
+	/// Presses a key as NSApplication would, whatever is there to take it: as a key equivalent, then to the first responder.
+	func pressNow(_ key: Key) async {
+		let down = event(.keyDown, key)
+		if !window.performKeyEquivalent(with: down) { window.sendEvent(down) }
+		window.sendEvent(event(.keyUp, key))
 		await settle()
+	}
+
+	/// Presses a key on whatever holds the keys, with no key equivalent tried first, so a view that swallows it is caught.
+	func pressHeld(_ key: Key) async {
+		window.sendEvent(event(.keyDown, key))
+		window.sendEvent(event(.keyUp, key))
+		await settle()
+	}
+
+	/// Presses a key in the field being typed in, as the app's own queue sends it: straight to the window, as its current event.
+	func pressInField(_ key: Key, at time: TimeInterval = ProcessInfo.processInfo.systemUptime) async {
+		let down = event(.keyDown, key, at: time)
+		NSApp.setValue(down, forKey: "currentEvent")
+		window.sendEvent(down)
+		NSApp.setValue(nil, forKey: "currentEvent")
+		window.sendEvent(event(.keyUp, key, at: time))
+		await settle()
+	}
+
+	/// Types one character on whatever has the keys, for a control that isn't a text field. The app has no window with the keys
+	/// in a test, so it only shows the event to what watches for keys, and the window gets it after.
+	func typeKey(_ character: String, code: UInt16 = 0) {
+		for type in [NSEvent.EventType.keyDown, .keyUp] {
+			let event = NSEvent.keyEvent(
+				with: type, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+				context: nil, characters: character, charactersIgnoringModifiers: character, isARepeat: false, keyCode: code
+			)!
+			if NSApp.keyWindow == nil { NSApp.sendEvent(event) }
+			window.sendEvent(event)
+		}
+	}
+
+	/// One key down, there and then, as the app's own queue would send it. `isRepeat` is for a key still held.
+	@discardableResult
+	func keyDown(_ key: Key, isRepeat: Bool = false, at time: TimeInterval = ProcessInfo.processInfo.systemUptime) -> Bool {
+		let down = event(.keyDown, key, isRepeat: isRepeat, at: time)
+		NSApp.setValue(down, forKey: "currentEvent")
+		defer { NSApp.setValue(nil, forKey: "currentEvent") }
+		return window.performKeyEquivalent(with: down)
+	}
+
+	private func event(_ type: NSEvent.EventType, _ key: Key, isRepeat: Bool = false, at time: TimeInterval = ProcessInfo.processInfo.systemUptime) -> NSEvent {
+		NSEvent.keyEvent(
+			with: type, location: .zero, modifierFlags: key == .backtab ? .shift : [], timestamp: time,
+			windowNumber: window.windowNumber, context: nil, characters: key.characters,
+			charactersIgnoringModifiers: key.characters, isARepeat: isRepeat, keyCode: key.code
+		)!
 	}
 
 	/// Types into whatever text view is editing, as the field editor receives keys.
 	func type(_ text: String) async throws {
+		takeEditorBack()
 		try #require(await until { self.window.firstResponder is NSTextView }, "a text field is focused: \(String(describing: window.firstResponder))")
 		let editor = try #require(window.firstResponder as? NSTextView)
 		editor.insertText(text, replacementRange: NSRange(location: NSNotFound, length: 0))
+		focused = nil
 		await settle()
+	}
+
+	/// SwiftUI has one text editor for the whole process, so a field focused in another test's window takes it,
+	/// and this window is left as its own first responder. Only the field this test focused gets it back.
+	private func takeEditorBack() {
+		guard window.firstResponder === window, let focused, focused.window === window else { return }
+		window.makeFirstResponder(focused)
+	}
+
+	private func focus(_ field: NSTextField) -> Bool {
+		focused = field
+		return window.makeFirstResponder(field)
 	}
 
 	/// Focuses the text field whose placeholder or current text is `label`.
 	func focusField(_ label: String) async throws {
 		let field = try #require(Self.textField(in: host) { $0.placeholderString == label || $0.stringValue == label }, "a field \(label)")
-		#expect(window.makeFirstResponder(field))
+		#expect(focus(field))
 		await settle()
 	}
 
@@ -120,12 +273,13 @@ final class TakeoverWindow {
 	/// Clicks into the first amount field, as a person does after typing the payee.
 	func focusAmountField() async throws {
 		let field = try #require(Self.views(in: host, of: FocusingTextField.self).first, "an amount field")
-		#expect(window.makeFirstResponder(field))
+		#expect(focus(field))
 		await settle()
 	}
 
 	/// Replaces everything in the focused field.
 	func selectAllAndType(_ text: String) async throws {
+		takeEditorBack()
 		let editor = try #require(window.firstResponder as? NSTextView)
 		editor.selectAll(nil)
 		try await type(text)
@@ -137,7 +291,7 @@ final class TakeoverWindow {
 		let field = try #require(Self.textField(in: host) { !($0 is FocusingTextField) }, "a plain text field")
 		let isEditing = { (self.window.firstResponder as? NSTextView)?.delegate === field }
 		let held = await until {
-			if !isEditing() { self.window.makeFirstResponder(field) }
+			if !isEditing() { _ = self.focus(field) }
 			return isEditing()
 		}
 		try #require(held, "the field took focus: \(String(describing: window.firstResponder))")
@@ -170,6 +324,8 @@ final class TakeoverWindow {
 /// parallel suites passed key between their windows, and a field a test had just
 /// focused lost its focus to the window.
 final class KeyWindow: NSWindow {
+	var dropsClicks = false
+	override func sendEvent(_ event: NSEvent) { if !dropsClicks || event.type != .leftMouseDown { super.sendEvent(event) } }
 	override var isKeyWindow: Bool { true }
 	override var canBecomeKey: Bool { false }
 	override var canBecomeMain: Bool { false }

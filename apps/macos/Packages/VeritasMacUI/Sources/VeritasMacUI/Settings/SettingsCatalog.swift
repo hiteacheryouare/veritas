@@ -9,7 +9,7 @@ enum SettingsGroup: String, CaseIterable, Identifiable {
 	case nudges
 	case backups
 	case importExport
-	case assistant
+	case magicMoney
 
 	var id: String { rawValue }
 
@@ -22,7 +22,7 @@ enum SettingsGroup: String, CaseIterable, Identifiable {
 		case .nudges: "party.popper"
 		case .backups: "externaldrive"
 		case .importExport: "arrow.left.arrow.right"
-		case .assistant: MagicMoneyWords.symbol
+		case .magicMoney: MagicMoneyWords.symbol
 		}
 	}
 
@@ -35,13 +35,8 @@ enum SettingsGroup: String, CaseIterable, Identifiable {
 		case .nudges: "Celebrations & nudges"
 		case .backups: "Backups"
 		case .importExport: "Import & export"
-		case .assistant: MagicMoneyWords.title
+		case .magicMoney: MagicMoneyWords.title
 		}
-	}
-
-	/// On a Mac with no assistant of its own, the assistant group is only about other AI apps.
-	func summary(hasAssistant: Bool) -> String {
-		self == .assistant && !hasAssistant ? "Let other AI apps on this Mac read this budget." : summary
 	}
 
 	var summary: String {
@@ -53,7 +48,7 @@ enum SettingsGroup: String, CaseIterable, Identifiable {
 		case .nudges: "Confetti, bill reminders, how much help the screens show, and the tour."
 		case .backups: "Backup folder, schedule, snapshots, and the budgets this Mac keeps a copy of."
 		case .importExport: "Bring a budget in from another app, or save this one in another format."
-		case .assistant: "Let Mo Nee answer questions about your budget, and let AI apps on this Mac read it."
+		case .magicMoney: "Whether AI apps on this Mac can read this budget."
 		}
 	}
 }
@@ -81,8 +76,8 @@ enum SettingsCatalog {
 		"Celebrate when To Budget reaches \(format.currency(0))"
 	}
 
-	/// The symbol's two controls only exist while the budget has a currency.
-	static func entries(format: MoneyFormat = MoneyFormat(), hasCurrency: Bool = true) -> [SettingsEntry] { [
+	/// The symbol's two controls only exist while the budget has a currency, and the folder's row while its folder can be watched.
+	static func entries(format: MoneyFormat = MoneyFormat(), hasCurrency: Bool = true, hasFolder: Bool = true) -> [SettingsEntry] { [
 		SettingsEntry(group: .backups, title: "Backup folder", keywords: "location directory path choose where save copy", target: "backups.folder"),
 		SettingsEntry(group: .backups, title: "Default backup folder", keywords: "location directory path choose where every budget all", target: "backups.defaultFolder"),
 		SettingsEntry(group: .backups, title: "Backup schedule", keywords: "frequency automatic daily weekly off often", target: "backups.schedule"),
@@ -94,6 +89,7 @@ enum SettingsCatalog {
 		SettingsEntry(group: .backups, title: "Days to keep snapshots taken before changes", keywords: "retention operation undo history delete prune", target: "snapshots.operationDays"),
 		SettingsEntry(group: .backups, title: "Restore a snapshot", keywords: "roll back undo revert previous version recover", target: "snapshots.list"),
 		SettingsEntry(group: .backups, title: "Budgets on this Mac", keywords: "storage working copies budgets files disk space size delete remove finder location path", target: "backups.budgets"),
+		SettingsEntry(group: .backups, title: BackupWords.Storage.watchTitle, keywords: "sync icloud dropbox drive shared second another mac copies conflict watching", target: "backups.watchFolder"),
 		SettingsEntry(group: .importExport, title: "Import from Actual", keywords: "open load bring migrate budget file zip", target: "importExport.actual"),
 		SettingsEntry(group: .importExport, title: "Import from YNAB", keywords: "open load bring migrate budget file plan register csv", target: "importExport.ynab"),
 		SettingsEntry(group: .importExport, title: "Import a bank file", keywords: "ofx qif qfx statement transactions download", target: "importExport.bankFile"),
@@ -106,7 +102,11 @@ enum SettingsCatalog {
 		SettingsEntry(group: .importExport, title: "Export as JSON", keywords: "save data developer machine readable", target: "importExport.exportJson"),
 		SettingsEntry(group: .appearance, title: "Appearance", keywords: "theme light dark mode system color night", target: "appearance.mode"),
 		SettingsEntry(group: .appearance, title: "Accent", keywords: "color colour tint theme indigo cerulean pine graphite", target: "appearance.accent"),
-		SettingsEntry(group: .appearance, title: AppIconWords.title, keywords: "dock icon logo coin penny copper nickel dime quarter half golden dollar pixel ledger night deposit receipt envelope", target: "appearance.appIcon"),
+		SettingsEntry(group: .appearance, title: AppIconWords.title, keywords: "dock icon logo", target: "appearance.appIcon"),
+		SettingsEntry(group: .appearance, title: AppIconWords.searchTitle(.veritas), keywords: "app dock icon logo standard default match accent", target: AppIconCategory.veritas.settingsTarget),
+		SettingsEntry(group: .appearance, title: AppIconWords.searchTitle(.pictures), keywords: "app dock icon pixel ledger night deposit receipt envelope", target: AppIconCategory.pictures.settingsTarget),
+		SettingsEntry(group: .appearance, title: AppIconWords.searchTitle(.coins), keywords: "app dock icon coin penny copper nickel dime quarter half golden dollar", target: AppIconCategory.coins.settingsTarget),
+		SettingsEntry(group: .appearance, title: AppIconWords.searchTitle(.bankNotes), keywords: "app dock icon bank note banknote bill cash money uv dollar euro pound sterling yen rupee franc swiss australian us kingfisher bird river ship wave swan wattle dandelion torch quill eagle blossom fort arch", target: AppIconCategory.bankNotes.settingsTarget),
 		SettingsEntry(group: .appearance, title: SeasonalWords.masterTitle, keywords: "seasonal holiday snow cap december christmas winter new year fireworks thanksgiving autumn fall leaves halloween pumpkin birthday anniversary decoration", target: "appearance.seasonal"),
 		SettingsEntry(group: .appearance, title: SeasonalWords.pretendTitle, keywords: "advanced pretend date day seasonal preview test december halloween thanksgiving new year birthday", target: "appearance.pretend"),
 		SettingsEntry(group: .sidebar, title: "Sidebar sections", keywords: "hide show order reorder move rearrange navigation", target: "sidebar.sections"),
@@ -128,17 +128,17 @@ enum SettingsCatalog {
 		SettingsEntry(group: .nudges, title: celebrateTitle(format: format), keywords: "confetti animation burst motion zero assigned party celebration", target: "budget.celebrate"),
 		SettingsEntry(group: .nudges, title: Celebrations.monthCoveredTitle, keywords: "glow drain bar overspent covered month celebration animation", target: "nudges.monthCovered"),
 		SettingsEntry(group: .nudges, title: Celebrations.goalReachedTitle, keywords: "goal reached target ring check burst confetti celebration animation", target: "nudges.goalReached"),
-		SettingsEntry(group: .nudges, title: "Bill reminders", keywords: "remind me about bills due soon upcoming notification banner reminder nudge", target: "nudges.bills"),
+		SettingsEntry(group: .nudges, title: "Bill reminders", keywords: "remind me about bills payments scheduled transactions due soon upcoming missed notification banner reminder nudge", target: "nudges.bills"),
 		SettingsEntry(group: .nudges, title: "Explanations and hints", keywords: "help experience beginner new expert tips explain what's this info hint frequency", target: "nudges.experience"),
 		SettingsEntry(group: .nudges, title: "Show Tour", keywords: "walkthrough guide coach marks help intro replay tutorial", target: "nudges.tour"),
 		SettingsEntry(group: .nudges, title: "Reset All Hints", keywords: "tour coach marks tips first time show again onboarding", target: "nudges.hints"),
-		SettingsEntry(group: .assistant, title: "Let Mo Nee answer questions about your budget", keywords: "mo nee magic money assistant chat ai llm model on off enable", target: "assistant.toggle"),
-		SettingsEntry(group: .assistant, title: "Let AI apps on this Mac read this budget", keywords: "magic money other ai apps claude chatgpt mcp share access connect read", target: "assistant.bridge")
-	].filter { hasCurrency || !($0.target == "budget.symbolPosition" || $0.target == "budget.symbolSpace") } }
+		SettingsEntry(group: .magicMoney, title: MagicMoneyWords.accessToggle, keywords: "magic money ai assistant apps claude chatgpt mcp share access connect read", target: "magicMoney.access")
+	].filter { hasCurrency || !($0.target == "budget.symbolPosition" || $0.target == "budget.symbolSpace") }
+	.filter { hasFolder || $0.target != "backups.watchFolder" } }
 
 	/// Every word of the query has to start a word in an entry's title, keywords or group.
 	/// Groups match on their own name and summary too, and open to their top.
-	static func search(_ query: String, groups: [SettingsGroup], format: MoneyFormat = MoneyFormat(), hasCurrency: Bool = true) -> [SettingsResult] {
+	static func search(_ query: String, groups: [SettingsGroup], format: MoneyFormat = MoneyFormat(), hasCurrency: Bool = true, hasFolder: Bool = true) -> [SettingsResult] {
 		let words = fold(query).split(separator: " ").map(String.init)
 		guard !words.isEmpty else { return [] }
 		let shown = Set(groups)
@@ -147,7 +147,7 @@ enum SettingsCatalog {
 			return words.allSatisfy { word in haystack.contains { $0.hasPrefix(word) } }
 		}
 		.map { SettingsResult(group: $0, title: $0.title, target: nil) }
-		let entryHits = entries(format: format, hasCurrency: hasCurrency).filter { entry in
+		let entryHits = entries(format: format, hasCurrency: hasCurrency, hasFolder: hasFolder).filter { entry in
 			guard shown.contains(entry.group) else { return false }
 			let haystack = fold("\(entry.title) \(entry.keywords) \(entry.group.title)").split(separator: " ")
 			return words.allSatisfy { word in haystack.contains { $0.hasPrefix(word) } }

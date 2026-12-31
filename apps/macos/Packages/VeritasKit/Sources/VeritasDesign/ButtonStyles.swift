@@ -78,9 +78,10 @@ private struct KindButton: View {
 	private var isProminent: Bool { kind == .primary || kind == .destructiveProminent }
 
 	var body: some View {
-		if rendersOffscreen, kind != .ghost, kind != .icon {
+		if rendersOffscreen, kind != .ghost, kind != .icon, !isProminent || isEnabled {
 			Button(configuration)
 				.buttonStyle(FlatStandIn(kind: kind))
+				.opacity(isEnabled ? 1 : 0.45)
 		} else if isProminent, !appearsActive || !isEnabled {
 			Button(configuration)
 				.buttonStyle(InactiveProminent(kind: kind))
@@ -137,6 +138,7 @@ private struct FlatStandIn: ButtonStyle {
 			.padding(.horizontal, Spacing.s3)
 			.frame(minHeight: Size.control)
 			.background(fill, in: .capsule)
+			.overlay { if kind == .secondary || kind == .destructive { Capsule().strokeBorder(Color.edgeControl) } }
 	}
 }
 
@@ -179,6 +181,20 @@ public extension PrimitiveButtonStyle where Self == VeritasButtonStyle {
 	static var destructive: VeritasButtonStyle { VeritasButtonStyle(.destructive) }
 	static var destructiveProminent: VeritasButtonStyle { VeritasButtonStyle(.destructiveProminent) }
 	static var icon: VeritasButtonStyle { VeritasButtonStyle(.icon) }
+}
+
+/// A figure that opens something. `.plain` fades a disabled label, and a figure in a
+/// read-only budget is still there to be read.
+public struct FigureButtonStyle: ButtonStyle {
+	public init() {}
+
+	public func makeBody(configuration: Configuration) -> some View {
+		configuration.label.opacity(configuration.isPressed ? 0.7 : 1)
+	}
+}
+
+public extension ButtonStyle where Self == FigureButtonStyle {
+	static var figure: FigureButtonStyle { FigureButtonStyle() }
 }
 
 /// The kinds that sit among content and never take glass: `.ghost` and `.icon`.

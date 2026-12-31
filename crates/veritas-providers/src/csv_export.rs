@@ -6,7 +6,7 @@ use std::io::Write;
 use veritas_domain::{BudgetData, CivilDate, CoreError, Money, SplitRole, Transaction};
 use zip::write::SimpleFileOptions;
 
-use crate::plan::{Loss, LossKind};
+use crate::contents::{interest_left_out, left_out_of_csv};
 use crate::{ExportArtifact, ExportOptions, ExportProvider, ExportScope, ProviderId};
 
 pub struct CsvExport;
@@ -41,11 +41,13 @@ accounts.csv
 
 categories.csv
   id, name, group, hidden, archived_on
+  is_income                   true for a category in an income group.
 
 budget.csv
   month                       YYYY-MM.
   category                    The category's name.
   budgeted                    The amount budgeted.
+  category_id                 The category's id, matching id in categories.csv.
 
 Text that starts with =, +, - or @ is written with a leading apostrophe so a spreadsheet doesn't run it as a formula.
 "
@@ -90,8 +92,12 @@ impl ExportProvider for CsvExport {
 		&self,
 		data: &BudgetData,
 		scope: &ExportScope,
-		_options: &ExportOptions,
+		options: &ExportOptions,
 	) -> Result<ExportArtifact, CoreError> {
+		let losses = left_out_of_csv(data, &options.filings)
+			.into_iter()
+			.chain(interest_left_out(data, options.waiting_interest))
+			.collect();
 		let account_name = |id: &veritas_domain::AccountId| {
 			data.accounts
 				.get(id)
@@ -241,7 +247,7 @@ impl ExportProvider for CsvExport {
 				.unwrap_or_default()
 		};
 		let categories = write_csv(
-			&["id", "name", "group", "hidden", "archived_on"],
+			&["id", "name", "group", "hidden", "archived_on", "is_income"],
 			data.categories.values().filter(|c| !c.tombstone).map(|c| {
 				let archived = data
 					.category_meta
@@ -255,11 +261,12 @@ impl ExportProvider for CsvExport {
 					cell(&group_name(&c.group)),
 					c.hidden.to_string(),
 					archived,
+					c.is_income.to_string(),
 				]
 			}),
 		)?;
 		let budget = write_csv(
-			&["month", "category", "budgeted"],
+			&["month", "category", "budgeted", "category_id"],
 			data.budget_cells
 				.values()
 				.filter(|cell| {
@@ -277,7 +284,12 @@ impl ExportProvider for CsvExport {
 						.get(&c.category)
 						.map(|c| c.name.clone())
 						.unwrap_or_default();
-					vec![c.month.to_string(), cell(&name), money(c.budgeted)]
+					vec![
+						c.month.to_string(),
+						cell(&name),
+						money(c.budgeted),
+						c.category.to_string(),
+					]
 				}),
 		)?;
 
@@ -305,11 +317,7 @@ impl ExportProvider for CsvExport {
 			file_name: "veritas-csv.zip".to_owned(),
 			media_type: "application/zip",
 			bytes,
-			losses: vec![Loss::new(
-				LossKind::Rules,
-				1,
-				"Rules, bills, goals and reports aren't in a CSV export. Which envelopes are set to savings or debt paydown is only in the JSON export.",
-			)],
+			losses,
 		})
 	}
 }

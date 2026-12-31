@@ -45,7 +45,7 @@ private final class HeaderSeason {
 /// play again from its stored marker, so a runner that misses a short burst on
 /// screen still gets the right answer.
 @MainActor
-@Suite(.serialized)
+@Suite(.serialized, .processGlobals)
 struct SeasonalTimingTests {
 	private static let size = CGSize(width: 252, height: 80)
 	private static let lockup = CGPoint(x: 60, y: 30)

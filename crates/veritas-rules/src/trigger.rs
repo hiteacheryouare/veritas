@@ -256,23 +256,19 @@ pub fn merge_manual_entry(
 pub fn may_need_actual(outcome: &RunOutcome) -> Option<String> {
 	let (rules, why) = missing_rules(outcome)?;
 	Some(format!(
-		"Veritas didn't save this: {rules} couldn't run here{why}. Add it in Actual."
+		"We didn't save this, because we couldn't run {rules}{why}. Add it in Actual instead."
 	))
 }
 
 /// "1 rule" or "N rules", and the reasons in parentheses; `None` when every
 /// rule ran.
 fn missing_rules(outcome: &RunOutcome) -> Option<(String, String)> {
-	let reasons: Vec<&str> = outcome
-		.undetermined
-		.iter()
-		.filter_map(|rule| outcome.reasons.get(rule).map(String::as_str))
-		.collect();
-	let why = if reasons.is_empty() {
-		String::new()
-	} else {
-		format!(" ({})", reasons.join("; "))
-	};
+	let why = crate::run::reasons_in_parentheses(
+		outcome
+			.undetermined
+			.iter()
+			.filter_map(|rule| outcome.reasons.get(rule).map(String::as_str)),
+	);
 	let rules = match outcome.undetermined.len() {
 		0 => return None,
 		1 => "1 rule".to_owned(),
@@ -305,7 +301,7 @@ pub fn manual_entry(
 			note: None,
 		},
 		(None, missing) => {
-			let (rules, why) = missing.unwrap_or_else(|| ("A rule".to_owned(), String::new()));
+			let (rules, why) = missing.unwrap_or_else(|| ("a rule".to_owned(), String::new()));
 			let them = if outcome.undetermined.len() == 1 {
 				"it"
 			} else {
@@ -314,7 +310,7 @@ pub fn manual_entry(
 			ManualEntry {
 				transaction: entered.clone(),
 				note: Some(format!(
-					"Saved as you typed it. {rules} couldn't run here{why}. To apply {them}, select this transaction in Actual and choose Run Rules."
+					"We saved this as you typed it, because we couldn't run {rules}{why}. To apply {them}, select the transaction in Actual and choose Run Rules."
 				)),
 			}
 		}
@@ -589,7 +585,7 @@ mod tests {
 		assert_eq!(
 			saved.note.as_deref(),
 			Some(
-				"Saved as you typed it. 1 rule couldn't run here (a template action). To apply it, select this transaction in Actual and choose Run Rules."
+				"We saved this as you typed it, because we couldn't run 1 rule (a template action). To apply it, select the transaction in Actual and choose Run Rules."
 			)
 		);
 
@@ -616,15 +612,35 @@ mod tests {
 		outcome.undetermined = vec![RuleId::new("a"), RuleId::new("b")];
 		assert_eq!(
 			may_need_actual(&outcome).unwrap(),
-			"Veritas didn't save this: 2 rules couldn't run here. Add it in Actual."
+			"We didn't save this, because we couldn't run 2 rules. Add it in Actual instead."
 		);
+		outcome.reasons.insert(RuleId::new("a"), String::new());
+		assert_eq!(
+			may_need_actual(&outcome).unwrap(),
+			"We didn't save this, because we couldn't run 2 rules. Add it in Actual instead.",
+			"a reason we don't show leaves no empty parentheses"
+		);
+		outcome.reasons.clear();
 		outcome.undetermined = vec![RuleId::new("a")];
 		outcome
 			.reasons
 			.insert(RuleId::new("a"), "a template action".into());
 		assert_eq!(
 			may_need_actual(&outcome).unwrap(),
-			"Veritas didn't save this: 1 rule couldn't run here (a template action). Add it in Actual."
+			"We didn't save this, because we couldn't run 1 rule (a template action). Add it in Actual instead."
+		);
+		outcome.undetermined = vec![RuleId::new("a"), RuleId::new("b"), RuleId::new("c")];
+		outcome.reasons.insert(
+			RuleId::new("b"),
+			"a regex we can't read the way Actual does".into(),
+		);
+		outcome
+			.reasons
+			.insert(RuleId::new("c"), "a template action".into());
+		assert_eq!(
+			may_need_actual(&outcome).unwrap(),
+			"We didn't save this, because we couldn't run 3 rules (a template action; a regex we can't read the way Actual does). Add it in Actual instead.",
+			"each reason once, however many rules give it"
 		);
 	}
 }

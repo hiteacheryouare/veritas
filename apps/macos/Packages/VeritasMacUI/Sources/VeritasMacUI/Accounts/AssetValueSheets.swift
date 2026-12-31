@@ -53,10 +53,7 @@ struct UpdateValueSheet: View {
 				}
 				Divider()
 				LabeledRow("Value") {
-					AmountTextField(field: model.amount) { exit in
-						if exit == .done { save() }
-						if exit == .cancel { dismiss() }
-					}
+					AmountTextField(field: model.amount)
 					.frame(width: 140)
 					.accessibilityIdentifier("updateValue.amount")
 				}
@@ -113,7 +110,7 @@ struct UpdateValueSheet: View {
 			}
 			DisclosureGroup("Details", isExpanded: $showsDetail) {
 				VStack(alignment: .leading, spacing: Spacing.s1) {
-					figure("Money moved in or out", model.format.currency(preview.moved), id: "moved")
+					figure("Transfers in minus transfers out", model.format.currency(preview.moved), id: "moved")
 					if preview.other != 0 {
 						figure("Other entries", model.format.currency(preview.other), id: "other")
 					}
@@ -200,7 +197,8 @@ private struct ValueHistoryRow: View {
 		VStack(alignment: .leading, spacing: Spacing.s0) {
 			HStack(spacing: Spacing.s3) {
 				Text(RegisterRow.full(value.date))
-					.frame(width: 110, alignment: .leading)
+					.lineLimit(1)
+					.frame(minWidth: 110, alignment: .leading)
 				Text(value.opening ? "Starting balance" : value.source.title)
 					.foregroundStyle(.textSecondary)
 				Spacer()
@@ -211,7 +209,8 @@ private struct ValueHistoryRow: View {
 				}
 				Text(format.currency(value.value))
 					.font(.figures(.body, weight: .semibold))
-					.frame(width: 120, alignment: .trailing)
+					.lineLimit(1)
+					.frame(minWidth: 120, alignment: .trailing)
 			}
 			if let line = value.reviewLine {
 				Text(line)
@@ -241,8 +240,7 @@ struct CadencePicker: View {
 		)) {
 			ForEach(ValueCadence.choices, id: \.self) { Text($0.title).tag($0) }
 		}
-		.labelsHidden()
-		.frame(width: 140)
+		.formPicker()
 		.disabled(model.isReadOnly)
 		.accessibilityIdentifier("valueHistory.cadence")
 	}
@@ -263,37 +261,55 @@ struct ValueBadge: View {
 /// "Update values": every account past its update date in one sheet (VAL-12.4).
 struct UpdateAllValuesSheet: View {
 	let model: UpdateAllValuesModel
+	@State private var press = SavePress()
 	@Environment(\.dismissTakeover) private var dismiss
 
 	var body: some View {
 		TakeoverDialog("Update values") {
 			VStack(alignment: .leading, spacing: Spacing.s4) {
-				GroupedRows {
-					ForEach(Array(model.rows.enumerated()), id: \.element.id) { index, row in
-						if index > 0 { Divider().padding(.leading, Spacing.s4) }
-						UpdateAllValuesRow(row: row, last: model.lastLine(row))
+				if !model.rows.isEmpty {
+					section(model.rates.isEmpty ? nil : InterestWords.todaysValues) {
+						ForEach(model.rows) { UpdateAllValuesRow(row: $0, last: model.lastLine($0)) }
+					}
+				}
+				if !model.rates.isEmpty {
+					section(InterestWords.loanRates) {
+						ForEach(model.rates) { RateCheckRow(row: $0, words: model.words) }
 					}
 				}
 				if let problem = model.problem {
-					ProblemNote(text: problem).accessibilityIdentifier("updateValues.problem")
+					ProblemNote(text: problem)
+						.accessibilityIdentifier("updateValues.problem")
+						.revealsInDialog("updateValues.problem")
 				}
 			}
 		} footer: {
 			Button("Cancel", role: .cancel) { dismiss() }
 				.buttonStyle(.secondary)
-			Button("Save") { Task { if await model.save() { dismiss() } } }
-				.buttonStyle(.primary)
-				.keyboardShortcut(.defaultAction)
-				.accessibilityIdentifier("updateValues.save")
+			SaveButton("Save", press: press) {
+				$press.save("Save", lines: { model.linesToRead }, why: { model.problem }, by: { await model.save(having: $0) }) { _ in dismiss() }
+			}
+			.buttonStyle(.primary)
+			.keyboardShortcut(.defaultAction)
+			.accessibilityIdentifier("updateValues.save")
 		}
+		.motion(.settle, value: model.rateWarnings)
+		.readsBeforeSaving(model.linesToRead, $press)
 		.task { if !model.hasLoaded { await model.load() } }
-		.tracksUnsavedEdits(model.rows.map { [$0.field.text, $0.skipped] as [AnyHashable] }, isReady: model.hasLoaded)
+		.tracksUnsavedEdits(model.rows.map(\.field.text) + model.rates.map { "\($0.text) \($0.isSame) \($0.stopsAsking)" }, isReady: model.hasLoaded)
 		.containerIdentifier("sheet.updateValues")
+	}
+
+	private func section(_ title: String?, @ViewBuilder rows: () -> some View) -> some View {
+		VStack(alignment: .leading, spacing: Spacing.s2) {
+			if let title { SectionTitle(title) }
+			GroupedRows { Divided(content: rows) }
+		}
 	}
 }
 
 private struct UpdateAllValuesRow: View {
-	@Bindable var row: UpdateAllValuesModel.Row
+	let row: UpdateAllValuesModel.Row
 	let last: String?
 
 	var body: some View {
@@ -307,18 +323,63 @@ private struct UpdateAllValuesRow: View {
 				}
 			}
 			Spacer()
-			AmountTextField(field: row.field, takesFocus: false) { _ in }
+			AmountTextField(field: row.field, takesFocus: false, label: "\(row.status.accountName), value today")
 				.frame(width: 130)
-				.disabled(row.skipped)
-				.accessibilityLabel("Value today")
-			Toggle("Skip", isOn: $row.skipped)
-				.toggleStyle(.checkbox).veritasToggle()
-				.accessibilityIdentifier("updateValues.skip.\(row.status.accountId)")
 		}
 		.padding(.horizontal, Spacing.s4)
 		.padding(.vertical, Spacing.s2)
-		.accessibilityElement(children: .contain)
-		.accessibilityIdentifier("updateValues.row.\(row.status.accountId)")
+		.containerIdentifier("updateValues.row.\(row.status.accountId)")
+	}
+}
+
+/// A loan's rate to check: the same as before, a new one, or don't ask again.
+private struct RateCheckRow: View {
+	@Bindable var row: UpdateAllValuesModel.RateRow
+	let words: InterestWords
+	@FocusState private var isFocused: Bool
+
+	private var caption: String? { row.stopsAsking ? InterestWords.wontAsk : row.check.lastChecked.map(words.lastChecked) }
+
+	var body: some View {
+		VStack(alignment: .leading, spacing: Spacing.s2) {
+			fields
+			if let warning = row.rateWarning(words) {
+				WarningLine(warning)
+					.accessibilityIdentifier("updateValues.rateWarning.\(row.id)")
+					.revealsInDialog("updateValues.rateWarning.\(row.id)")
+			}
+		}
+		.padding(.horizontal, Spacing.s4)
+		.padding(.vertical, Spacing.s2)
+		.containerIdentifier("updateValues.row.\(row.id)")
+	}
+
+	private var fields: some View {
+		HStack(spacing: Spacing.s3) {
+			VStack(alignment: .leading, spacing: Spacing.s0) {
+				Text(row.name).font(.text(.body, weight: .medium))
+				if let caption {
+					Text(caption)
+						.font(.text(.caption))
+						.foregroundStyle(.textSecondary)
+				}
+			}
+			Spacer()
+			Group {
+				if let rate = row.check.rateE8 {
+					Toggle(words.still(rate), isOn: $row.isSame)
+						.toggleStyle(.checkbox).veritasToggle()
+						.accessibilityIdentifier("updateValues.still.\(row.id)")
+				}
+				RateField(title: InterestWords.newRate, text: $row.text, prompt: InterestWords.newRate, identifier: "updateValues.rate.\(row.id)", isFocused: $isFocused)
+					.foregroundStyle(row.isSame ? Color.textTertiary : Color.textPrimary)
+			}
+			.disabled(row.stopsAsking)
+			MoreMenu("More for \(row.name)", identifier: "updateValues.more.\(row.id)") {
+				Button(row.stopsAsking ? InterestWords.keepAsking : InterestWords.dontAskAgain) { row.stopsAsking.toggle() }
+			}
+			.labelStyle(.iconOnly)
+		}
 	}
 }
 

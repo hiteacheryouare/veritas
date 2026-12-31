@@ -119,6 +119,20 @@ pub fn create_account(
 	Ok((rows, id))
 }
 
+/// [`create_account`] for one whose interest is on from the start.
+pub fn create_with_rate(
+	data: &BudgetData,
+	new: &NewAccount,
+	rate: &crate::interest::RateEntry,
+	today: CivilDate,
+	now_ms: f64,
+) -> Result<Vec<Row>, CoreError> {
+	let (mut rows, id) = create_account(data, new, today, now_ms)?;
+	let added = crate::writes::applied(data, &rows);
+	rows.extend(crate::interest::start_savings(&added, &id, rate, today)?);
+	Ok(rows)
+}
+
 /// A new account's loan terms, checked. Only a loan kind, which lands in
 /// the sidebar's Loans group, takes them (R-DEBT-1).
 pub fn loan_terms_for(new: &NewAccount) -> Result<Option<veritas_domain::LoanTerms>, CoreError> {
@@ -129,6 +143,42 @@ pub fn loan_terms_for(new: &NewAccount) -> Result<Option<veritas_domain::LoanTer
 		return Err(CoreError::Invalid("Only a loan has loan terms.".to_owned()));
 	}
 	crate::loans::checked_terms(terms).map(Some)
+}
+
+/// Mirrors Actual's `validateAccountName`: trimmed, not blank, and not the
+/// name of another open account. Only `accounts.name` changes; transfer
+/// payees take their name from the account
+/// (desktop-client/src/components/util/accountValidation.ts:4-22,
+/// docs/actual-format.md, account rename). A gift or transit card's name
+/// holds no card number (docs/finance/wallet.md WAL-6.6).
+pub fn rename_account(
+	data: &BudgetData,
+	id: &AccountId,
+	name: &str,
+) -> Result<Vec<Row>, CoreError> {
+	let account = live_account(data, id)?;
+	let name = name.trim();
+	if name.is_empty() {
+		return Err(CoreError::Invalid(
+			"Enter a name for the account.".to_owned(),
+		));
+	}
+	if data.stored_value_card(id).is_some() {
+		crate::wallet::check_name(name)?;
+	}
+	let taken = data
+		.accounts
+		.values()
+		.any(|other| !other.tombstone && other.id != *id && other.name == name);
+	if taken {
+		return Err(CoreError::Invalid(
+			"Another account already has that name. Choose a different one.".to_owned(),
+		));
+	}
+	Ok(vec![Row::Account(Account {
+		name: name.to_owned(),
+		..account.clone()
+	})])
 }
 
 /// Moves an account before `before`, or to the end, among the accounts it is
@@ -177,17 +227,31 @@ pub fn set_off_budget(
 	data: &BudgetData,
 	id: &AccountId,
 	off_budget: bool,
+	interest_category: Option<&CategoryId>,
+	today: CivilDate,
 ) -> Result<Vec<Row>, CoreError> {
 	let account = live_account(data, id)?;
+	crate::wallet::refuse_card(data, id, crate::wallet::STAYS_ON_BUDGET)?;
 	if !off_budget && crate::valuations::has_valuations(data, id) {
 		return Err(CoreError::Invalid(
 			crate::valuations::KEEP_OFF_BUDGET.to_owned(),
 		));
 	}
-	Ok(vec![Row::Account(Account {
+	if account.off_budget != off_budget {
+		crate::interest::refuse_waiting(data, id, today)?;
+	}
+	let mut rows = vec![Row::Account(Account {
 		off_budget,
 		..account.clone()
-	})])
+	})];
+	if account.off_budget && !off_budget {
+		rows.extend(crate::interest::moved_on_budget(
+			data,
+			id,
+			interest_category,
+		)?);
+	}
+	Ok(rows)
 }
 
 pub fn set_account_group(
@@ -345,6 +409,9 @@ pub fn close_account(
 	now_ms: f64,
 ) -> Result<Vec<Row>, CoreError> {
 	let account = live_account(data, id)?;
+	if let Some(card) = data.stored_value_card(id) {
+		return crate::wallet::put_away(data, &card.id, today);
+	}
 	if account.closed {
 		return Err(CoreError::Invalid(
 			"This account is already closed.".to_owned(),
@@ -355,11 +422,14 @@ pub fn close_account(
 		.values()
 		.any(|row| &row.account == id && alive(data, row));
 	if !has_rows {
-		return Ok(vec![Row::Account(Account {
+		let mut rows = vec![Row::Account(Account {
 			tombstone: true,
 			..account.clone()
-		})]);
+		})];
+		rows.extend(crate::wallet::without_faces(data, id));
+		return Ok(rows);
 	}
+	crate::interest::refuse_waiting(data, id, today)?;
 	if crate::valuations::needs_closing_value(data, id)? {
 		return Err(CoreError::Invalid(
 			crate::valuations::CLOSING_VALUE.to_owned(),
@@ -406,9 +476,36 @@ pub fn close_account(
 	Ok(rows)
 }
 
+/// [`close_account`] after the bank's last interest arrived (INT-6.7). The
+/// balance that moves has it.
+pub fn close_with_interest(
+	data: &BudgetData,
+	id: &AccountId,
+	interest: Money,
+	transfer_to: Option<&AccountId>,
+	category: Option<&CategoryId>,
+	today: CivilDate,
+	now_ms: f64,
+) -> Result<Vec<Row>, CoreError> {
+	let mut rows = crate::interest::final_interest(data, id, interest, today, now_ms)?;
+	let earned = crate::writes::applied(data, &rows);
+	rows.extend(close_account(
+		&earned,
+		id,
+		transfer_to,
+		category,
+		today,
+		now_ms,
+	)?);
+	Ok(rows)
+}
+
 /// Reopening writes only `closed = 0` (accounts/app.ts:708-710).
 pub fn reopen_account(data: &BudgetData, id: &AccountId) -> Result<Vec<Row>, CoreError> {
 	let account = live_account(data, id)?;
+	if let Some(card) = data.stored_value_card(id) {
+		return crate::wallet::bring_back(data, &card.id);
+	}
 	if !account.closed {
 		return Err(CoreError::Invalid("This account isn't closed.".to_owned()));
 	}

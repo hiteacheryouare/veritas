@@ -328,7 +328,7 @@ Every decision behind Veritas, so no question gets asked twice. D1–D24 are PLA
 
 ### D65. Editing a bill
 - **Options:** keep Veritas's behavior / match Actual's editor
-- **Decision:** The next date resets only when the bill's date or account changes. Actual's editor resets it on every save (its stored conditions use `acct`/`description` while the server checks `account`), which drops a missed occurrence and undoes a skip; Veritas doesn't copy that. The stored rule is identical either way.
+- **Decision:** The next date resets only when the bill's date or account changes. It also resets when a transfer's closed or deleted other account is replaced. After replacing any closed or deleted account, a past unpaid date turns auto-post off (bills.md BL-6 rule 11). Actual's editor resets it on every save (its stored conditions use `acct`/`description` while the server checks `account`), which drops a missed occurrence and undoes a skip; Veritas doesn't copy that. The stored rule is identical either way.
 - **Date:** 2026-11-12
 
 ### D66. Spent and closed goals
@@ -419,6 +419,7 @@ Every decision behind Veritas, so no question gets asked twice. D1–D24 are PLA
 ### D83. One scale for every currency
 - **Options:** keep the register scale and the budget scale (D63, D74, D77) / one scale, as Actual 26.12 stores it / one scale plus an opt-in one-time "multiply old amounts by 100" fix-up
 - **Decision:** One scale. Actual 26.12 stores every currency at 2 implied decimals and dropped the per-currency scale for budget cells (release note `store-every-currency-at-two-decimals`, `shared/util.ts:416`), and nothing rescales old data. Ryan chose on 2026-12-01: budgets in a currency without 2 places open read-only until the fix lands, then the full one-scale fix. Veritas reads and writes every money integer at 2 implied decimals in every currency: register rows, budget cells, holds, stored goals, Veritas goals, loan funding, rule and schedule amounts, Monte Carlo settings and movement notes (classification.md CLS-12.15 to CLS-12.19). The currency's places decide only how a number is shown (half away from zero) and how digits-only fields read typed digits. Typed text is read as Actual reads it, `Math.round(amount * 100)`. A movement note prints the amount divided by 100 with the currency's places, as `integerToCurrencyWithDecimal` does, so a yen move of 2000000 reads `20,000`. Loan funding writes the principal row's magnitude exactly, with no conversion and no leftover. Removed: the mixed-scale note and `zeroPlaces`, D74's rescaling of dashboard figures (Veritas now equals Actual's cards in every currency), D77's suppression of suggestions and ETAs, the disabled To Budget actions, the funded-principal rounding and the 10^(2 - places) movement-note factor. Old data: Veritas never guesses and never rewrites. A budget that was not created under this rule and holds non-zero budget amounts, holds or goals in a currency without 2 places shows a one-time notice and an audit finding with counts, and the user enters the amounts again, as Actual's release note says (CLS-12.20). Supersedes D63, D74 and D77. One qualification to D82's "a Veritas export still opens in Actual 26.11": after D83 that holds for 2-place budgets, but Actual 26.11 reads a yen, won or rial budget's budget cells, holds and goals 100 times too large, because 26.11 expects the old budget scale. D62 and D78 stand. CLS-12.8 to CLS-12.14 are retired. Ryan ruled on the old-data question on 2026-12-01: the notice and audit finding only, no automatic or opt-in fix-up (FIN-6). The notice's marker is a Veritas-owned meta row, never an Actual table. While the notice stands, the To Budget actions show a preview before writing (TB-2.7). Why: compatibility is the spec, and a stored integer is only right if Actual 26.12 reads it the same way.
+- **Refined 2026-12-29 (Fred, INT-9.2):** the one stored scale stays. Interest we work out in a currency with fewer than 2 places is rounded once to the currency's own smallest unit, so a yen budget is never given 36.64 yen of interest. Figures already stored, typed or imported are not changed, and the reconcile bar shows both decimals when one of them leaves a fraction (CLS-12.3).
 - **Date:** 2026-12-01
 
 ### D84. Actual 26.12 money rules: match Actual
@@ -464,6 +465,68 @@ Ryan, 2026-12-05: Veritas becomes a general-purpose budgeting app with its own i
 - **Options:** keep "Integrity report" (D55) / "Budget check"
 - **Decision:** Ryan approved "Budget check" as the name people see for the invariant audit. Code and contracts keep `IntegrityReport` and `AuditFailed`. Supersedes that part of D55.
 - **Date:** 2026-12-21
+
+### D93. What changes in grievance round 4?
+
+- **Decision (Ryan, 2026-12-25):**
+  - Mo Nee and the Apple Foundation Models plug-in are removed. Magic Money is Connect plus Suggestions, and turning on the AI connection asks for consent first.
+  - Suggestion cards lead with one sentence the core writes, with the before and after figures and the AI's reason below it. Refusals, stale figures and warnings also stay visible. Everything else opens under Details, which starts open for experienced people.
+  - Actual schedules split into bills, paychecks and scheduled transactions. Bills and Paychecks share the Bills page. Scheduled transactions and rules share a new Automations page. A person can re-file any of them.
+  - Reports, Statements, Tax and Wrapped are tabs at the top of the Reports page.
+  - Veritas's own report cards come first, and imported Actual cards keep working. One editor with a live preview covers both.
+  - The forecast no longer suggests or applies budget amounts.
+  - The website sells the app and financial empowerment, never the zero-sum method, and never names a competitor.
+  - Opus 5.5 writes all user-facing copy.
+- **Supersedes:** the on-device assistant parts of D87, D11, R-AI-1, R-FC-3, and R-BILL-5's "income can be a bill".
+
+### D94. How does the Wallet work?
+
+- **Decision (Ryan, 2026-12-26):** docs/finance/wallet.md is the spec.
+  - The Wallet is its own page. Accounts stay in their groups, gift and transit cards get one new sidebar group, and used-up cards leave the sidebar. It ships in the grievance round 4 release.
+  - Credit and debit cards store only the last four digits, the expiry date and the name on the card.
+  - A gift or transit card's number and PIN are encrypted in the budget file under one password per budget. A forgotten password can't be recovered. Balances and history never need it, and neither ever goes into an export.
+  - A picture on a gift or transit card stays out of every export and the AI snapshot, because it can show the number. It stays in the budget file, its backups and its snapshots. A credit or debit card's picture is exported.
+  - The card password needs at least 8 characters, checked when it is set or changed and never when unlocking.
+  - New crates approved: argon2, chacha20poly1305 and zeroize.
+  - Budget follows a card purchase, with a line saying what moved and one undo. A card can use another envelope or turn it off. A shared "Gift cards" envelope is preselected.
+  - Transit counts when loaded by default. Foreign-currency cards are recorded in the budget's currency.
+  - When an account changes so that a credit or debit card can't be on it, the account wins and the card is removed in the same undo step (WAL-1.3b).
+  - A gift card at zero is offered to be put away. Its number and PIN are kept, with an unticked choice to erase them.
+  - Nothing stored may depend on macOS, because Windows, web and mobile versions are planned.
+
+### D95. How do loans, interest and part payments work?
+
+- **Decision (Ryan, 2026-12-26):** docs/finance/loans.md and docs/finance/interest.md are the specs.
+  - A tool people can reuse beats a first-class feature. Loans and interest get no new screens, and someone who pays rent never sees loans or lines.
+  - Part payments, one date's own amount and bills with several lines are general bill tools, for paychecks too. Money coming into the budget gets the same "what was this for" question as money leaving it.
+  - Interest on savings asks first, with Skip, Edit and Add. An account can have it added automatically. A figure the person enters is theirs.
+  - A loan's balance stays the principal, with an estimate of what is owed today beside it. A loan nobody is paying gets its interest added every month without asking, unless interest isn't building. Added loan interest counts in Net Profit.
+  - No interest is tracked for credit cards.
+  - A home with its mortgage is a Net worth card filtered to both, with no link field and no page for a home.
+  - After an Actual export, a partly paid date shows there as paid, and the export review says so.
+  - Adding interest can be undone from the toast. Accounts shows how many accounts have interest waiting. "Update all values" has no Skip. "Are you paying again?" is asked once.
+  - No captions that explain or reassure, and no notes at the foot of a page, beyond the one already there and the unpaid interest line.
+- **Ryan, 2026-12-27:** a row a bill's own rule links clears only the dates its amount covers, oldest first, instead of every missed date. With one date waiting nothing changes. The rule is loans.md LN-5.10. It replaces this record's earlier line that such a row still cleared them all.
+- **Ryan, 2026-12-29:** the unpaid interest in Loan details means everything unpaid just after the last payment, including interest we've already added. We show how much of it is already in the balance.
+- **Ryan, 2026-12-29:** saving a loan's setup redoes our own estimates for past months, amounts and dates, even in a past year. Cleared entries and figures the person typed stay as they are.
+- **Ryan, 2026-12-29:** the person sees each entry's old and new amount and date before saving, and nothing changes until they confirm.
+- **Ryan, 2026-12-29:** Loan details opens by itself after someone adds a loan with a rate, once. It doesn't after an import, or when a rate is added to a loan that was already there.
+- **Ryan, 2026-12-29:** a notice about something the person just did shows ahead of the bill reminder.
+- **What it changes in bills that already work** (follows from the specs. Ryan had these described to him in plain words on 2026-12-27 and raised no objection. On 2026-12-29 he confirmed the three marked confirmed. He has not confirmed the others):
+  - One Mark Paid pays the dates its amount covers, oldest first. It no longer clears every missed date. Confirmed by Ryan, 2026-12-29.
+  - Post Today and Post for a date leave older missed dates waiting. Confirmed by Ryan, 2026-12-29.
+  - A short Mark Paid on money going out starts on "still due".
+  - Deleting a payment brings its date back. Confirmed by Ryan, 2026-12-29.
+  - A late payment dated inside the next date's window moves that date and goes without the schedule id. The payment record links it instead.
+  - A loan bill that has only ever posted as one transfer waits for its first Mark Paid.
+  - Money from a loan can't be newly filed as income.
+- **Supersedes:** docs/finance/bills.md BL-6 rule 8, decided item 1, and examples 4 and 16 as first written.
+
+### D96. Can one button approve several suggestions?
+- **Options:** a click on every change, as D87 has it / one button for a group of budget changes, with a check box on each / one button for a whole reply
+- **Decision:** One button for a group. Two or more clean budget changes for one month from one reply share a card, with a row and a check box for each. The button applies the checked ones, all or none, as one undo step, and says how many. A change with a warning, a moved figure, a name to choose, a refusal, a large amount or an envelope that is already in the group keeps a card of its own, and so does anything that isn't a budget change. Nothing approves a whole reply. The rules are PROP-11 in docs/finance/proposals.md.
+- **Date:** 2026-12-30 (Ryan)
+- **Amends:** D87, decision 2 and "No AI change is applied without a per-change click".
 
 ## Process
 

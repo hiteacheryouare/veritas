@@ -1,6 +1,6 @@
 import XCTest
 
-/// The Import from… screen, the four Settings areas, Import & Export, and the
+/// The first screen, the four Settings areas, Import & Export, and the
 /// explainers the experience setting turns on.
 final class AppPolishJourneyTests: XCTestCase {
 	override func setUp() {
@@ -8,15 +8,17 @@ final class AppPolishJourneyTests: XCTestCase {
 	}
 
 	@MainActor
-	func testWithNoBudgetOpenTheImportFromScreenOffersAFreshBudgetAndEveryImporter() {
+	func testWithNoBudgetOpenTheFirstScreenOffersAFreshBudgetAndEveryImporter() {
 		let app = XCUIApplication.veritas(stub: "empty")
 		XCTAssertTrue(app.screen("importFrom").waitForExistence(timeout: 10))
 		XCTAssertTrue(app.descendants(matching: .any)["importFrom.title"].exists)
-		for tile in ["newBudget", "importFromActual", "importFromYnab", "importAppCsv", "openVeritasBudget"] {
+		for tile in ["newBudget", "importFromActual", "importFromYnab", "importBankFile", "importAppCsv", "openVeritasBudget"] {
 			XCTAssertTrue(app.buttons[tile].exists, tile)
 		}
 		attachScreenshot(of: app, named: "import-from")
-		app.buttons["newBudget"].click()
+		app.buttons["importFromActual"].click()
+		XCTAssertTrue(app.screen("importFrom").exists, "a tile only chooses; Continue goes on")
+		app.startBudget(from: "newBudget")
 		XCTAssertTrue(app.buttons["onboarding.experience.experienced"].waitForExistence(timeout: 10), "a fresh budget opens on the experience question")
 		XCTAssertFalse(app.buttons["onboarding.source.fresh"].exists, "the source question was already answered")
 	}

@@ -22,7 +22,7 @@ struct GoalWordsTests {
 
 	@Test func aGoalBehindSaysWhatItNeedsAsAWarning() {
 		let words = GoalWords(active(pace: .behind(neededMonthly: 41_000)), format: MoneyFormat(), thisMonth: november)
-		#expect(words.note == "Behind, needs $410.00 a month")
+		#expect(words.note == "Not on track, needs $410.00 a month")
 		#expect(words.tone == .low)
 		#expect(words.detail == nil)
 	}
@@ -57,7 +57,7 @@ struct GoalWordsTests {
 		let suggested = GoalWords(active(pace: nil, monthly: 21_429), format: MoneyFormat(), thisMonth: november)
 		#expect(suggested.note == "Budget $214.29 a month")
 		let behind = GoalWords(active(pace: .behind(neededMonthly: 21_429)), format: MoneyFormat(), thisMonth: november)
-		#expect(behind.note == "Behind, needs $214.29 a month")
+		#expect(behind.note == "Not on track, needs $214.29 a month")
 		let stalled = GoalWords(active(pace: .notAdding(neededMonthly: 21_429)), format: MoneyFormat(), thisMonth: november)
 		#expect(stalled.detail == "Budget $214.29 a month")
 	}
@@ -75,7 +75,7 @@ struct GoalWordsTests {
 		let yen = MoneyFormat(currencySymbol: "¥", decimalPlaces: 0)
 		let goal = StubBudget.goal("japan", "Japan trip", target: 60_000_000, available: 23_100_000, date: "2027-03-01", state: .active, monthly: nil, pace: .behind(neededMonthly: 7_380_000))
 		let words = GoalWords(goal, format: yen, thisMonth: november)
-		#expect(words.note == "Behind, needs ¥73,800 a month")
+		#expect(words.note == "Not on track, needs ¥73,800 a month")
 		#expect(words.tone == .low)
 	}
 

@@ -81,8 +81,7 @@ fn parse_items<T>(
 				raw,
 			})
 			.collect()),
-		Ok(_) => Err("rule json must be an array".into()),
-		Err(_) => Err("cannot parse rule json".into()),
+		Ok(_) | Err(_) => Err(String::new()),
 	}
 }
 

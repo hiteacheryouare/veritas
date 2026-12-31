@@ -89,7 +89,7 @@ struct ToBudgetCard: View {
 				})
 			}
 			.accessibilityLabel(accessibilityText)
-			.accessibilityHint("Shows ways to assign it")
+			.accessibilityHint("Shows what you can do with it")
 			.accessibilityIdentifier("budget.toBudget")
 			content
 				.padding(.vertical, dense ? Spacing.s3 : Spacing.s5)
@@ -226,8 +226,8 @@ struct ToBudgetActionsPopover: View {
 		// New Budget's steps, so no button slides under the pointer.
 		ZStack(alignment: .topLeading) {
 			Group {
-				if let action = screen.confirming, let actions = screen.toBudgetActions {
-					ToBudgetConfirm(screen: screen, action: action, plan: action == .assign ? actions.assign : actions.fundGoals, close: close)
+				if let action = screen.confirming, let plan = screen.planToConfirm {
+					ToBudgetConfirm(screen: screen, action: action, plan: plan, close: close)
 				} else if isHolding, let actions = screen.toBudgetActions {
 					HoldPopover(screen: screen, toBudget: actions.hold.defaultAmount, close: close)
 				} else {
@@ -282,7 +282,6 @@ struct ToBudgetActionsPopover: View {
 				if actions.toBudget > 0 {
 					ToBudgetActionRow(
 						title: "Move to an Envelope",
-						subtitle: "Choose an envelope and an amount",
 						isEnabled: !readOnly,
 						id: "toBudget.move",
 						action: moveToCategory
@@ -326,6 +325,7 @@ private struct ToBudgetConfirm: View {
 	let action: BudgetScreenModel.QuickAction
 	let plan: ToBudgetPlanView
 	let close: () -> Void
+	@State private var press = OpeningPress()
 
 	var body: some View {
 		VStack(alignment: .leading, spacing: Spacing.s3) {
@@ -357,8 +357,8 @@ private struct ToBudgetConfirm: View {
 					.buttonStyle(.secondary)
 					.accessibilityIdentifier("toBudget.confirm.back")
 				Button(action == .assign ? "Assign" : "Fund Goals") {
-					close()
-					Task { await screen.confirmQuickAction() }
+					guard !press.isStillArriving() else { return }
+					Task { if await screen.confirmQuickAction() { close() } }
 				}
 				.buttonStyle(.primary)
 				.keyboardShortcut(.defaultAction)
@@ -367,6 +367,11 @@ private struct ToBudgetConfirm: View {
 		}
 		.padding(Spacing.s4)
 		.frame(width: 360)
+		.onAppear { press.shown() }
+		.onChange(of: plan) { _, plan in
+			press.shownAgain()
+			AccessibilityNotification.Announcement(ToBudgetWords.total(plan, format: screen.format)).post()
+		}
 		.containerIdentifier("popover.toBudget.confirm")
 	}
 }
@@ -375,7 +380,7 @@ private struct ToBudgetConfirm: View {
 /// tap away (TB-3.5).
 private struct ToBudgetActionRow: View {
 	let title: String
-	let subtitle: String
+	var subtitle: String?
 	var notes: [String] = []
 	var fills: [ToBudgetFill] = []
 	var format = MoneyFormat()
@@ -392,10 +397,12 @@ private struct ToBudgetActionRow: View {
 						Text(title)
 							.font(.text(.body, weight: .semibold))
 							.foregroundStyle(isEnabled ? .textPrimary : .textTertiary)
-						Text(subtitle)
-							.font(.text(.caption))
-							.foregroundStyle(.textSecondary)
-							.fixedSize(horizontal: false, vertical: true)
+						if let subtitle {
+							Text(subtitle)
+								.font(.text(.caption))
+								.foregroundStyle(.textSecondary)
+								.fixedSize(horizontal: false, vertical: true)
+						}
 						ForEach(notes, id: \.self) { note in
 							Text(note)
 								.font(.text(.caption))

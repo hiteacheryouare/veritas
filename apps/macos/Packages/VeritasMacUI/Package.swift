@@ -21,6 +21,9 @@ let package = Package(
 			resources: [.copy("Resources/BankLogos"), .copy("Resources/AppIcons")]
 		),
 		.target(name: "ObjCExceptions", path: "Tests/ObjCExceptions"),
-		.testTarget(name: "VeritasMacUITests", dependencies: ["VeritasMacUI", "ObjCExceptions"])
+		.testTarget(
+			name: "VeritasMacUITests",
+			dependencies: ["VeritasMacUI", "ObjCExceptions", .product(name: "VeritasTestSupport", package: "VeritasKit")]
+		)
 	]
 )

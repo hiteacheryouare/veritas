@@ -1,26 +1,25 @@
 import XCTest
 
-/// Launch, the empty state, import, then the sidebar and every global shortcut.
+/// Launch, the first screen, import, then the sidebar and every global shortcut.
 final class ShellJourneyTests: XCTestCase {
 	override func setUp() {
 		continueAfterFailure = false
 	}
 
 	@MainActor
-	func testFirstLaunchShowsTheEmptyStateWithImportFromActual() {
+	func testFirstLaunchShowsTheFirstScreenWithImportFromActual() {
 		let app = XCUIApplication.veritas(stub: "empty")
 		XCTAssertTrue(app.screen("importFrom").waitForExistence(timeout: 10))
 		XCTAssertTrue(app.buttons["importFromActual"].isEnabled)
 		XCTAssertFalse(app.sidebar("budget").exists)
-		attachScreenshot(of: app, named: "empty-state")
+		attachScreenshot(of: app, named: "first-screen")
 	}
 
 	@MainActor
 	func testImportThenNavigateWithTheSidebarAndShortcuts() {
 		let app = XCUIApplication.veritas(stub: "empty")
-		let importButton = app.buttons["importFromActual"]
-		XCTAssertTrue(importButton.waitForExistence(timeout: 10))
-		importButton.click()
+		app.startBudget(from: "importFromActual")
+		app.saveNewBudget()
 
 		XCTAssertTrue(app.screen("budget").waitForExistence(timeout: 10))
 		XCTAssertTrue(app.sidebar("account.checking").exists)
@@ -32,7 +31,7 @@ final class ShellJourneyTests: XCTestCase {
 		XCTAssertTrue(registerOpens("Checking", in: app))
 		app.sidebar("reports").click()
 		XCTAssertTrue(app.screen("dashboard").waitForExistence(timeout: 5))
-		app.reportTile("netProfit").click()
+		app.reportRow("netProfit").click()
 		XCTAssertTrue(app.screen("netProfit").waitForExistence(timeout: 5))
 		attachScreenshot(of: app, named: "net-profit")
 		app.sidebar("settings").click()
@@ -40,11 +39,29 @@ final class ShellJourneyTests: XCTestCase {
 		app.typeKey(.escape, modifierFlags: [])
 		XCTAssertTrue(app.screen("settings").waitForDisappearance())
 
-		// Reports opens the dashboard, and ⌘6 opens Forecast.
-		let digits = ["1": "budget", "2": "accounts", "3": "bills", "4": "goals", "5": "dashboard", "6": "forecast"]
+		// The Wallet is second since 51e21d72e. Reports opens the dashboard, and ⌘8 opens Forecast.
+		let digits = ["1": "budget", "2": "wallet", "3": "accounts", "4": "bills", "5": "automations", "6": "goals", "7": "dashboard", "8": "forecast", "9": "magicMoney"]
 		for (digit, screen) in digits.sorted(by: { $0.key < $1.key }) {
 			app.typeKey(digit, modifierFlags: .command)
 			XCTAssertTrue(app.screen(screen).waitForExistence(timeout: 5), "⌘\(digit) → \(screen)")
+		}
+	}
+
+	/// For the pictures: with the list scrolled partway, no row can be read behind Settings or the budget's name.
+	@MainActor
+	func testTheSidebarScrolledPartwayInLightAndDark() {
+		for appearance in ["light", "dark"] {
+			let app = XCUIApplication.veritas(stub: "open", ["-appearance", appearance])
+			XCTAssertTrue(app.screen("budget").waitForExistence(timeout: 10))
+			let list = app.outlines.firstMatch, row = app.sidebar("account.checking")
+			XCTAssertTrue(list.waitForExistence(timeout: 5) && row.exists)
+			let start = row.frame.minY
+			list.scroll(byDeltaX: 0, deltaY: -45)
+			if row.frame.minY == start { list.scroll(byDeltaX: 0, deltaY: 45) }
+			XCTAssertLessThan(row.frame.minY, start, "the list moved up")
+			XCTAssertTrue(app.sidebar("settings").isHittable)
+			attachScreenshot(of: app, named: "sidebar-scrolled-\(appearance)")
+			app.terminate()
 		}
 	}
 
@@ -55,19 +72,22 @@ final class ShellJourneyTests: XCTestCase {
 		app.screen("budget").click()
 
 		let field = app.openPalette()
-		app.typeText("sank\r")
+		app.typeText("sank")
+		attachScreenshot(of: app, named: "palette-over-to-budget")
+		app.typeText("\r")
 		XCTAssertTrue(app.screen("sankey").waitForExistence(timeout: 5))
 		XCTAssertTrue(field.waitForDisappearance())
 
 		app.buttons["toolbar.goToAnything"].click()
 		app.paletteFieldTakingKeys()
-		app.typeText("visa")
-		XCTAssertEqual(field.value as? String, "visa", "Go to Anything takes the keys as it opens")
+		// 24e863847 renamed the stub's Visa account to Credit card.
+		app.typeText("credit")
+		XCTAssertEqual(field.value as? String, "credit", "Go to Anything takes the keys as it opens")
 		attachScreenshot(of: app, named: "palette")
 		app.typeKey(.downArrow, modifierFlags: [])
 		app.typeKey(.upArrow, modifierFlags: [])
 		app.typeKey(.return, modifierFlags: [])
-		XCTAssertTrue(registerOpens("Visa", in: app))
+		XCTAssertTrue(registerOpens("Credit card", in: app))
 
 		app.typeKey("k", modifierFlags: .command)
 		XCTAssertTrue(field.waitForExistence(timeout: 5))
@@ -108,7 +128,7 @@ final class ShellJourneyTests: XCTestCase {
 		app.typeKey("d", modifierFlags: [.command, .shift])
 		XCTAssertNotEqual(denseValue(in: app), before, "the shortcut flips the toggle the More menu shows")
 
-		app.typeKey("3", modifierFlags: .command)
+		app.typeKey("4", modifierFlags: .command)
 		XCTAssertTrue(app.screen("bills").waitForExistence(timeout: 5))
 		XCTAssertFalse(more.exists)
 	}
@@ -144,7 +164,7 @@ final class ShellJourneyTests: XCTestCase {
 
 		app.typeKey("o", modifierFlags: .command)
 		XCTAssertTrue(sheet.waitForExistence(timeout: 5))
-		XCTAssertTrue(sheet.descendants(matching: .any)["openBudget.Stub"].waitForExistence(timeout: 5))
+		XCTAssertTrue(sheet.descendants(matching: .any)["openBudget.Household"].waitForExistence(timeout: 5))
 		XCTAssertFalse(sheet.buttons["openBudget.delete"].exists, "Delete isn't on the sheet itself")
 		sheet.menuButtons["openBudget.more"].click()
 		let delete = app.menuItems["openBudget.delete"]

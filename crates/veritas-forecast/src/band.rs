@@ -46,9 +46,13 @@ impl Band {
 	pub fn label(&self) -> String {
 		let n = self.months;
 		match self.method {
-			BandMethod::Residuals => format!("80% range from {n} past months"),
+			BandMethod::Residuals => format!("8 in 10 one month ahead, from {n} past months"),
 			BandMethod::Range => {
-				format!("Based on {n} months of history, not a statistical range")
+				if n == 1 {
+					"Rough range from 1 month of history".to_owned()
+				} else {
+					format!("Rough range from {n} months of history")
+				}
 			}
 			BandMethod::NoHistory => "No history yet".to_owned(),
 		}
@@ -180,7 +184,7 @@ mod tests {
 		assert_eq!(offsets(&band, 3), (-18236, 9118));
 		assert_eq!(offsets(&band, 4), (-22627, 11314));
 		assert_eq!(offsets(&band, 12), (-51579, 25790));
-		assert_eq!(band.label(), "80% range from 10 past months");
+		assert_eq!(band.label(), "8 in 10 one month ahead, from 10 past months");
 	}
 
 	#[test]
@@ -188,10 +192,7 @@ mod tests {
 		let band = Band::from_residuals(vec![1, 2], &[-1000, 0, 2000]).unwrap();
 		assert_eq!(band.method, BandMethod::Range);
 		assert_eq!(offsets(&band, 1), (-1000, 2000));
-		assert_eq!(
-			band.label(),
-			"Based on 3 months of history, not a statistical range"
-		);
+		assert_eq!(band.label(), "Rough range from 3 months of history");
 	}
 
 	/// FC-4.2 step 5's BM examples: the band at each projected month is

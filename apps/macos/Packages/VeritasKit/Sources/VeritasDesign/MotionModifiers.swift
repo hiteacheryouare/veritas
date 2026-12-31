@@ -100,6 +100,9 @@ public extension MotionTransition {
 	/// Content replacing a spinner, or a sheet's step replacing the last.
 	static let fade = MotionTransition("fade", insertion: Side(.fast), removal: Side(.leave))
 
+	/// A control that shows only under the pointer.
+	static let instant = MotionTransition("instant", insertion: Side(.instant), removal: Side(.leave))
+
 	/// The Settings backdrop: it darkens in and out on the overlay curve.
 	static let scrim = MotionTransition("scrim", insertion: Side(.overlay), removal: Side(.overlay))
 
@@ -127,7 +130,7 @@ public extension MotionTransition {
 	/// Goal reached: the check grows from 60% as it fades in.
 	static let grow = MotionTransition("grow", insertion: Side(.sheet, scale: 0.6), removal: Side(.leave))
 
-	static let all: [MotionTransition] = [.page, .push, .pop, .reveal, .rise, .fade, .scrim, .dialog, .turnForward, .turnBack, .grow]
+	static let all: [MotionTransition] = [.page, .push, .pop, .reveal, .rise, .fade, .instant, .scrim, .dialog, .turnForward, .turnBack, .grow]
 }
 
 // MARK: Running a change
@@ -149,22 +152,11 @@ public extension Motion {
 	@MainActor static func perform<Result>(
 		_ motion: Motion,
 		completionCriteria: AnimationCompletionCriteria = .logicallyComplete,
+		reduceMotion: Bool = systemReducesMotion,
 		_ body: () throws -> Result,
 		completion: @escaping () -> Void
 	) rethrows -> Result {
-		try withAnimation(motion.animation(reduceMotion: systemReducesMotion), completionCriteria: completionCriteria, body, completion: completion)
-	}
-
-	/// `perform` for a change AppKit animates on its own, such as a split view's
-	/// sidebar showing or hiding. Where `perform` would make the change without
-	/// animation, this makes it with a zero-length one: AppKit makes room for a
-	/// sidebar that shows without animation by widening the window.
-	@MainActor static func performInAppKit<Result>(_ motion: Motion, _ body: () throws -> Result) rethrows -> Result {
-		try withAnimation(appKitAnimation(motion, reduceMotion: systemReducesMotion), body)
-	}
-
-	internal static func appKitAnimation(_ motion: Motion, reduceMotion: Bool) -> Animation {
-		motion.animation(reduceMotion: reduceMotion) ?? .linear(duration: 0)
+		try withAnimation(motion.animation(reduceMotion: reduceMotion), completionCriteria: completionCriteria, body, completion: completion)
 	}
 }
 

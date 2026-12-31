@@ -14,6 +14,8 @@
 
 #[path = "support/children.rs"]
 mod children;
+#[path = "support/closing.rs"]
+mod closing;
 
 use std::collections::BTreeMap;
 use std::future::Future;
@@ -132,12 +134,12 @@ fn account(name: &str, kind: NewAccountKind, starting_balance: i64) -> NewAccoun
 		kind,
 		starting_balance,
 		loan: None,
+		savings_rate: None,
 	}
 }
 
-/// A budget made in the app. Its starting balances are dated by the core's
-/// own clock, so the journey's "today" is that date: whatever day the test
-/// runs on, every entry lands on or before it.
+/// A budget made in the app, and the date of its starting balances, which is
+/// the journey's "today".
 fn create(scratch: &Scratch, accounts: Vec<NewAccount>) -> (Arc<Session>, String) {
 	let session = block_on(Session::create_budget(
 		"Household".to_owned(),
@@ -148,6 +150,7 @@ fn create(scratch: &Scratch, accounts: Vec<NewAccount>) -> (Arc<Session>, String
 			hsa: false,
 			accounts,
 		},
+		"2026-11-13".to_owned(),
 		CancelToken::new(),
 	))
 	.unwrap();
@@ -291,7 +294,12 @@ fn every_row(session: &Session) -> Vec<RegisterRow> {
 }
 
 fn export(session: &Session, zip: &Path) {
-	block_on(session.export_actual_zip(zip.display().to_string(), CancelToken::new())).unwrap();
+	block_on(session.export_actual_zip(
+		zip.display().to_string(),
+		veritas_ffi::ActualExportOptions::default(),
+		CancelToken::new(),
+	))
+	.unwrap();
 }
 
 fn oracle() -> Option<PathBuf> {
@@ -688,11 +696,7 @@ fn a_goal_closed_this_year_keeps_its_transactions_and_still_shows_in_last_years_
 		.to_budget;
 	perform(
 		&session,
-		Command::CloseGoal {
-			goal_id: laptop.id.clone(),
-			release_to_category_id: None,
-			also_move_later: false,
-		},
+		closing::close_goal(&session, today, &laptop.id, None, false),
 	);
 	assert_eq!(
 		every_row(&session),
@@ -771,6 +775,7 @@ fn a_scripted_session_of_every_kind_of_edit_reads_back_in_actual() {
 	let session = block_on(Session::import_actual_zip(
 		fixture("all-features"),
 		scratch.budget(),
+		TODAY.to_owned(),
 		CancelToken::new(),
 	))
 	.unwrap();
@@ -812,7 +817,7 @@ fn a_scripted_session_of_every_kind_of_edit_reads_back_in_actual() {
 		Command::CreateAccount {
 			account: NewAccount {
 				loan: Some(veritas_ffi::LoanTerms {
-					rate_bps: Some(650),
+					rate_e8: Some(6_500_000),
 					payment: Some(40_000),
 					payment_day: Some(5),
 					lender: Some("Credit union".to_owned()),
@@ -849,6 +854,7 @@ fn a_scripted_session_of_every_kind_of_edit_reads_back_in_actual() {
 				notes: None,
 				cleared: true,
 				fund_principal: false,
+				sides: Vec::new(),
 			},
 		})
 		.unwrap()
@@ -887,6 +893,10 @@ fn a_scripted_session_of_every_kind_of_edit_reads_back_in_actual() {
 				category_id: Some(household.to_owned()),
 				auto_post: false,
 				extras: None,
+				filed_as: None,
+				icon: None,
+				lines: None,
+				parties: None,
 			},
 		},
 	);
@@ -928,11 +938,13 @@ fn a_scripted_session_of_every_kind_of_edit_reads_back_in_actual() {
 	);
 	perform(
 		&session,
-		Command::CloseGoal {
-			goal_id: bike.id.clone(),
-			release_to_category_id: Some(groceries.to_owned()),
-			also_move_later: false,
-		},
+		closing::close_goal(
+			&session,
+			"2026-11-13",
+			&bike.id,
+			Some(groceries.to_owned()),
+			false,
+		),
 	);
 
 	let mut report = block_on(session.custom_report(
@@ -1038,6 +1050,7 @@ fn a_newer_veritas_file_opened_through_the_api_refuses_every_edit_and_is_never_w
 	let session = block_on(Session::import_actual_zip(
 		fixture("small"),
 		scratch.budget(),
+		TODAY.to_owned(),
 		CancelToken::new(),
 	))
 	.unwrap();
@@ -1050,7 +1063,12 @@ fn a_newer_veritas_file_opened_through_the_api_refuses_every_edit_and_is_never_w
 	let before = std::fs::read(&db).unwrap();
 
 	let session = children::while_no_child_starts(|| {
-		block_on(Session::open(scratch.budget(), CancelToken::new())).unwrap()
+		block_on(Session::open(
+			scratch.budget(),
+			TODAY.to_owned(),
+			CancelToken::new(),
+		))
+		.unwrap()
 	});
 	assert_eq!(
 		session.state().unwrap().read_only,
@@ -1175,7 +1193,12 @@ fn a_backup_is_a_file_actual_opens_and_a_removed_folder_never_blocks_editing() {
 		failed.file.is_none() && failed.document.is_none(),
 		"{failed:?}"
 	);
-	assert!(failed.problem.unwrap().contains("isn't available"));
+	assert!(
+		failed
+			.problem
+			.unwrap()
+			.contains("we can't find the backup folder")
+	);
 	add(
 		&session,
 		draft(
@@ -1200,7 +1223,12 @@ fn a_backup_is_a_file_actual_opens_and_a_removed_folder_never_blocks_editing() {
 	assert_eq!(spent(&session), -8_123);
 	session.close().unwrap();
 	let reopened = children::while_no_child_starts(|| {
-		block_on(Session::open(scratch.budget(), CancelToken::new())).unwrap()
+		block_on(Session::open(
+			scratch.budget(),
+			"2026-11-13".to_owned(),
+			CancelToken::new(),
+		))
+		.unwrap()
 	});
 	reopened
 		.budget_month(month(today), today.to_owned())
@@ -1229,6 +1257,7 @@ fn import_all_features(scratch: &Scratch, today: &str) -> Arc<Session> {
 	let session = block_on(Session::import_actual_zip(
 		fixture("all-features"),
 		scratch.budget(),
+		today.to_owned(),
 		CancelToken::new(),
 	))
 	.unwrap();
@@ -1292,38 +1321,6 @@ fn moving_a_categorys_history_snapshots_the_budget_first() {
 	let snapshot = assert_snapshotted_first(&session, &before);
 	session.restore_snapshot(snapshot).unwrap();
 	assert_eq!(every_row(&session), rows);
-}
-
-#[test]
-fn applying_next_months_suggestions_snapshots_the_budget_first() {
-	const TODAY: &str = "2026-11-13";
-	let scratch = Scratch::new("apply-suggestions");
-	let session = import_all_features(&scratch, TODAY);
-	let cells = |session: &Session| -> Vec<(String, i64)> {
-		(0..3)
-			.map(|ahead| months_after(month(TODAY), ahead))
-			.flat_map(|m| session.budget_month(m, TODAY.to_owned()).unwrap().groups)
-			.flat_map(|g| g.envelopes)
-			.map(|e| (e.id, e.budgeted))
-			.collect()
-	};
-	let budgeted = cells(&session);
-	let before = bulk_snapshots(&session);
-
-	perform(
-		&session,
-		Command::ApplySuggestions {
-			today: TODAY.to_owned(),
-		},
-	);
-	assert_ne!(
-		cells(&session),
-		budgeted,
-		"the suggestions changed the budget"
-	);
-	let snapshot = assert_snapshotted_first(&session, &before);
-	session.restore_snapshot(snapshot).unwrap();
-	assert_eq!(cells(&session), budgeted);
 }
 
 #[test]
@@ -1401,7 +1398,7 @@ fn deleting_a_dashboard_snapshots_the_budget_first() {
 	let scratch = Scratch::new("delete-dashboard");
 	let session = import_all_features(&scratch, TODAY);
 	let pages = |session: &Session| {
-		block_on(session.dashboards(TODAY.to_owned(), CancelToken::new()))
+		block_on(session.dashboards(TODAY.to_owned(), 1, CancelToken::new()))
 			.unwrap()
 			.into_iter()
 			.map(|page| {
@@ -1485,11 +1482,7 @@ fn closing_a_goal_and_moving_its_later_budget_snapshots_the_budget_first() {
 
 	perform(
 		&session,
-		Command::CloseGoal {
-			goal_id: kayak.id.clone(),
-			release_to_category_id: None,
-			also_move_later: true,
-		},
+		closing::close_goal(&session, "2026-11-13", &kayak.id, None, true),
 	);
 	assert_ne!(cells(&session), budgeted, "the later months' budget moved");
 	let snapshot = assert_snapshotted_first(&session, &before);

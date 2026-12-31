@@ -2,19 +2,8 @@ import Foundation
 import VeritasCore
 import VeritasKit
 
-/// Test queries that don't exercise AI-6.17 let every question through.
-extension ReadOnlyBudgetQueries {
-	func periodGuard(question: String) async throws -> PeriodGuard { .clear }
-	func assistantRoute(question: String, today: String) async throws -> AssistantRoute { .unrouted }
-	func readOnlyKind() async throws -> ReadOnlyKind? { nil }
-	func upcoming(days: UInt32, today: String) async throws -> [UpcomingBill] { [] }
-	func bills(today: String) async throws -> [BillSummary] { [] }
-}
-
 /// No-op settings calls for test sessions that don't exercise them.
 extension BudgetSession {
-	func periodGuard(question: String) async throws -> PeriodGuard { .clear }
-	func assistantRoute(question: String, today: String) async throws -> AssistantRoute { .unrouted }
 	func backupStatus() async throws -> BackupStatus { .none }
 	func setBackupFolder(_ folder: URL?) async throws {}
 	func backUpNow(today: String) async throws {}
@@ -45,7 +34,7 @@ extension BudgetSession {
 	func csvMappingsUnreadable() async throws -> Bool { false }
 	func discardUnreadableCsvMappings() async throws {}
 	func exportJson() async throws -> ExportedFile { throw FfiError.Cancelled }
-	func exportCsv() async throws -> ExportedFile { throw FfiError.Cancelled }
+	func exportCsv(today: String) async throws -> ExportedFile { throw FfiError.Cancelled }
 	func exportYnabCsv(today: String) async throws -> ExportedFile { throw FfiError.Cancelled }
 	func exportOfx(now: Int64) async throws -> ExportedFile { throw FfiError.Cancelled }
 	func migrationSuggestions(today: String, accountTypes: [PendingAccountType]) async throws -> [MigrationSuggestion] { [] }
@@ -67,17 +56,20 @@ extension BudgetSession {
 	func dismissOldScaleNotice() async throws {}
 	func setMigrationDismissed(_ key: String, dismissed: Bool) async throws {}
 	func goals(today: String) async throws -> GoalList { GoalList(goals: [], oldScaleNotice: nil) }
-	func goalClosePreview(_ goalID: String, releaseTo: String?, today: String) async throws -> GoalClosePreview {
-		GoalClosePreview(leftover: 0, laterBudget: [], destinationAvailableAfter: 0)
+	func closePreview(_ categoryID: String, rows: [SplitDraft], moveLaterTo: BudgetPlace?, today: String) async throws -> ClosePreview {
+		ClosePreview(
+			split: SplitPreview(balance: 0, unassigned: 0, rows: [], ready: true), laterBudget: [], laterTotal: 0,
+			laterDefault: BudgetPlace(categoryId: nil), belowZero: nil, schedules: [], rules: [], holdsNothing: true
+		)
 	}
+	func coverPreview(_ categoryID: String, month: Month, rows: [SplitDraft], today: String) async throws -> CoverPreview {
+		CoverPreview(split: SplitPreview(balance: 0, unassigned: 0, rows: [], ready: true), laterShortfall: nil)
+	}
+	func archivedBalances(today: String) async throws -> [ArchivedBalance] { [] }
 	func categoryHistory(_ categoryID: String) async throws -> CategoryHistory {
 		CategoryHistory(transactions: 0, budgetedMonths: 0, taxBucket: nil)
 	}
 	func netProfit(first: Month, last: Month) async throws -> NetProfitReport { throw FfiError.Cancelled }
-	func netProfitPeriod(first: String, last: String) async throws -> NetProfitPeriod { throw FfiError.Cancelled }
-	func budgetHabits(today: String) async throws -> BudgetHabits { throw FfiError.Cancelled }
-	func adviceFigures(today: String) async throws -> AdviceFigures { throw FfiError.Cancelled }
-	func spendingByCategory(first: String, last: String) async throws -> CategoryBreakdown { throw FfiError.Cancelled }
 	func netWorth(first: Month, last: Month) async throws -> [NetWorthMonth] { [] }
 	func cashFlow(first: Month, last: Month) async throws -> [CashFlowColumn] { [] }
 	func cashFlowStatement(first: String, last: String) async throws -> CashFlowColumn { throw FfiError.Cancelled }
@@ -86,9 +78,10 @@ extension BudgetSession {
 	func customReports() async throws -> [CustomReportItem] { [] }
 	func customReport(_ id: String, today: String) async throws -> CustomReportView { throw FfiError.Cancelled }
 	func previewCustomReport(_ settings: CustomReportSettings, today: String) async throws -> CustomReportView { throw FfiError.Cancelled }
-	func dashboards(today: String) async throws -> [DashboardPage] { [] }
+	func dashboards(today: String, fiscalYearStart: Int) async throws -> [DashboardPage] { [] }
 	var canEditDashboards: Bool { false }
 	func accounts() async throws -> AccountList { AccountList(accounts: [], groups: []) }
+	func accountTotals(today: String) async throws -> AccountTotals { AccountTotals(onBudget: 0, offBudget: 0, netWorth: 0, gap: nil) }
 	func register(_ scope: RegisterScope, filter: RegisterFilter, sort: RegisterSort, offset: UInt64, limit: UInt64) async throws -> RegisterPage { RegisterPage(total: 0, rows: []) }
 	func registerTotals(_ scope: RegisterScope, filter: RegisterFilter) async throws -> RegisterTotals { RegisterTotals(balance: 0, cleared: 0, uncleared: 0, filtered: nil) }
 	func registerRow(_ id: String) async throws -> RegisterRow { throw FfiError.NotFound(entity: "transaction", id: id) }
@@ -96,7 +89,7 @@ extension BudgetSession {
 	func payees() async throws -> [PayeeDetail] { [] }
 	func payeeMemory(_ payeeID: String) async throws -> PayeeMemory? { nil }
 	func reconciliation(_ accountID: String, statementBalance: Int64) async throws -> Reconciliation { Reconciliation(cleared: 0, difference: statementBalance, offersAdjustment: true) }
-	func dashboardSheets(today: String) async throws -> [DashboardSheet] { try await dashboards(today: today).map(DashboardSheet.init) }
+	func dashboardSheets(today: String) async throws -> [DashboardSheet] { try await dashboards(today: today, fiscalYearStart: 1).map(DashboardSheet.init) }
 	func addWidget(page: String, kind: WidgetKind, x: Int64, y: Int64, width: Int64, height: Int64, config: WidgetConfig) async throws -> String { "" }
 	func removeWidget(_ id: String) async throws {}
 	func setWidgetConfig(_ id: String, _ config: WidgetConfig) async throws {}
@@ -121,7 +114,6 @@ extension BudgetSession {
 	func ownersEquity(first: String, last: String) async throws -> OwnersEquity { throw FfiError.Invalid(message: "no owner's equity in this fake") }
 	func taxSummary(year: Int32) async throws -> TaxSummary { throw FfiError.Invalid(message: "no tax summary in this fake") }
 	func forecast(today: String, scenarioIDs: [String]) async throws -> Forecast { throw FfiError.Invalid(message: "no forecast in this fake") }
-	func budgetSuggestions(today: String) async throws -> SuggestionList { throw FfiError.Invalid(message: "no suggestions in this fake") }
 	func scenarios(today: String) async throws -> [ScenarioSummary] { [] }
 	func createScenario(named name: String, firstEvent: ScenarioChange?, today: String) async throws -> String { "" }
 	var canPlanTransfers: Bool { false }
@@ -138,11 +130,23 @@ extension BudgetSession {
 	func setLoanTerms(_ accountID: String, _ terms: LoanTerms) async throws {}
 	func createAccount(_ account: NewAccount, loan: LoanTerms?) async throws -> String { "" }
 	func loanPaymentDefaults(_ loanAccountID: String, today: String) async throws -> LoanPaymentDefaults { LoanPaymentDefaults.filled() }
-	func loanPaymentPreview(_ loanAccountID: String, date: String, total: Int64, interest: Int64, escrow: Int64, fees: Int64) async throws -> LoanPaymentPreview {
-		throw FfiError.Cancelled
-	}
-	func recordLoanPayment(_ payment: LoanPaymentDraft) async throws {}
+	func loanPaymentPreview(_ payment: LoanPaymentDraft) async throws -> LoanPaymentPreview { throw FfiError.Cancelled }
+	func transferQuestion(from: String, to: String, categoryID: String?, isTransfer: Bool) async throws -> TransferQuestion? { nil }
+	func linkingQuestion(_ transactionIDs: [String]) async throws -> TransferQuestion? { nil }
+	func billPaymentPreview(_ payment: BillPayment, today: String) async throws -> BillPaymentPreview { throw FfiError.Cancelled }
+	func billForm(_ billID: String?, _ bill: BillDraft, today: String) async throws -> BillForm { throw FfiError.Cancelled }
+	func recordLoanPayment(_ payment: LoanPaymentDraft) async throws -> InterestEffect? { nil }
 	func evaluateRate(_ text: String, style: NumberStyle) async throws -> Int64 { 0 }
+}
+
+extension BillForm {
+	/// A bill the core has nothing to say about.
+	static func quiet(for bill: BillDraft, loan: BillLoan? = nil) -> BillForm {
+		BillForm(
+			filing: bill.filedAs ?? .bill, filings: [.bill, .scheduled], parties: bill.parties ?? BillParties(happens: .paySomeone, from: nil, to: nil),
+			envelopes: .all, dropsEnvelope: false, receives: false, loan: loan, adds: 0, split: nil
+		)
+	}
 }
 
 extension LoanPaymentDefaults {

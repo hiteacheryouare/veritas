@@ -4,19 +4,28 @@
 //! a new working copy. File coordination, bookmarks and the swap itself stay
 //! in the shell.
 
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 use veritas_actual::{
-	Access as StoreAccess, AuditReport, DocumentExport, DocumentImport, ExportOutcome, LoadReport,
-	Loaded,
+	Access as StoreAccess, ActualAdditions, AuditReport, DocumentExport, DocumentImport,
+	ExportOutcome, LoadReport, Loaded,
 };
-use veritas_domain::{CivilDate, CoreError, NewBudget, ReadOnlyReason};
-use veritas_store::{Checked, DocumentHeader, LATEST_SCHEMA, OriginFile, WorkingCopy};
+use veritas_domain::{
+	BudgetData, CardField, CardId, CardVault, Change, CivilDate, CoreError, NewBudget,
+	ReadOnlyReason, SealedField, SecretChange, Store as _, StoreTransaction as _,
+};
+use veritas_store::{Checked, DocumentHeader, OriginFile, WorkingCopy};
 
 use crate::cancel::CancelToken;
-use crate::fsio::io_error;
+use crate::from_actual::{FromActual, apply_actual_edits};
+use crate::fsio::{budget_error, io_error};
 use crate::session::{Backend, DB_FILE, METADATA_FILE, Session, SessionOptions, build_aside};
 use crate::snapshot::{SNAPSHOTS_DIR, SnapshotReason, take_snapshot};
+use crate::wallet::card_row_edits;
+
+/// The self-check found the export and the budget different.
+pub(crate) const EXPORT_MISMATCH: &str = "The export didn't match the budget, so we didn't save the file. Budget › Check Budget for Problems… may find the cause.";
 
 impl Backend for WorkingCopy {
 	fn open(db: &Path, access: StoreAccess) -> Result<Self, CoreError> {
@@ -76,20 +85,26 @@ impl Backend for WorkingCopy {
 	}
 
 	/// Export by replay with its self-check (D85 section 3). It reads the
-	/// working copy itself, so it needs neither the snapshot nor the
-	/// binding's metadata.json: the origin's metadata goes into the zip.
+	/// working copy itself, so it doesn't need the snapshot. The origin's
+	/// metadata goes into the zip, under the name the budget has now.
 	fn export_actual_zip(
 		&self,
 		_snapshot: Option<&Path>,
-		_metadata: &Path,
+		metadata: &Path,
 		to: &Path,
+		choices: &ActualExportChoices,
+		today: CivilDate,
 	) -> Result<ExportOutcome, CoreError> {
-		match veritas_actual::export_document_to_actual_zip(self, to)? {
+		let name = metadata
+			.parent()
+			.map(crate::session::budget_name)
+			.transpose()?
+			.flatten();
+		let additions = additions(&WorkingCopy::load(self)?, choices, name, today);
+		match veritas_actual::export_document_to_actual_zip_with(self, to, &additions)? {
 			DocumentExport::Exported(report) => Ok(ExportOutcome::Exported(report)),
 			DocumentExport::Refused(report) => Ok(ExportOutcome::Refused(report)),
-			DocumentExport::Mismatch { entity } => Err(CoreError::Invalid(format!(
-				"The export read back differently from the budget at {entity}, so nothing was written."
-			))),
+			DocumentExport::Mismatch { .. } => Err(CoreError::Invalid(EXPORT_MISMATCH.to_owned())),
 		}
 	}
 
@@ -98,14 +113,42 @@ impl Backend for WorkingCopy {
 		write_metadata(&copy, dir, None)
 	}
 
-	fn import_actual_zip(zip: &Path, dir: &Path, today: CivilDate) -> Result<(), CoreError> {
-		std::fs::create_dir(dir).map_err(io_error("create", dir))?;
+	fn import_actual_zip(
+		zip: &Path,
+		dir: &Path,
+		today: CivilDate,
+	) -> Result<FromActual, CoreError> {
+		std::fs::create_dir(dir).map_err(budget_error("import"))?;
 		match veritas_actual::import_actual_zip_as_document(zip, &dir.join(DB_FILE), today)? {
-			DocumentImport::Imported(imported) => write_metadata(&imported.working_copy, dir, None),
+			DocumentImport::Imported(mut imported) => {
+				let (rows, edits) = apply_actual_edits(&imported.data, &imported.marks, today)?;
+				if !rows.is_empty() {
+					let mut tx = imported.working_copy.begin()?;
+					for row in rows {
+						let change = Change::put(&imported.data, row);
+						tx.apply(&change)?;
+						change.apply(&mut imported.data);
+					}
+					tx.commit()?;
+				}
+				write_metadata(&imported.working_copy, dir, None)?;
+				// Advice about a budget that is already written.
+				let card_rows = card_row_edits(&imported.data, &imported.dropped_set_asides, today)
+					.unwrap_or_default();
+				Ok(FromActual { edits, card_rows })
+			}
 			DocumentImport::Refused(report) => Err(CoreError::AuditFailed {
 				violations: report.violations.len(),
 			}),
 		}
+	}
+
+	fn actual_origin(&self) -> Result<Option<Vec<u8>>, CoreError> {
+		veritas_actual::origin_zip(self)
+	}
+
+	fn declined_note_lines(&self) -> Result<BTreeSet<String>, CoreError> {
+		veritas_actual::declined_note_lines(self)
 	}
 
 	/// A writer connection replays what a killed writer left in the WAL.
@@ -128,6 +171,69 @@ impl Backend for WorkingCopy {
 	) -> Result<Option<DocumentHeader>, CoreError> {
 		veritas_store::write_document(self, dest, device).map(Some)
 	}
+
+	fn card_vault(&self) -> Result<Option<CardVault>, CoreError> {
+		WorkingCopy::card_vault(self)
+	}
+
+	fn card_secret(
+		&self,
+		card: &CardId,
+		field: CardField,
+	) -> Result<Option<SealedField>, CoreError> {
+		WorkingCopy::card_secret(self, card, field)
+	}
+
+	fn saved_card_fields(&self) -> Result<BTreeSet<(CardId, CardField)>, CoreError> {
+		WorkingCopy::saved_card_fields(self)
+	}
+
+	fn replace_card_vault(
+		&mut self,
+		expected: Option<&CardVault>,
+		new: &CardVault,
+		resealed: &[SecretChange],
+	) -> Result<(), CoreError> {
+		WorkingCopy::replace_card_vault(self, expected, new, resealed)
+	}
+
+	fn erase_card_vault(&mut self) -> Result<(), CoreError> {
+		WorkingCopy::erase_card_vault(self)
+	}
+
+	fn empty_log(&self) -> Result<bool, CoreError> {
+		WorkingCopy::empty_log(self)
+	}
+}
+
+/// What the person chose for one Actual export, and how this app writes
+/// dates, for a budget Actual has no date settings for.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ActualExportChoices {
+	/// Add the `Veritas:` note lines. Off for a backup, which nobody reviews.
+	pub note_lines: bool,
+	pub date_format: Option<String>,
+	pub first_day_of_week: Option<String>,
+}
+
+pub(crate) fn additions(
+	data: &BudgetData,
+	choices: &ActualExportChoices,
+	budget_name: Option<String>,
+	today: CivilDate,
+) -> ActualAdditions {
+	ActualAdditions {
+		note_lines: if choices.note_lines {
+			veritas_providers::note_lines(data, today)
+		} else {
+			BTreeMap::new()
+		},
+		schedule_names: veritas_providers::schedule_names(data).filled,
+		budget_name,
+		date_format: choices.date_format.clone(),
+		first_day_of_week: choices.first_day_of_week.clone(),
+		loan_rates_bps: veritas_providers::loan_rates_in_bps(data, today),
+	}
 }
 
 /// The binding folder's metadata.json: the origin's, which holds Actual's
@@ -138,7 +244,7 @@ fn write_metadata(copy: &WorkingCopy, dir: &Path, name: Option<&str>) -> Result<
 		.origin(OriginFile::Metadata)?
 		.ok_or_else(|| CoreError::Internal("the budget has no Actual metadata.json".to_owned()))?;
 	let path = dir.join(METADATA_FILE);
-	std::fs::write(&path, metadata).map_err(io_error("write", &path))?;
+	std::fs::write(&path, metadata).map_err(io_error("save", &path))?;
 	if let Some(name) = name {
 		veritas_actual::set_budget_name(&path, name)?;
 	}
@@ -202,11 +308,10 @@ impl Session<WorkingCopy> {
 		cancel: &CancelToken,
 	) -> Result<Self, CoreError> {
 		build_aside(dir, "loading", cancel, |inner| {
-			std::fs::create_dir(inner).map_err(io_error("create", inner))?;
+			std::fs::create_dir(inner).map_err(budget_error("open"))?;
 			match veritas_store::load_document(document, &inner.join(DB_FILE))? {
 				Checked::Valid(loaded) => {
-					if options.forced_read_only.is_none()
-						&& loaded.header.schema_version < LATEST_SCHEMA
+					if options.forced_read_only.is_none() && WorkingCopy::needs_migration(document)?
 					{
 						take_snapshot(
 							document,

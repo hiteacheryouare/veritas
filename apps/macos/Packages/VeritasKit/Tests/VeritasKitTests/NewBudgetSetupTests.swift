@@ -100,7 +100,7 @@ struct NewBudgetSetupTests {
 		setup.addAccount()
 		setup.accounts[4].balance = "100"
 		#expect(await setup.budget() == nil)
-		#expect(setup.accounts[4].problem == "Name this account.")
+		#expect(setup.accounts[4].problem == "Enter a name for the account.")
 	}
 
 	@Test func aBalanceTheCoreCantReadShowsTheCoresMessageOnItsRow() async {
@@ -128,7 +128,7 @@ struct NewBudgetSetupTests {
 		let budget = NewBudget(name: "Household", currencyCode: "USD", numberStyle: .commaDot, accounts: [], hasRetirementPlan: false, hasHealthSavingsAccount: false)
 		await model.createBudget(budget)
 		#expect(model.phase == .empty)
-		#expect(model.alert?.title == "Couldn't create the budget")
+		#expect(model.alert?.title == "We couldn't create the budget")
 		await model.retryFailedAction()
 		#expect(model.phase == .open)
 		#expect(Set(library.createDirectories).count == 1)
@@ -146,10 +146,6 @@ final class SetupLibrary: BudgetLibrary, @unchecked Sendable {
 
 	func open(document: URL) async throws -> any BudgetSession {
 		throw FfiError.NotFound(entity: "budget", id: document.lastPathComponent)
-	}
-
-	func importActualZip(_ zip: URL, saveAs document: URL) async throws -> any BudgetSession {
-		throw FfiError.NotAnActualBudget(message: "Not used here.")
 	}
 
 	func createBudget(_ budget: NewBudget, saveAs document: URL) async throws -> any BudgetSession {
@@ -183,7 +179,7 @@ private final class SetupSession: BudgetSession {
 	func undo() async throws {}
 	func redo() async throws {}
 	func maintain() async throws {}
-	func exportActualZip(to destination: URL) async throws -> [AuditFinding] { [] }
+	func exportActualZip(to destination: URL, options: ActualExportOptions) async throws -> [AuditFinding] { [] }
 	func observeChanges(_ changed: @escaping @Sendable () -> Void) async throws {}
 	func close() async {}
 }

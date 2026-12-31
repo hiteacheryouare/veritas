@@ -2,11 +2,12 @@ import Foundation
 import Testing
 import VeritasCore
 import VeritasKit
+import VeritasTestSupport
 @testable import VeritasMacUI
 
 struct BookmarkedBudgetSettingsTests {
 	@Test func forgettingABudgetDropsItsSettingsAndLeavesAnotherBudgetsAlone() throws {
-		let suite = "veritas-settings-\(UUID().uuidString)"
+		let suite = TestDefaults.suite("veritas-settings")
 		let defaults = try #require(UserDefaults(suiteName: suite))
 		defer { defaults.removePersistentDomain(forName: suite) }
 		let settings = BookmarkedBudgetSettings(defaults: defaults)
@@ -18,20 +19,23 @@ struct BookmarkedBudgetSettingsTests {
 			settings.setCollapsedGroups(["housing"], for: budget)
 			settings.setPins([.goal(id: "g")], for: budget)
 			settings.setStatementPacket(packet, for: budget, year: 2026)
+			settings.setMovedIntoFile(MovedIntoFile(years: [2025], pins: [.goal(id: "g")], generations: ["1"]), for: budget)
 		}
 
 		settings.forget(gone)
+		#expect(settings.movedIntoFile(for: gone) == nil)
+		#expect(settings.movedIntoFile(for: kept) == MovedIntoFile(years: [2025], pins: [.goal(id: "g")], generations: ["1"]))
 
 		#expect(settings.collapsedGroups(for: gone).isEmpty)
 		#expect(settings.pins(for: gone).isEmpty)
-		#expect(settings.statementPacket(for: gone, year: 2026) == nil)
+		#expect(settings.statementPackets(for: gone)[2026] == nil)
 		#expect(settings.collapsedGroups(for: kept) == ["housing"])
 		#expect(settings.pins(for: kept) == [.goal(id: "g")])
-		#expect(settings.statementPacket(for: kept, year: 2026) == packet)
+		#expect(settings.statementPackets(for: kept)[2026] == packet)
 	}
 
 	@Test func eachBudgetHasItsOwnScheduleThatStartsDailyAndSurvivesRelaunch() throws {
-		let suite = "veritas-settings-\(UUID().uuidString)"
+		let suite = TestDefaults.suite("veritas-settings")
 		let defaults = try #require(UserDefaults(suiteName: suite))
 		defer { defaults.removePersistentDomain(forName: suite) }
 		let settings = BookmarkedBudgetSettings(defaults: defaults)
@@ -48,7 +52,7 @@ struct BookmarkedBudgetSettingsTests {
 	}
 
 	@Test func eachBudgetsSnapshotRetentionSurvivesRelaunchUntilItsForgotten() throws {
-		let suite = "veritas-settings-\(UUID().uuidString)"
+		let suite = TestDefaults.suite("veritas-settings")
 		let defaults = try #require(UserDefaults(suiteName: suite))
 		defer { defaults.removePersistentDomain(forName: suite) }
 		let settings = BookmarkedBudgetSettings(defaults: defaults)
@@ -68,7 +72,7 @@ struct BookmarkedBudgetSettingsTests {
 	}
 
 	@Test func forgettingABudgetDropsItsScheduleAndItsOwnFolderButNotTheDefault() throws {
-		let suite = "veritas-settings-\(UUID().uuidString)"
+		let suite = TestDefaults.suite("veritas-settings")
 		let defaults = try #require(UserDefaults(suiteName: suite))
 		defer { defaults.removePersistentDomain(forName: suite) }
 		let root = FileManager.default.temporaryDirectory.appending(path: "veritas-folders-\(UUID().uuidString)", directoryHint: .isDirectory)
@@ -95,7 +99,7 @@ struct BookmarkedBudgetSettingsTests {
 	@Test func aBudgetsOwnFolderThatMovedIsFollowedToWhereItIsNow() throws {
 		// R-REL-4: Cabin's own backup folder is Home's marked folder, which the
 		// core renames to Household when that budget is renamed.
-		let suite = "veritas-settings-\(UUID().uuidString)"
+		let suite = TestDefaults.suite("veritas-settings")
 		let defaults = try #require(UserDefaults(suiteName: suite))
 		defer { defaults.removePersistentDomain(forName: suite) }
 		let root = FileManager.default.temporaryDirectory.appending(path: "veritas-folders-\(UUID().uuidString)", directoryHint: .isDirectory)
@@ -115,7 +119,7 @@ struct BookmarkedBudgetSettingsTests {
 	}
 
 	@Test func aFolderThatIsGoneIsLookedForAgainOnlyAfterAWhile() throws {
-		let suite = "veritas-settings-\(UUID().uuidString)"
+		let suite = TestDefaults.suite("veritas-settings")
 		let defaults = try #require(UserDefaults(suiteName: suite))
 		defer { defaults.removePersistentDomain(forName: suite) }
 		let root = FileManager.default.temporaryDirectory.appending(path: "veritas-folders-\(UUID().uuidString)", directoryHint: .isDirectory)
@@ -138,7 +142,7 @@ struct BookmarkedBudgetSettingsTests {
 	}
 
 	@Test func choosingAFolderAgainIsNeverHeldBackByOneThatWasGone() throws {
-		let suite = "veritas-settings-\(UUID().uuidString)"
+		let suite = TestDefaults.suite("veritas-settings")
 		let defaults = try #require(UserDefaults(suiteName: suite))
 		defer { defaults.removePersistentDomain(forName: suite) }
 		let root = FileManager.default.temporaryDirectory.appending(path: "veritas-folders-\(UUID().uuidString)", directoryHint: .isDirectory)
@@ -158,7 +162,7 @@ struct BookmarkedBudgetSettingsTests {
 	}
 
 	@Test func registerWidthsAreKeptPerBudgetAndRegisterAcrossARelaunch() throws {
-		let suite = "veritas-settings-\(UUID().uuidString)"
+		let suite = TestDefaults.suite("veritas-settings")
 		let defaults = try #require(UserDefaults(suiteName: suite))
 		defer { defaults.removePersistentDomain(forName: suite) }
 		let settings = BookmarkedBudgetSettings(defaults: defaults)
@@ -180,8 +184,169 @@ struct BookmarkedBudgetSettingsTests {
 		#expect(relaunched.registerColumnWidths(for: cabin, register: "account:checking").fixed == ["amount": 90])
 	}
 
+	/// Sets everything this Mac keeps for one budget.
+	private func fill(_ settings: BookmarkedBudgetSettings, for budget: URL, folder: URL, preface: String) throws {
+		try settings.rememberBackupFolder(folder, for: budget)
+		settings.setBackupSchedule(.weekly, for: budget)
+		settings.setSnapshotRetention(Retention(hourly: 6, daily: 5, monthly: 4, operationDays: 3), for: budget)
+		settings.setPins([.goal(id: preface)], for: budget)
+		settings.setCollapsedGroups([preface], for: budget)
+		settings.setSetupPending(true, for: budget)
+		settings.setDismissedNotices(["banner": preface], for: budget)
+		settings.setRegisterColumnWidths(RegisterColumnWidths(fixed: ["amount": 140]), for: budget, register: "all")
+		for year in [2025, 2026] {
+			settings.setStatementPacket(StatementPacket(pages: [PacketPage(content: .preface(text: "\(preface) \(year)"))]), for: budget, year: year)
+		}
+	}
+
+	private func expectFilled(_ settings: BookmarkedBudgetSettings, for budget: URL, folder: URL, preface: String) {
+		#expect(settings.ownBackupFolder(for: budget)?.standardizedFileURL.path == folder.standardizedFileURL.path)
+		#expect(settings.backupSchedule(for: budget) == .weekly)
+		#expect(settings.snapshotRetention(for: budget)?.operationDays == 3)
+		#expect(settings.pins(for: budget) == [.goal(id: preface)])
+		#expect(settings.collapsedGroups(for: budget) == [preface])
+		#expect(settings.isSetupPending(for: budget))
+		#expect(settings.dismissedNotices(for: budget) == ["banner": preface])
+		#expect(settings.registerColumnWidths(for: budget, register: "all").fixed == ["amount": 140])
+		for year in [2025, 2026] {
+			#expect(settings.statementPackets(for: budget)[year]?.pages.map(\.content) == [.preface(text: "\(preface) \(year)")])
+		}
+	}
+
+	private func scratch() throws -> (defaults: UserDefaults, suite: String, root: URL, folders: [URL]) {
+		let suite = TestDefaults.suite("veritas-settings")
+		let root = FileManager.default.temporaryDirectory.appending(path: "veritas-folders-\(UUID().uuidString)", directoryHint: .isDirectory)
+		let folders = ["One", "Two"].map { root.appending(path: $0, directoryHint: .isDirectory) }
+		for folder in folders { try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true) }
+		return (try #require(UserDefaults(suiteName: suite)), suite, root, folders)
+	}
+
+	@Test func everySettingFollowsAMovedBudgetAndNoneIsLeftUnderItsOldPath() throws {
+		let (defaults, suite, root, folders) = try scratch()
+		defer {
+			defaults.removePersistentDomain(forName: suite)
+			try? FileManager.default.removeItem(at: root)
+		}
+		let home = URL(filePath: "/tmp/budgets/Home|2026.veritas")
+		let household = URL(filePath: "/tmp/budgets/Household.veritas")
+		let cabin = URL(filePath: "/tmp/budgets/Cabin.veritas")
+		let settings = BookmarkedBudgetSettings(defaults: defaults)
+		try fill(settings, for: home, folder: folders[0], preface: "home")
+		try fill(settings, for: cabin, folder: folders[1], preface: "cabin")
+
+		#expect(settings.hasStatementPackets(for: home) && !settings.hasStatementPackets(for: household))
+		settings.moved(from: home, to: household)
+		#expect(settings.hasStatementPackets(for: household) && !settings.hasStatementPackets(for: home))
+
+		expectFilled(settings, for: household, folder: folders[0], preface: "home")
+		expectFilled(settings, for: cabin, folder: folders[1], preface: "cabin")
+		expectFilled(BookmarkedBudgetSettings(defaults: defaults), for: household, folder: folders[0], preface: "home")
+		let stored = String(describing: defaults.persistentDomain(forName: suite))
+		#expect(stored.contains("Household.veritas") && !stored.contains("Home|2026.veritas"), "a setting that doesn't follow a rename: \(stored)")
+	}
+
+	@Test func aBackupFolderInUseCanStillBeWrittenAfterTheMove() throws {
+		let (defaults, suite, root, folders) = try scratch()
+		defer {
+			defaults.removePersistentDomain(forName: suite)
+			try? FileManager.default.removeItem(at: root)
+		}
+		let home = URL(filePath: "/tmp/budgets/Home.veritas")
+		let household = URL(filePath: "/tmp/budgets/Household.veritas")
+		let settings = BookmarkedBudgetSettings(defaults: defaults)
+		try settings.rememberBackupFolder(folders[0], for: home)
+		try settings.rememberBackupFolder(folders[1], for: household)
+		#expect(settings.ownBackupFolder(for: home) != nil && settings.ownBackupFolder(for: household) != nil)
+
+		settings.moved(from: home, to: household)
+
+		let folder = try #require(settings.ownBackupFolder(for: household))
+		#expect(folder.lastPathComponent == "One", "the open budget's folder, not the one left behind at its new path")
+		try Data("backup".utf8).write(to: folder.appending(path: "backup"))
+		#expect(!settings.hasChosenOwnBackupFolder(for: home))
+	}
+
+	@Test func budgetsThatTradePathsTradeSettings() throws {
+		let (defaults, suite, root, folders) = try scratch()
+		defer {
+			defaults.removePersistentDomain(forName: suite)
+			try? FileManager.default.removeItem(at: root)
+		}
+		let home = URL(filePath: "/tmp/budgets/Home.veritas")
+		let cabin = URL(filePath: "/tmp/budgets/Cabin.veritas")
+		let settings = BookmarkedBudgetSettings(defaults: defaults)
+		try fill(settings, for: home, folder: folders[0], preface: "home")
+		try fill(settings, for: cabin, folder: folders[1], preface: "cabin")
+
+		settings.moved([BudgetMove(from: home, to: cabin), BudgetMove(from: cabin, to: home)])
+
+		expectFilled(settings, for: cabin, folder: folders[0], preface: "home")
+		expectFilled(settings, for: home, folder: folders[1], preface: "cabin")
+	}
+
+	@Test func theSameMoveTwiceLosesNothing() throws {
+		let (defaults, suite, root, folders) = try scratch()
+		defer {
+			defaults.removePersistentDomain(forName: suite)
+			try? FileManager.default.removeItem(at: root)
+		}
+		let home = URL(filePath: "/tmp/budgets/Home.veritas")
+		let household = URL(filePath: "/tmp/budgets/Household.veritas")
+		let settings = BookmarkedBudgetSettings(defaults: defaults)
+		try fill(settings, for: home, folder: folders[0], preface: "home")
+
+		for _ in 1...2 { settings.moved(from: home, to: household) }
+
+		expectFilled(settings, for: household, folder: folders[0], preface: "home")
+	}
+
+	@Test(arguments: 1...12)
+	func aMoveACrashCutShortIsFinishedAtTheNextLaunch(writes: Int) throws {
+		let (defaults, suite, root, folders) = try scratch()
+		defer {
+			defaults.removePersistentDomain(forName: suite)
+			try? FileManager.default.removeItem(at: root)
+		}
+		let home = URL(filePath: "/tmp/budgets/Home.veritas")
+		let household = URL(filePath: "/tmp/budgets/Household.veritas")
+		let crashing = try #require(CrashingDefaults(suiteName: suite))
+		let settings = BookmarkedBudgetSettings(defaults: crashing)
+		try fill(settings, for: home, folder: folders[0], preface: "home")
+		settings.setPins([.goal(id: "left behind")], for: household)
+		crashing.writesLeft = writes
+		settings.moved(from: home, to: household)
+
+		let relaunched = BookmarkedBudgetSettings(defaults: defaults)
+		relaunched.moved(from: home, to: household)
+
+		expectFilled(relaunched, for: household, folder: folders[0], preface: "home")
+	}
+
+	@Test func aCopyGetsTheOriginalsPagesPinsAndLayoutAndNothingAboutItsBackups() throws {
+		let (defaults, suite, root, folders) = try scratch()
+		defer {
+			defaults.removePersistentDomain(forName: suite)
+			try? FileManager.default.removeItem(at: root)
+		}
+		let home = URL(filePath: "/tmp/budgets/Home.veritas")
+		let copy = URL(filePath: "/tmp/budgets/Home copy.veritas")
+		let settings = BookmarkedBudgetSettings(defaults: defaults)
+		try fill(settings, for: home, folder: folders[0], preface: "home")
+		settings.setStatementPacket(StatementPacket.standard(), for: copy, year: 2020)
+
+		settings.copied(from: home, to: copy)
+
+		#expect(settings.statementPackets(for: copy)[2025] == settings.statementPackets(for: home)[2025])
+		#expect(settings.statementPackets(for: copy)[2020] == nil)
+		#expect(settings.pins(for: copy) == [.goal(id: "home")] && settings.collapsedGroups(for: copy) == ["home"])
+		#expect(settings.registerColumnWidths(for: copy, register: "all").fixed == ["amount": 140])
+		#expect(!settings.hasChosenOwnBackupFolder(for: copy) && settings.backupSchedule(for: copy) == .daily)
+		#expect(settings.snapshotRetention(for: copy) == nil && !settings.isSetupPending(for: copy))
+		expectFilled(settings, for: home, folder: folders[0], preface: "home")
+	}
+
 	@Test func noFolderIsKnownUntilOneIsChosen() throws {
-		let suite = "veritas-settings-\(UUID().uuidString)"
+		let suite = TestDefaults.suite("veritas-settings")
 		let defaults = try #require(UserDefaults(suiteName: suite))
 		defer { defaults.removePersistentDomain(forName: suite) }
 		let settings = BookmarkedBudgetSettings(defaults: defaults)
@@ -190,6 +355,20 @@ struct BookmarkedBudgetSettingsTests {
 		#expect(!settings.hasChosenBackupFolder())
 		#expect(settings.ownBackupFolder(for: URL(filePath: "/tmp/budgets/any", directoryHint: .isDirectory)) == nil)
 	}
+}
+
+/// Stops writing after `writesLeft` more changes, as an app that crashed does.
+private final class CrashingDefaults: UserDefaults, @unchecked Sendable {
+	var writesLeft = Int.max
+
+	private func write(_ change: () -> Void) {
+		guard writesLeft > 0 else { return }
+		writesLeft -= 1
+		change()
+	}
+
+	override func set(_ value: Any?, forKey name: String) { write { super.set(value, forKey: name) } }
+	override func removeObject(forKey name: String) { write { super.removeObject(forKey: name) } }
 }
 
 private final class TestClock: @unchecked Sendable {

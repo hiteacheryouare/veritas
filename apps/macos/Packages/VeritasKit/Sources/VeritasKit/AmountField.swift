@@ -61,19 +61,27 @@ public final class AmountFieldModel {
 	public private(set) var preview: Int64?
 	public private(set) var problem: String?
 	public let original: Int64
+	/// What to say about text it can't read, for a field that holds something other than an amount.
+	public var unreadable: String? {
+		didSet { if let oldValue, problem == oldValue { problem = unreadable } }
+	}
 
 	@ObservationIgnored private let originalText: String
 	@ObservationIgnored private let reader: any AmountReader
 	@ObservationIgnored private let style: NumberStyle
 	@ObservationIgnored private var previewTask: Task<Void, Never>?
 
-	public init(amount: Int64, style: NumberStyle, reader: any AmountReader) {
+	public init(amount: Int64, style: NumberStyle, reader: any AmountReader, unreadable: String? = nil) {
+		self.unreadable = unreadable
 		self.original = amount
 		self.style = style
 		self.reader = reader
 		originalText = reader.editText(amount, style: style)
 		text = originalText
 	}
+
+	static let blank = "Enter an amount."
+	var isBlank: Bool { text.trimmingCharacters(in: .whitespaces).isEmpty }
 
 	/// Whether the text is still the value the field opened on.
 	public var isUntouched: Bool { text == originalText }
@@ -96,13 +104,15 @@ public final class AmountFieldModel {
 			let amount = try await reader.evaluate(text, style: style)
 			problem = nil
 			return amount
+		} catch where unreadable != nil {
+			problem = unreadable
 		} catch FfiError.Overflow {
 			problem = "That amount is too large."
 		} catch where text.trimmingCharacters(in: .whitespaces).isEmpty {
-			problem = "Enter an amount or press Esc."
+			problem = Self.blank
 		} catch {
-			let why = reader.formatHint(text, style: style).map { "\($0) " } ?? ""
-			problem = "Can't read \(text) as an amount. \(why)Fix it or press Esc."
+			let why = reader.formatHint(text, style: style).map { " \($0)" } ?? ""
+			problem = "We can't read \(text) as an amount.\(why)"
 		}
 		return nil
 	}

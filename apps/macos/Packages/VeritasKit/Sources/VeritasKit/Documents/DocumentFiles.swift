@@ -42,8 +42,11 @@ public protocol DocumentFiles: Sendable {
 	/// or moves it there when nothing is there yet.
 	/// Swaps `temp` in at `url` inside one coordinated write. Whether a file
 	/// is there is decided once and handed to `check`, so a file that arrives
-	/// after the check is never replaced: the move refuses it instead.
-	func replace(_ url: URL, with temp: URL, check: (_ writable: URL, _ exists: Bool) throws -> Void) throws
+	/// after the check is never replaced: the move refuses it instead. A file
+	/// moved away after the check isn't written again: this throws. Returns
+	/// the new file's bookmark, made before the file can be moved.
+	@discardableResult
+	func replace(_ url: URL, with temp: URL, check: (_ writable: URL, _ exists: Bool) throws -> Void) throws -> Data?
 	/// The header of a file the caller already coordinates, read directly.
 	func uncoordinatedHeader(at url: URL) throws -> DocumentCheck
 	func remove(_ url: URL)
@@ -54,6 +57,8 @@ public protocol DocumentFiles: Sendable {
 	/// The `.veritas` files in `folder` that are on this Mac in full. A sync
 	/// provider's placeholder is left out: reading it would wait for a download.
 	func documents(in folder: URL) -> [URL]
+	/// False for a file a sync service has yet to bring back to this Mac.
+	func isDownloaded(_ url: URL) -> Bool
 	func isUbiquitous(_ url: URL) -> Bool
 	/// iCloud's other versions of a file it couldn't reconcile. Without the
 	/// iCloud entitlement this may always be empty (D85 section 4, spike).
@@ -70,7 +75,17 @@ public protocol DocumentFiles: Sendable {
 /// NSFileCoordinator, FileManager and security-scoped bookmarks, as the
 /// storage spike proved them (tools/storage-spike, D85 section 4).
 public struct SystemDocumentFiles: DocumentFiles {
-	public init() {}
+	private let swap: @Sendable (_ original: URL, _ temp: URL) throws -> Void
+
+	public init() {
+		self.init { original, temp in
+			_ = try FileManager.default.replaceItemAt(original, withItemAt: temp, backupItemName: nil, options: [])
+		}
+	}
+
+	init(swap: @escaping @Sendable (_ original: URL, _ temp: URL) throws -> Void) {
+		self.swap = swap
+	}
 
 	public func resolve(_ bookmark: Data) throws -> ResolvedBookmark {
 		var stale = false
@@ -83,7 +98,7 @@ public struct SystemDocumentFiles: DocumentFiles {
 			return try url.bookmarkData(options: .withSecurityScope, includingResourceValuesForKeys: nil, relativeTo: nil)
 		}
 		var coordinationError: NSError?
-		var result: Result<Data, any Error> = .failure(DocumentError.io("Can't read \(url.lastPathComponent)."))
+		var result: Result<Data, any Error> = .failure(DocumentError.io("We couldn't read \(endWithPeriod(url.lastPathComponent))"))
 		NSFileCoordinator(filePresenter: nil).coordinate(readingItemAt: url, options: [], error: &coordinationError) { readable in
 			result = Result { try readable.bookmarkData(options: .withSecurityScope, includingResourceValuesForKeys: nil, relativeTo: nil) }
 		}
@@ -140,7 +155,7 @@ public struct SystemDocumentFiles: DocumentFiles {
 
 	public func readHeader(at url: URL) throws -> DocumentCheck {
 		var coordinationError: NSError?
-		var result: Result<DocumentCheck, any Error> = .failure(DocumentError.io("Can't read \(url.lastPathComponent)."))
+		var result: Result<DocumentCheck, any Error> = .failure(DocumentError.io("We couldn't read \(endWithPeriod(url.lastPathComponent))"))
 		NSFileCoordinator(filePresenter: nil).coordinate(readingItemAt: url, options: [], error: &coordinationError) { readable in
 			result = Result { try uncoordinatedHeader(at: readable) }
 		}
@@ -156,23 +171,38 @@ public struct SystemDocumentFiles: DocumentFiles {
 		try FileManager.default.url(for: .itemReplacementDirectory, in: .userDomainMask, appropriateFor: url, create: true)
 	}
 
-	public func replace(_ url: URL, with temp: URL, check: (_ writable: URL, _ exists: Bool) throws -> Void) throws {
+	@discardableResult
+	public func replace(_ url: URL, with temp: URL, check: (_ writable: URL, _ exists: Bool) throws -> Void) throws -> Data? {
 		var coordinationError: NSError?
 		var inner: (any Error)?
+		var bookmark: Data?
 		NSFileCoordinator(filePresenter: nil).coordinate(writingItemAt: url, options: .forReplacing, error: &coordinationError) { writable in
 			do {
 				let exists = FileManager.default.fileExists(atPath: writable.path(percentEncoded: false))
+				let original = FileIdentity(writable)
+				let new = FileIdentity(temp)
 				try check(writable, exists)
 				if exists {
-					_ = try FileManager.default.replaceItemAt(writable, withItemAt: temp, backupItemName: nil, options: [])
+					// With the original gone, replaceItemAt writes the old path again and reports success.
+					let now = FileIdentity(writable)
+					guard now != nil else { throw CocoaError.nothing(at: url) }
+					guard now == original else { throw CocoaError.another(at: url) }
+					do {
+						try swap(writable, temp)
+					} catch {
+						// Apple's DTS: a sporadic 513 from cleanup after the swap already landed.
+						guard new != nil, FileIdentity(writable) == new else { throw error }
+					}
 				} else {
 					try FileManager.default.moveItem(at: temp, to: writable)
 				}
+				bookmark = try? writable.bookmarkData(options: .withSecurityScope, includingResourceValuesForKeys: nil, relativeTo: nil)
 			} catch {
 				inner = error
 			}
 		}
 		if let error = coordinationError ?? inner { throw error }
+		return bookmark
 	}
 
 	public func remove(_ url: URL) {
@@ -222,9 +252,17 @@ public struct SystemDocumentFiles: DocumentFiles {
 		let items = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: keys, options: [.skipsHiddenFiles])) ?? []
 		return items.filter { item in
 			guard item.pathExtension == DocumentNames.fileExtension, let values = try? item.resourceValues(forKeys: Set(keys)) else { return false }
-			guard values.isRegularFile == true else { return false }
-			return values.isUbiquitousItem != true || values.ubiquitousItemDownloadingStatus == .current
+			return values.isRegularFile == true && Self.isDownloaded(values)
 		}
+	}
+
+	public func isDownloaded(_ url: URL) -> Bool {
+		let values = try? url.resourceValues(forKeys: [.isUbiquitousItemKey, .ubiquitousItemDownloadingStatusKey])
+		return values.map(Self.isDownloaded) ?? true
+	}
+
+	private static func isDownloaded(_ values: URLResourceValues) -> Bool {
+		values.isUbiquitousItem != true || values.ubiquitousItemDownloadingStatus == .current
 	}
 
 	public func isUbiquitous(_ url: URL) -> Bool {
@@ -249,5 +287,15 @@ public struct SystemDocumentFiles: DocumentFiles {
 
 	public func write(_ data: Data, to url: URL) throws {
 		try data.write(to: url, options: .atomic)
+	}
+}
+
+extension CocoaError {
+	static func nothing(at url: URL) -> CocoaError {
+		CocoaError(.fileNoSuchFile, userInfo: [NSFilePathErrorKey: url.path(percentEncoded: false)])
+	}
+
+	static func another(at url: URL) -> CocoaError {
+		CocoaError(.fileWriteFileExists, userInfo: [NSFilePathErrorKey: url.path(percentEncoded: false)])
 	}
 }

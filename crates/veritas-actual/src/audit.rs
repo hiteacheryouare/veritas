@@ -1,7 +1,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use veritas_domain::{
-	BudgetData, Money, SplitRole, Transaction, TransactionId, ValuationSource, applies_to,
+	AccountId, BudgetData, Money, SplitRole, Transaction, TransactionId, ValuationSource,
+	applies_to, tax_bucket_name,
 };
 
 use crate::load::Loaded;
@@ -48,12 +49,15 @@ pub enum Check {
 	/// budget, or a liability) is kept and not applied.
 	ValuationNotApplied,
 	/// VAL-11.3: the account's kind is unset and its balance is below 0, so
-	/// its valuations are kept and not applied: "Set the account type first."
+	/// its valuations are kept and not applied: "Value on an account with no type."
 	ValuationNeedsAccountType,
 	/// VAL-11.9: the side table was missing and the value came from the row.
 	ValueUpdateRecovered,
 	/// VAL-11.5: a row with the value-update note that is no valuation's row.
 	UnrecognizedValueUpdate,
+	/// WAL-8: a card whose account came back off budget, deleted or missing is
+	/// kept and not applied. `related` names the account.
+	CardNotApplied,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -160,10 +164,24 @@ pub fn audit(loaded: &Loaded) -> AuditReport {
 		&mut findings,
 	);
 	valuations(data, loaded.report.valuation_table, &mut findings);
+	cards(data, &mut findings);
 	let mut violations = findings.0;
 	violations.sort();
 	violations.dedup();
 	AuditReport { violations }
+}
+
+fn cards(data: &BudgetData, findings: &mut Findings) {
+	for card in data.cards.values() {
+		if !data.card_applies(card) {
+			findings.push(
+				Check::CardNotApplied,
+				"cards",
+				card.id.as_str(),
+				card.account.as_ref().map(AccountId::as_str),
+			);
+		}
+	}
 }
 
 fn valuations(data: &BudgetData, side_table: bool, findings: &mut Findings) {
@@ -188,10 +206,7 @@ fn valuations(data: &BudgetData, side_table: bool, findings: &mut Findings) {
 				.account_meta
 				.get(&valuation.account)
 				.is_none_or(|meta| {
-					meta.kind.is_none()
-						&& meta.loan_rate_bps.is_none()
-						&& meta.loan_payment.is_none()
-						&& meta.lender.is_none()
+					meta.kind.is_none() && meta.loan_payment.is_none() && meta.lender.is_none()
 				});
 		let check = if needs_type {
 			Check::ValuationNeedsAccountType
@@ -210,24 +225,10 @@ fn valuations(data: &BudgetData, side_table: bool, findings: &mut Findings) {
 	}
 }
 
-/// The known tax buckets. `none` is only a tag override, never a category bucket.
-pub(crate) const TAX_BUCKETS: [&str; 10] = [
-	"w2_income",
-	"interest_income",
-	"business_income",
-	"business_expense",
-	"charitable",
-	"medical",
-	"education",
-	"hsa",
-	"retirement_contribution",
-	"taxes_withheld",
-];
-
 fn tax_buckets(data: &BudgetData, findings: &mut Findings) {
 	for (category, meta) in &data.category_meta {
 		if let Some(bucket) = &meta.tax_bucket
-			&& !TAX_BUCKETS.contains(&bucket.as_str())
+			&& tax_bucket_name(bucket).is_none()
 		{
 			findings.push(
 				Check::UnknownTaxBucket,
@@ -238,7 +239,7 @@ fn tax_buckets(data: &BudgetData, findings: &mut Findings) {
 		}
 	}
 	for (tag, bucket) in &data.tax_tags {
-		if bucket != "none" && !TAX_BUCKETS.contains(&bucket.as_str()) {
+		if bucket != "none" && tax_bucket_name(bucket).is_none() {
 			findings.push(
 				Check::UnknownTaxBucket,
 				"veritas_tax_tag",
@@ -626,6 +627,41 @@ fn references(data: &BudgetData, findings: &mut Findings) {
 				exists,
 			);
 		}
+	}
+	let accounts = data
+		.account_interest
+		.keys()
+		.map(|account| ("veritas_account_interest", account))
+		.chain(
+			data.account_rates
+				.keys()
+				.map(|(account, _)| ("veritas_account_rate", account)),
+		)
+		.chain(
+			data.interest_spans
+				.keys()
+				.map(|(account, _)| ("veritas_interest_span", account)),
+		)
+		.chain(
+			data.interest_periods
+				.keys()
+				.map(|(account, _)| ("veritas_interest_period", account)),
+		)
+		.chain(
+			data.unpaid_figures
+				.values()
+				.map(|figure| ("veritas_unpaid_figure", &figure.account)),
+		);
+	for (table, account) in accounts {
+		let exists = data.accounts.get(account).map(|_| false);
+		reference(
+			findings,
+			table,
+			account.as_str(),
+			"account",
+			account.as_str(),
+			exists,
+		);
 	}
 	for schedule in data.schedule_meta.keys() {
 		let exists = data.schedules.get(schedule).map(|_| false);

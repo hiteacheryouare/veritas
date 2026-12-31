@@ -10,24 +10,32 @@ use veritas_domain::{
 use veritas_engine::EnvelopeSheet;
 use veritas_providers::{
 	CsvExport, DateOrder, DuplicateKind, ExportOptions, ExportProvider, ExportScope, HoldReason,
-	ImportOptions, JsonExport, OfxExport, OpenDecision, PlanFigure, ProviderId, ReviewRow,
-	RowAction, RowStatus, StagedTransactions, UtcInstant, YnabCsvExport,
+	ImportOptions, InterestFigure, JsonExport, OfxExport, OpenDecision, PlanFigure, ProviderId,
+	ReviewRow, RowAction, RowStatus, StagedTransactions, UtcInstant, YnabCsvExport,
+	normalize_payee,
 };
+use veritas_rules::{AccountProblem, Entry, InterestBook, LinkedRows};
+use veritas_session::bill_offers::{self, BillOffer};
 use veritas_session::import::{self, Choice, Preview, Source, TransactionImport};
 use veritas_session::valuations::StatementReview;
 
 use crate::FfiError;
+use crate::bill_tools::{ImportBillOffer, TowardBill, import_offer};
 use crate::blocking::{CancelToken as CancelHandle, run};
 use crate::budget::civil_date;
+use crate::from_actual::ActualExportReview;
+use crate::money::LoanSideChoice;
 use crate::session::{Core, Session};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
 pub enum ImportRowAction {
 	Skip,
 	Add,
-	/// Link the file's row to the matching row you entered, and change
+	/// Link the file's row to the matching row, and change
 	/// nothing else about it except filling what it left empty.
 	Attach,
+	/// v87. The row is the period's interest, at the bank's amount and date.
+	AsInterest,
 }
 
 impl From<ImportRowAction> for RowAction {
@@ -36,6 +44,7 @@ impl From<ImportRowAction> for RowAction {
 			ImportRowAction::Skip => RowAction::Skip,
 			ImportRowAction::Add => RowAction::Add,
 			ImportRowAction::Attach => RowAction::Attach,
+			ImportRowAction::AsInterest => RowAction::AsInterest,
 		}
 	}
 }
@@ -46,6 +55,7 @@ impl From<RowAction> for ImportRowAction {
 			RowAction::Skip => ImportRowAction::Skip,
 			RowAction::Add => ImportRowAction::Add,
 			RowAction::Attach => ImportRowAction::Attach,
+			RowAction::AsInterest => ImportRowAction::AsInterest,
 		}
 	}
 }
@@ -95,10 +105,24 @@ pub struct ImportRequest {
 pub struct ImportChoice {
 	pub row: u32,
 	pub action: ImportRowAction,
-	/// For `Attach`: the id of the row you entered that the review showed.
+	/// For `Attach`: the id of the matching row that the review showed.
 	/// Apply refuses the choice if the budget now matches a different row.
 	#[uniffi(default = None)]
 	pub existing: Option<String>,
+	/// v86, LN-5.8. For `Add`: the row's `billOffer`, taken.
+	#[uniffi(default = None)]
+	pub toward: Option<TowardBill>,
+}
+
+impl ImportChoice {
+	pub(crate) fn core(&self) -> Result<Choice, CoreError> {
+		Ok(Choice {
+			row: self.row as usize,
+			action: self.action.into(),
+			existing: self.existing.as_deref().map(TransactionId::new),
+			toward: self.toward.as_ref().map(TowardBill::core).transpose()?,
+		})
+	}
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
@@ -124,7 +148,7 @@ pub enum ImportRowStatus {
 	Duplicate {
 		kind: ImportDuplicateKind,
 	},
-	/// Looks like a row you entered. `others` counts the other rows that fit.
+	/// Looks like a row already here. `others` counts the other rows that fit.
 	Matched {
 		existing: ImportExistingRow,
 		others: u32,
@@ -134,9 +158,47 @@ pub enum ImportRowStatus {
 	},
 	/// A correction record. It never edits a row you already have.
 	NotApplied,
+	/// v87, INT-7. The interest of a period Veritas works out.
+	Interest {
+		interest: ImportInterest,
+	},
+	/// v87, INT-7.7. This loan's interest comes from its payments.
+	InterestInPayments,
 }
 
-/// The row you entered that a file row looks like.
+/// v87. The entry a file row is the interest of.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct ImportInterest {
+	/// `YYYY-MM-DD`.
+	pub start: String,
+	pub end: String,
+	pub figure: ImportInterestFigure,
+	/// Our figure for the period when it is `Missing`, signed as a row's is.
+	pub estimate: Option<i64>,
+	/// The row that has it now.
+	pub existing: Option<ImportExistingRow>,
+	/// Only the amounts are close. The import is refused until there is a
+	/// choice for the row.
+	pub asks: bool,
+	/// v89. As `InterestEntry.unpaid_id`. `start` and `end` are its date.
+	#[uniffi(default = None)]
+	pub unpaid_id: Option<String>,
+}
+
+/// v87. What the period has before the import.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum ImportInterestFigure {
+	Missing,
+	Estimate,
+	/// You typed it or kept it.
+	Own,
+	/// Reconciled or split, so it can only be linked.
+	Locked,
+	/// A bank's row has it already. This one is added beside it.
+	Banks,
+}
+
+/// The row already here that a file row looks like.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct ImportExistingRow {
 	pub transaction_id: String,
@@ -145,6 +207,12 @@ pub struct ImportExistingRow {
 	pub payee: Option<String>,
 	pub notes: Option<String>,
 	pub reconciled: bool,
+	/// v90, IMP-6.3. An earlier file brought it in, and you didn't enter it.
+	#[uniffi(default = false)]
+	pub imported: bool,
+	/// v90. What that file called the payee, when it's not the payee now.
+	#[uniffi(default = None)]
+	pub imported_payee: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
@@ -159,6 +227,9 @@ pub struct ImportPreviewRow {
 	pub status: ImportRowStatus,
 	pub default_action: ImportRowAction,
 	pub allowed_actions: Vec<ImportRowAction>,
+	/// v86, LN-5.8. The bill's date this row could pay, if any.
+	#[uniffi(default = None)]
+	pub bill_offer: Option<ImportBillOffer>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
@@ -217,7 +288,7 @@ pub struct ImportStatementValue {
 	pub replaces_line: Option<String>,
 	/// The account already has this value from a statement on that date.
 	pub unchanged: bool,
-	/// "Money moved in the file {amount}, recorded {amount}."
+	/// "Money in minus money out is {amount} on the statement, and {amount} for the transfers already recorded in this account on those dates."
 	pub moved_line: Option<String>,
 	/// CSV-4.12: how many position values were summed, for "the sum of {n} rows".
 	pub summed_rows: Option<u32>,
@@ -283,12 +354,8 @@ pub(crate) fn transaction_import(
 		options: options_of(request.date_order),
 		choices: choices
 			.iter()
-			.map(|choice| Choice {
-				row: choice.row as usize,
-				action: choice.action.into(),
-				existing: choice.existing.as_deref().map(TransactionId::new),
-			})
-			.collect(),
+			.map(ImportChoice::core)
+			.collect::<Result<_, _>>()?,
 		mark_cleared,
 		confirm_currency,
 		today: civil_date(&request.today)?,
@@ -306,6 +373,14 @@ fn existing_row(data: &BudgetData, id: &TransactionId) -> Option<ImportExistingR
 		.map(|id| data.resolve_payee(id).unwrap_or(id))
 		.and_then(|id| data.payees.get(id))
 		.map(|payee| payee.name.clone());
+	let imported = data.imported_from(id).is_some();
+	let imported_payee = row
+		.imported_payee
+		.clone()
+		.filter(|_| imported)
+		.filter(|name| {
+			normalize_payee(name) != normalize_payee(payee.as_deref().unwrap_or_default())
+		});
 	Some(ImportExistingRow {
 		transaction_id: id.to_string(),
 		date: row.date.to_string(),
@@ -313,6 +388,8 @@ fn existing_row(data: &BudgetData, id: &TransactionId) -> Option<ImportExistingR
 		payee,
 		notes: row.notes.clone(),
 		reconciled: row.reconciled,
+		imported,
+		imported_payee,
 	})
 }
 
@@ -326,7 +403,9 @@ fn status_of(data: &BudgetData, status: &RowStatus) -> Option<ImportRowStatus> {
 				DuplicateKind::RepeatedInFile => ImportDuplicateKind::RepeatedInFile,
 			},
 		},
-		RowStatus::Matched { existing, others } => ImportRowStatus::Matched {
+		RowStatus::Matched {
+			existing, others, ..
+		} => ImportRowStatus::Matched {
 			existing: existing_row(data, existing)?,
 			others: u32::try_from(*others).unwrap_or(u32::MAX),
 		},
@@ -337,13 +416,39 @@ fn status_of(data: &BudgetData, status: &RowStatus) -> Option<ImportRowStatus> {
 			},
 		},
 		RowStatus::CorrectionNotApplied => ImportRowStatus::NotApplied,
+		RowStatus::InterestInPayments => ImportRowStatus::InterestInPayments,
+		RowStatus::Interest(row) => ImportRowStatus::Interest {
+			interest: ImportInterest {
+				start: row.start.to_string(),
+				end: row.end.to_string(),
+				figure: match row.now {
+					InterestFigure::Missing => ImportInterestFigure::Missing,
+					InterestFigure::Estimate(_) => ImportInterestFigure::Estimate,
+					InterestFigure::Own { .. } => ImportInterestFigure::Own,
+					InterestFigure::Locked(_) => ImportInterestFigure::Locked,
+					InterestFigure::Banks(_) => ImportInterestFigure::Banks,
+				},
+				estimate: (row.now == InterestFigure::Missing).then(|| row.ours.minor()),
+				existing: row.now.row().and_then(|id| existing_row(data, id)),
+				asks: row.asks,
+				unpaid_id: row.unpaid.as_ref().map(ToString::to_string),
+			},
+		},
 	})
 }
+
+const ACTIONS: [RowAction; 4] = [
+	RowAction::Skip,
+	RowAction::Add,
+	RowAction::Attach,
+	RowAction::AsInterest,
+];
 
 pub(crate) fn preview_row(
 	data: &BudgetData,
 	staged: &StagedTransactions,
 	reviewed: &ReviewRow,
+	offers: &[BillOffer],
 ) -> Result<Option<ImportPreviewRow>, CoreError> {
 	let staged_row = staged
 		.transactions
@@ -352,7 +457,23 @@ pub(crate) fn preview_row(
 	let Some(status) = status_of(data, &reviewed.status) else {
 		return Ok(None);
 	};
-	let allowed_actions = [RowAction::Skip, RowAction::Add, RowAction::Attach]
+	let in_file = |id: &TransactionId| {
+		let Some(index) = bill_offers::file_row_index(id) else {
+			return crate::money::entered_side(data, id);
+		};
+		let row = staged.transactions.get(index)?;
+		Some(LoanSideChoice {
+			id: id.to_string(),
+			date: row.date.to_string(),
+			payee: row.payee.clone(),
+			amount: row.amount.minor(),
+		})
+	};
+	let bill_offer = offers
+		.iter()
+		.find(|offer| offer.row == reviewed.index)
+		.map(|offer| import_offer(data, offer, in_file));
+	let allowed_actions = ACTIONS
 		.into_iter()
 		.filter(|action| reviewed.status.allows(*action))
 		.map(ImportRowAction::from)
@@ -372,6 +493,7 @@ pub(crate) fn preview_row(
 		status,
 		default_action: reviewed.status.default_action().into(),
 		allowed_actions,
+		bill_offer,
 	}))
 }
 
@@ -379,7 +501,7 @@ fn preview_of(data: &BudgetData, shown: &Preview) -> Result<ImportPreview, CoreE
 	let staged = shown.staged()?;
 	let mut rows = Vec::with_capacity(shown.review.rows.len());
 	for reviewed in &shown.review.rows {
-		rows.extend(preview_row(data, staged, reviewed)?);
+		rows.extend(preview_row(data, staged, reviewed, &shown.offers)?);
 	}
 	let mut row_counts = vec![0usize; staged.accounts.len()];
 	for row in &staged.transactions {
@@ -443,12 +565,65 @@ fn preview_of(data: &BudgetData, shown: &Preview) -> Result<ImportPreview, CoreE
 pub struct ExportedFile {
 	pub file_name: String,
 	pub bytes: Vec<u8>,
-	/// What the file leaves out, one sentence each, to show before saving.
+	/// What the file leaves out, and for JSON what goes along with it, one
+	/// line each, to show before saving.
 	pub losses: Vec<String>,
 }
 
-fn exported(provider: &dyn ExportProvider, data: &BudgetData) -> Result<ExportedFile, CoreError> {
-	let artifact = provider.export(data, &ExportScope::default(), &ExportOptions::default())?;
+/// Every interest entry that waits for the person. Nothing is read for a
+/// budget that tracks no interest.
+pub(crate) fn waiting_interest(
+	data: &BudgetData,
+	today: CivilDate,
+) -> Result<Vec<Entry>, CoreError> {
+	if !data
+		.account_interest
+		.values()
+		.any(|settings| settings.active)
+	{
+		return Ok(Vec::new());
+	}
+	InterestBook::new(&LinkedRows::new(data), today)?.all_waiting()
+}
+
+/// Files the budget's schedules, for the lines about what's left out.
+pub(crate) fn options_on(data: &BudgetData, today: CivilDate) -> Result<ExportOptions, CoreError> {
+	Ok(ExportOptions {
+		filings: veritas_session::filing::filings_in_use(data, today)?,
+		waiting_interest: waiting_interest(data, today)?.len(),
+		..ExportOptions::default()
+	})
+}
+
+pub(crate) fn outside_the_budget(
+	data: &BudgetData,
+	has_statement_pages: bool,
+	today: CivilDate,
+) -> veritas_providers::OutsideTheBudget {
+	let linked = LinkedRows::new(data);
+	let by_actual: Vec<_> = data
+		.schedules
+		.keys()
+		.filter_map(|id| veritas_rules::posted_only_by_actual(data, &linked, id))
+		.collect();
+	let differs = veritas_rules::read_differently(data, &linked, today);
+	veritas_providers::OutsideTheBudget {
+		loan_bills: differs.loan_bills,
+		part_paid_dates: differs.part_paid,
+		own_amount_dates: differs.own_amounts,
+		actual_posts_to_closed: by_actual.contains(&AccountProblem::OtherClosed),
+		actual_posts_to_deleted: by_actual.contains(&AccountProblem::OtherDeleted),
+		has_statement_pages,
+		can_revert: veritas_session::migration::can_revert(data),
+	}
+}
+
+pub(crate) fn exported(
+	provider: &dyn ExportProvider,
+	data: &BudgetData,
+	options: &ExportOptions,
+) -> Result<ExportedFile, CoreError> {
+	let artifact = provider.export(data, &ExportScope::default(), options)?;
 	Ok(ExportedFile {
 		file_name: artifact.file_name,
 		bytes: artifact.bytes,
@@ -511,12 +686,16 @@ impl<B: veritas_session::Backend> Core<B> {
 	fn export_with(
 		&self,
 		provider: &dyn ExportProvider,
+		options: impl FnOnce(&BudgetData) -> Result<ExportOptions, CoreError>,
 		cancel: &veritas_session::CancelToken,
 	) -> Result<ExportedFile, FfiError> {
 		if cancel.is_cancelled() {
 			return Err(FfiError::Cancelled);
 		}
-		self.call(|session| exported(provider, session.data()?))
+		self.call(|session| {
+			let data = session.data()?;
+			exported(provider, data, &options(data)?)
+		})
 	}
 
 	/// YEX-D2, option A: the plan file's figures are the Budget screen's own,
@@ -530,11 +709,12 @@ impl<B: veritas_session::Backend> Core<B> {
 			return Err(FfiError::Cancelled);
 		}
 		self.call(|session| {
-			session.with_sheet(civil_date(today)?, |data, sheet| {
+			let today = civil_date(today)?;
+			session.with_sheet(today, |data, sheet| {
 				let provider = YnabCsvExport {
 					plan: Some(plan_figures(data, sheet)),
 				};
-				exported(&provider, data)
+				exported(&provider, data, &options_on(data, today)?)
 			})
 		})
 	}
@@ -542,26 +722,68 @@ impl<B: veritas_session::Backend> Core<B> {
 	pub(crate) fn export_ofx(
 		&self,
 		now: i64,
+		today: &str,
 		cancel: &veritas_session::CancelToken,
 	) -> Result<ExportedFile, FfiError> {
+		let today = civil_date(today)?;
 		let provider = OfxExport {
 			now: UtcInstant::from_unix_seconds(now),
+			today,
 		};
-		self.export_with(&provider, cancel)
+		self.export_with(&provider, |data| options_on(data, today), cancel)
+	}
+
+	pub(crate) fn actual_export_review(
+		&self,
+		has_statement_pages: bool,
+	) -> Result<ActualExportReview, FfiError> {
+		self.call(|session| {
+			let data = session.data()?;
+			let outside = outside_the_budget(data, has_statement_pages, session.today());
+			let mut note_lines = veritas_providers::note_lines(data, session.today());
+			if !note_lines.is_empty() {
+				let declined = session.declined_note_lines()?;
+				note_lines.retain(|note, _| !declined.contains(note));
+			}
+			let review = |lines: &veritas_providers::NoteLines| {
+				veritas_providers::actual_export_review(data, outside, lines)
+					.into_iter()
+					.map(|line| line.message)
+					.collect()
+			};
+			Ok(ActualExportReview {
+				with_note_lines: review(&note_lines),
+				without_note_lines: review(&veritas_providers::NoteLines::new()),
+				has_note_lines: !note_lines.is_empty(),
+			})
+		})
 	}
 
 	pub(crate) fn export_json(
 		&self,
 		cancel: &veritas_session::CancelToken,
 	) -> Result<ExportedFile, FfiError> {
-		self.export_with(&JsonExport, cancel)
+		if cancel.is_cancelled() {
+			return Err(FfiError::Cancelled);
+		}
+		self.call(|session| {
+			let data = session.data()?;
+			let options = ExportOptions {
+				actual_origin: session.actual_origin()?,
+				can_revert: veritas_session::migration::can_revert(data),
+				..ExportOptions::default()
+			};
+			exported(&JsonExport, data, &options)
+		})
 	}
 
 	pub(crate) fn export_csv(
 		&self,
+		today: &str,
 		cancel: &veritas_session::CancelToken,
 	) -> Result<ExportedFile, FfiError> {
-		self.export_with(&CsvExport, cancel)
+		let today = civil_date(today)?;
+		self.export_with(&CsvExport, |data| options_on(data, today), cancel)
 	}
 }
 
@@ -580,6 +802,19 @@ impl Session {
 		run(&cancel, move |cancel| core.import_preview(&request, cancel)).await
 	}
 
+	/// v82, EXA-13. What to show before the save panel of an Actual export: what's
+	/// in the file but Actual doesn't show or reads another way, what goes along to
+	/// whoever gets the file, and what stays on this Mac. Empty when there's nothing to say.
+	/// `has_statement_pages` is whether the app keeps statement pages for this
+	/// budget, which the core can't see.
+	/// v83: said with the `Veritas:` note lines and without them, for the switch.
+	pub fn actual_export_review(
+		&self,
+		has_statement_pages: bool,
+	) -> Result<ActualExportReview, FfiError> {
+		self.core.actual_export_review(has_statement_pages)
+	}
+
 	/// The whole budget as a Veritas JSON file (`veritas.export/1`,
 	/// docs/schemas/export-1.md).
 	pub async fn export_json(&self, cancel: Arc<CancelHandle>) -> Result<ExportedFile, FfiError> {
@@ -588,9 +823,15 @@ impl Session {
 	}
 
 	/// The budget as a zip of CSV files and a README that defines the columns.
-	pub async fn export_csv(&self, cancel: Arc<CancelHandle>) -> Result<ExportedFile, FfiError> {
+	/// v82: `today` is the app's local date (`YYYY-MM-DD`). It only decides
+	/// where a schedule is filed, for the line about what's left out.
+	pub async fn export_csv(
+		&self,
+		today: String,
+		cancel: Arc<CancelHandle>,
+	) -> Result<ExportedFile, FfiError> {
 		let core = self.core.clone();
-		run(&cancel, move |cancel| core.export_csv(cancel)).await
+		run(&cancel, move |cancel| core.export_csv(&today, cancel)).await
 	}
 
 	/// v50, YEX. A zip of one file per account in the columns YNAB's file
@@ -607,14 +848,16 @@ impl Session {
 
 	/// v50, OEX. OFX 2.2 XML: one `.ofx` for a budget with one account, else a
 	/// zip of them. `now` is the current instant in Unix seconds, UTC; it
-	/// writes `DTSERVER` and bounds a statement with no end date.
+	/// writes `DTSERVER`, and `today`, the local date, bounds a statement with
+	/// no end date.
 	pub async fn export_ofx(
 		&self,
 		now: i64,
+		today: String,
 		cancel: Arc<CancelHandle>,
 	) -> Result<ExportedFile, FfiError> {
 		let core = self.core.clone();
-		run(&cancel, move |cancel| core.export_ofx(now, cancel)).await
+		run(&cancel, move |cancel| core.export_ofx(now, &today, cancel)).await
 	}
 }
 
@@ -793,6 +1036,7 @@ mod tests {
 			row,
 			action: ImportRowAction::Attach,
 			existing: None,
+			toward: None,
 		};
 		assert!(
 			apply(&core, &request, vec![attach(0)]).is_err(),
@@ -843,6 +1087,7 @@ mod tests {
 			row: index,
 			action: ImportRowAction::Attach,
 			existing: Some(existing.to_owned()),
+			toward: None,
 		};
 		assert!(
 			apply(&core, &request, vec![attach("someone-else")]).is_err(),
@@ -874,6 +1119,49 @@ mod tests {
 			.filter(|r| r.status == ImportRowStatus::New)
 			.count();
 		assert_eq!(live_rows(&core, &request.account_id), before + others);
+	}
+
+	#[test]
+	fn a_row_an_earlier_file_brought_says_so_and_what_that_file_called_it() {
+		let (_scratch, core) = imported("small");
+		let qif = |payee: &str| {
+			let mut request = request(&core, "ofx/checking-sgml-1252.ofx");
+			request.file = format!("!Type:Bank\nD01/20/2026\nT-42.50\nP{payee}\n^\n").into_bytes();
+			request.file_name = "jan.qif".to_owned();
+			request
+		};
+		apply(&core, &qif("CARD PURCHASE FERNWOOD"), Vec::new()).unwrap();
+		let existing = |request: &ImportRequest| {
+			let shown = core.import_preview(request, &token()).unwrap();
+			let ImportRowStatus::Matched { existing, .. } = shown.rows[0].status.clone() else {
+				panic!("the earlier row is offered: {:?}", shown.rows[0]);
+			};
+			assert_eq!(shown.rows[0].default_action, ImportRowAction::Skip);
+			existing
+		};
+		let first = existing(&qif("Fernwood Market"));
+		assert!(first.imported);
+		assert_eq!(first.imported_payee, None, "it still has that name");
+		core.perform(Command::EditTransaction {
+			transaction_id: first.transaction_id.clone(),
+			transaction: crate::TransactionDraft {
+				id: None,
+				account_id: request(&core, "ofx/checking-sgml-1252.ofx").account_id,
+				date: first.date.clone(),
+				amount: first.amount,
+				payee_id: None,
+				payee_name: Some("Fernwood".to_owned()),
+				category_id: None,
+				notes: None,
+				cleared: true,
+				splits: Vec::new(),
+			},
+		})
+		.unwrap();
+		assert_eq!(
+			existing(&qif("Fernwood Market")).imported_payee.as_deref(),
+			Some("CARD PURCHASE FERNWOOD")
+		);
 	}
 
 	#[test]
@@ -939,7 +1227,8 @@ mod tests {
 
 		assert!(
 			core.perform(Command::MakeTransfer {
-				transaction_ids: both[..1].to_vec()
+				transaction_ids: both[..1].to_vec(),
+				envelope: None,
 			})
 			.is_err()
 		);
@@ -947,6 +1236,7 @@ mod tests {
 
 		core.perform(Command::MakeTransfer {
 			transaction_ids: both.clone(),
+			envelope: None,
 		})
 		.unwrap();
 		let (a, b) = rows(&core);
@@ -996,7 +1286,7 @@ mod tests {
 		assert!(
 			file.losses
 				.iter()
-				.any(|l| l.contains("YNAB can't import it"))
+				.any(|l| l.contains("YNAB can't import a plan file"))
 		);
 		let plan = core
 			.call(|session| {
@@ -1109,6 +1399,7 @@ mod tests {
 				kind: NewAccountKind::Checking,
 				starting_balance: 250_000,
 				loan: None,
+				savings_rate: None,
 			}],
 		};
 		let format = NumberFormat {
@@ -1123,10 +1414,11 @@ mod tests {
 			&scratch.budget(),
 			&format,
 			&options,
+			TODAY,
 			&token(),
 		)
 		.unwrap();
-		let file = core.export_ofx(1_769_947_200, &token()).unwrap();
+		let file = core.export_ofx(1_769_947_200, TODAY, &token()).unwrap();
 		assert_eq!(file.file_name, "Checking.ofx");
 		let text = String::from_utf8(file.bytes).unwrap();
 		assert!(text.starts_with("<?xml"));
@@ -1140,7 +1432,7 @@ mod tests {
 	#[test]
 	fn a_budget_with_no_currency_is_refused_for_ofx_and_not_defaulted() {
 		let (_scratch, core) = imported("small");
-		let error = core.export_ofx(0, &token()).unwrap_err();
+		let error = core.export_ofx(0, TODAY, &token()).unwrap_err();
 		assert!(matches!(
 			&error,
 			FfiError::Invalid { message } if message == "Choose the budget's currency in Settings before exporting to OFX."
@@ -1160,6 +1452,7 @@ mod tests {
 				kind: NewAccountKind::Checking,
 				starting_balance: 250_000,
 				loan: None,
+				savings_rate: None,
 			}],
 		};
 		let format = NumberFormat {
@@ -1174,15 +1467,16 @@ mod tests {
 			&scratch.budget(),
 			&format,
 			&options,
+			TODAY,
 			&token(),
 		)
 		.unwrap();
-		assert!(core.export_ofx(1_769_947_200, &token()).is_err());
+		assert!(core.export_ofx(1_769_947_200, TODAY, &token()).is_err());
 		core.perform(crate::Command::SetCurrency {
 			code: "JPY".to_owned(),
 		})
 		.unwrap();
-		let file = core.export_ofx(1_769_947_200, &token()).unwrap();
+		let file = core.export_ofx(1_769_947_200, TODAY, &token()).unwrap();
 		let text = String::from_utf8(file.bytes).unwrap();
 		assert!(text.contains("<CURDEF>JPY</CURDEF>"));
 		assert!(
@@ -1197,7 +1491,7 @@ mod tests {
 		let cancelled = veritas_session::CancelToken::default();
 		cancelled.cancel();
 		assert!(matches!(
-			core.export_ofx(0, &cancelled),
+			core.export_ofx(0, TODAY, &cancelled),
 			Err(FfiError::Cancelled)
 		));
 		assert!(matches!(

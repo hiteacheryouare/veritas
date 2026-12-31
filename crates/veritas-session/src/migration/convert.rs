@@ -58,7 +58,7 @@ fn refusal(data: &BudgetData, id: &CategoryId) -> Result<Option<String>, CoreErr
 		.categories
 		.get(id)
 		.filter(|category| !category.tombstone)
-		.ok_or_else(|| refuse("That envelope is gone."))?;
+		.ok_or_else(|| refuse("That envelope no longer exists."))?;
 	if data.goals.values().any(|goal| &goal.category == id) {
 		return Err(refuse(format!("{} is already a goal.", category.name)));
 	}
@@ -77,7 +77,7 @@ fn refusal(data: &BudgetData, id: &CategoryId) -> Result<Option<String>, CoreErr
 	};
 	if let Some(kind) = kind {
 		return Ok(Some(format!(
-			"Only a spending envelope can be a goal, and {} is set to {kind}.",
+			"{} counts as {kind}, and only a spending envelope can be a goal.",
 			category.name
 		)));
 	}
@@ -85,7 +85,13 @@ fn refusal(data: &BudgetData, id: &CategoryId) -> Result<Option<String>, CoreErr
 		.category_meta
 		.get(id)
 		.is_some_and(|meta| meta.archived_on.is_some());
-	if category.hidden || archived {
+	if archived {
+		return Ok(Some(format!(
+			"{} is archived, so bring it back before turning it into a goal.",
+			category.name
+		)));
+	}
+	if category.hidden {
 		return Ok(Some(format!(
 			"Show {} before turning it into a goal.",
 			category.name
@@ -229,7 +235,7 @@ fn goal_and_name<'a>(
 	let goal = data
 		.goals
 		.get(id)
-		.ok_or_else(|| refuse("That goal is gone."))?;
+		.ok_or_else(|| refuse("That goal no longer exists."))?;
 	let name = data
 		.categories
 		.get(&goal.category)

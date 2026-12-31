@@ -34,7 +34,8 @@ fn statements(budget: &BudgetData, classification: &Classification, period: Peri
 
 /// Opening, E1 to E7, closing.
 fn equity_lines(equity: &OwnersEquity) -> [i64; 9] {
-	let [e1, e2, e3, e4, e5, e6, e7] = equity.lines().map(|line| line.total.minor());
+	let [e1, e2, e3, e4, e5, e5i, loans, e6, e7] = equity.lines().map(|line| line.total.minor());
+	assert_eq!((e5i, loans), (0, 0), "nothing here is interest or a loan's");
 	[
 		equity.opening.minor(),
 		e1,

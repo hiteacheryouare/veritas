@@ -13,7 +13,7 @@ use std::future::Future;
 use std::path::{Path, PathBuf};
 use std::pin::pin;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::task::{Context, Poll, Wake, Waker};
 use std::thread::Thread;
 
@@ -75,6 +75,7 @@ fn import(scratch: &Scratch) -> Arc<Session> {
 	let session = block_on(Session::import_actual_zip(
 		zip.display().to_string(),
 		scratch.0.join("budget").display().to_string(),
+		TODAY.to_owned(),
 		CancelToken::new(),
 	))
 	.unwrap();
@@ -322,6 +323,32 @@ fn presence_access_log_snippet_and_turning_off() {
 }
 
 #[test]
+fn the_helper_sees_the_app_close_even_while_another_program_starts() {
+	let scratch = Scratch::new("presence-children");
+	let folder = scratch.0.join("bridge");
+	let hold = || hold_bridge_presence(folder.display().to_string());
+	drop(hold().unwrap());
+	let lock = std::fs::File::open(folder.join(veritas_bridge::view::PRESENCE)).unwrap();
+	let is_done = AtomicBool::new(false);
+	let stuck = std::thread::scope(|scope| {
+		scope.spawn(|| {
+			for _ in 0..200 {
+				let _ = std::process::Command::new("true").status();
+			}
+			is_done.store(true, Ordering::Relaxed);
+		});
+		let mut stuck = 0;
+		while !is_done.load(Ordering::Relaxed) {
+			drop(hold());
+			stuck += usize::from(lock.try_lock_shared().is_err());
+			let _ = lock.unlock();
+		}
+		stuck
+	});
+	assert_eq!(stuck, 0, "the lock outlived the app's hold on it");
+}
+
+#[test]
 fn links_pipes_and_huge_files_in_the_inbox_are_set_aside_unread() {
 	let scratch = Scratch::new("hostile-inbox");
 	let session = import(&scratch);
@@ -462,27 +489,27 @@ fn every_kind_of_set_aside_file_tells_the_ai_a_fixed_plain_reason() {
 		(
 			"prose",
 			b"Here are my thoughts on your budget.".to_vec(),
-			"We couldn't find a suggestion in this file.",
+			"We couldn't find any suggestions in this file.",
 		),
 		(
 			"broken",
 			b"{\"format\": \"veritas.proposal\", ".to_vec(),
-			"The suggestion isn't valid JSON.",
+			"This file's suggestions aren't valid JSON.",
 		),
 		(
 			"not-ours",
 			br#"{"format": "other.thing", "version": 1}"#.to_vec(),
-			"This JSON isn't a Veritas suggestion: its format isn't \"veritas.proposal\".",
+			"This JSON isn't a set of Veritas suggestions, because its format isn't \"veritas.proposal\".",
 		),
 		(
 			"newer",
 			br#"{"format": "veritas.proposal", "version": 9}"#.to_vec(),
-			"This suggestion was made for a newer Veritas.",
+			"These suggestions were written for a newer version of Veritas.",
 		),
 		(
 			"odd-version",
 			br#"{"format": "veritas.proposal", "version": "1"}"#.to_vec(),
-			"This suggestion's version isn't one Veritas knows.",
+			"We don't know the version these suggestions were written for.",
 		),
 		(
 			"misspelled",
@@ -495,27 +522,27 @@ fn every_kind_of_set_aside_file_tells_the_ai_a_fixed_plain_reason() {
 				"changes": []
 			}))
 			.unwrap(),
-			"This suggestion doesn't follow the format proposal_format describes.",
+			"These suggestions don't follow the format proposal_format describes.",
 		),
 		(
 			"empty",
 			none.into_bytes(),
-			"This suggestion has no changes.",
+			"The JSON in this file has no suggestions in it.",
 		),
 		(
 			"too-many",
 			too_many.into_bytes(),
-			"This suggestion has more than 100 changes, the most Veritas reads.",
+			"We read at most 100 suggestions at a time, and this file has more. Send fewer.",
 		),
 		(
 			"duplicated",
 			duplicated.into_bytes(),
-			"Two changes in this suggestion have the same id.",
+			"Two suggestions in this file have the same id.",
 		),
 		(
 			"other-budget",
 			proposal_text("someone-elses-budget", "Elsewhere").into_bytes(),
-			"This suggestion was made for a different budget.",
+			"These suggestions were made for a different budget.",
 		),
 		("first", good.clone().into_bytes(), ""),
 	];
@@ -546,7 +573,7 @@ fn every_kind_of_set_aside_file_tells_the_ai_a_fixed_plain_reason() {
 	}
 	assert_eq!(
 		reason("again"),
-		"This suggestion is already waiting in Veritas."
+		"These suggestions are already waiting for review."
 	);
 	drop(reader);
 
@@ -558,7 +585,7 @@ fn every_kind_of_set_aside_file_tells_the_ai_a_fixed_plain_reason() {
 	let reader = write(&session, &folder, ai_snapshot_defaults());
 	assert_eq!(
 		reader.statuses(Some("prose")).unwrap()[0].reason.as_deref(),
-		Some("Veritas set this file aside."),
+		Some("We set this file aside."),
 		"a reason file changed by hand is never passed on"
 	);
 }
@@ -588,7 +615,9 @@ fn twenty_waiting_proposals_set_the_next_file_aside_with_a_fixed_reason() {
 	let reader = write(&session, &folder, ai_snapshot_defaults());
 	assert_eq!(
 		reader.statuses(Some("p20")).unwrap()[0].reason.as_deref(),
-		Some("20 suggestions from other AI apps are already waiting.")
+		Some(
+			"20 sets of suggestions from AI apps are already waiting, which is as many as we hold. Send this one after some are approved or dismissed."
+		)
 	);
 }
 
@@ -604,6 +633,7 @@ fn a_read_only_session_leaves_the_inbox_alone() {
 	std::fs::create_dir_all(&inbox).unwrap();
 	let second = block_on(Session::open(
 		scratch.0.join("budget").display().to_string(),
+		TODAY.to_owned(),
 		CancelToken::new(),
 	))
 	.unwrap();

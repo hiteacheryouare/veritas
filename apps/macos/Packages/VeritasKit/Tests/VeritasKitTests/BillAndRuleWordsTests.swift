@@ -18,13 +18,19 @@ struct BillAndRuleWordsTests {
 
 	@Test func aBillWithMoreThanTheEditorShowsNeverSaysRule() {
 		// PLAN §10: Ryan never sees the word "rule" while creating or editing a bill.
-		#expect(BillWords.customParts == "Some of this bill's settings can't be edited here.")
-		let words = [BillWords.customParts] + [BillAmountKind.about, .between].compactMap(BillWords.estimate)
+		#expect(BillWords.customParts == "Some settings can't be edited here.")
+		let words = [BillWords.customParts] + [BillAmountKind.about, .between].compactMap { BillWords.estimate($0, adds: "40.00", isBill: true) }
 		#expect(!words.contains { $0.localizedCaseInsensitiveContains("rule") })
 	}
 
 	@Test func postForNamesTheOccurrenceDate() {
 		#expect(BillWords.postFor("2026-11-12") == "Post for \(BillWords.day("2026-11-12"))")
+	}
+
+	@Test func theNextDatesBreakOnlyBetweenDates() {
+		let words = BillWords.nextDates(["2027-01-15", "2027-02-15"])
+		#expect(words.split(separator: " ").count == 2, "\(words)")
+		#expect(words.contains("\u{00A0}· "))
 	}
 
 	@Test func aBillsRuleSaysItsScheduleFromTheCoresBillDate() {
@@ -33,7 +39,7 @@ struct BillAndRuleWordsTests {
 		let raw = RuleCondition(field: .date, op: .isApprox, value: .raw(json: #"{"frequency":"monthly"}"#))
 		let monthly = BillDate.repeat(repeat: BillRepeat(start: "2026-01-31", interval: 1, frequency: .monthly, patterns: [], weekend: .fridayBefore, end: .afterOccurrences(count: 24)))
 		let words = RuleWords.condition(raw, names: .empty, format: MoneyFormat(), schedule: monthly)
-		#expect(words.hasSuffix("31st of month, from Jan 31, 2026, 24 times, a weekend date moves to the Friday before"), "\(words)")
+		#expect(words.hasSuffix("monthly on the 31st, from Jan 31, 2026, 24 times, a weekend date moves to the Friday before"), "\(words)")
 		#expect(!words.contains("{"))
 		let yearly = BillDate.repeat(repeat: BillRepeat(start: "2024-02-29", interval: 1, frequency: .yearly, patterns: [], weekend: nil, end: .onDate(date: "2030-12-31")))
 		#expect(BillWords.sentence(yearly) == "yearly, from Feb 29, 2024, until Dec 31, 2030")
@@ -50,15 +56,20 @@ struct BillAndRuleWordsTests {
 		#expect(BillWords.day("2027-01-03", today: "2026-11-22") == "Jan 3, 2027")
 	}
 
-	@Test func postTodayAsksFirstWhenItWontPayTheOccurrence() {
-		#expect(BillWords.postTodayConfirm("2026-11-21", isIncome: false) == "This won't pay the \(BillWords.day("2026-11-21")) bill. Post today anyway?")
-		#expect(BillWords.postTodayConfirm("2026-11-21", isIncome: true) == "This won't count as the \(BillWords.day("2026-11-21")) income. Post today anyway?")
+	@Test func theEstimateLineFollowsTheAmountKind() {
+		#expect(BillWords.estimate(.exact, adds: "90.00", isBill: true) == nil)
+		#expect(BillWords.estimate(.about, adds: "90.00", isBill: true) == "We add 90.00, and you correct it when the bill comes.")
+		#expect(BillWords.estimate(.between, adds: "2,500.00", isBill: false) == "We add 2,500.00, the middle of the range, and you correct it once you know the real amount.")
 	}
 
-	@Test func theEstimateLineFollowsTheAmountKind() {
-		#expect(BillWords.estimate(.exact) == nil)
-		#expect(BillWords.estimate(.about) == "Auto-post adds a transaction for this amount.")
-		#expect(BillWords.estimate(.between) == "Auto-post adds a transaction for the middle of the range.")
+	@Test func theSplitSaysTheNextPaymentsPartsAndWhatStaysAsItIs() {
+		let offer = { (escrow: Int64, asks: Bool) in BillSplitOffer(whole: 32_000, next: BillNextSplit(interest: 7_410, escrow: escrow, principal: 24_590 - escrow), asks: asks) }
+		let recorded = "Payments already recorded aren't split."
+		#expect(BillWords.splitLines(offer(0, false), format: format) == ["Next payment: 74.10 interest and 245.90 principal.", recorded])
+		#expect(BillWords.splitLines(offer(5_000, true), format: format) == [
+			"Next payment: 74.10 interest, 50.00 escrow and 195.90 principal.", "Mark Paid will ask for the interest the first time.", recorded
+		])
+		#expect(BillWords.splitLines(BillSplitOffer(whole: 32_000, next: nil, asks: true), format: format).count == 2, "no parts to show without a rate")
 	}
 
 	@Test func anEmptyPayeeOrCategoryReadsByName() {
@@ -68,6 +79,28 @@ struct BillAndRuleWordsTests {
 		#expect(RuleWords.change(.text(text: ""), on: .notes, names: names, format: format) == "No notes")
 		#expect(RuleWords.change(.text(text: "Rent"), on: .notes, names: names, format: format) == "\u{201C}Rent\u{201D}")
 		#expect(RuleWords.change(.id(id: "household"), on: .category, names: names, format: format) == "household")
+	}
+
+	@Test func anEmptyValueReadsInPlainWordsNeverNull() {
+		let read = { (condition: RuleCondition) in RuleWords.condition(condition, names: names, format: format) }
+		#expect(read(RuleCondition(field: .payee, op: .is, value: .id(id: nil))) == "there's no payee")
+		#expect(read(RuleCondition(field: .payee, op: .isNot, value: .raw(json: "null"))) == "there's a payee")
+		#expect(read(RuleCondition(field: .notes, op: .is, value: .text(text: ""))) == "there are no notes")
+		#expect(read(RuleCondition(field: .category, op: .is, value: .id(id: nil))) == "envelope is \(EnvelopeWords.uncategorized)")
+		#expect(RuleWords.action(RuleAction(op: .set, field: .payee, value: .id(id: nil), splitIndex: 0), names: names, format: format) == "clear the payee")
+		#expect(RuleWords.action(RuleAction(op: .set, field: .category, value: .id(id: nil), splitIndex: 0), names: names, format: format) == "set envelope to \(EnvelopeWords.uncategorized)")
+		#expect(RuleWords.empty(.payee) == "No payee")
+	}
+
+	@Test func aBillsRuleLinksToWhatItIsFiledAs() {
+		let link = RuleAction(op: .linkSchedule, field: nil, value: .nothing, splitIndex: 0)
+		#expect(RuleWords.action(link, names: names, format: format, linking: .paycheck) == "link to this paycheck")
+		#expect(RuleWords.action(link, names: names, format: format, linking: .scheduled) == "link to this scheduled transaction")
+		#expect(RuleWords.changed(.schedule) == "Linked to")
+		#expect(RuleWords.change(.id(id: nil), on: .schedule, names: names, format: format) == "Not linked")
+		let linked = { (id: String) in RuleWords.change(.id(id: id), on: .schedule, names: names, schedules: ["s1": "Rent"], format: format) }
+		#expect(linked("s1") == "Rent")
+		#expect(linked("gone") == "something deleted", "never the raw id")
 	}
 
 	@Test func aReconciledRowMovesItsBalanceWhenAmountOrAccountChanges() {
@@ -135,11 +168,11 @@ struct BillAndRuleWordsTests {
 			(.matches, .notes, "matches", "rule.ts:100"),
 			(.oneOf, .payee, "one of", "rule.ts:82"), (.notOneOf, .payee, "not one of", "rule.ts:84"),
 			(.hasTags, .notes, "has all tags", "rule.ts:96"), (.hasAnyTag, .notes, "has any tag", "rule.ts:98"),
-			(.isApprox, .amount, "is approx", "rule.ts:90"), (.isBetween, .amount, "is between", "rule.ts:92"),
-			(.gt, .amount, "is greater than", "rule.ts:107"), (.gte, .amount, "is greater than or equals", "rule.ts:112"),
-			(.lt, .amount, "is less than", "rule.ts:117"), (.lte, .amount, "is less than or equals", "rule.ts:122"),
-			(.gt, .date, "is after", "rule.ts:105"), (.gte, .date, "is after or equals", "rule.ts:110"),
-			(.lt, .date, "is before", "rule.ts:115"), (.lte, .date, "is before or equals", "rule.ts:120"),
+			(.isApprox, .amount, "is about", "rule.ts:90"), (.isBetween, .amount, "is between", "rule.ts:92"),
+			(.gt, .amount, "is greater than", "rule.ts:107"), (.gte, .amount, "is at least", "rule.ts:112"),
+			(.lt, .amount, "is less than", "rule.ts:117"), (.lte, .amount, "is at most", "rule.ts:122"),
+			(.gt, .date, "is after", "rule.ts:105"), (.gte, .date, "is on or after", "rule.ts:110"),
+			(.lt, .date, "is before", "rule.ts:115"), (.lte, .date, "is on or before", "rule.ts:120"),
 			(.onBudget, .account, "is on budget", "rule.ts:142"), (.offBudget, .account, "is off budget", "rule.ts:144")
 		]
 		for (op, field, words, source) in actual {

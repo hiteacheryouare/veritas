@@ -25,7 +25,7 @@ pub fn cadence_dates(
 	};
 	if interval == 0 {
 		return Err(CoreError::Invalid(
-			"a recurring change repeats at least every 1 month or week".to_owned(),
+			"Set it to repeat every 1 or more weeks or months.".to_owned(),
 		));
 	}
 	let invalid = |error: veritas_rules::RecurError| CoreError::Invalid(error.to_string());
@@ -67,7 +67,7 @@ pub fn validate_new(change: &ScenarioChange, today: CivilDate) -> Result<(), Cor
 	check(change).map_err(CoreError::Invalid)?;
 	if in_the_past(change, today)? {
 		return Err(CoreError::Invalid(
-			"a what-if can't be dated before today".to_owned(),
+			"Choose today or a later date.".to_owned(),
 		));
 	}
 	Ok(())
@@ -110,10 +110,10 @@ fn check(change: &ScenarioChange) -> Result<(), String> {
 			from, to, amount, ..
 		} => {
 			if from == to {
-				return invalid("a transfer needs two different accounts");
+				return invalid("Choose two different accounts to move money between.");
 			}
 			if *amount <= Money::ZERO {
-				return invalid("a transfer moves a positive amount");
+				return invalid("Enter an amount above 0.");
 			}
 			return Ok(());
 		}
@@ -124,7 +124,7 @@ fn check(change: &ScenarioChange) -> Result<(), String> {
 			..
 		} => {
 			if matches!(cadence, Cadence::EveryMonths(0) | Cadence::EveryWeeks(0)) {
-				return invalid("a recurring change repeats at least every 1 month or week");
+				return invalid("Set it to repeat every 1 or more weeks or months.");
 			}
 			(start.year_month(), *end_month)
 		}
@@ -145,7 +145,7 @@ fn check(change: &ScenarioChange) -> Result<(), String> {
 		} => (*start_month, *end_month),
 	};
 	if end.is_some_and(|end| end < start) {
-		return invalid("a change ends before it starts");
+		return invalid("Choose an end date after the start date.");
 	}
 	Ok(())
 }

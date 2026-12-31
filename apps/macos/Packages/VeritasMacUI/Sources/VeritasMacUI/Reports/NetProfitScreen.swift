@@ -20,33 +20,28 @@ struct NetProfitScreen: View {
 	}
 
 	var body: some View {
-		ScrollView {
-			VStack(alignment: .leading, spacing: Spacing.s4) {
-				if let report = model.report {
-					HStack(alignment: .firstTextBaseline, spacing: Spacing.s3) {
-						ReportAmount(amount: report.total.netProfit.total, tone: report.total.netProfit.total < 0 ? .overspent : .neutral, format: model.format, weight: .bold, size: .display)
-							.accessibilityIdentifier("netProfit.hero")
-						Text(model.period.title)
-							.font(.text(.heading, weight: .semibold))
-							.foregroundStyle(.textSecondary)
-					}
-					NetProfitChart(model: model)
-						.padding(Spacing.s4)
-						.cardSurface()
-					NetProfitTable(model: model) { cell in
-						drilldown = DrilldownModel(workspace: workspace, title: cell.title, drill: cell.drill)
-					}
-				} else {
-					ScreenState(kind: .loading).frame(minHeight: 200)
+		PageScaffold {
+			if let report = model.report {
+				PageSummary(Screen.netProfit.title, .lead(
+					figure(.netProfit, report.total.netProfit, isLoss: report.total.netProfit.total < 0),
+					supporting: [
+						figure(.income, ReportLine(total: report.total.income.total, count: report.total.income.count)),
+						figure(.expenses, ReportLine(total: report.total.expenses.total, count: report.total.expenses.count))
+					],
+					context: model.period.title
+				))
+			}
+		} sections: {
+			if model.report != nil {
+				NetProfitChart(model: model)
+					.padding(Spacing.s4)
+					.cardSurface()
+				NetProfitTable(model: model) { cell in
+					drilldown = DrilldownModel(workspace: workspace, title: cell.title, drill: cell.drill)
 				}
 			}
-			.motion(.fast, value: model.report == nil)
-			.padding(.top, Spacing.s2)
-			.padding(.horizontal, Spacing.s5)
-			.padding(.bottom, Spacing.s6)
-			.frame(maxWidth: .infinity, alignment: .leading)
 		}
-		.background(.surfaceWindow)
+		.loads(model.report == nil, failure: model.failure, in: workspace) { await model.load() }
 		.focusable()
 		.focusEffectDisabled()
 		.focused($hasKeyFocus)
@@ -78,12 +73,26 @@ struct NetProfitScreen: View {
 					}
 				}
 			}
-			ToolbarItem(placement: .primaryAction) { ReportPinButton(workspace: workspace, report: .netProfit) }
+			ToolbarItem(placement: .primaryAction) {
+				MoreMenu(identifier: "report.more") { PinMenuButton(model: workspace, pin: .report(.netProfit)) }
+			}
 		}
 		.takeover(item: $drilldown, size: .large) { DrilldownSheet(model: $0) }
 		.task(id: workspace.changeCount) { await model.load() }
 		.onFiscalYearChange { await model.fiscalYearChanged() }
 		.containerIdentifier("screen.netProfit")
+	}
+
+	private func figure(_ line: NetProfitLine, _ value: ReportLine, isLoss: Bool = false) -> SummaryFigure {
+		let title = ReportWords.line(line)
+		return SummaryFigure(
+			id: line == .netProfit ? "netProfit.hero" : "netProfit.\(line)", label: title, value: .figure(model.format.amount(value.total)),
+			color: isLoss ? .moneyOverspent : .textPrimary,
+			action: value.count == 0 ? nil : {
+				guard let report = model.report else { return }
+				drilldown = DrilldownModel(workspace: workspace, title: "\(title), \(model.period.title)", drill: .netProfit(first: report.total.first, last: report.total.last, line: line, category: nil))
+			}
+		)
 	}
 }
 
@@ -95,7 +104,7 @@ struct SpanPicker<Span: Hashable>: View {
 	let id: String
 	var label = "Range"
 	/// A report's toolbar shows the range as a menu, so the report's own
-	/// actions still fit at 1280 points wide next to the sidebar and Ask.
+	/// actions still fit at 1280 points wide next to the sidebar.
 	var showsAllChoices = false
 	let choose: (Span) -> Void
 
@@ -125,7 +134,9 @@ struct SpanPicker<Span: Hashable>: View {
 	}
 }
 
-private struct NetProfitChart: View {
+struct NetProfitChart: View {
+	@WithoutColor private var withoutColor
+	@State private var plot: CGFloat?
 	let model: NetProfitModel
 
 	private struct Bar: Identifiable {
@@ -151,19 +162,23 @@ private struct NetProfitChart: View {
 		VStack(alignment: .leading, spacing: Spacing.s2) {
 			HStack(spacing: Spacing.s4) {
 				legend("Income", .chartMark(.moneyIncomeFill))
-				legend("Expenses", .chartExpense)
+				legend("Expenses", expenses.color, bar: expenses.fill)
 			}
 			.font(.text(.caption))
 			.foregroundStyle(.textSecondary)
 			Chart(bars) { bar in
-				BarMark(
-					x: .value("Month", bar.month),
-					y: .value("Amount", model.format.chartValue(bar.amount)),
-					width: .fixed(26)
-				)
-				.position(by: .value("Series", bar.series))
-				.foregroundStyle(bar.series == "Income" ? Color.chartMark(.moneyIncomeFill) : Color.chartExpense)
-				.clipShape(.rect(cornerRadius: Radius.bar))
+				if withoutColor, bar.series == "Expenses" {
+					StyledBar(month: bar.month, amount: model.format.chartValue(bar.amount), series: bar.series, color: expenses.color, fill: expenses.fill, width: .fixed(26))
+				} else {
+					BarMark(
+						x: .value("Month", bar.month),
+						y: .value("Amount", model.format.chartValue(bar.amount)),
+						width: .fixed(26)
+					)
+					.position(by: .value("Series", bar.series))
+					.foregroundStyle(bar.series == "Income" ? Color.chartMark(.moneyIncomeFill) : Color.chartExpense)
+					.clipShape(.rect(cornerRadius: Radius.bar))
+				}
 			}
 			.chartLegend(.hidden)
 			.chartYAxis {
@@ -177,31 +192,41 @@ private struct NetProfitChart: View {
 				}
 			}
 			.chartXAxis {
-				AxisMarks { value in
-					AxisValueLabel {
-						if let month = value.as(String.self) {
+				let headings = months.map(model.heading)
+				let widths = months.map { Self.labelWidth(model.heading($0), net: $0.netProfit.total, format: model.format) }
+				let shown = Set(AxisLabelPlan.shown(headings, widths: widths, rhythm: AxisRhythm(months.map(\.month)), plot: plot).map { headings[$0] })
+				AxisMarks(values: headings) { value in
+					if let month = value.as(String.self), shown.contains(month), let column = months.first(where: { model.heading($0) == month }) {
+						AxisValueLabel {
 							VStack(spacing: Spacing.s0) {
-								Text(month).foregroundStyle(.textSecondary)
-								if let column = months.first(where: { model.heading($0) == month }) {
-									Text(Self.net(column.netProfit.total, format: model.format))
-										.font(.figures(.caption, weight: .semibold))
-										.foregroundStyle(column.netProfit.total < 0 ? Color.moneyOverspent : Color.textSecondary)
-								}
+								Text(month).font(.text(.caption)).foregroundStyle(.textSecondary)
+								Text(Self.net(column.netProfit.total, format: model.format))
+									.font(.figures(.caption, weight: .semibold))
+									.foregroundStyle(column.netProfit.total < 0 ? Color.moneyOverspent : Color.textSecondary)
 							}
+							.fixedSize()
 						}
 					}
 				}
 			}
+			.plotWidth($plot, reportedAs: "netProfit.plot")
 			.frame(height: 230)
 			.accessibilityLabel("Income and expenses by month, \(model.period.title)")
 		}
 	}
 
-	private func legend(_ title: String, _ color: Color) -> some View {
+	private var expenses: (color: Color, fill: BarFill) { BarFill.expenses(withoutColor: withoutColor) }
+
+	private func legend(_ title: String, _ color: Color, bar: BarFill = .solid) -> some View {
 		HStack(spacing: Spacing.s2) {
-			RoundedRectangle(cornerRadius: Radius.bar).fill(color).frame(width: 12, height: 10)
+			BarSwatch(color: color, bar: bar).frame(width: 12, height: 10)
 			Text(title)
 		}
+	}
+
+	/// A month's label is its name over its net figure, which can be the wider of the two.
+	static func labelWidth(_ heading: String, net amount: Int64, format: MoneyFormat) -> CGFloat {
+		max(AxisLabelWidth.caption(heading), AxisLabelWidth.figures(net(amount, format: format), weight: .semibold))
 	}
 
 	/// The mockup's chart shorthand: whole units with a sign, "+1,024", "−414".

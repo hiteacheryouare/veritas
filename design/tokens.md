@@ -30,7 +30,7 @@ Every color has a light and a dark value. There is no pure black or white anywhe
 |---|---|---|---|
 | `color-accent-ink` | #23169c | #98acff | The accent as text, a symbol, a link or a ring. The app's root tint. Never money |
 | `color-accent-fill` | #23169c | #3b2fc0 | The accent as a solid shape: primary buttons, checkboxes, switches, the selected segment, the To Budget card. Its text is `color-accent-on-fill` (#f5f5f7) |
-| `color-accent-soft` | rgba(35, 22, 156, 0.1) | rgba(152, 172, 255, 0.14) | Selected and editing rows, question bubbles |
+| `color-accent-soft` | rgba(35, 22, 156, 0.1) | rgba(152, 172, 255, 0.14) | The register's selected and editing rows, envelope rows, choice tiles, the ⌘K palette's selected result, question bubbles. Lists and tables in dialogs use `color-surface-selected` |
 | `color-<tone>-<slot>` | | | The nine slots of each tone. See Tones below |
 | `color-to-budget-over` | #8e0b20 | #8e0b20 | The To Budget card when it is below zero. Text is `color-accent-on-fill` |
 | `color-to-budget-done` | #007ea7 | #007ea7 | The To Budget card when the core says all assigned (To Budget is $0 and something was budgeted or held, not an empty month): Ryan's secondary as a fill, with a check and "All assigned" |
@@ -59,7 +59,7 @@ Every color has a light and a dark value. There is no pure black or white anywhe
 | `color-seasonal-spark` | #d4931c | #f5c04a | The New Year's and the budget birthday's gold sparks, beside the accent and brand secondary |
 | `color-surface-*` | | | window, sidebar (system glass; the token paints mockups only), grouped, raised (dialogs, popovers), field, paper, scrim (black at 50%, 65% in dark, behind every takeover dialog), scrim-opaque (65%, 80% in dark: the scrim under Reduce Transparency, which also drops the blur) |
 | `color-text-*` | | | primary, secondary, tertiary, paper. Secondary is #5d5d66 / #b0b0b9 and tertiary #5f5f68 / #afafb7: every text token reaches 4.5:1 on every surface, including rows tinted by selection or hover |
-| `color-surface-selected` | rgba(20, 22, 30, 0.08) | rgba(240, 240, 250, 0.12) | The selected sidebar row. Neutral, so it works with any accent; its text is `color-text-primary` |
+| `color-surface-selected` | rgba(20, 22, 30, 0.08) | rgba(240, 240, 250, 0.12) | The current row of the sidebar and of every list and table in a dialog (components.md, Selectable lists). Neutral, so it works with any accent. Its text is `color-text-primary`; over `surface-grouped`, `color-text-secondary` also reads |
 
 ### Tones
 
@@ -137,8 +137,9 @@ One token API colors every chart: `ChartPalette` in VeritasDesign (`Color.chartS
 - **Not money:** the slots avoid the hues of bad, warning and good, and avoid violet. Money states keep their own colors, and only a money state uses them.
 - **Checks:** the dataviz validator passes both modes. Worst neighbor distance (OKLab x 100): normal vision 26.0 in light and 20.1 in dark, colorblind 23.2 in light and 17.1 in dark (targets 15 and 8). `ChartPaletteTests` holds those floors.
 - **Contrast relief:** in light mode sky, aqua and lime are about 2.1:1 on a white surface, and in dark mode raspberry and copper sit just under 3:1. So every chart has a legend, direct labels or a table view, and a mark never relies on its color alone.
+- **Monte Carlo:** money in takes the slots in order. Money out takes the slots from the last to the first, then graphite, so the two sides of the zero line share a color only when the two sides take more than six places between them, counting places kept for flows that aren't shown.
 - **Sankey:** the spending groups take the series in order and skip sky and copper, because income is the secondary blue and debt paydown is brown. A category takes its group's color.
-- **Calendar and money in and out** are not categorical. They use money in (`color-money-income-fill`) and money out (`color-chart-expense`), a light tint for a day with transactions and a solid fill for its share of the month.
+- **Calendar and money in and out** are not categorical. They use money in (`color-money-income-fill`) and money out (`color-chart-expense`), a light tint for a day with transactions and a solid fill for its share of the month. The Calendar report card is the exception: its days keep green for money in (`color-money-available-fill`) and red for money out (`color-money-overspent-fill`), with a Money in and Money out legend beside them (Ryan, 2026-12-29). Leave them green and red.
 
 
 ### Balance graphs
@@ -182,13 +183,29 @@ A bar shows what is left: `available / (carried in + budgeted)`, clamped to 0–
 | `size-dialog-confirm` / `-small` / `-medium` / `-large` | 400 / 440 / 560 / 800 wide; large is 540 tall |
 | `size-palette` | 640, the command palette |
 | `size-popover` | 320, the widest a popover gets |
-| `size-inspector` | 340, Ask beside a page |
-| `size-conversation` | 680, the Ask and Connect column |
+| `size-conversation` | 680, the reading column: Magic Money |
+| `size-pinned-header` | 32, the budget's column header, at rest and stuck |
+| `size-calendar-row` | 104 minimum, a week in the bill calendar |
+| `size-icon-tile-large` / `size-icon-tile` / `size-icon-tile-small` | 40 / 24 / 20, `IconTile` |
 | `size-onboarding-pane` | 520, onboarding's question pane |
 | `size-budget-envelope-column` / `size-budget-month-column` | 220 / 252 minimum, multi-month budget: four-digit figures on their 30/30/40 shares with two `space-4` gaps |
 | `size-sidebar` | 252 |
 | `size-bar` | 6 |
 | `size-ring` / `size-ring-large` | 52 / 96 |
+
+Round 4 needs these. None is in `tokens.css` yet, because `TokenParityTests` fails on a token Swift doesn't have. The builder who first needs one adds it to `tokens.css` and Swift in the same commit, then moves its row up.
+
+| Token | Value | For |
+|---|---|---|
+| `size-search` / `size-search-min` | 260 / 220 | `SearchField` |
+| `size-form-label` / `size-form-control` | 144 / 320 | `LabeledRow` in a medium dialog |
+| `size-form-label-small` / `size-form-control-small` | 104 / 240 | `LabeledRow` in a small dialog |
+| `size-gallery-tile` | 242 | Add Card gallery |
+| `size-card-editor-controls` | 344 | Card editor's leading pane |
+| `size-card-strip` | 52 | The strip on a card face |
+| `size-card-mini` | 22 × 14, corner 2 | A card in the sidebar |
+| `size-card-header` / `size-card-header-narrow` / `size-card-small` | 256 / 200 / 112 | The art in a card's register, the same under 900 of content, and in a bank account's register |
+
 
 ## Radii
 
@@ -201,6 +218,7 @@ A bar shows what is left: `available / (carried in + budgeted)`, clamped to 0–
 | `radius-control` | 8, custom controls and glass groups |
 | `radius-field` | 6, fields and row icon buttons |
 | `radius-bar` | 3, drain bars and tracks |
+| Card face | Width × 0.0371, the corner of a real card. Drawn by `CardFace` and used nowhere else |
 
 Glass buttons keep the system's border shape. Nested shapes are concentric: inner radius = outer radius minus the padding between them.
 
@@ -219,7 +237,7 @@ Glass buttons keep the system's border shape. Nested shapes are concentric: inne
 | `duration-overlay` | 300 ms | 150 ms fade | A takeover dialog's backdrop darkening and blurring and its card arriving, eased with `easing-overlay` |
 | `duration-instant` | 90 ms | 0 | Hover, press, focus |
 | `duration-fast` | 150 ms | 0 | Selection, drain bars, a figure cross-fading after a commit, spinners |
-| `duration-sheet` | 220 ms | 150 ms fade | Banners and bars arriving, question bubbles, the empty state's words and buttons |
+| `duration-sheet` | 220 ms | 150 ms fade | Banners and bars arriving, question bubbles, the first screen's words and tiles |
 | `duration-page` | 200 ms | 150 ms fade | A page arriving, after `delay-page` |
 | `duration-page-exit` | 100 ms | 90 ms | A page leaving |
 | `delay-page` | 60 ms | 0 | The arriving page waits for the old one to mostly fade |

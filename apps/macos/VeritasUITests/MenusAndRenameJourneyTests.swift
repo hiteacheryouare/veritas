@@ -29,14 +29,13 @@ final class MenusAndRenameJourneyTests: XCTestCase {
 		let app = XCUIApplication()
 		app.launchArguments = ["-ApplePersistenceIgnoreState", "YES", "-VeritasRealCore", "YES"]
 		app.launch()
-		XCTAssertTrue(app.buttons["newBudget"].waitForExistence(timeout: 10))
-		app.buttons["newBudget"].click()
-		app.createBudgetThroughOnboarding(named: "Household", account: "Everyday", balance: "100", asksAboutFolder: true)
+		app.startBudget(from: "newBudget")
+		app.createBudgetThroughOnboarding(named: "Household", account: "Everyday", balance: "100")
 		let switcher = app.descendants(matching: .any)["budgetSwitcher"]
 		XCTAssertTrue(waitUntil { app.text(of: switcher).contains("Household") })
 		switcher.click()
 		switcher.menuItems["New Budget…"].click()
-		app.createBudgetThroughOnboarding(named: "Cabin", account: "Cabin checking", balance: "100", asksAboutFolder: false)
+		app.createBudgetThroughOnboarding(named: "Cabin", account: "Cabin checking", balance: "100")
 		XCTAssertTrue(waitUntil { app.text(of: switcher).contains("Cabin") })
 
 		let rename = menuItem(app, "File", "Rename Budget…")
@@ -80,8 +79,8 @@ final class MenusAndRenameJourneyTests: XCTestCase {
 		app.typeKey(.upArrow, modifierFlags: [.command, .option])
 		XCTAssertTrue(waitUntil { self.isAbove(bills, accounts) }, "⌥⌘↑ moves Bills, the page on screen, above Accounts")
 		app.screen("bills").click()
-		app.typeKey("3", modifierFlags: .command)
-		XCTAssertTrue(app.screen("accounts").waitForExistence(timeout: 5), "⌘3 follows the new order")
+		app.typeKey("4", modifierFlags: .command)
+		XCTAssertTrue(app.screen("accounts").waitForExistence(timeout: 5), "⌘4 follows the new order")
 
 		app.typeKey(",", modifierFlags: .command)
 		XCTAssertTrue(app.screen("settings").waitForExistence(timeout: 5))
@@ -112,7 +111,7 @@ final class MenusAndRenameJourneyTests: XCTestCase {
 	func testFindFocusesTheRegisterSearchAndIsOffWhereThereIsNothingToSearch() {
 		let app = XCUIApplication.veritas(stub: "open")
 		XCTAssertTrue(app.screen("budget").waitForExistence(timeout: 10))
-		XCTAssertFalse(menuItem(app, "Edit", "Find").isEnabled, "the Budget screen has no list to search")
+		XCTAssertFalse(menuItem(app, "Edit", "Find…").isEnabled, "the Budget screen has no list to search")
 		app.typeKey(.escape, modifierFlags: [])
 
 		app.sidebar("account.checking").click()

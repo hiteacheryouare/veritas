@@ -18,67 +18,25 @@ struct TaxScreen: View {
 	}
 
 	var body: some View {
-		ScrollView {
-			VStack(alignment: .leading, spacing: Spacing.s4) {
-				if let summary = model.summary {
-					HStack(alignment: .firstTextBaseline, spacing: Spacing.s3) {
-						Text("Tax summary")
-							.font(.text(.title, weight: .bold))
-						Text(String(summary.year))
-							.font(.text(.heading, weight: .semibold))
-							.foregroundStyle(.textSecondary)
-					}
-					.accessibilityElement(children: .combine)
-					.accessibilityAddTraits(.isHeader)
-					.accessibilityIdentifier("tax.title")
-					if !model.buckets.isEmpty || !model.conflicts.isEmpty {
-						chooseButton
-							.buttonStyle(.secondary)
-							.accessibilityIdentifier("tax.chooseEnvelopes")
-					}
-					if !model.buckets.isEmpty {
-						TaxBucketTable(model: model)
-					}
-					if !model.conflicts.isEmpty {
-						VStack(alignment: .leading, spacing: Spacing.s2) {
-							SectionTitle("Needs a decision")
-							Explainer("These transactions are tagged for more than one tax bucket, and no total counts them until each one keeps a single tag.")
-							GroupedRows {
-								ForEach(Array(model.conflicts.enumerated()), id: \.element.transactionId) { index, row in
-									if index > 0 { Divider().overlay(Color.separator) }
-									TaxDetailLine(row: row, amount: row.amount, format: model.format, indent: Spacing.s4)
-								}
-							}
-							.containerIdentifier("tax.conflicts")
-						}
-						.padding(.top, Spacing.s2)
-					}
-				} else {
-					ScreenState(kind: .loading).frame(minHeight: 200)
-				}
+		PageScaffold(explainer: hasRows ? TaxSetupWords.explainer : nil) {
+			EmptyView()
+		} sections: {
+			if model.hasLoaded {
+				if !model.conflicts.isEmpty { undecided }
+				if !model.buckets.isEmpty { buckets }
 			}
-			.motion(.fast, value: model.summary == nil)
-			.padding(.top, Spacing.s2)
-			.padding(.horizontal, Spacing.s5)
-			.padding(.bottom, Spacing.s6)
-			.frame(maxWidth: 760, alignment: .leading)
-			.frame(maxWidth: .infinity, alignment: .leading)
 		}
+		.loads(!model.hasLoaded, failure: model.failure, in: workspace) { await model.load() }
 		.overlay {
-			if let summary = model.summary {
-				if model.buckets.isEmpty, model.conflicts.isEmpty {
-					EmptyState("Nothing in a tax bucket in \(String(summary.year))", symbol: "doc.text.magnifyingglass", message: TaxSetupWords.emptyMessage) {
-						chooseButton
-							.buttonStyle(.primary)
-							.accessibilityIdentifier("tax.empty.chooseEnvelopes")
-					}
-					.containerIdentifier("tax.empty")
+			if model.hasLoaded, model.failure == nil, !hasRows {
+				EmptyState("Nothing in a tax bucket in \(String(model.year))", symbol: "doc.text.magnifyingglass", message: TaxSetupWords.emptyMessage) {
+					chooseButton
+						.buttonStyle(.primary)
+						.accessibilityIdentifier("tax.empty.chooseEnvelopes")
 				}
-			} else {
-				ScreenState(kind: .loading)
+				.containerIdentifier("tax.empty")
 			}
 		}
-		.background(.surfaceWindow)
 		.focusable()
 		.focusEffectDisabled()
 		.focused($hasKeyFocus)
@@ -115,15 +73,115 @@ struct TaxScreen: View {
 				} label: {
 					Label("Export", systemImage: "square.and.arrow.up")
 				}
-				.disabled(model.summary == nil)
+				.labelStyle(.titleAndIcon)
+				.menuStyle(.button)
+				.buttonStyle(.primary)
+				.disabled(!model.hasLoaded || model.failure != nil)
 				.accessibilityIdentifier("tax.export")
 			}
+			.sharedBackgroundVisibility(.hidden)
+			.visibilityPriority(.high)
 		}
 		.task(id: workspace.changeCount) { await model.load() }
 		.takeover(item: $setup, size: .medium) { setup in
 			TaxSetupSheet(model: setup)
 		}
 		.containerIdentifier("screen.tax")
+	}
+
+	private var hasRows: Bool { !model.buckets.isEmpty || !model.conflicts.isEmpty }
+
+	private var undecided: some View {
+		VStack(alignment: .leading, spacing: Spacing.s2) {
+			SectionHeader(TaxSetupWords.undecided, subtitle: TaxSetupWords.undecidedNote) {
+				if model.buckets.isEmpty { chooser }
+			}
+			.padding(.leading, Spacing.s1)
+			VStack(spacing: 0) {
+				ForEach(Array(model.conflicts.enumerated()), id: \.element.transactionId) { index, row in
+					if index > 0 { Divider().overlay(Color.tone(.warning, .edge)) }
+					TaxDetailLine(row: row, amount: row.amount, format: model.format, indent: Spacing.s4)
+				}
+			}
+			.padding(.vertical, Spacing.s1)
+			.cardSurface(tone: .warning)
+			.containerIdentifier("tax.conflicts")
+		}
+	}
+
+	private var buckets: some View {
+		VStack(alignment: .leading, spacing: Spacing.s2) {
+			HStack(alignment: .firstTextBaseline, spacing: Spacing.s1) {
+				SectionTitle(TaxSetupWords.buckets(model.year)).fixedSize()
+				WhatsThis(TaxSetupWords.bucket, TaxSetupWords.bucketHelp)
+				Spacer(minLength: Spacing.s3)
+				chooser
+			}
+			TaxBucketTable(model: model)
+			waiting
+			details
+		}
+	}
+
+	@ViewBuilder private var waiting: some View {
+		if let line = model.waitingLine {
+			HStack(alignment: .firstTextBaseline, spacing: Spacing.s2) {
+				Text(line.text)
+					.foregroundStyle(.textSecondary)
+					.fixedSize(horizontal: false, vertical: true)
+				Button(line.link) { model.showWaiting() }
+					.buttonStyle(.accentLink)
+					.fixedSize()
+					.accessibilityIdentifier("tax.waiting.show")
+			}
+			.font(.text(.body))
+			.padding(.horizontal, Spacing.s4)
+			.containerIdentifier("tax.waiting")
+		}
+	}
+
+	@ViewBuilder private var details: some View {
+		if model.hasDetails, let summary = model.summary {
+			Details(.tax, identifier: "tax.details") {
+				Grid(alignment: .leading, horizontalSpacing: Spacing.s5, verticalSpacing: Spacing.s2) {
+					if !summary.offBudgetInterest.isEmpty {
+						Text(InterestWords.offBudgetInterest)
+							.foregroundStyle(.textSecondary)
+							.accessibilityAddTraits(.isHeader)
+						ForEach(summary.offBudgetInterest, id: \.accountId) { earned in
+							GridRow {
+								Text(earned.accountName)
+								Text(model.format.amount(earned.total))
+									.font(.figures(.body))
+									.gridColumnAlignment(.trailing)
+							}
+							.accessibilityElement(children: .combine)
+						}
+						if let estimated = model.words.estimatedOffBudget(summary.offBudgetEstimated) {
+							Text(estimated)
+								.foregroundStyle(.textSecondary)
+								.fixedSize(horizontal: false, vertical: true)
+								.accessibilityIdentifier("tax.details.estimated")
+						}
+					}
+					if summary.paidAddedInterest {
+						GridRow {
+							Text(InterestWords.paidOnLoans).foregroundStyle(.textSecondary)
+							Text(InterestWords.lendersStatement)
+						}
+						.accessibilityElement(children: .combine)
+					}
+				}
+				.font(.text(.body))
+				.padding(.horizontal, Spacing.s2)
+			}
+		}
+	}
+
+	private var chooser: some View {
+		chooseButton
+			.buttonStyle(.ghost)
+			.accessibilityIdentifier("tax.chooseEnvelopes")
 	}
 
 	private var chooseButton: some View {
@@ -136,7 +194,7 @@ private struct TaxBucketTable: View {
 	let model: TaxSummaryModel
 
 	var body: some View {
-		VStack(spacing: 0) {
+		GroupedRows {
 			ForEach(Array(model.buckets.enumerated()), id: \.element.bucket) { index, total in
 				if index > 0 { Divider().overlay(Color.separator) }
 				BucketRow(total: total, isExpanded: model.expanded.contains(total.bucket), format: model.format) {
@@ -150,8 +208,6 @@ private struct TaxBucketTable: View {
 				}
 			}
 		}
-		.padding(.vertical, Spacing.s1)
-		.cardSurface()
 		.containerIdentifier("tax.buckets")
 	}
 }
@@ -163,7 +219,7 @@ private struct BucketRow: View {
 	let toggle: () -> Void
 
 	/// TAX-4: a negative total stays negative, with a neutral note under it.
-	private var note: String? { TaxBuckets.note(for: total) }
+	private var notes: [String] { TaxBuckets.notes(for: total, format: format) }
 
 	var body: some View {
 		let name = TaxBuckets.name(total.bucket)
@@ -181,20 +237,21 @@ private struct BucketRow: View {
 					Spacer(minLength: Spacing.s4)
 					ReportAmount(amount: total.total, format: format, weight: .semibold)
 				}
-				if let note {
+				ForEach(notes, id: \.self) { note in
 					Text(note)
 						.font(.text(.caption))
 						.foregroundStyle(.textSecondary)
+						.multilineTextAlignment(.trailing)
 				}
 			}
 			.padding(.horizontal, Spacing.s4)
-			.padding(.vertical, note == nil ? 0 : Spacing.s2)
+			.padding(.vertical, notes.isEmpty ? 0 : Spacing.s2)
 			.frame(minHeight: 38)
 			.contentShape(.rect)
 		}
 		.buttonStyle(.plain)
 		.help(ReportWords.showTransactions(total.count) ?? "")
-		.accessibilityLabel(["\(name), \(format.amount(total.total))", note].compactMap { $0 }.joined(separator: ". "))
+		.accessibilityLabel((["\(name), \(format.amount(total.total))"] + notes).joined(separator: ". "))
 		.accessibilityHint(ReportWords.showTransactions(total.count) ?? "")
 		.accessibilityValue(isExpanded ? "expanded" : "collapsed")
 		.accessibilityIdentifier("tax.bucket.\(TaxBuckets.id(total.bucket))")

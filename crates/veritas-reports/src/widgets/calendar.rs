@@ -5,11 +5,10 @@
 use std::collections::BTreeMap;
 
 use chrono::{Datelike, Days, Months, NaiveDate};
-use veritas_domain::{BudgetData, CoreError, Money};
+use veritas_domain::{CoreError, LiveRows, Money};
 
-use super::filtered_rows_between;
-use super::meta_filter;
 use super::summary::card_range;
+use super::{meta_filter, passing_between};
 use crate::json::Json;
 use crate::report_query::{parse_date, week_start};
 
@@ -58,12 +57,12 @@ fn share(value: Money, total: Money) -> f64 {
 
 /// `first_day_of_week` is the `firstDayOfWeekIdx` pref, 0 for Sunday.
 pub fn calendar(
-	budget: &BudgetData,
+	rows: &LiveRows,
 	meta: Option<&Json>,
 	today: NaiveDate,
 	first_day_of_week: u32,
 ) -> Result<Vec<CalendarMonth>, CoreError> {
-	let range = card_range(meta, budget, today);
+	let range = card_range(meta, rows, today);
 	let start = parse_date(&range.start)
 		.and_then(|date| date.with_day(1))
 		.ok_or_else(|| bad_date(&range.start))?;
@@ -71,9 +70,8 @@ pub fn calendar(
 	let filter = meta_filter(meta)?;
 	let mut income: BTreeMap<NaiveDate, Money> = BTreeMap::new();
 	let mut expense: BTreeMap<NaiveDate, Money> = BTreeMap::new();
-	for row in filtered_rows_between(budget, &filter, start, end) {
+	for row in passing_between(rows, &filter, start, end) {
 		let row = row?;
-		let date = row.date.naive();
 		if row.amount == Money::ZERO {
 			continue;
 		}
@@ -82,7 +80,7 @@ pub fn calendar(
 		} else {
 			&mut expense
 		};
-		let sum = side.entry(date).or_insert(Money::ZERO);
+		let sum = side.entry(row.date).or_insert(Money::ZERO);
 		*sum = sum.checked_add(row.amount)?;
 	}
 	let first_day_of_week = if first_day_of_week <= 6 {

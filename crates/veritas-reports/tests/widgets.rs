@@ -8,9 +8,8 @@ mod support;
 
 use chrono::NaiveDate;
 use serde_json::{Value, json};
-use support::actual::{fixture, oracle, tracking_fixture};
-use veritas_domain::BudgetData;
-use veritas_domain::CivilDate;
+use support::actual::{edited_fixture, fixture, oracle, tracking_fixture};
+use veritas_domain::{BudgetData, CivilDate, LiveRows};
 use veritas_engine::EnvelopeSheet;
 use veritas_reports::{
 	Granularity, Json, SankeyCard, SankeyColor, SankeyLabel, Spending, Trend, age_of_money,
@@ -67,9 +66,88 @@ fn category(budget: &BudgetData, name: &str) -> String {
 		.unwrap()
 }
 
+/// all-features with what years of use leave behind: a deleted account on each
+/// side of the budget that still has transactions, a deleted split whose lines
+/// aren't deleted, and split lines dated before and after every other row.
+#[test]
+fn the_cards_that_share_one_read_match_actual_on_a_file_with_leftovers() {
+	let file = edited_fixture(
+		"all-features",
+		"UPDATE accounts SET tombstone = 1 WHERE name IN ('Brokerage', 'Savings');
+		UPDATE payees SET tombstone = 1 WHERE transfer_acct IN (SELECT id FROM accounts WHERE tombstone = 1);
+		UPDATE transactions SET tombstone = 1 WHERE id = '2d90d4f3-b3d7-4bd4-846b-06b0fcb6c46a';
+		UPDATE transactions SET date = 20200105 WHERE id = 'f4956a60-386a-4371-b146-559cf6516875';
+		UPDATE transactions SET date = 20271224 WHERE id = '1a93b17a-af8b-4b5b-8581-cac941ba0d96';",
+	);
+	let file = file.0.to_str().unwrap();
+	summary_card_matches_actual(file);
+	calendar_card_matches_actual(file);
+	cash_flow_card_matches_actual(file);
+	spending_card_matches_actual(file);
+	net_worth_card_matches_actual(file);
+}
+
+/// A sync clash can leave a transfer payee whose account is deleted. Actual
+/// hides that payee, so its rows are money in and out of the other account.
+#[test]
+fn the_cash_flow_card_counts_a_transfer_with_a_deleted_account_as_actual_does() {
+	let file = edited_fixture(
+		"all-features",
+		"UPDATE accounts SET tombstone = 1 WHERE name IN ('Brokerage', 'Savings');",
+	);
+	let payees_too = edited_fixture(
+		"all-features",
+		"UPDATE accounts SET tombstone = 1 WHERE name IN ('Brokerage', 'Savings');
+		UPDATE payees SET tombstone = 1 WHERE transfer_acct IN (SELECT id FROM accounts WHERE tombstone = 1);",
+	);
+	let file = file.0.to_str().unwrap();
+	let total = |name: &str| {
+		let budget = fixture(name);
+		let all = json!({"timeFrame": {"start": "2020-01", "end": "2026-10", "mode": "static"}});
+		let card = cash_flow_card(&LiveRows::new(&budget), meta(&all).as_ref(), today()).unwrap();
+		(card.income.minor(), card.expense.minor())
+	};
+	assert_eq!(total(file), total(payees_too.0.to_str().unwrap()));
+	assert!(total(file).1 < total("all-features").1);
+	cash_flow_card_matches_actual(file);
+}
+
+#[test]
+fn a_zero_row_the_condition_cant_read_leaves_the_cash_flow_card_alone() {
+	let file = edited_fixture(
+		"all-features",
+		"UPDATE transactions SET amount = 0, notes = 'Free \u{1F381}' WHERE id = (
+			SELECT id FROM transactions WHERE date BETWEEN 20261001 AND 20261031
+			AND isParent = 0 AND isChild = 0 AND tombstone = 0 AND category IS NOT NULL ORDER BY id LIMIT 1
+		);",
+	);
+	let file = file.0.to_str().unwrap();
+	let budget = fixture(file);
+	let value = json!({"timeFrame": {"start": "2026-10", "end": "2026-10", "mode": "static"},
+		"conditions": [{"field": "notes", "op": "matches", "value": "^(card|)", "type": "string"}]});
+	let ours = cash_flow_card(&LiveRows::new(&budget), meta(&value).as_ref(), today()).unwrap();
+	assert!(ours.expense.minor() != 0);
+	let Some(theirs) = theirs(
+		file,
+		&[("zero-row".to_owned(), "cash-flow-card", value)],
+		"0",
+	) else {
+		return;
+	};
+	assert_eq!(
+		json!([ours.income.minor(), ours.expense.minor()]),
+		json!([theirs["zero-row"]["income"], theirs["zero-row"]["expense"]])
+	);
+}
+
 #[test]
 fn d73_summary_card_matches_actual() {
-	let budget = fixture("all-features");
+	summary_card_matches_actual("all-features");
+}
+
+fn summary_card_matches_actual(file: &str) {
+	let budget = fixture(file);
+	let rows = LiveRows::new(&budget);
 	let dining = category(&budget, "Dining Out");
 	let static_frame = json!({"start": "2026-01", "end": "2026-10", "mode": "static"});
 	let dining_only = json!([{"field": "category", "op": "is", "value": dining, "type": "id"}]);
@@ -104,9 +182,9 @@ fn d73_summary_card_matches_actual() {
 		.collect();
 	let ours: Vec<_> = cases
 		.iter()
-		.map(|(_, _, value)| summary(&budget, meta(value).as_ref(), today()))
+		.map(|(_, _, value)| summary(&rows, meta(value).as_ref(), today()))
 		.collect();
-	let Some(theirs) = theirs("all-features", &cases, "0") else {
+	let Some(theirs) = theirs(file, &cases, "0") else {
 		return;
 	};
 	for ((id, _, value), ours) in cases.iter().zip(ours) {
@@ -135,7 +213,12 @@ fn d73_summary_card_matches_actual() {
 
 #[test]
 fn d73_calendar_card_matches_actual() {
-	let budget = fixture("all-features");
+	calendar_card_matches_actual("all-features");
+}
+
+fn calendar_card_matches_actual(file: &str) {
+	let budget = fixture(file);
+	let rows = LiveRows::new(&budget);
 	let dining = category(&budget, "Dining Out");
 	let cases: Vec<(String, &str, Value)> = [
 		json!(null),
@@ -151,10 +234,10 @@ fn d73_calendar_card_matches_actual() {
 		let ours: Vec<_> = cases
 			.iter()
 			.map(|(_, _, value)| {
-				calendar(&budget, meta(value).as_ref(), today(), first_day_of_week).unwrap()
+				calendar(&rows, meta(value).as_ref(), today(), first_day_of_week).unwrap()
 			})
 			.collect();
-		let Some(theirs) = theirs("all-features", &cases, &first_day_of_week.to_string()) else {
+		let Some(theirs) = theirs(file, &cases, &first_day_of_week.to_string()) else {
 			return;
 		};
 		for ((id, _, value), months) in cases.iter().zip(ours) {
@@ -493,6 +576,15 @@ fn d73_crossover_card_matches_actual() {
 		.iter()
 		.map(|(_, _, value)| crossover(&budget, meta(value).as_ref(), today()).unwrap())
 		.collect();
+	for ((id, _, value), ours) in cases.iter().zip(&ours) {
+		let stored = |key: &str| value.get(key).and_then(Value::as_f64);
+		assert_eq!(
+			ours.withdrawal_rate,
+			stored("safeWithdrawalRate").unwrap_or(0.04),
+			"{id}"
+		);
+		assert_eq!(ours.estimated_return, stored("estimatedReturn"), "{id}");
+	}
 	let Some(theirs) = theirs("all-features", &cases, "0") else {
 		return;
 	};
@@ -539,7 +631,12 @@ fn d73_crossover_card_matches_actual() {
 
 #[test]
 fn d73_cash_flow_card_matches_actual() {
-	let budget = fixture("all-features");
+	cash_flow_card_matches_actual("all-features");
+}
+
+fn cash_flow_card_matches_actual(file: &str) {
+	let budget = fixture(file);
+	let rows = LiveRows::new(&budget);
 	let dining = category(&budget, "Dining Out");
 	let mut metas = vec![json!(null), json!({"name": "no frame"})];
 	for conditions in [
@@ -573,13 +670,13 @@ fn d73_cash_flow_card_matches_actual() {
 		.collect();
 	let ours: Vec<_> = cases
 		.iter()
-		.map(|(_, _, value)| cash_flow_card(&budget, meta(value).as_ref(), today()).unwrap())
+		.map(|(_, _, value)| cash_flow_card(&rows, meta(value).as_ref(), today()).unwrap())
 		.collect();
 	assert!(
 		ours.iter()
 			.any(|card| card.income.minor() != 0 && card.expense.minor() != 0)
 	);
-	let Some(theirs) = theirs("all-features", &cases, "0") else {
+	let Some(theirs) = theirs(file, &cases, "0") else {
 		return;
 	};
 	for ((id, _, value), ours) in cases.iter().zip(ours) {
@@ -653,7 +750,12 @@ fn spending_matches(ours: &Spending, expected: &Value, what: &str) {
 
 #[test]
 fn d73_spending_card_matches_actual() {
-	let budget = fixture("all-features");
+	spending_card_matches_actual("all-features");
+}
+
+fn spending_card_matches_actual(file: &str) {
+	let budget = fixture(file);
+	let rows = LiveRows::new(&budget);
 	let groceries = category(&budget, "Groceries");
 	let dining = category(&budget, "Dining Out");
 	let everyday = group(&budget, "Everyday");
@@ -751,10 +853,10 @@ fn d73_spending_card_matches_actual() {
 		.collect();
 	let ours: Vec<_> = cases
 		.iter()
-		.map(|(_, _, value)| spending(&budget, meta(value).as_ref(), today()).unwrap())
+		.map(|(_, _, value)| spending(&rows, meta(value).as_ref(), today()).unwrap())
 		.collect();
 	assert!(ours.iter().any(|card| card.difference != 0));
-	let Some(theirs) = theirs("all-features", &cases, "0") else {
+	let Some(theirs) = theirs(file, &cases, "0") else {
 		return;
 	};
 	for ((id, _, value), ours) in cases.iter().zip(&ours) {
@@ -762,9 +864,40 @@ fn d73_spending_card_matches_actual() {
 	}
 }
 
+/// Veritas can't say whether JavaScript's regex matches an emoji. A row that
+/// moved nothing is in neither of Actual's queries, so it never has to.
+#[test]
+fn a_zero_row_the_condition_cant_read_leaves_the_spending_card_alone() {
+	let file = edited_fixture(
+		"all-features",
+		"UPDATE transactions SET amount = 0, notes = 'Free \u{1F381}' WHERE id = (
+			SELECT id FROM transactions WHERE date BETWEEN 20261001 AND 20261031
+			AND isParent = 0 AND isChild = 0 AND tombstone = 0 AND category IS NOT NULL ORDER BY id LIMIT 1
+		);",
+	);
+	let file = file.0.to_str().unwrap();
+	let budget = fixture(file);
+	assert!(
+		budget
+			.transactions
+			.values()
+			.any(|row| row.notes.as_deref() == Some("Free \u{1F381}"))
+	);
+	let value = json!({"mode": "single-month", "isLive": false, "compare": "2026-10", "compareTo": "2026-09",
+		"conditions": [{"field": "notes", "op": "matches", "value": "^(card|)", "type": "string"}]});
+	let ours = spending(&LiveRows::new(&budget), meta(&value).as_ref(), today()).unwrap();
+	assert!(ours.total_debts.minor() != 0);
+	let cases = vec![("zero-row".to_owned(), "spending-card", value)];
+	let Some(theirs) = theirs(file, &cases, "0") else {
+		return;
+	};
+	spending_matches(&ours, &theirs["zero-row"], "a zero row with an emoji");
+}
+
 #[test]
 fn d73_spending_card_reads_a_tracking_budget() {
 	let budget = tracking_fixture("all-features");
+	let rows = LiveRows::new(&budget);
 	assert_eq!(budget.budget_type, veritas_domain::BudgetType::Tracking);
 	let groceries = category(&budget, "Groceries");
 	let metas = [
@@ -774,7 +907,7 @@ fn d73_spending_card_reads_a_tracking_budget() {
 	];
 	let ours: Vec<_> = metas
 		.iter()
-		.map(|value| spending(&budget, meta(value).as_ref(), today()).unwrap())
+		.map(|value| spending(&rows, meta(value).as_ref(), today()).unwrap())
 		.collect();
 	assert!(ours[0].days[27].budget < 0.0);
 	let requests: Vec<Value> = metas
@@ -801,7 +934,12 @@ fn d73_spending_card_reads_a_tracking_budget() {
 
 #[test]
 fn d73_net_worth_card_matches_actual() {
-	let budget = fixture("all-features");
+	net_worth_card_matches_actual("all-features");
+}
+
+fn net_worth_card_matches_actual(file: &str) {
+	let budget = fixture(file);
+	let rows = LiveRows::new(&budget);
 	let checking = account(&budget, "Checking");
 	let savings = account(&budget, "Savings");
 	let visa = account(&budget, "Visa Card");
@@ -860,10 +998,10 @@ fn d73_net_worth_card_matches_actual() {
 		let ours: Vec<_> = cases
 			.iter()
 			.map(|(_, _, value)| {
-				net_worth_card(&budget, meta(value).as_ref(), today(), first_day_of_week).unwrap()
+				net_worth_card(&rows, meta(value).as_ref(), today(), first_day_of_week).unwrap()
 			})
 			.collect();
-		let Some(theirs) = theirs("all-features", &cases, &first_day_of_week.to_string()) else {
+		let Some(theirs) = theirs(file, &cases, &first_day_of_week.to_string()) else {
 			return;
 		};
 		for ((id, _, value), ours) in cases.iter().zip(ours) {
@@ -891,7 +1029,7 @@ fn d73_net_worth_card_matches_actual() {
 				"stacked": ours.stacked.iter().map(|stack| json!({
 					"id": stack.account.to_string(), "name": stack.name,
 					"points": stack.balances.iter().map(|balance| balance.minor()).collect::<Vec<_>>(),
-					"color": format!("var(--color-chartQual{})", stack.color + 1),
+					"color": format!("var(--color-chartQual{})", stack.color % 9 + 1),
 				})).collect::<Vec<_>>(),
 			});
 			assert_eq!(

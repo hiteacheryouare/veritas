@@ -40,28 +40,83 @@ public struct Wordmark: Shape {
 	}
 }
 
-/// Lattice & Company's rosette, from design/brand/lattice: eight ellipses
-/// turned 22.5° apart, stroked at the source's 10 in 516. It takes its color
-/// from the foreground style.
-public struct LatticeRosette: Shape {
+/// Lattice & Company's horizontal lockup, the rosette and the full name on one line, as
+/// design/brand/lattice draws it. Use this one wherever it fits. It takes its color from
+/// the foreground style, with the ampersand lighter.
+public struct LatticeLockup: View {
+	public static let aspectRatio = LatticePaths.horizontal.aspectRatio
+
 	public init() {}
 
-	public func path(in rect: CGRect) -> Path {
-		let side = min(rect.width, rect.height)
-		let unit = side / 516
-		let ellipse = Path(ellipseIn: CGRect(x: -250 * unit, y: -95 * unit, width: 500 * unit, height: 190 * unit))
+	public var body: some View {
+		LatticeDrawing(paths: .horizontal)
+	}
+}
+
+/// The same lockup with the name on two lines, for a space too narrow for `LatticeLockup`.
+public struct LatticeStackedLockup: View {
+	public static let aspectRatio = LatticePaths.stacked.aspectRatio
+
+	public init() {}
+
+	public var body: some View {
+		LatticeDrawing(paths: .stacked)
+	}
+}
+
+private struct LatticePaths {
+	let viewBox: CGRect
+	let letters: Path
+	let ampersand: Path
+
+	var aspectRatio: CGFloat { viewBox.width / viewBox.height }
+
+	init(_ artwork: LatticeArtwork) {
+		viewBox = artwork.viewBox
+		letters = Path(svg: artwork.letters)
+		ampersand = Path(svg: artwork.ampersand)
+	}
+
+	static let horizontal = LatticePaths(.horizontal)
+	static let stacked = LatticePaths(.stacked)
+	static let rosette: Path = {
+		let ellipse = Path(ellipseIn: CGRect(x: -250, y: -95, width: 500, height: 190))
 		var rings = Path()
 		for step in 0..<8 {
 			let turn = CGAffineTransform(rotationAngle: Double(step) * .pi / 8)
-				.concatenating(CGAffineTransform(translationX: rect.midX, y: rect.midY))
+				.concatenating(CGAffineTransform(translationX: LatticeArtwork.rosetteCenter.x, y: LatticeArtwork.rosetteCenter.y))
 			rings.addPath(ellipse, transform: turn)
 		}
-		return rings.strokedPath(StrokeStyle(lineWidth: 10 * unit))
-	}
+		return rings.strokedPath(StrokeStyle(lineWidth: LatticeArtwork.rosetteStroke))
+	}()
+}
 
-	public func sizeThatFits(_ proposal: ProposedViewSize) -> CGSize {
-		let side = min(proposal.width ?? 28, proposal.height ?? 28)
-		return CGSize(width: side, height: side)
+private struct LatticeDrawing: View {
+	let paths: LatticePaths
+
+	@Environment(\.colorScheme) private var colorScheme
+	@Environment(\.colorSchemeContrast) private var contrast
+
+	var body: some View {
+		ZStack {
+			LatticePart(path: LatticePaths.rosette, viewBox: paths.viewBox)
+			LatticePart(path: paths.letters, viewBox: paths.viewBox)
+			LatticePart(path: paths.ampersand, viewBox: paths.viewBox)
+				.opacity(contrast == .increased ? 1 : colorScheme == .dark ? 0.75 : 0.4)
+		}
+		.aspectRatio(paths.aspectRatio, contentMode: .fit)
+		.accessibilityElement()
+		.accessibilityLabel("Lattice & Company")
+		.accessibilityAddTraits(.isImage)
+	}
+}
+
+private struct LatticePart: Shape {
+	let path: Path
+	let viewBox: CGRect
+
+	func path(in rect: CGRect) -> Path {
+		path.fitted(viewBox, in: rect)
 	}
 }
 

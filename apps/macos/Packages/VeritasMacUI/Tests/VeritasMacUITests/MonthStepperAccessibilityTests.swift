@@ -12,43 +12,49 @@ import VeritasKit
 struct MonthStepperAccessibilityTests {
 	@Test(arguments: [(927.0, 1), (1700.0, 4)])
 	func eachArrowIsLabelledForItsOwnDirection(width: Double, months: Int) async throws {
-		let probe = try await InspectorProbe(width: width)
+		let probe = try await WorkspaceProbe(width: width)
 		defer { probe.close() }
 		let reader = ToolbarAccessibility(window: probe.window)
 		defer { reader.close() }
-		_ = try await probe.settle()
+		try await probe.settle()
+		await reader.until { Self.isLabelled(reader) }
 		#expect(probe.workspace.fittingMonthCount == months)
 		expectArrows(reader.labels(), "\(months) months")
 		expectHelp(reader.helps(), "\(months) months")
 
 		reader.press("budget.previousMonth")
-		_ = try await probe.settle()
+		try await probe.settle()
+		await reader.until { Self.isLabelled(reader) && (months > 1 || reader.labels()["budget.today"] != nil) }
 		expectArrows(reader.labels(), "\(months) months, a month back")
 		expectHelp(reader.helps(), "\(months) months, a month back")
+	}
 
-		probe.workspace.isAssistantShown = true
-		_ = try await probe.settle()
-		expectArrows(reader.labels(), "\(months) months with Ask open")
+	/// SwiftUI can add a control to the tree before its words, so a busy runner reads empty ones for a while.
+	private static func isLabelled(_ reader: ToolbarAccessibility) -> Bool {
+		let (labels, helps) = (reader.labels(), reader.helps())
+		return labels.filter { $0.key != "budget.today" } == arrows && labels["budget.today"] ?? today == today
+			&& arrows.keys.allSatisfy { helps[$0] == Self.helps[$0] } && helps["budget.today"] ?? todayHelp == todayHelp
 	}
 
 	/// Today comes and goes with the range; while it shows, it says where it goes.
 	private func expectArrows(_ labels: [String: String], _ state: String) {
 		#expect(labels.filter { $0.key != "budget.today" } == Self.arrows, "\(state): \(labels)")
 		if let today = labels["budget.today"] {
-			#expect(today == "Go to This Month", "\(state)")
+			#expect(today == Self.today, "\(state)")
 		}
 	}
 
 	/// Each button's tooltip is its own, so VoiceOver never reads one control's help on another.
 	private func expectHelp(_ helps: [String: String], _ state: String) {
-		#expect(helps["budget.previousMonth"] == "Previous Month (⌘←)", "\(state): \(helps)")
-		#expect(helps["budget.nextMonth"] == "Next Month (⌘→)", "\(state): \(helps)")
+		for arrow in Self.arrows.keys { #expect(helps[arrow] == Self.helps[arrow], "\(state): \(helps)") }
 		if let today = helps["budget.today"] {
-			#expect(today == "Go to this month", "\(state)")
+			#expect(today == Self.todayHelp, "\(state)")
 		}
 	}
 
 	private static let arrows = ["budget.previousMonth": "Previous Month", "budget.nextMonth": "Next Month"]
+	private static let helps = ["budget.previousMonth": "Previous Month (⌘←)", "budget.nextMonth": "Next Month (⌘→)"]
+	private static let (today, todayHelp) = ("Go to This Month", "Go to this month")
 }
 
 /// SwiftUI builds its accessibility nodes only for a client that asks, which a
@@ -64,6 +70,21 @@ final class ToolbarAccessibility {
 
 	func close() {
 		Self.setEnhancedInterface(false)
+	}
+
+	/// A busy CI runner once found none of these nodes after the window held still. This gives up
+	/// after a while, so a toolbar without them still fails what reads it next.
+	func arrowsAppear() async {
+		await until {
+			let found = labels()
+			return found["budget.previousMonth"] != nil && found["budget.nextMonth"] != nil
+		}
+	}
+
+	@discardableResult
+	func until(_ condition: () -> Bool) async -> Bool {
+		guard let host = window.contentView else { return false }
+		return await EffectLog.until(host, EffectLog.patience, condition)
 	}
 
 	/// Every `budget.*` control in the toolbar but Add Transaction and Move Budget, by identifier.

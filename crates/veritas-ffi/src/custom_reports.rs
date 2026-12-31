@@ -428,7 +428,8 @@ fn report_name(
 		.any(|row| !row.tombstone && Some(&row.id) != except && row.name.as_deref() == Some(name));
 	if taken {
 		return Err(CoreError::Invalid(format!(
-			"There's already a report named {name}."
+			"There's already a report named {}",
+			veritas_domain::end_with_period(name)
 		)));
 	}
 	Ok(name.to_owned())
@@ -517,7 +518,7 @@ pub(crate) fn create_custom_report(
 		&& settings.balance_type == ReportBalanceKind::Budgeted
 	{
 		return Err(CoreError::Invalid(
-			"Budgeted reports cannot be split by tags.".to_owned(),
+			"A report of budgeted amounts can't be split by tag.".to_owned(),
 		));
 	}
 	let report = applied(budget, blank_report(id, name), settings, today)?;

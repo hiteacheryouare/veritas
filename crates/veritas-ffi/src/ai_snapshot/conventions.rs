@@ -12,7 +12,7 @@ pub(super) const ALWAYS: [(&str, &str); 24] = [
 	),
 	(
 		"C-2",
-		"In Net Profit, Expenses, Debt paydown, Savings and Unreviewed transfers are shown as positive amounts when money went out. Net Profit and Net cash flow can be negative. A negative Expenses line means refunds were larger than spending. A negative Savings line means more was withdrawn than saved. A negative Debt paydown line means more was borrowed than paid down.",
+		"In Net profit, Expenses, Debt paydown, Savings and Unreviewed transfers are shown as positive amounts when money went out. Net profit and Net cash flow can be negative. A negative Expenses line means refunds were larger than spending. A negative Savings line means more was withdrawn than saved. A negative Debt paydown line means more was borrowed than paid down.",
 	),
 	(
 		"C-3",
@@ -20,15 +20,15 @@ pub(super) const ALWAYS: [(&str, &str); 24] = [
 	),
 	(
 		"C-4",
-		"Net worth can change without Net Profit changing: asset value updates, starting balances and reconciliation adjustments are not in Net Profit.",
+		"Net worth can change without Net profit changing: asset value updates, interest earned outside the budget, starting balances and reconciliation adjustments are not in Net profit.",
 	),
 	(
 		"C-5",
-		"Net Profit is Income minus Expenses. Expenses include interest, fees and escrow, and refunds reduce them. Debt paydown (loan principal) and Savings are not Expenses and are not spending.",
+		"Net profit is Income minus Expenses. Expenses include interest, fees and escrow, and refunds reduce them. Interest added to a loan is in Expenses although no money moved. Debt paydown (loan principal) and Savings are not Expenses and are not spending.",
 	),
 	(
 		"C-6",
-		"Net cash flow is Net Profit minus Debt paydown minus Savings.",
+		"Net cash flow is Net profit, plus interest added to loans, minus Debt paydown, minus Savings.",
 	),
 	(
 		"C-7",
@@ -40,7 +40,7 @@ pub(super) const ALWAYS: [(&str, &str); 24] = [
 	),
 	(
 		"C-9",
-		"Each transaction has a kind: income, expense, internal_transfer, debt_principal, savings_contribution, starting_balance or adjustment. Only income and expense count in Net Profit. Use the kind, not the category name, to decide what is spending.",
+		"Each transaction has a kind: income, expense, internal_transfer, debt_principal, savings_contribution, starting_balance or adjustment. Only income and expense count in Net profit. Use the kind, not the category name, to decide what is spending.",
 	),
 	(
 		"C-10",
@@ -52,7 +52,7 @@ pub(super) const ALWAYS: [(&str, &str); 24] = [
 	),
 	(
 		"C-12",
-		"The flags needs_review, misfiled, kind_conflict and unpaired mark rows that may be wrong. The kind already says how the row is counted.",
+		"The flags needs_review, misfiled, kind_conflict and unpaired mark rows that may be wrong. The flag no_cash marks interest added to a loan and is not a problem. The kind already says how the row is counted.",
 	),
 	(
 		"C-13",
@@ -64,7 +64,7 @@ pub(super) const ALWAYS: [(&str, &str); 24] = [
 	),
 	(
 		"C-15",
-		"Activity is not Net Profit spending. Debt principal and savings envelopes show activity, and refunds count as positive activity.",
+		"Activity is not Net profit spending. Debt principal and savings envelopes show activity, and refunds count as positive activity.",
 	),
 	(
 		"C-16",
@@ -72,7 +72,7 @@ pub(super) const ALWAYS: [(&str, &str); 24] = [
 	),
 	(
 		"C-17",
-		"Budget income is what feeds To Budget, from the first income group only. It can differ from the Income line of Net Profit.",
+		"Budget income is what feeds To Budget, from the first income group only. It can differ from the Income line of Net profit.",
 	),
 	(
 		"C-18",
@@ -88,15 +88,15 @@ pub(super) const ALWAYS: [(&str, &str); 24] = [
 	),
 	(
 		"C-21",
-		"Bills are scheduled and not in any figure above until they post. A bill paid to a merchant is spending when it posts. A payment to a credit card is moving money. A payment to a loan is interest, escrow and fees (spending) plus principal (not spending). A scheduled deposit is not income until it posts.",
+		"Bills, paychecks and scheduled transactions are not in any figure above until they post. A payment to a merchant is spending when it posts. A payment to a credit card or a transfer to savings is moving money. A payment to a loan is interest, escrow and fees (spending) plus principal (not spending). A scheduled deposit is not income until it posts.",
 	),
 	(
 		"C-22",
-		"Missed means dated before today and not paid. Due means dated today. Upcoming means dated after today. An amount of null varies.",
+		"Missed means dated before today with no payment or deposit recorded. Due means dated today. Upcoming means dated after today. An amount of null varies.",
 	),
 	(
 		"C-23",
-		"The current month column in Net Profit is incomplete. Do not compare it with a full month.",
+		"The current month column in Net profit is incomplete. Do not compare it with a full month.",
 	),
 	(
 		"C-24",
@@ -105,15 +105,17 @@ pub(super) const ALWAYS: [(&str, &str); 24] = [
 ];
 
 pub(super) const PERCENT_C1: &str = "Figures are percents, not amounts in {code}. In accounts and budget activity a negative percent is money out or owed and a positive percent is money in. A transaction or bill shows only out or in.";
-pub(super) const PERCENT_C22: &str = "Missed means dated before today and not paid. Due means dated today. Upcoming means dated after today.";
+pub(super) const PERCENT_C22: &str = "Missed means dated before today with no payment or deposit recorded. Due means dated today. Upcoming means dated after today.";
 pub(super) const PERCENT: &str = "Amounts are not shown. Each figure is a percent of a base, to one decimal, each on its own, so percents may not add up to 100 and the formulas above hold only approximately. A figure shown as 0.0 may be a small amount. A percent has the sign of its figure. A percent shown as n/a, or left out, has a base of zero or less.";
-pub(super) const BASES: &str = "Bases: an account balance is a percent of total assets when positive and of total liabilities when negative. Liabilities and Net worth are a percent of total assets. Each budget month is a percent of that month's Budget income. Each Net Profit column is a percent of that column's Income. Goals show progress only. Bills show no amounts. A transaction shows only whether money went out or came in.";
+pub(super) const BASES: &str = "Bases: an account balance is a percent of total assets when positive and of total liabilities when negative. Liabilities and Net worth are a percent of total assets. Each budget month is a percent of that month's Budget income. Each Net profit column is a percent of that column's Income. Goals show progress only. Bills show no amounts. A transaction shows only whether money went out or came in.";
 pub(super) const LEFT_OUT: &str = "Left out by the user: {list}. Totals and group figures still include them, so the items shown may not add up to them.";
 pub(super) const LEFT_OUT_ROWS: &str = "Transactions in a left-out account or category are not listed. A transfer to a left-out account shows no account name.";
 pub(super) const ROUNDING: &str = "Amounts are rounded to the nearest {step} {code}, each on its own, so parts may not add up to totals and the formulas above hold only approximately. A figure shown as 0 may be a small amount.";
 pub(super) const LEFT_OUT_LIST: &str = "The user left out the transaction list. No transactions are listed, and that does not mean there were none.";
 pub(super) const VALUE_UPDATED: &str = "An account with a value-updated date has a balance equal to the value the user last stated on that date plus the entries since. It is not a live figure.";
 pub(super) const VALUE_UPDATE_ROWS: &str = "A row with valueUpdate true is worked out from a value the user stated for an asset account: its change in value, or its starting balance when it is the first value. No cash moved. It cannot be edited or categorized. The user changes the account's value instead.";
+pub(super) const INTEREST: &str = "An account with interest shows its rate in percent a year, where apr means the plain interest rate without fees. Balances do not include unpaid or waiting interest estimates. unpaidEstimate is money owed, shown as a positive number.";
+pub(super) const ESTIMATE_ROWS: &str = "A row or line with estimate true holds our own estimate of interest and is already counted. The figure from the bank or lender may differ.";
 const PAYEES: &str = "Payee names are replaced by Payee 1, Payee 2 and so on. The same payee has the same number throughout this document.";
 const NOTES: &str = "Notes and memos are left out.";
 const DELETED: &str =
@@ -162,6 +164,23 @@ fn lists_value_updates(snapshot: &Snapshot) -> bool {
 		.transactions
 		.as_ref()
 		.is_some_and(|list| list.rows.iter().any(|row| row.value_update))
+}
+
+/// X-16's condition: a listed account carries `interest`.
+fn lists_interest(snapshot: &Snapshot) -> bool {
+	snapshot
+		.accounts
+		.iter()
+		.any(|account| account.interest.is_some())
+}
+
+/// X-17's condition: a listed row or line carries `estimate`.
+fn lists_estimates(snapshot: &Snapshot) -> bool {
+	snapshot.transactions.as_ref().is_some_and(|list| {
+		list.rows
+			.iter()
+			.any(|row| row.estimate || row.lines.iter().any(|line| line.estimate))
+	})
 }
 
 pub(super) fn lines(snapshot: &Snapshot) -> Vec<String> {
@@ -226,6 +245,12 @@ pub(super) fn lines(snapshot: &Snapshot) -> Vec<String> {
 	}
 	if lists_value_updates(snapshot) {
 		lines.push(VALUE_UPDATE_ROWS.to_owned());
+	}
+	if lists_interest(snapshot) {
+		lines.push(INTEREST.to_owned());
+	}
+	if lists_estimates(snapshot) {
+		lines.push(ESTIMATE_ROWS.to_owned());
 	}
 	if let Some(notice) = &snapshot.old_scale_notice {
 		lines.push(notice.clone());
@@ -314,5 +339,7 @@ pub(crate) fn bridge_notices(snapshot: &Snapshot) -> serde_json::Value {
 		"leftOutList": snapshot.transactions.is_none().then_some(LEFT_OUT_LIST),
 		"valueUpdated": lists_value_dates(snapshot).then_some(VALUE_UPDATED),
 		"valueUpdates": lists_value_updates(snapshot).then_some(VALUE_UPDATE_ROWS),
+		"interest": lists_interest(snapshot).then_some(INTEREST),
+		"estimates": lists_estimates(snapshot).then_some(ESTIMATE_ROWS),
 	})
 }

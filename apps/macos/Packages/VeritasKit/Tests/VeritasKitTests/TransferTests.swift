@@ -6,9 +6,12 @@ import VeritasCore
 final class TransferFakeSession: BudgetSession, @unchecked Sendable {
 	let canExport = true
 	let canPlanTransfers = true
+	/// Reads that fail, by name.
+	@Guarded var faults: [String: FfiError] = [:]
 	@Guarded var calls: [String] = []
 	@Guarded var commands: [Command] = []
-	@Guarded var purpose = TransferPurpose.none
+	@Guarded var question: TransferQuestion?
+	static let leaving = TransferQuestion(outsideAccountId: "brokerage", outsideName: "Brokerage", incoming: false, answer: nil, categoryId: nil, incomeOffered: false, leaves: nil, borrowed: false)
 	@Guarded var toLoan = false
 	@Guarded var debt = KindTarget.none
 	@Guarded var savings = KindTarget.none
@@ -41,55 +44,152 @@ final class TransferFakeSession: BudgetSession, @unchecked Sendable {
 		EnvelopeRow(id: id, name: name, hidden: false, budgeted: 0, spent: 0, available: 0, carryover: false, tone: .neutral, fill: 0, note: nil)
 	}
 
+	/// Holds the reads that say what's counted twice.
+	let held = HeldReads()
+	/// Interest up to here is new, and the rest was added already.
+	@Guarded var newInterest: Int64?
+	/// What happens while a closing preview or what a rule changes is read.
+	@Guarded var meanwhile: (@Sendable () async -> Void)?
+	/// Which transaction in the loan a payment's other side is.
+	@Guarded var asks: LoanSideQuestion?
+	/// The credit a loan is left with.
+	@Guarded var paysOff: Int64?
+	func twice(_ interest: Int64) -> LoanInterestTwice? {
+		newInterest.flatMap { interest > $0 ? LoanInterestTwice(amount: interest - $0, through: "2027-02-28", newInterest: $0, laterPayments: []) : nil }
+	}
+	func interestCountedElsewhere(_ draft: TransactionDraft, editing id: String?) async throws -> InterestCountedElsewhere? {
+		await held.arrive()
+		return twice(abs(draft.amount)).map { .added(interest: abs(draft.amount), twice: $0) }
+	}
+
+	private func read(_ name: String) throws {
+		if let fault = faults[name] { throw fault }
+	}
+
+	func interestOverview(today: String) async throws -> InterestOverview {
+		try read("interest")
+		return InterestOverview(accounts: [], waiting: 2, canAdd: InterestAdded(entries: 0, months: 0, month: nil))
+	}
+
 	func overview() async throws -> BudgetOverview {
 		BudgetOverview(name: "Household", document: URL(filePath: "/tmp/budget"), readOnly: nil, accountGroups: [])
 	}
 	func undo() async throws {}
 	func redo() async throws {}
 	func maintain() async throws {}
-	func exportActualZip(to destination: URL) async throws -> [AuditFinding] { [] }
+	func exportActualZip(to destination: URL, options: ActualExportOptions) async throws -> [AuditFinding] { [] }
 	func observeChanges(_ changed: @escaping @Sendable () -> Void) async throws {}
 	func close() async {}
 	func budgetMonth(_ month: Month, today: String) async throws -> BudgetMonth { self.month }
 	func perform(_ command: Command) async throws { commands.append(command) }
 	func accounts() async throws -> AccountList { list }
 	func payees() async throws -> [PayeeDetail] { payeeList }
+	@Guarded var memory: PayeeMemory?
+	func payeeMemory(_ payeeID: String) async throws -> PayeeMemory? { memory }
+	@Guarded var ruleMatches: [RuleMatch] = []
+	func rulePreview(_ source: RuleSource) async throws -> [RuleMatch] {
+		await meanwhile?()
+		return ruleMatches
+	}
+	func closePreview(_ categoryID: String, rows: [SplitDraft], moveLaterTo: BudgetPlace?, today: String) async throws -> ClosePreview {
+		await meanwhile?()
+		return ClosePreview(
+			split: SplitPreview(balance: 0, unassigned: 0, rows: [], ready: true), laterBudget: [], laterTotal: 0,
+			laterDefault: BudgetPlace(categoryId: nil), belowZero: nil, schedules: [], rules: [], holdsNothing: true
+		)
+	}
 	func registerRow(_ id: String) async throws -> RegisterRow {
+		try read("row")
 		guard let row = rows[id] else { throw FfiError.NotFound(entity: "transaction", id: id) }
 		return row
 	}
 
 	func transferPreview(from: String, to: String, amount: Int64) async throws -> TransferPreview {
 		calls.append("preview \(from)→\(to) \(amount)")
+		try read("preview")
 		let total = { (id: String) in self.list.accounts.first { $0.id == id }?.total ?? 0 }
 		return TransferPreview(
 			from: BalanceAfter(accountId: from, now: total(from), after: total(from) - amount),
 			to: BalanceAfter(accountId: to, now: total(to), after: total(to) + amount),
-			purpose: purpose, toLoan: toLoan
+			question: question, toLoan: toLoan
 		)
 	}
-	func kindTarget(_ kind: CategoryKind) async throws -> KindTarget { kind == .savings ? savings : debt }
-	func kindChangePreview(_ categoryID: String, kind: CategoryKind) async throws -> UInt64 { reclassified }
+	func kindTarget(_ kind: CategoryKind) async throws -> KindTarget {
+		try read("target")
+		return kind == .savings ? savings : debt
+	}
+	func kindChangePreview(_ categoryID: String, kind: CategoryKind) async throws -> UInt64 {
+		try read("kindChange")
+		return reclassified
+	}
 	func setCategoryKind(_ categoryID: String, kind: CategoryKind) async throws { calls.append("kind \(categoryID) \(kind)") }
 	@Guarded var historyAsked: [String] = []
 	func balanceHistory(_ accountID: String, from: String, to: String) async throws -> BalanceHistory {
 		historyAsked.append("\(accountID) \(from)...\(to)")
 		return BalanceHistory(points: [BalancePoint(date: from, balance: 100_000), BalancePoint(date: to, balance: 201_400)], change: 1.014)
 	}
+	@Guarded var firstDate: String? = "2026-03-04"
+	func registerFirstDate(_ scope: RegisterScope, today: String) async throws -> String? { firstDate }
 	func tags() async throws -> [TagSummary] { [TagSummary(name: "medical", color: "#0f8a9a", hidden: false, count: 14)] }
 	@Guarded var groupHidden = false
-	func kindCategoryPlan(_ kind: CategoryKind) async throws -> KindCategoryPlan { KindCategoryPlan(groupName: "Savings and Debt", groupIsHidden: groupHidden) }
+	func kindCategoryPlan(_ kind: CategoryKind) async throws -> KindCategoryPlan {
+		try read("plan")
+		return KindCategoryPlan(groupName: "Savings and Debt", groupIsHidden: groupHidden)
+	}
 	func createKindCategory(kind: CategoryKind, name: String, unhideGroup: Bool) async throws -> String {
 		calls.append("create \(name) \(kind)\(unhideGroup ? " unhiding" : "")")
 		return "made"
 	}
-	func loanPaymentDefaults(_ loanAccountID: String, today: String) async throws -> LoanPaymentDefaults { defaults }
-	func loanPaymentPreview(_ loanAccountID: String, date: String, total: Int64, interest: Int64, escrow: Int64, fees: Int64) async throws -> LoanPaymentPreview {
-		let principal = total - interest - escrow - fees
-		return LoanPaymentPreview(principal: principal, outstanding: 980_000, estimate: 8_003, rateBps: 980, problem: principal < 0 ? .paymentTooSmall(shortBy: -principal) : nil, principalFunding: 0, principalFundingAsked: 0)
+	func loanPaymentDefaults(_ loanAccountID: String, today: String) async throws -> LoanPaymentDefaults {
+		try read("defaults")
+		return defaults
 	}
-	func recordLoanPayment(_ payment: LoanPaymentDraft) async throws { payments.append(payment) }
-	@Guarded var loans: [String: LoanTerms] = ["carloan": LoanTerms(rateBps: 980, payment: 41_200, paymentDay: 12, lender: "Lakeshore Credit Union")]
+	func transferQuestion(from: String, to: String, categoryID: String?, isTransfer: Bool) async throws -> TransferQuestion? {
+		try read("question")
+		return question
+	}
+	func linkingQuestion(_ transactionIDs: [String]) async throws -> TransferQuestion? {
+		try read("linking")
+		return question
+	}
+	func loanPaymentPreview(_ payment: LoanPaymentDraft) async throws -> LoanPaymentPreview {
+		try read("loanPreview")
+		await held.arrive()
+		let principal = payment.total - payment.interest - payment.escrow - payment.fees
+		return LoanPaymentPreview(principal: principal, outstanding: 980_000, estimate: 8_003, due: newInterest == nil ? nil : LoanPaymentDue(interest: nil, blank: nil, countedTwice: twice(payment.interest)), rateE8: 9_800_000, problem: principal < 0 ? .paymentTooSmall(shortBy: -principal) : paysOff.map { .paysOff(credit: $0) }, principalFunding: 0, principalFundingAsked: 0, asks: asks)
+	}
+	@Guarded var billLoan: BillLoan?
+	func billForm(_ billID: String?, _ bill: BillDraft, today: String) async throws -> BillForm {
+		try read("billForm")
+		return BillForm.quiet(for: bill, loan: billLoan)
+	}
+	func canMakeTransfer(_ ids: [String]) async throws -> Bool { true }
+	func bills(today: String) async throws -> [BillSummary] {
+		[BillSummary(
+			id: "rent", name: "Rent", payeeId: nil, payeeName: nil, accountId: nil, accountName: nil, categoryId: nil,
+			scheduledAmount: -90_000, isIncome: false, flow: .out, autoPost: false, nextDate: "2026-12-24", state: .active, status: .upcoming, isEnded: false,
+			draft: nil, customRule: false, filing: .bill, allowedFilings: [.bill, .scheduled]
+		)]
+	}
+	@Guarded var billPreviews = 0
+	@Guarded var billPreview: BillPaymentPreview?
+	func billPaymentPreview(_ payment: BillPayment, today: String) async throws -> BillPaymentPreview {
+		billPreviews += 1
+		try read("billPayment")
+		await held.arrive()
+		if var billPreview {
+			if let lines = payment.lines { billPreview.lines = lines }
+			let interest = abs(billPreview.lines.first { $0.part == .interest }?.amount ?? 0)
+			if let twice = twice(interest) { billPreview.countedTwice = [BillInterestTwice(loanAccountId: "carloan", loanName: "Car loan", interest: interest, twice: twice)] }
+			return billPreview
+		}
+		return BillPaymentPreview(pays: [BillPaidDate(date: "2026-12-24", amount: payment.amount)], short: nil, lines: [], restLine: nil, funding: [], asks: [], problem: nil)
+	}
+	func recordLoanPayment(_ payment: LoanPaymentDraft) async throws -> InterestEffect? {
+		payments.append(payment)
+		return nil
+	}
+	@Guarded var loans: [String: LoanTerms] = ["carloan": LoanTerms(rateE8: 9_800_000, payment: 41_200, paymentDay: 12, lender: "Lakeshore Credit Union")]
 	@Guarded var created: [(NewAccount, LoanTerms?)] = []
 	func loanTerms(_ accountID: String) async throws -> LoanTerms? { loans[accountID] }
 	func setLoanTerms(_ accountID: String, _ terms: LoanTerms) async throws { loans[accountID] = terms }
@@ -112,12 +212,11 @@ final class TransferFakeSession: BudgetSession, @unchecked Sendable {
 	}
 }
 
-private final class TransferFakeLibrary: BudgetLibrary, @unchecked Sendable {
+final class TransferFakeLibrary: BudgetLibrary, @unchecked Sendable {
 	let session: TransferFakeSession
 	init(session: TransferFakeSession) { self.session = session }
 	func newBudgetDirectory() -> URL { URL(filePath: "/tmp/budgets/new") }
 	func open(document: URL) async throws -> any BudgetSession { session }
-	func importActualZip(_ zip: URL, saveAs document: URL) async throws -> any BudgetSession { session }
 	func createBudget(_ budget: NewBudget, saveAs document: URL) async throws -> any BudgetSession { session }
 	func currencies() async throws -> [CurrencyOption] { FakeAmounts.currencies }
 	func evaluateAmount(_ text: String, style: NumberStyle) async throws -> Int64 { try FakeAmounts.evaluate(text) }
@@ -156,6 +255,16 @@ struct TransferTests {
 		#expect(draft.categoryId == nil)
 	}
 
+	@Test func savingAMoveTwiceWritesItOnce() async {
+		let model = await move(to: "savings", amount: "200.00")
+		async let first = model.save()
+		async let second = model.save()
+		let saved = await [first, second]
+		#expect(saved.filter { $0 }.count == 1 && session.commands.count == 1)
+		#expect(await !model.save(), "nor while the dialog is still closing")
+		#expect(session.commands.count == 1)
+	}
+
 	@Test func theSameAccountOnBothEndsCantBeSaved() async {
 		let model = await move(to: "checking", amount: "10.00")
 		#expect(!model.canSave)
@@ -164,7 +273,7 @@ struct TransferTests {
 
 	@Test func moneyLeavingTheBudgetWaitsForAnAnswerThenFilesUnderIt() async {
 		// R-XFER-4, CLS-4.1: several savings envelopes, so one is picked.
-		session.purpose = .ask
+		session.question = TransferFakeSession.leaving
 		session.savings = .several(categoryIds: ["savings-a", "savings-b"])
 		let model = await move(to: "brokerage", amount: "500.00")
 		#expect(model.asksPurpose)
@@ -181,7 +290,7 @@ struct TransferTests {
 	}
 
 	@Test func oneDebtEnvelopeIsUsedWithoutAsking() async {
-		session.purpose = .ask
+		session.question = TransferFakeSession.leaving
 		session.debt = .one(categoryId: "carloan-cat")
 		let model = await move(to: "brokerage", amount: "50.00")
 		model.purpose.answer = .debt
@@ -191,7 +300,7 @@ struct TransferTests {
 
 	@Test func withNoDebtEnvelopeTheChosenOneTakesTheKindAndSaysWhatChanges() async {
 		// CLS-4.1 "if none exists", CLS-3.3's count.
-		session.purpose = .ask
+		session.question = TransferFakeSession.leaving
 		session.reclassified = 12
 		let model = await move(to: "brokerage", amount: "50.00")
 		model.purpose.answer = .debt
@@ -206,7 +315,7 @@ struct TransferTests {
 	}
 
 	@Test func aNewEnvelopeIsMadeWithTheKind() async {
-		session.purpose = .ask
+		session.question = TransferFakeSession.leaving
 		let model = await move(to: "brokerage", amount: "50.00")
 		model.purpose.answer = .saving
 		session.groupHidden = true
@@ -226,7 +335,7 @@ struct TransferTests {
 
 	@Test func aLoneHiddenDebtEnvelopeIsShownAgainNeverMadeTwice() async {
 		// CLS-4.1: 'Show "Old Loan" again and use it?', and no second envelope is offered.
-		session.purpose = .ask
+		session.question = TransferFakeSession.leaving
 		session.debt = .oneHidden(category: Self.hidden("old-loan", "Old Loan", groupHidden: true))
 		let model = await move(to: "brokerage", amount: "50.00")
 		model.purpose.answer = .debt
@@ -248,7 +357,7 @@ struct TransferTests {
 
 	@Test func anArchivedSavingsEnvelopeIsRestoredOrReplacedUnderAFreeName() async {
 		// CLS-4.1: 'Restore "Savings" and use it?', or "Create a new category".
-		session.purpose = .ask
+		session.question = TransferFakeSession.leaving
 		session.savings = .oneArchived(category: Self.hidden("old-savings", "Savings", group: "Savings and Debt", archived: true))
 		let model = await move(to: "brokerage", amount: "50.00")
 		model.purpose.answer = .saving
@@ -266,7 +375,7 @@ struct TransferTests {
 
 	@Test func severalHiddenMatchesAreListedAndThePickIsShownAgain() async {
 		// CLS-4.1: each with its group and "(hidden)" or "(archived)", plus New envelope.
-		session.purpose = .ask
+		session.question = TransferFakeSession.leaving
 		session.debt = .severalHidden(categories: [
 			Self.hidden("old-car", "Old Car Loan"),
 			Self.hidden("student", "Student Loan Principal", group: "Old Debts", groupHidden: true, archived: true)
@@ -290,7 +399,7 @@ struct TransferTests {
 
 	@Test func aLoanPaymentFillsFromTheLastOneAndTheCoreBuildsTheSplit() async {
 		// R-DEBT-2, DEBT-3, DEBT-6
-		session.purpose = .ask
+		session.question = TransferFakeSession.leaving
 		session.toLoan = true
 		session.defaults = LoanPaymentDefaults.filled(total: 41_200, interest: 8_020, principalCategoryId: "carloan-cat", interestCategoryId: "interest")
 		let model = MoveMoneyModel(workspace: await workspace(), fromID: "checking", reader: FakeAmounts.reader)
@@ -331,16 +440,16 @@ struct TransferTests {
 		terms.paymentDay = 3
 		terms.lender = "  Harbor Bank "
 		let typed = await terms.terms()
-		#expect(typed == LoanTerms(rateBps: 625, payment: nil, paymentDay: 3, lender: "Harbor Bank"))
+		#expect(typed == LoanTerms(rateE8: 6_250_000, payment: nil, paymentDay: 3, lender: "Harbor Bank"))
 		#expect(await accounts.create(name: "Mortgage", kind: .mortgage, startingBalance: 31_000_000, loan: typed))
-		#expect(session.created.first?.1?.rateBps == 625)
+		#expect(session.created.first?.1?.rateE8 == 6_250_000)
 
 		let existing = accounts.loanTermsEditor(accounts.loans["carloan"])
 		#expect(existing.rateText == "9.80")
 		#expect(existing.lender == "Lakeshore Credit Union")
 		existing.rateText = "abc"
 		#expect(await existing.save(to: "carloan") == false)
-		#expect(existing.problem == "Can't read abc as a rate.")
+		#expect(existing.problem == "We can't read abc as a rate. Enter a percent, such as 6.25.")
 		#expect(workspaceAlert(of: accounts) == nil, "the rate's problem shows once, beside the field")
 	}
 
@@ -359,6 +468,7 @@ struct TransferTests {
 		await model.refreshPreview()
 		#expect(model.showsEscrowAndFees, "a last payment with escrow opens the escrow row")
 		model.fees.type("25.00")
+		model.feesCategoryID = "interest"
 		await model.refreshPreview()
 		#expect(model.loan?.principal == 57_500)
 		#expect(await model.save())
@@ -421,6 +531,36 @@ struct TransferTests {
 		#expect(!register.showsBalance)
 	}
 
+	/// ST-9.8: with All dates the graph runs from the first row to today, and there's none with less than a day to draw.
+	@Test func theGraphRunsFromTheFirstRowToTodayAndIsGoneWithoutOne() async {
+		await AppClock.$override.withValue(AppClock(day: "2026-12-26")) {
+			let register = RegisterModel(workspace: await workspace(), scope: .account(accountId: "checking"))
+			await register.load()
+			#expect(session.historyAsked == ["checking 2026-03-04...2026-12-26"])
+			#expect(register.hasGraph && register.history != nil)
+
+			for first in ["2026-12-26", nil] {
+				session.firstDate = first
+				session.historyAsked = []
+				await register.load()
+				#expect(session.historyAsked.isEmpty, "\(first ?? "only later rows"): nothing is asked for")
+				#expect(!register.hasGraph && register.history == nil)
+			}
+
+			await register.setFilter { $0.from = "2026-12-26"; $0.to = "2026-12-26" }
+			#expect(!register.hasGraph, "one day is no line")
+			await register.setFilter { $0.from = "2026-12-01"; $0.to = "2026-12-26" }
+			#expect(register.hasGraph && session.historyAsked == ["checking 2026-12-01...2026-12-26"])
+
+			session.historyAsked = []
+			await register.setFilter { $0.from = "2026-12-01"; $0.to = "2026-12-31" }
+			#expect(register.hasGraph && session.historyAsked == ["checking 2026-12-01...2026-12-26"], "this month stops today")
+			#expect(register.filter.to == "2026-12-31", "and the list keeps the whole month")
+			await register.setFilter { $0.from = "2027-01-01"; $0.to = "2027-01-31" }
+			#expect(!register.hasGraph && register.history == nil, "a month still to come has no graph")
+		}
+	}
+
 	@Test func deletingTheLoansSideNamesTheWholePayment() async {
 		// DEBT-6 A.5: the core deletes the split the counterpart came from.
 		var loanSide = TransferFakeSession.transfer("m", account: "carloan", other: "checking", amount: 33_180, counterpart: "l1")
@@ -450,7 +590,7 @@ struct TransferTests {
 			splitDifference: nil, startingBalance: false, scheduleId: nil, needsActual: nil, runningBalance: nil
 		)
 		let editor = TransactionEditorModel(workspace: await workspace(), accountID: "checking", editing: payment, reader: FakeAmounts.reader)
-		#expect(editor.splits.first?.transferName == "Car loan")
+		#expect(editor.splits.first?.target == .account(payeeID: "to-carloan"))
 		#expect(await editor.save())
 		guard case .editTransaction(_, let draft) = session.commands.last else { Issue.record("no edit"); return }
 		#expect(draft.splits.map(\.payeeId) == ["to-carloan", nil])
@@ -458,7 +598,7 @@ struct TransferTests {
 
 	@Test func quickEntryAsksForATransferLeavingTheBudgetAndWritesTheOnBudgetSide() async {
 		// R-XFER-4 from quick entry in the off-budget account: money comes in from Checking.
-		session.purpose = .ask
+		session.question = TransferFakeSession.leaving
 		session.savings = .one(categoryId: "savings-a")
 		let editor = TransactionEditorModel(workspace: await workspace(), accountID: "brokerage", reader: FakeAmounts.reader)
 		await editor.load()

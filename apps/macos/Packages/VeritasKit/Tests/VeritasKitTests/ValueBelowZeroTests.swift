@@ -17,7 +17,7 @@ final class BelowZeroSession: BudgetSession, @unchecked Sendable {
 	func undo() async throws {}
 	func redo() async throws {}
 	func maintain() async throws {}
-	func exportActualZip(to destination: URL) async throws -> [AuditFinding] { [] }
+	func exportActualZip(to destination: URL, options: ActualExportOptions) async throws -> [AuditFinding] { [] }
 	func observeChanges(_ changed: @escaping @Sendable () -> Void) async throws {}
 	func close() async {}
 	func perform(_ command: Command) async throws {}
@@ -36,14 +36,13 @@ final class BelowZeroLibrary: BudgetLibrary, @unchecked Sendable {
 	init(session: BelowZeroSession) { self.session = session }
 	func newBudgetDirectory() -> URL { URL(filePath: "/tmp/budgets/new") }
 	func open(document: URL) async throws -> any BudgetSession { session }
-	func importActualZip(_ zip: URL, saveAs document: URL) async throws -> any BudgetSession { session }
 	func createBudget(_ budget: NewBudget, saveAs document: URL) async throws -> any BudgetSession { session }
 	func currencies() async throws -> [CurrencyOption] { FakeAmounts.currencies }
 	func evaluateAmount(_ text: String, style: NumberStyle) async throws -> Int64 { try FakeAmounts.evaluate(text) }
 }
 
-private let car = ValueBelowZero(accountId: "car", date: "2028-02-10", message: "This leaves Car below 0. Enter its value after this transfer? (0 if it is gone.)")
-private let house = ValueBelowZero(accountId: "house", date: "2028-02-10", message: "This leaves House below 0. Enter its value after this transfer? (0 if it is gone.)")
+private let car = ValueBelowZero(accountId: "car", date: "2028-02-10", message: "This leaves Car below 0. What is it worth after this move? Enter 0 if it's gone.")
+private let house = ValueBelowZero(accountId: "house", date: "2028-02-10", message: "This leaves House below 0. What is it worth after this move? Enter 0 if it's gone.")
 
 private func draft(id: String?) -> TransactionDraft {
 	TransactionDraft(id: id, accountId: "car", date: "2028-02-10", amount: -4_500_000, payeeId: nil, payeeName: nil, categoryId: nil, notes: nil, cleared: false, splits: [])
@@ -80,7 +79,7 @@ struct ValueBelowZeroTests {
 		session.failure = .Invalid(message: "That amount is too large.")
 		#expect(await workspace.perform(.addTransaction(transaction: draft(id: "sale"))), "the row is saved")
 		#expect(workspace.valuesBelowZero.isEmpty)
-		#expect(workspace.alert == ErrorAlert(title: "Couldn't check the account's value", message: "That amount is too large."))
+		#expect(workspace.alert == ErrorAlert(title: "We couldn't check the account's value", message: "That amount is too large."))
 	}
 
 	@Test func aDuplicateAsksAboutTheCopy() async {

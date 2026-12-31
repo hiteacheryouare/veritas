@@ -217,7 +217,7 @@ fn check_change(
 			amount(*value)
 		}
 		ScenarioChange::OneTimeTransfer { .. } => Err(CoreError::Invalid(
-			"A one-time transfer can't be saved in a what-if yet.".to_owned(),
+			"A what-if can't include a one-time move between accounts.".to_owned(),
 		)),
 		ScenarioChange::CategoryPercent {
 			category,
@@ -227,7 +227,7 @@ fn check_change(
 			live_category(data, category)?;
 			if percent_bp.checked_abs().is_none_or(|size| size > 1_000_000) {
 				return Err(CoreError::Invalid(
-					"A percent change is between -10000% and 10000%.".to_owned(),
+					"Enter a percent from -10,000% to 10,000%.".to_owned(),
 				));
 			}
 			Ok(())
@@ -243,7 +243,7 @@ fn check_change(
 				live_category(data, category)?;
 				if data.category_kind(category) != CategoryKind::Income {
 					return Err(CoreError::Invalid(
-						"An income change needs an income category.".to_owned(),
+						"Choose an income envelope for an income change.".to_owned(),
 					));
 				}
 			}
@@ -252,7 +252,7 @@ fn check_change(
 				veritas_domain::IncomeDelta::Percent(bp) => {
 					if bp.checked_abs().is_none_or(|size| size > 1_000_000) {
 						return Err(CoreError::Invalid(
-							"A percent change is between -10000% and 10000%.".to_owned(),
+							"Enter a percent from -10,000% to 10,000%.".to_owned(),
 						));
 					}
 					Ok(())

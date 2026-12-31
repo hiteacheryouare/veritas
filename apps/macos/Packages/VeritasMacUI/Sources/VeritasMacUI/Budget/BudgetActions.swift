@@ -10,6 +10,7 @@ struct MoveBudgetSheet: View {
 	@State private var from: String?
 	@State private var to: String?
 	@State private var field: AmountFieldModel
+	@State private var isMoving = false
 	@Environment(\.dismissTakeover) private var dismiss
 
 	init(screen: BudgetScreenModel, from: String?) {
@@ -28,13 +29,8 @@ struct MoveBudgetSheet: View {
 				LabeledRow("To") { EnvelopePicker(title: "To", selection: $to, envelopes: screen.spendingEnvelopes, format: screen.format) }
 				Divider().padding(.leading, Spacing.s4)
 				LabeledRow("Amount") {
-					AmountTextField(field: field) { exit in
-						switch exit {
-						case .cancel: dismiss()
-						default: move()
-						}
-					}
-					.frame(width: 140, height: Size.control)
+					AmountTextField(field: field)
+						.frame(width: 140)
 				}
 			}
 			if let problem = field.problem ?? sameEnvelope {
@@ -59,11 +55,13 @@ struct MoveBudgetSheet: View {
 	}
 
 	private func move() {
-		guard sameEnvelope == nil else { return }
+		guard sameEnvelope == nil, !isMoving, !NSEvent.isRepeatClick(NSApp.currentEvent) else { return }
+		isMoving = true
 		Task {
-			guard let amount = await field.commit() else { return }
-			if await screen.moveBudget(amount: amount, from: from, to: to) {
+			if let amount = await field.commit(), await screen.moveBudget(amount: amount, from: from, to: to) {
 				dismiss()
+			} else {
+				isMoving = false
 			}
 		}
 	}
@@ -84,8 +82,8 @@ struct EnvelopePicker: View {
 				Text("\(envelope.name)  \(format.amount(envelope.available))").tag(String?.some(envelope.id))
 			}
 		}
-		.labelsHidden()
-		.frame(width: 240)
+		.formPicker()
+		.help(envelopes.first { $0.id == selection }?.name ?? "")
 		.accessibilityIdentifier("moveBudget.\(title.lowercased())")
 	}
 }
@@ -97,6 +95,8 @@ struct CoverPopover: View {
 	let screen: BudgetScreenModel
 	let envelope: EnvelopeRow
 	@State private var from: String?
+	@State private var isCovering = false
+	let split: (BudgetSplitModel) -> Void
 	let close: () -> Void
 
 	var body: some View {
@@ -105,10 +105,18 @@ struct CoverPopover: View {
 				.font(.text(.heading, weight: .semibold))
 			EnvelopePicker(title: "From", selection: $from, envelopes: screen.sources.filter { $0.id != envelope.id }, format: screen.format)
 			HStack {
+				Button(SplitWords.splitItem) {
+					close()
+					split(screen.coverSplitter(for: envelope, from: from))
+				}
+				.buttonStyle(.ghost)
+				.accessibilityIdentifier("cover.split")
 				Spacer()
 				Button("Cover") {
+					guard !isCovering, !NSEvent.isRepeatClick(NSApp.currentEvent) else { return }
+					isCovering = true
 					Task {
-						if await screen.coverOverspending(envelope.id, from: from) { close() }
+						if await screen.coverOverspending(envelope.id, from: from) { close() } else { isCovering = false }
 					}
 				}
 				.buttonStyle(.primary)
@@ -125,6 +133,8 @@ struct CoverPopover: View {
 struct HoldPopover: View {
 	let screen: BudgetScreenModel
 	@State private var field: AmountFieldModel
+	@State private var press = OpeningPress()
+	@State private var isHolding = false
 	let close: () -> Void
 
 	init(screen: BudgetScreenModel, toBudget: Int64, close: @escaping () -> Void) {
@@ -158,9 +168,7 @@ struct HoldPopover: View {
 				Button("Back") { screen.cancelConfirmation() }
 					.buttonStyle(.secondary)
 					.accessibilityIdentifier("toBudget.confirm.back")
-				Button("Hold") {
-					Task { if await screen.confirmHold() { close() } }
-				}
+				Button("Hold", action: confirm)
 				.buttonStyle(.primary)
 				.keyboardShortcut(.defaultAction)
 				.accessibilityIdentifier("toBudget.confirm")
@@ -168,16 +176,26 @@ struct HoldPopover: View {
 		}
 		.padding(Spacing.s4)
 		.frame(width: 260)
+		.onAppear { press.shownAgain() }
+	}
+
+	private func confirm() {
+		guard !press.isStillArriving(), let shown = screen.holdConfirming?.preview else { return }
+		Task {
+			if await screen.confirmHold() { return close() }
+			press.shownAgain()
+			if let now = screen.holdConfirming?.preview, now != shown {
+				AccessibilityNotification.Announcement(ToBudgetWords.holdPlan(now, format: screen.format).joined(separator: ". ")).post()
+			}
+		}
 	}
 
 	private var entry: some View {
 		VStack(alignment: .leading, spacing: Spacing.s3) {
 			Text("Hold for next month")
 				.font(.text(.heading, weight: .semibold))
-			AmountTextField(field: field) { exit in
-				if exit == .cancel { close() } else { hold() }
-			}
-			.frame(width: 160, height: Size.control)
+			AmountTextField(field: field, cancel: close)
+				.frame(width: 160)
 			if let problem = field.problem {
 				ProblemNote(text: problem)
 			}
@@ -193,7 +211,10 @@ struct HoldPopover: View {
 	}
 
 	private func hold() {
+		guard !isHolding else { return }
+		isHolding = true
 		Task {
+			defer { isHolding = false }
 			guard let amount = await field.commit() else { return }
 			if await screen.startHold(amount) { close() }
 		}

@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 import VeritasCore
+import VeritasTestSupport
 @testable import VeritasKit
 
 /// Rename… the way a person uses it on a real budget file: next to other
@@ -13,7 +14,7 @@ struct BudgetRenameJourneyTests {
 	let backups: URL
 	let library: CoreBudgetLibrary
 	let defaults: UserDefaults
-	let suite = "veritas-rename-journey-\(UUID().uuidString)"
+	let suite = TestDefaults.suite("veritas-rename-journey")
 
 	init() throws {
 		scratch = URL.temporaryDirectory.appending(path: "veritas-rename-journey-\(UUID().uuidString)", directoryHint: .isDirectory)
@@ -406,6 +407,38 @@ struct BudgetRenameJourneyTests {
 		#expect(await session.document?.saver.unwrittenName == nil, "the core took the new name once it could")
 		#expect(model.alert == nil)
 		await model.closeBudget()
+	}
+
+	@Test func aFolderThatCantBeWrittenIsNeverPutDownToAFullDrive() async throws {
+		defer { cleanUp() }
+		let setUp = try await watched(["Household"])
+		let session = try await setUp.library.open(document: setUp.document("Household"))
+		let folder = setUp.folder.path(percentEncoded: false)
+		try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: folder)
+		defer { try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: folder) }
+		await #expect(throws: DocumentError.io("\(DocumentWords.renameNotWritten("Household")) We don't have permission to change files in its folder.")) {
+			try await setUp.library.renameBudget(session, to: "Our money")
+		}
+		try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: folder)
+		#expect(exists(setUp.document("Household")))
+		await session.close()
+	}
+
+	@Test func aRenameNamesTheReasonOnlyWhenTheSystemDoes() {
+		func said(_ error: any Error) -> String { DocumentWords.renameFailed("Household", error) }
+		func posix(_ code: Int32) -> NSError { NSError(domain: NSPOSIXErrorDomain, code: Int(code)) }
+		let refused = CocoaError(.fileWriteNoPermission)
+		let onAReadOnlyDrive = CocoaError(.fileWriteNoPermission, userInfo: [NSUnderlyingErrorKey: posix(EROFS)])
+		let start = DocumentWords.renameNotWritten("Household")
+		#expect(said(refused) == "\(start) We don't have permission to change files in its folder.")
+		for error: any Error in [CocoaError(.fileWriteVolumeReadOnly), onAReadOnlyDrive] {
+			#expect(said(error) == "\(start) The drive it's on is read-only.")
+		}
+		for error: any Error in [CocoaError(.fileWriteOutOfSpace), CocoaError(.fileWriteUnknown, userInfo: [NSUnderlyingErrorKey: posix(ENOSPC)])] {
+			#expect(said(error) == "\(start) Its drive is full, so free up some space and try again.")
+		}
+		#expect(said(CocoaError(.fileNoSuchFile)) == "We couldn't rename Household, because its file isn't there anymore.")
+		#expect(said(CocoaError(.fileWriteUnknown)) == start)
 	}
 
 	/// A folder event while the core writes the new name moves the lease to

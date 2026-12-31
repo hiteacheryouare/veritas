@@ -8,14 +8,22 @@ use veritas_domain::{
 	AiProposal, AiProposalDecision, BudgetCell, BudgetData, BudgetType, Cadence, Category,
 	CategoryEmoji, CategoryGroup, CategoryGroupId, CategoryId, CategoryKind, CategoryMeta,
 	CategoryTemplates, CivilDate, ConditionsOp, CoreError, CustomReportId, CustomReportRow,
-	DashboardPage, DashboardPageId, FormatPrefs, Goal, GoalId, GoalStatus, ImportSource,
+	DashboardPage, DashboardPageId, Filing, FormatPrefs, Goal, GoalId, GoalStatus, ImportSource,
 	IncomeDelta, LoanPart, LoanPaymentPart, LoanPaymentPartId, MigrationApplied, Money, Payee,
 	PayeeId, ProposalChangeKey, ProposalDecision, ProposalId, ProposalSource, Rule, RuleId,
 	RuleStage, Scenario, ScenarioChange, ScenarioEvent, ScenarioEventId, ScenarioId, Schedule,
 	ScheduleId, ScheduleJsonPaths, ScheduleMeta, SplitRole, Tag, TagId, Transaction, TransactionId,
 	TransactionMeta, Widget, WidgetId, WidgetOverride, YearMonth,
 };
-use veritas_domain::{AssetValuation, ValuationCadence, ValuationId, ValuationSource};
+use veritas_domain::{
+	AccountInterest, AccountRate, HeldDays, InterestColumns, InterestPeriod, InterestSpan,
+	PeriodStatus, RateBasis, SpanReason, UnpaidFigure, UnpaidFigureId,
+};
+use veritas_domain::{
+	AssetValuation, BillOccurrence, BillPayment, ValuationCadence, ValuationId, ValuationSource,
+};
+use veritas_domain::{Card, CardExpiry, CardId, CardKind, CardMove, clean_card_picture};
+use veritas_domain::{ReportCard, ReportCardId, ReportCardKind};
 
 use crate::cells::{
 	Cell, date, date_from_int, db_month, flag, integer, is_zero, json_text, money, required_text,
@@ -63,6 +71,14 @@ fn at<'r>(row: &'r Row<'_>, index: usize) -> Cell<ValueRef<'r>> {
 	row.get_ref(index).map_err(|_| "a column is missing")
 }
 
+fn blob(value: ValueRef<'_>) -> Cell<Option<Vec<u8>>> {
+	match value {
+		ValueRef::Null => Ok(None),
+		ValueRef::Blob(bytes) => Ok(Some(bytes.to_vec())),
+		_ => Err("an image column holds text or a number"),
+	}
+}
+
 fn each_row(
 	conn: &Connection,
 	table: &'static str,
@@ -84,7 +100,7 @@ fn each_row(
 	Ok(())
 }
 
-fn table_exists(conn: &Connection, table: &str) -> Result<bool, CoreError> {
+pub(crate) fn table_exists(conn: &Connection, table: &str) -> Result<bool, CoreError> {
 	conn.query_row(
 		"SELECT EXISTS (SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?1)",
 		[table],
@@ -115,7 +131,11 @@ pub(crate) fn budget_type(conn: &Connection) -> Result<BudgetType, CoreError> {
 
 /// The column, or `NULL` when a table from an earlier build lacks it. A
 /// read-only open can't add the column, so it reads the default instead.
-fn column_or_null(conn: &Connection, table: &str, column: &str) -> Result<String, CoreError> {
+pub(crate) fn column_or_null(
+	conn: &Connection,
+	table: &str,
+	column: &str,
+) -> Result<String, CoreError> {
 	let present: bool = conn
 		.query_row(
 			&format!("SELECT EXISTS (SELECT 1 FROM pragma_table_info('{table}') WHERE name = ?1)"),
@@ -718,6 +738,184 @@ fn category_kind(text: &str) -> Cell<CategoryKind> {
 	}
 }
 
+fn read_interest(
+	conn: &Connection,
+	data: &mut BudgetData,
+	skipped: &mut Vec<SkippedRow>,
+) -> Result<(), CoreError> {
+	if table_exists(conn, "veritas_account_interest")? {
+		let set_up_paid = column_or_null(conn, "veritas_account_interest", "set_up_paid_on")?;
+		each_row(
+			conn,
+			"veritas_account_interest",
+			&format!(
+				"SELECT account_id, active, posting, interest_day, paid_every, compounding, loan_method, category_id, \
+			 accrue_from, periods_from, unpaid_asked_on, rate_check_months, rate_confirmed_on, \
+			 remind_on, known_balance, known_balance_on, earlier_balance, earlier_balance_on, \
+			 last_paid_on, first_due_on, \
+			 interest_included_through, {set_up_paid} \
+			 FROM veritas_account_interest"
+			),
+			skipped,
+			|row| {
+				let small = |column| -> Cell<Option<u8>> {
+					integer(at(row, column)?)?
+						.map(|n| u8::try_from(n).map_err(|_| "a small number is out of range"))
+						.transpose()
+				};
+				let balance = |column| -> Cell<Option<(CivilDate, Money)>> {
+					Ok(date(at(row, column + 1)?)?.zip(money(at(row, column)?)?))
+				};
+				let settings = AccountInterest {
+					account: AccountId::new(id(row, 0)?),
+					active: flag(at(row, 1)?),
+					kind: InterestColumns {
+						posting: &id(row, 2)?,
+						paid_every: &id(row, 4)?,
+						compounding: &id(row, 5)?,
+						loan_method: text(at(row, 6)?)?.as_deref(),
+						category: text(at(row, 7)?)?.as_deref(),
+					}
+					.kind()?,
+					interest_day: small(3)?.ok_or("an interest day is missing")?,
+					accrue_from: date(at(row, 8)?)?.ok_or("a date is missing")?,
+					periods_from: date(at(row, 9)?)?.ok_or("a date is missing")?,
+					unpaid_asked_on: date(at(row, 10)?)?,
+					rate_check_months: small(11)?,
+					rate_confirmed_on: date(at(row, 12)?)?,
+					remind_on: date(at(row, 13)?)?,
+					known_balance: balance(14)?,
+					earlier_balance: balance(16)?,
+					last_paid: date(at(row, 18)?)?,
+					first_due: date(at(row, 19)?)?,
+					included_through: date(at(row, 20)?)?,
+					set_up_paid: date(at(row, 21)?)?,
+				};
+				if let Some(problem) = settings.problem() {
+					return Err(problem);
+				}
+				data.account_interest
+					.insert(settings.account.clone(), settings);
+				Ok(())
+			},
+		)?;
+	}
+
+	if table_exists(conn, "veritas_account_rate")? {
+		each_row(
+			conn,
+			"veritas_account_rate",
+			"SELECT account_id, effective_from, rate_e8, basis, waives_unpaid FROM veritas_account_rate",
+			skipped,
+			|row| {
+				let from = integer(at(row, 1)?)?.ok_or("a date is missing")?;
+				let account = AccountId::new(id(row, 0)?);
+				let most = data.max_rate_of(&account);
+				let rate = AccountRate {
+					account,
+					from: (from != 0).then(|| date_from_int(from)).transpose()?,
+					rate_e8: integer(at(row, 2)?)?
+						.filter(|rate| (0..=most).contains(rate))
+						.ok_or("a rate is out of range")?,
+					basis: RateBasis::from_stored(&id(row, 3)?).ok_or("unknown rate basis")?,
+					waives_unpaid: flag(at(row, 4)?),
+				};
+				data.account_rates
+					.insert((rate.account.clone(), rate.from), rate);
+				Ok(())
+			},
+		)?;
+	}
+
+	if table_exists(conn, "veritas_interest_span")? {
+		each_row(
+			conn,
+			"veritas_interest_span",
+			"SELECT account_id, starts, until, capitalizes_on, reason, asked_paying FROM veritas_interest_span",
+			skipped,
+			|row| {
+				let span = InterestSpan {
+					account: AccountId::new(id(row, 0)?),
+					from: date(at(row, 1)?)?.ok_or("a date is missing")?,
+					until: date(at(row, 2)?)?,
+					capitalizes_on: date(at(row, 3)?)?,
+					reason: SpanReason::from_stored(&id(row, 4)?).ok_or("unknown reason")?,
+					asked_paying: flag(at(row, 5)?),
+				};
+				if let Some(problem) = span.problem() {
+					return Err(problem);
+				}
+				data.interest_spans
+					.insert((span.account.clone(), span.from), span);
+				Ok(())
+			},
+		)?;
+	}
+
+	if table_exists(conn, "veritas_interest_period")? {
+		let holds_from = column_or_null(conn, "veritas_interest_period", "holds_from")?;
+		let holds_through = column_or_null(conn, "veritas_interest_period", "holds_through")?;
+		each_row(
+			conn,
+			"veritas_interest_period",
+			&format!(
+				"SELECT account_id, period_end, period_start, status, transaction_id, computed, \
+			 {holds_from}, {holds_through} FROM veritas_interest_period"
+			),
+			skipped,
+			|row| {
+				let period = InterestPeriod {
+					account: AccountId::new(id(row, 0)?),
+					end: date(at(row, 1)?)?.ok_or("a date is missing")?,
+					start: date(at(row, 2)?)?.ok_or("a date is missing")?,
+					status: PeriodStatus::from_stored(&id(row, 3)?).ok_or("unknown status")?,
+					transaction: text(at(row, 4)?)?.map(TransactionId::new),
+					computed: money(at(row, 5)?)?,
+					holds: match (date(at(row, 6)?)?, date(at(row, 7)?)?) {
+						(Some(from), Some(through)) => Some(HeldDays { from, through }),
+						_ => None,
+					},
+				};
+				if let Some(problem) = period.problem() {
+					return Err(problem);
+				}
+				data.interest_periods
+					.insert((period.account.clone(), period.end), period);
+				Ok(())
+			},
+		)?;
+	}
+
+	if table_exists(conn, "veritas_unpaid_figure")? {
+		each_row(
+			conn,
+			"veritas_unpaid_figure",
+			"SELECT id, account_id, never_paid, day, figure, status, computed, transaction_id \
+			 FROM veritas_unpaid_figure",
+			skipped,
+			|row| {
+				let figure = UnpaidFigure {
+					id: UnpaidFigureId::new(id(row, 0)?),
+					account: AccountId::new(id(row, 1)?),
+					never_paid: flag(at(row, 2)?),
+					day: date(at(row, 3)?)?.ok_or("a date is missing")?,
+					figure: money(at(row, 4)?)?.ok_or("an amount is missing")?,
+					status: PeriodStatus::from_stored(&id(row, 5)?).ok_or("unknown status")?,
+					computed: money(at(row, 6)?)?,
+					transaction: text(at(row, 7)?)?.map(TransactionId::new),
+				};
+				if let Some(problem) = figure.problem() {
+					return Err(problem);
+				}
+				data.unpaid_figures
+					.insert((figure.account.clone(), figure.id.clone()), figure);
+				Ok(())
+			},
+		)?;
+	}
+	Ok(())
+}
+
 /// Returns whether the file has `veritas_asset_valuation`.
 fn load_veritas_tables(
 	conn: &Connection,
@@ -745,6 +943,7 @@ fn load_veritas_tables(
 		)?;
 	}
 
+	let mut old_rates: Vec<(AccountId, Option<i64>)> = Vec::new();
 	if table_exists(conn, "veritas_account_meta")? {
 		let cadence = column_or_null(conn, "veritas_account_meta", "valuation_cadence")?;
 		each_row(
@@ -764,7 +963,6 @@ fn load_veritas_tables(
 						Some("liability") => Some(AccountKind::Liability),
 						Some(_) => return Err("unknown account kind"),
 					},
-					loan_rate_bps: integer(at(row, 2)?)?,
 					loan_payment: money(at(row, 3)?)?,
 					loan_payment_day: integer(at(row, 4)?)?
 						.map(|day| {
@@ -783,10 +981,25 @@ fn load_veritas_tables(
 						}
 					},
 				};
+				if let Some(bps) = integer(at(row, 2)?)? {
+					let known = Some(bps).filter(|bps| (0..=10_000).contains(bps));
+					old_rates.push((account.clone(), known));
+				}
 				data.account_meta.insert(account, meta);
 				Ok(())
 			},
 		)?;
+	}
+	read_interest(conn, data, skipped)?;
+	for (account, bps) in old_rates {
+		let has_rates = data.rates_of(&account).next().is_some();
+		if let Some(meta) = data.account_meta.get_mut(&account) {
+			meta.kind.get_or_insert(AccountKind::Liability);
+		}
+		if let Some(bps) = bps.filter(|_| !has_rates) {
+			let rate = AccountRate::first(account.clone(), bps * 10_000);
+			data.account_rates.insert((account, None), rate);
+		}
 	}
 
 	let valuation_table = table_exists(conn, "veritas_asset_valuation")?;
@@ -825,6 +1038,71 @@ fn load_veritas_tables(
 		)?;
 	}
 
+	if table_exists(conn, "veritas_card")? {
+		each_row(
+			conn,
+			"veritas_card",
+			"SELECT id, kind, account_id, name, design, colorway, picture, expiry, sort_order, category_id, \
+			 follows_purchases, last_four, name_on_card, put_away_on FROM veritas_card",
+			skipped,
+			|row| {
+				let card = Card {
+					id: CardId::new(id(row, 0)?),
+					kind: CardKind::from_stored(&required_text(at(row, 1)?, "a kind is missing")?)
+						.ok_or("unknown card kind")?,
+					account: text(at(row, 2)?)?.map(AccountId::new),
+					name: text(at(row, 3)?)?,
+					design: required_text(at(row, 4)?, "a design is missing")?,
+					colorway: integer(at(row, 5)?)?
+						.and_then(|index| u32::try_from(index).ok())
+						.unwrap_or(0),
+					picture: blob(at(row, 6)?)?.and_then(|bytes| clean_card_picture(&bytes).ok()),
+					expiry: text(at(row, 7)?)?
+						.as_deref()
+						.and_then(CardExpiry::from_stored),
+					sort_order: sort_order(at(row, 8)?)?,
+					envelope: text(at(row, 9)?)?.map(CategoryId::new),
+					follows_purchases: flag(at(row, 10)?),
+					last_four: text(at(row, 11)?)?,
+					name_on_card: text(at(row, 12)?)?,
+					put_away_on: date(at(row, 13)?)?,
+				};
+				if let Some(problem) = card.problem() {
+					return Err(problem);
+				}
+				data.cards.insert(card.id.clone(), card);
+				Ok(())
+			},
+		)?;
+	}
+
+	if table_exists(conn, "veritas_card_move")? {
+		each_row(
+			conn,
+			"veritas_card_move",
+			"SELECT transaction_id, account_id, other_account_id, category_id, other_category_id, month, amount, owed \
+			 FROM veritas_card_move",
+			skipped,
+			|row| {
+				let transaction = TransactionId::new(id(row, 0)?);
+				data.card_moves.insert(
+					transaction.clone(),
+					CardMove {
+						transaction,
+						account: AccountId::new(id(row, 1)?),
+						other_account: text(at(row, 2)?)?.map(AccountId::new),
+						envelope: CategoryId::new(id(row, 3)?),
+						other: text(at(row, 4)?)?.map(CategoryId::new),
+						month: text_month(at(row, 5)?)?.ok_or("a month is missing")?,
+						amount: money(at(row, 6)?)?.ok_or("an amount is missing")?,
+						owed: money(at(row, 7)?)?.unwrap_or(Money::ZERO),
+					},
+				);
+				Ok(())
+			},
+		)?;
+	}
+
 	if table_exists(conn, "veritas_account_identity")? {
 		each_row(
 			conn,
@@ -833,11 +1111,7 @@ fn load_veritas_tables(
 			skipped,
 			|row| {
 				let account = AccountId::new(id(row, 0)?);
-				let image = match at(row, 3)? {
-					ValueRef::Null => None,
-					ValueRef::Blob(bytes) => Some(bytes.to_vec()),
-					_ => return Err("an image column holds text or a number"),
-				};
+				let image = blob(at(row, 3)?)?;
 				data.account_identities.insert(
 					account,
 					AccountIdentity {
@@ -966,7 +1240,11 @@ fn load_veritas_tables(
 		each_row(
 			conn,
 			"veritas_loan_payment_part",
-			"SELECT id, payment, line, part, tombstone FROM veritas_loan_payment_part",
+			&format!(
+				"SELECT id, payment, line, part, tombstone, {}, {} FROM veritas_loan_payment_part",
+				column_or_null(conn, "veritas_loan_payment_part", "loan_id")?,
+				column_or_null(conn, "veritas_loan_payment_part", "computed")?
+			),
 			skipped,
 			|row| {
 				let part_text = id(row, 3)?;
@@ -978,9 +1256,58 @@ fn load_veritas_tables(
 					payment: TransactionId::new(id(row, 1)?),
 					line: TransactionId::new(id(row, 2)?),
 					part,
+					loan: text(at(row, 5)?)?.map(AccountId::new),
+					computed: money(at(row, 6)?)?,
 					tombstone: flag(at(row, 4)?),
 				};
 				data.loan_payment_parts.insert(part.id.clone(), part);
+				Ok(())
+			},
+		)?;
+	}
+
+	if table_exists(conn, "veritas_bill_occurrence")? {
+		each_row(
+			conn,
+			"veritas_bill_occurrence",
+			"SELECT schedule_id, date, amount, paid_from FROM veritas_bill_occurrence",
+			skipped,
+			|row| {
+				let occurrence = BillOccurrence {
+					bill: ScheduleId::new(id(row, 0)?),
+					date: date(at(row, 1)?)?.ok_or("a date is missing")?,
+					amount: money(at(row, 2)?)?.ok_or("an amount is missing")?,
+					paid_from: money(at(row, 3)?)?.ok_or("an amount is missing")?,
+				};
+				if let Some(problem) = occurrence.problem() {
+					return Err(problem);
+				}
+				data.bill_occurrences
+					.insert((occurrence.bill.clone(), occurrence.date), occurrence);
+				Ok(())
+			},
+		)?;
+	}
+
+	if table_exists(conn, "veritas_bill_payment")? {
+		each_row(
+			conn,
+			"veritas_bill_payment",
+			&format!(
+				"SELECT transaction_id, schedule_id, date, through, {} FROM veritas_bill_payment",
+				column_or_null(conn, "veritas_bill_payment", "undivided")?
+			),
+			skipped,
+			|row| {
+				let payment = BillPayment {
+					transaction: TransactionId::new(id(row, 0)?),
+					bill: ScheduleId::new(id(row, 1)?),
+					date: date(at(row, 2)?)?.ok_or("a date is missing")?,
+					through: date(at(row, 3)?)?,
+					undivided: flag(at(row, 4)?),
+				};
+				data.bill_payments
+					.insert(payment.transaction.clone(), payment);
 				Ok(())
 			},
 		)?;
@@ -991,9 +1318,11 @@ fn load_veritas_tables(
 			conn,
 			"veritas_schedule_meta",
 			&format!(
-				"SELECT schedule_id, paused, {}, {} FROM veritas_schedule_meta",
+				"SELECT schedule_id, paused, {}, {}, {}, {} FROM veritas_schedule_meta",
 				column_or_null(conn, "veritas_schedule_meta", "display_name")?,
 				column_or_null(conn, "veritas_schedule_meta", "icon")?,
+				column_or_null(conn, "veritas_schedule_meta", "image")?,
+				column_or_null(conn, "veritas_schedule_meta", "filed_as")?,
 			),
 			skipped,
 			|row| {
@@ -1002,6 +1331,8 @@ fn load_veritas_tables(
 					paused: flag(at(row, 1)?),
 					display_name: text(at(row, 2)?)?,
 					icon: text(at(row, 3)?)?,
+					image: blob(at(row, 4)?)?,
+					filed_as: text(at(row, 5)?)?.as_deref().and_then(Filing::from_stored),
 				};
 				data.schedule_meta.insert(schedule, meta);
 				Ok(())
@@ -1100,6 +1431,61 @@ fn load_veritas_tables(
 					fingerprint: required_text(at(row, 3)?, "the override has no fingerprint")?,
 				};
 				data.widget_overrides.insert(widget, row);
+				Ok(())
+			},
+		)?;
+	}
+	if table_exists(conn, "veritas_report_card")? {
+		each_row(
+			conn,
+			"veritas_report_card",
+			"SELECT id, page_id, kind, x, y, width, height, name, period, removed
+			 FROM veritas_report_card",
+			skipped,
+			|row| {
+				let kind = required_text(at(row, 2)?, "the card has no kind")?;
+				let card = ReportCard {
+					id: ReportCardId::new(id(row, 0)?),
+					page: DashboardPageId::new(id(row, 1)?),
+					kind: ReportCardKind::from_stored(&kind).ok_or("unknown report card")?,
+					x: integer(at(row, 3)?)?.ok_or("the card has no place")?,
+					y: integer(at(row, 4)?)?.ok_or("the card has no place")?,
+					width: integer(at(row, 5)?)?.ok_or("the card has no size")?,
+					height: integer(at(row, 6)?)?.ok_or("the card has no size")?,
+					name: text(at(row, 7)?)?,
+					period: text(at(row, 8)?)?,
+					tombstone: flag(at(row, 9)?),
+				};
+				data.report_cards.insert(card.id.clone(), card);
+				Ok(())
+			},
+		)?;
+	}
+	if table_exists(conn, "veritas_statement_packet")? {
+		each_row(
+			conn,
+			"veritas_statement_packet",
+			"SELECT year, content FROM veritas_statement_packet",
+			skipped,
+			|row| {
+				let year = integer(at(row, 0)?)?
+					.and_then(|year| i32::try_from(year).ok())
+					.ok_or("the packet has no year")?;
+				let content = required_text(at(row, 1)?, "the packet is empty")?;
+				data.statement_packets.insert(year, content);
+				Ok(())
+			},
+		)?;
+	}
+	if table_exists(conn, "veritas_pin")? {
+		each_row(
+			conn,
+			"veritas_pin",
+			"SELECT pin, position FROM veritas_pin",
+			skipped,
+			|row| {
+				let position = integer(at(row, 1)?)?.ok_or("the pin has no place")?;
+				data.pins.insert(id(row, 0)?, position);
 				Ok(())
 			},
 		)?;

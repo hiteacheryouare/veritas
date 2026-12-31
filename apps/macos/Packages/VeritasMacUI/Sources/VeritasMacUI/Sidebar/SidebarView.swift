@@ -18,6 +18,10 @@ import VeritasKit
 struct SidebarView: View {
 	@Bindable var model: WorkspaceModel
 	@State private var typing: AccountTypeModel?
+	@State private var wallet: WalletModel
+	@State private var cardForm: CardForm?
+	@State private var puttingAway: WalletCard?
+	@Environment(ToastCenter.self) private var toasts: ToastCenter?
 	/// The pinned row that was clicked, while its destination is still the page.
 	/// A pinned account is also in the account list, so the list needs to know
 	/// which of the two rows holds the selection.
@@ -25,6 +29,11 @@ struct SidebarView: View {
 	@State private var pinned: [PinnedItem] = []
 	@AppStorage(SidebarLayout.orderKey, store: AppPreferences.store) private var order = ""
 	@AppStorage(SidebarLayout.hiddenKey, store: AppPreferences.store) private var hidden = ""
+
+	init(model: WorkspaceModel) {
+		self.model = model
+		_wallet = State(initialValue: WalletModel(workspace: model))
+	}
 
 	private var layout: SidebarLayout { SidebarLayout(order: order, hidden: hidden, startScreen: "") }
 
@@ -66,6 +75,9 @@ struct SidebarView: View {
 				case .pinned(let pin):
 					pinSelection = pin
 					model.go(to: pin.destination)
+				case .destination(.screen(let section)):
+					pinSelection = nil
+					model.open(section: section)
 				case .destination(let destination):
 					pinSelection = nil
 					model.go(to: destination)
@@ -76,24 +88,38 @@ struct SidebarView: View {
 		)
 	}
 
+	private func waiting(on screen: Screen) -> Int {
+		switch screen {
+		case .magicMoney: model.pendingProposalChanges
+		case .accounts: Int(model.interest?.waiting ?? 0)
+		default: 0
+		}
+	}
+
 	var body: some View {
 		List(selection: selection) {
 			ForEach(lines) { line in
 				switch line {
 				case .section(let screen):
-					SectionRow(screen: screen, current: listCurrent, badge: screen == .magicMoney ? model.pendingProposalChanges : 0, layout: layout, arrange: arrange)
+					SectionRow(screen: screen, current: listCurrent, badge: waiting(on: screen), layout: layout, arrange: arrange)
 				case .combined(let register):
 					CombinedRegisterRow(register: register, isCurrent: listCurrent == .combined(register))
 						.tag(SidebarRow.destination(.combined(register)))
+						.task(id: model.changeCount) { await model.preloadRegisterTotals(register.scope) }
 						.moveDisabled(true)
 				case .group(let group):
 					SidebarGroupHeader(name: group.name)
 						.moveDisabled(true)
 				case .account(let account):
-					SidebarAccountRow(account: account, format: model.format, shown: model.identities.shown(forAccount: account.id, name: account.name), isCurrent: listCurrent == .account(id: account.id))
+					SidebarAccountRow(account: account, format: model.format, shown: model.identities.shown(forAccount: account.id, name: account.name), card: model.identities.isChosen(account: account.id) ? nil : model.cards.face(forAccount: account.id).map { CardArt($0, in: model.cards) }, isCurrent: listCurrent == .account(id: account.id))
 						.tag(SidebarRow.destination(.account(id: account.id)))
 						.contextMenu {
-							Button("Account Type…") { typing = AccountTypeModel(workspace: model, accountID: account.id) }
+							if let card = model.cards.card(forAccount: account.id) {
+								WalletCardMenu(card: card, wallet: wallet, actions: cardActions)
+								Divider()
+							} else {
+								Button("Account Type…") { typing = AccountTypeModel(workspace: model, accountID: account.id) }
+							}
 							PinMenuButton(model: model, pin: .account(id: account.id))
 						}
 						.moveDisabled(account.isInactive || model.readOnly != nil)
@@ -120,7 +146,10 @@ struct SidebarView: View {
 		.listStyle(.sidebar)
 		.sharesSidebarBalanceColumn((model.overview?.accountGroups ?? []).flatMap(\.accounts).map { model.format.amount($0.balance) })
 		.takeover(item: $typing, size: .medium) { AccountTypeSheet(model: $0) }
-		.background(NoSystemHighlight())
+		.cardForms($cardForm, in: wallet)
+		.confirmsPuttingAway($puttingAway, in: wallet, updateBalance: { cardForm = .money($0, .updateBalance) }) { card in
+			Task { if await wallet.putAway(card) { toasts?.offerUndo(WalletWords.didPutAway(card.name, deletes: card.isDeletedWhenPutAway), in: model) } }
+		}
 		.task(id: PinnedKey(pins: model.pins, changeCount: model.changeCount, cardTitles: model.cardTitlesRevision, directory: model.overview?.document)) {
 			let items = await model.pinnedItems()
 			if items != pinned { pinned = items }
@@ -133,14 +162,25 @@ struct SidebarView: View {
 							.keepsSnowClear("lockup")
 						VStack(alignment: .leading, spacing: Spacing.s0) {
 							BudgetSwitcher(model: model)
+							if model.readOnly != nil {
+								Button(EnvelopeWords.readOnlyLine) { model.dismissals.restore(WorkspaceView.readOnlyNotice) }
+									.buttonStyle(.plain)
+									.font(.text(.caption))
+									.foregroundStyle(.textSecondary)
+									.help(model.readOnlyNotice?.message ?? "")
+									.keepsSnowClear("readOnly")
+									.accessibilityIdentifier("sidebar.readOnly")
+							}
 							if let age = seasonal.budgetAge {
 								Text(SeasonalWords.birthday(age))
 									.font(.text(.caption))
 									.foregroundStyle(.textSecondary)
 									.keepsSnowClear("birthday")
 									.accessibilityIdentifier("sidebar.birthday")
+									.motionTransition(.fade)
 							}
 						}
+						.motion(.fast, value: seasonal.budgetAge)
 					}
 					.padding(.horizontal, Spacing.s4)
 					.padding(.vertical, Spacing.s2)
@@ -155,7 +195,19 @@ struct SidebarView: View {
 			}
 			.padding(.top, Spacing.s2)
 		}
-		.scrollEdgeEffectStyle(.soft, for: .vertical)
+		.scrollEdgeEffectStyle(.soft, for: .top)
+		.scrollEdgeEffectStyle(.hard, for: .bottom)
+	}
+
+	private var cardActions: WalletCardActions {
+		WalletCardActions(
+			money: { cardForm = .money($0, $1) },
+			changeDesign: { cardForm = .design($0) },
+			edit: { cardForm = .edit($0) },
+			copy: { card, field in Task { await model.copyCardDetail(field, of: card.id, toasts: toasts, fromMenu: true) } },
+			putAway: { puttingAway = $0 },
+			bringBack: { card in Task { if await wallet.bringBack(card) { toasts?.offerUndo(WalletWords.broughtBack(card.name), in: model) } } }
+		)
 	}
 
 	/// An account stays in its own group: a drop anywhere else leaves it where it was.
@@ -164,6 +216,10 @@ struct SidebarView: View {
 			if case .group(let group) = line { return group.accounts.contains(account) }
 			return false
 		}), case .group(let group) = lines[header], let drop = group.drop(account.id, at: destination - header - 1) else { return }
+		if model.cards.card(forAccount: account.id) != nil {
+			Task { await wallet.place(account: account.id, before: drop.before) }
+			return
+		}
 		let accounts = AccountsModel(workspace: model)
 		Task { await accounts.place(account.id, after: drop.after, before: drop.before) }
 	}
@@ -209,88 +265,6 @@ private struct PinnedKey: Hashable {
 	let directory: URL?
 }
 
-/// The current row's fill: neutral, inset like the system's highlight. A sidebar
-/// list on macOS 27 doesn't draw `listRowBackground`, so the row's own content draws it.
-private struct CurrentRowFill: ViewModifier {
-	let isCurrent: Bool
-
-	func body(content: Content) -> some View {
-		content
-			.frame(maxWidth: .infinity, alignment: .leading)
-			.background {
-				if isCurrent {
-					RoundedRectangle(cornerRadius: Radius.control, style: .continuous)
-						.fill(.surfaceSelected)
-						.padding(.horizontal, -Spacing.s2)
-						.padding(.vertical, -Spacing.s1)
-				}
-			}
-	}
-}
-
-/// Finds the list's own table and turns its highlight off, so only
-/// `CurrentRowFill` marks the current row. Selection itself, and every key and
-/// accessibility behaviour that comes with it, stays the table's.
-struct NoSystemHighlight: NSViewRepresentable {
-	func makeNSView(context: Context) -> NSView { Finder() }
-	func updateNSView(_ view: NSView, context: Context) {
-		(view as? Finder)?.apply()
-	}
-
-	/// Sits behind the List, so it has the List's frame. It accepts only a table
-	/// whose scroll view spans exactly the List's columns and covers its frame
-	/// (the scroll view also runs under the pinned Settings row), so a screen's
-	/// table, such as the register, is never touched. Until the List's table
-	/// exists it does nothing, and tries again on the next layout pass or update.
-	/// Once found, the table is kept until it leaves the view tree or stops matching.
-	final class Finder: NSView {
-		private weak var table: NSTableView?
-
-		override func viewDidMoveToWindow() {
-			super.viewDidMoveToWindow()
-			apply()
-			DispatchQueue.main.async { [weak self] in self?.apply() }
-		}
-
-		override func layout() {
-			super.layout()
-			apply()
-		}
-
-		func apply() {
-			guard let table = listTable(), table.selectionHighlightStyle != .none else { return }
-			table.selectionHighlightStyle = .none
-		}
-
-		func listTable() -> NSTableView? {
-			guard !bounds.isEmpty, !isHiddenOrHasHiddenAncestor else { return nil }
-			let root = window?.contentView ?? Self.root(of: self)
-			let mine = convert(bounds, to: nil)
-			if let table, table.isDescendant(of: root), Self.table(table, spans: mine) { return table }
-			table = Self.tables(in: root).first { Self.table($0, spans: mine) }
-			return table
-		}
-
-		private static func table(_ table: NSTableView, spans list: CGRect) -> Bool {
-			guard let scroll = table.enclosingScrollView, !scroll.isHiddenOrHasHiddenAncestor else { return false }
-			let theirs = scroll.convert(scroll.bounds, to: nil)
-			return !theirs.isEmpty
-				&& abs(theirs.minX - list.minX) <= 1 && abs(theirs.width - list.width) <= 1
-				&& theirs.insetBy(dx: -1, dy: -1).contains(list)
-		}
-
-		private static func root(of view: NSView) -> NSView {
-			var top = view
-			while let parent = top.superview { top = parent }
-			return top
-		}
-
-		private static func tables(in view: NSView) -> [NSTableView] {
-			(view as? NSTableView).map { [$0] } ?? view.subviews.flatMap(tables)
-		}
-	}
-}
-
 private struct SectionRow: View {
 	let screen: Screen
 	let current: Destination?
@@ -306,25 +280,33 @@ private struct SectionRow: View {
 	}
 
 	var body: some View {
-		Label(screen.title, systemImage: screen.symbol)
-			.labelStyle(SidebarIconLabelStyle())
-			.foregroundStyle(Color.textPrimary)
-			.fontWeight(isCurrent ? .medium : .regular)
-			.modifier(CurrentRowFill(isCurrent: isCurrent))
-			.badge(badge)
-			.tag(SidebarRow.destination(.screen(screen)))
-			.contextMenu {
-				Button("Move Up") { arrange { $0.moveVisible(screen, by: -1) } }
-					.disabled(!layout.canMoveVisible(screen, by: -1))
-				Button("Move Down") { arrange { $0.moveVisible(screen, by: 1) } }
-					.disabled(!layout.canMoveVisible(screen, by: 1))
-				Divider()
-				Button("Hide from Sidebar") { arrange { $0.setHidden(screen, true) } }
-					.disabled(layout.visible.count <= 1)
+		HStack(spacing: 0) {
+			Label(screen.title, systemImage: screen.symbol)
+				.labelStyle(SidebarIconLabelStyle())
+				.foregroundStyle(Color.textPrimary)
+				.fontWeight(isCurrent ? .medium : .regular)
+			if badge > 0 {
+				Spacer(minLength: Spacing.s2)
+				Text(badge, format: .number)
+					.monospacedDigit()
+					.foregroundStyle(Color.textSecondary)
 			}
-			.accessibilityAction(named: "Move Up") { arrange { $0.moveVisible(screen, by: -1) } }
-			.accessibilityAction(named: "Move Down") { arrange { $0.moveVisible(screen, by: 1) } }
-			.accessibilityIdentifier("sidebar.\(screen.rawValue)")
+		}
+		.accessibilityElement(children: .combine)
+		.modifier(CurrentRowFill(isCurrent: isCurrent))
+		.tag(SidebarRow.destination(.screen(screen)))
+		.contextMenu {
+			Button("Move Up") { arrange { $0.moveVisible(screen, by: -1) } }
+				.disabled(!layout.canMoveVisible(screen, by: -1))
+			Button("Move Down") { arrange { $0.moveVisible(screen, by: 1) } }
+				.disabled(!layout.canMoveVisible(screen, by: 1))
+			Divider()
+			Button("Hide from Sidebar") { arrange { $0.setHidden(screen, true) } }
+				.disabled(layout.visible.count <= 1)
+		}
+		.accessibilityAction(named: "Move Up") { arrange { $0.moveVisible(screen, by: -1) } }
+		.accessibilityAction(named: "Move Down") { arrange { $0.moveVisible(screen, by: 1) } }
+		.accessibilityIdentifier("sidebar.\(screen.rawValue)")
 	}
 }
 
@@ -391,16 +373,16 @@ private struct PinnedRows: View {
 						PinMenuButton(model: model, pin: item.pin)
 						Divider()
 						Button("Move Up") { model.movePin(item.pin, by: -1, among: items.map(\.pin)) }
-							.disabled(item.id == items.first?.id)
+							.disabled(item.id == items.first?.id || model.readOnly != nil)
 						Button("Move Down") { model.movePin(item.pin, by: 1, among: items.map(\.pin)) }
-							.disabled(item.id == items.last?.id)
+							.disabled(item.id == items.last?.id || model.readOnly != nil)
 					}
 			}
-			.onMove { source, destination in
+			.onMove(perform: model.readOnly == nil ? { source, destination in
 				var order = items.map(\.pin)
 				order.move(fromOffsets: source, toOffset: destination)
 				model.reorderPins(order)
-			}
+			} : nil)
 		} header: {
 			Text("Pinned")
 				.accessibilityIdentifier("sidebar.pinned")
@@ -449,6 +431,7 @@ struct PinMenuButton: View {
 		Button(isPinned ? "Unpin" : "Pin to Sidebar") {
 			model.togglePin(pin)
 		}
+		.disabled(model.readOnly != nil)
 		.accessibilityIdentifier(isPinned ? "unpin" : "pin")
 	}
 }
@@ -511,6 +494,8 @@ struct SidebarAccountRow: View {
 	let account: SidebarAccount
 	let format: MoneyFormat
 	let shown: AccountIdentityShown
+	/// The account's card, drawn in place of its tile.
+	var card: CardArt?
 	let isCurrent: Bool
 	@Environment(\.sidebarBalanceColumn) private var balanceColumn
 
@@ -526,15 +511,25 @@ struct SidebarAccountRow: View {
 		.fontWeight(isCurrent ? .medium : .regular)
 		.padding(.leading, 26)
 		.modifier(CurrentRowFill(isCurrent: isCurrent))
+		.help(account.name)
 		.accessibilityElement(children: .ignore)
 		.accessibilityLabel("\(account.name), \(balance)")
 		.accessibilityIdentifier("sidebar.account.\(account.id)")
 	}
 
+	@ViewBuilder private var tile: some View {
+		if let card {
+			CardMini(card)
+		} else {
+			AccountTile(shown: shown, size: 18, account: account.id, name: account.name)
+		}
+	}
+
 	private func line(showsName: Bool, showsTile: Bool) -> some View {
 		HStack(spacing: Spacing.s2) {
 			if showsTile {
-				AccountTile(shown: shown, size: 18, account: account.id, name: account.name)
+				tile
+					.frame(width: Size.cardMini)
 					.opacity(account.isInactive && !isCurrent ? 0.55 : 1)
 			}
 			if showsName {
@@ -553,7 +548,8 @@ struct SidebarAccountRow: View {
 				.lineLimit(1)
 				.fixedSize()
 				.reportsFrame("sidebar.balance.\(account.id)")
-				.frame(minWidth: balanceColumn ?? 0, alignment: .trailing)
+				// Only the choice of line counts the widest balance; the name gets the room this one leaves.
+				.frame(idealWidth: balanceColumn, alignment: .trailing)
 				.layoutPriority(1)
 		}
 	}

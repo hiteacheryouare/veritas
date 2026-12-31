@@ -16,10 +16,10 @@ struct RealCoreBillsScreenTests {
 		_ model: BillsModel, _ name: String, amount: BillAmount, start: String, isIncome: Bool = false, autoPost: Bool = false
 	) async throws -> BillSummary {
 		let payee = try #require(model.names.payees.first { $0.transferAccountId == nil }).id
-		model.startNew(isIncome: isIncome)
+		await model.startNew(isIncome ? .paycheck : .bill)
 		model.editing?.draft.name = name
-		model.editing?.draft.payeeId = payee
-		model.editing?.draft.accountId = F.checking
+		model.editing?.other = model.names.party(payee)
+		model.editing?.own = .account(accountId: F.checking)
 		model.editing?.draft.amount = amount
 		model.editing?.draft.autoPost = autoPost
 		model.editing?.firstDate = start
@@ -44,7 +44,7 @@ struct RealCoreBillsScreenTests {
 			let gymDue = try #require(model.card(gym.id))
 			#expect(gymDue.date == inTwo)
 			#expect(gymDue.date != today, "the menu offers \(BillWords.postFor(gymDue.date))")
-			#expect(await model.postNow(gym.id, datedToday: false), "\(String(describing: model.actionProblem?.message))")
+			#expect(await model.post(gymDue, datedToday: false), "\(model.problem(for: gym.id) ?? "")")
 			#expect(try await posted(budget, gym.id).map(\.date) == [inTwo], "Post for the date posts on that date")
 			#expect(try await posted(budget, gym.id).map(\.amount) == [-3_000])
 			// Actual 26.12 pays the occurrence a post before its date is for,
@@ -52,14 +52,32 @@ struct RealCoreBillsScreenTests {
 			#expect(model.bill(gym.id)?.nextDate.map { $0 > inTwo } == true, "the bill moves past the date it was posted for")
 			#expect(model.card(gym.id).map { $0.date > inTwo } == true, "so its card moves on to the next date")
 
-			#expect(gymDue.paidTodayCounts, "Post today pays the next occurrence")
 			let fineDue = try #require(model.card(fine.id))
-			#expect(fineDue.paidTodayCounts, "three days out too, so Post Today doesn't ask first (v30)")
-			#expect(await model.postNow(fine.id, datedToday: true), "\(String(describing: model.actionProblem?.message))")
+			#expect(await model.post(fineDue, datedToday: true), "\(model.problem(for: fine.id) ?? "")")
 			#expect(try await posted(budget, fine.id).map(\.date) == [today], "Post today posts today")
 			#expect(model.bill(fine.id)?.nextDate.map { $0 > inThree } == true, "and moves the bill past the date it paid")
 			#expect(model.card(fine.id).map { $0.date > inThree } == true)
 			#expect(budget.workspace.alert == nil, "\(String(describing: budget.workspace.alert))")
+		}
+	}
+
+	@Test func aPostAskedForOnceTheDeleteIsConfirmedWritesNothingAndShowsNoError() async throws {
+		try await RealBudget.with { budget in
+			let model = BillsModel(workspace: budget.workspace)
+			await model.load()
+			let bill = try await create(model, "Gym bag", amount: .exact(amount: 3_000), start: model.today)
+			let card = try #require(model.card(bill.id))
+			let (rows, steps) = (try await budget.transactionRows(), budget.workspace.stepCount)
+
+			var during: Task<Bool, Never>?
+			let deleted = await model.delete(bill.id) { _ in during = Task { await model.post(card, datedToday: true) } }
+			#expect(deleted)
+			#expect(await during?.value == false)
+			#expect(await !model.post(card, datedToday: true), "nor once it's gone, from a card that is behind")
+
+			#expect(model.bill(bill.id) == nil && model.problem(for: bill.id) == nil && budget.workspace.alert == nil)
+			#expect(budget.workspace.stepCount == steps + 1)
+			#expect(try await budget.transactionRows() == rows)
 		}
 	}
 
@@ -76,7 +94,7 @@ struct RealCoreBillsScreenTests {
 			#expect(BillWords.markPaid(isIncome: due.receives) == "Mark Received")
 			#expect(due.postsAmount == 250_000, "the form opens on the middle of the range")
 			#expect(due.amount == BillFigure(low: 240_000, high: 260_000, about: false, noAmountCount: 0), "the card shows the range, not its middle")
-			#expect(await model.pay(due, magnitude: 251_234, date: today), "\(String(describing: model.actionProblem?.message))")
+			#expect(await model.pay(due, magnitude: 251_234, date: today), "\(model.problem(for: salary.id) ?? "")")
 			let rows = try await posted(budget, salary.id)
 			#expect(rows.map(\.amount) == [251_234], "income posts positive, at the amount typed")
 			#expect(rows.map(\.date) == [today])
@@ -96,7 +114,7 @@ struct RealCoreBillsScreenTests {
 			await model.edit(try #require(model.bill(salary.id)))
 			model.editing?.draft.amount = .between(low: 260_000, high: 245_000)
 			#expect(await model.save() == false)
-			#expect(model.editing?.problem == "Put the smaller amount first")
+			#expect(model.editing?.problem == "Put the smaller amount first.")
 			model.editing = nil
 
 			let power = try await create(model, "Power", amount: .about(amount: 9_000), start: today)
@@ -140,8 +158,8 @@ struct RealCoreBillsScreenTests {
 			if let due = reopened.card(water.id) {
 				_ = await reopened.pay(due, magnitude: 4_000, date: reopened.today)
 				#expect(
-					reopened.actionProblem == nil || reopened.actionProblem?.billId == water.id,
-					"a refusal stays beside the row: \(String(describing: reopened.actionProblem))"
+					reopened.bills.allSatisfy { $0.id == water.id || reopened.problem(for: $0.id) == nil },
+					"a refusal stays beside the row"
 				)
 			}
 			#expect(budget.workspace.alert == nil, "\(String(describing: budget.workspace.alert))")
@@ -172,10 +190,7 @@ struct RealCoreBillsScreenTests {
 		)
 		#expect(await setup.perform(.createBill(billId: "storage-today", bill: due)), "\(String(describing: setup.alert))")
 		await setup.closeBudget()
-		try ActualDatabase.executeNative(
-			directory,
-			"CREATE TRIGGER no_posting BEFORE INSERT ON transactions BEGIN SELECT RAISE(ABORT, 'disk refused the write'); END"
-		)
+		try ActualDatabase.refuseWrites(to: "transactions", in: directory)
 
 		let workspace = untickingWorkspace(library, panels)
 		await workspace.reopen(document: document)
@@ -185,12 +200,14 @@ struct RealCoreBillsScreenTests {
 			workspace.overview?.scheduleProblem != nil,
 			"the run on open failed, so the overview the banner reads says why as soon as open returns"
 		)
+		workspace.dismissals.dismiss(NoticeDismissals.schedules, saying: "It failed.", lasts: .untilItChanges)
 		await workspace.refresh()
 		#expect(workspace.overview?.scheduleProblem != nil, "the core knew: a refresh shows it")
+		#expect(workspace.dismissals.hides(NoticeDismissals.schedules, saying: "It failed."), "it's still the same problem")
 		#expect(workspace.alert == nil, "a failed run is a banner, not an alert: \(String(describing: workspace.alert))")
 		await workspace.closeBudget()
 
-		try ActualDatabase.executeNative(directory, "DROP TRIGGER no_posting")
+		try ActualDatabase.acceptWrites(to: "transactions", in: directory)
 		let ticking = WorkspaceModel(
 			library: library, format: MoneyFormat(),
 			maintenanceInterval: .milliseconds(20), checkingInterval: .milliseconds(20), panels: panels

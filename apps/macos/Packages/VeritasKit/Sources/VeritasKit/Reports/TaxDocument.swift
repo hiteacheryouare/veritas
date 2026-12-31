@@ -8,7 +8,7 @@ import VeritasCore
 public struct TaxDocument: Hashable, Sendable {
 	public static let title = "Tax summary"
 	/// TAX-5's PDF footer.
-	public static let footer = "We put this together from your own envelopes and tags. It isn't tax advice."
+	public static let footer = "This isn't tax advice."
 	public static let limitsTitle = "Known limits"
 	public static let conflictsTitle = "Needs a decision"
 	/// Under Needs a decision: these rows show the amount as recorded, where
@@ -28,8 +28,8 @@ public struct TaxDocument: Hashable, Sendable {
 		public let name: String
 		public let count: String
 		public let total: String
-		/// TAX-4's note, when the core flags the total negative.
-		public let note: String?
+		/// TAX-4's note, when the core flags the total negative, and how much of it is estimated.
+		public let notes: [String]
 		public let rows: [Row]
 	}
 
@@ -52,6 +52,8 @@ public struct TaxDocument: Hashable, Sendable {
 	public let basis: String
 	public let buckets: [Bucket]
 	public let conflicts: [Row]
+	/// What the screen says under its table and in Details (INT-10.7).
+	public let notes: [String]
 
 	public init(summary: TaxSummary, entity: String, currencyCode: String?, format: MoneyFormat) {
 		self.entity = entity
@@ -63,10 +65,17 @@ public struct TaxDocument: Hashable, Sendable {
 				name: TaxBuckets.name(total.bucket),
 				count: Int(total.count).formatted(),
 				total: format.amount(total.total),
-				note: TaxBuckets.note(for: total),
+				notes: TaxBuckets.notes(for: total, format: format),
 				rows: summary.detail.filter { $0.bucket == total.bucket }.map { Self.row($0, amount: $0.counted ?? $0.amount, format: format) }
 			)
 		}
+		var notes: [String] = []
+		if !summary.waitingInterest.isEmpty { notes.append(InterestWords.waitingInPDF(summary.waitingInterest.count)) }
+		let words = InterestWords(format: format, style: .commaDot, today: "")
+		if let line = words.offBudgetPDF(summary.offBudgetInterest) { notes.append(line) }
+		if let line = words.estimatedOffBudget(summary.offBudgetEstimated) { notes.append(line) }
+		if summary.paidAddedInterest { notes.append(InterestWords.lendersStatementPDF) }
+		self.notes = notes
 		conflicts = summary.detail.filter { $0.bucket == nil }.map { Self.row($0, amount: $0.amount, format: format) }
 	}
 
@@ -77,8 +86,8 @@ public struct TaxDocument: Hashable, Sendable {
 
 	public var isEmpty: Bool { buckets.isEmpty && conflicts.isEmpty }
 
-	/// "No transactions in a tax bucket in 2026", as the screen says it.
-	public var emptyNote: String { "No transactions in a tax bucket in \(year)" }
+	/// "Nothing in a tax bucket in 2026", as the screen says it.
+	public var emptyNote: String { "Nothing in a tax bucket in \(year)" }
 
 	/// "Household Tax summary 2026.pdf".
 	public var fileName: String {
@@ -102,6 +111,12 @@ public struct TaxDocument: Hashable, Sendable {
 }
 
 public extension TaxBuckets {
+	/// What goes under a bucket's total, a line each: TAX-4's note, TAX-8's for W-2 income, and how much of it is still our estimate of interest.
+	static func notes(for total: TaxBucketTotal, format: MoneyFormat) -> [String] {
+		let estimated = total.estimated == 0 ? nil : InterestWords(format: format, style: .commaDot, today: "").estimated(total.estimated, isPaid: !total.inflow)
+		return [note(for: total), total.bucket == .w2Income ? takeHomeNote : nil, estimated].compactMap(\.self)
+	}
+
 	/// The row's category as ST-10.3 labels it: "Old Gym (hidden)",
 	/// "(deleted) Old Gym", or "Uncategorized" with none.
 	static func category(_ row: TaxDetailRow) -> String {

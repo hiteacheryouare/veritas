@@ -18,12 +18,17 @@ enum LaunchEnvironment {
 		return CoreBudgetLibrary()
 	}
 
-	static func localSettings() -> any LocalBudgetSettings {
+	/// One for every window: a budget's settings can move while another window
+	/// has it open, and the store keeps its backup folder's sandbox access.
+	static let localSettings: any LocalBudgetSettings = makeLocalSettings()
+
+	private static func makeLocalSettings() -> any LocalBudgetSettings {
 		#if DEBUG
 		if StubLaunch.current != nil || RealCoreLaunch.isOn {
 			let settings = InMemoryBudgetSettings()
 			if !UserDefaults.standard.bool(forKey: "VeritasStubNoBackupFolder") {
 				try? settings.rememberBackupFolder(RealCoreLaunch.isOn ? RealCoreLaunch.backupsDirectory : StubLaunch.backupFolder)
+				settings.setFoldersReachable(!UserDefaults.standard.bool(forKey: "VeritasStubFolderUnavailable"))
 			}
 			return settings
 		}
@@ -124,10 +129,10 @@ enum LaunchEnvironment {
 		// Every suite reads the argument domain first, so a launch argument would hide what the app writes later.
 		UserDefaults.standard.removeVolatileDomain(forName: UserDefaults.argumentDomain)
 		UserDefaults.standard.setVolatileDomain(arguments.filter { preferenceArguments[$0.key] == nil }, forName: UserDefaults.argumentDomain)
-		// UI tests were written against one month on screen. A journey through
-		// several passes `-budget.monthCount` itself, 0 for Auto.
-		if arguments[BudgetMonthCount.key] == nil {
-			BudgetMonthCount.choose(1, defaults: defaults)
+		// Opening a budget asks the experience question once per Mac. A journey
+		// about something else has answered it; `-VeritasOnboarding YES` hasn't.
+		if arguments[ExperienceLevel.storageKey] == nil, !UserDefaults.standard.bool(forKey: "VeritasOnboarding") {
+			defaults.set(ExperienceLevel.default.rawValue, forKey: ExperienceLevel.storageKey)
 		}
 		AppPreferences.store = defaults
 		#endif
@@ -218,7 +223,7 @@ enum LaunchEnvironment {
 			let folder = RealCoreLaunch.documentsDirectory
 			let panels = ScratchPanels(folder: folder, toOpen: UserDefaults.standard.string(forKey: "VeritasOpenOther").map { folder.appending(path: $0) })
 			if UserDefaults.standard.bool(forKey: "VeritasStubWrongFolder") {
-				panels.foldersToWatch = [URL(filePath: "/stub/Elsewhere", directoryHint: .isDirectory)]
+				panels.foldersToWatch = [URL(filePath: "/Users/Shared/Budgets/Elsewhere", directoryHint: .isDirectory)]
 			}
 			return panels
 		}

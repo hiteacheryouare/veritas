@@ -20,7 +20,8 @@ use std::thread::Thread;
 
 use veritas_ffi::{
 	AccountValue, CancelToken, CategoryKind, Change, Command, EntityKind, FfiError,
-	LoanPaymentDraft, Month, NewAccount, NewAccountKind, Session, TransactionDraft, ValueCadence,
+	LoanPaymentDraft, Month, NewAccount, NewAccountKind, Session, SplitLineDraft, TransactionDraft,
+	ValueCadence,
 };
 
 const TODAY: &str = "2098-06-30";
@@ -96,6 +97,7 @@ fn new_account(session: &Session, name: &str, kind: NewAccountKind) -> String {
 				kind,
 				starting_balance: 0,
 				loan: None,
+				savings_rate: None,
 			},
 		},
 	);
@@ -171,6 +173,7 @@ fn master(label: &str) -> Master {
 	let session = block_on(Session::import_actual_zip(
 		zip.display().to_string(),
 		scratch.0.join("budget").display().to_string(),
+		TODAY.to_owned(),
 		CancelToken::new(),
 	))
 	.unwrap();
@@ -361,7 +364,7 @@ fn values_are_refused_with_the_spec_text_vt8() {
 	);
 	assert_eq!(
 		refused(&session, value(&checking, "2098-03-01", 1)),
-		"Budget accounts take their balance from transactions. Use Reconcile."
+		"A budget account's balance comes from its transactions, so use Reconcile to match a statement."
 	);
 	assert_eq!(session.asset_values(brokerage).unwrap().len(), 2);
 }
@@ -380,9 +383,10 @@ fn a_valued_account_keeps_off_budget_and_an_asset_label_vt26_vt36() {
 			Command::SetAccountOffBudget {
 				account_id: brokerage.clone(),
 				off_budget: false,
+				interest_category_id: None,
 			}
 		),
-		"This account has a value history. Remove it first or keep the account off budget."
+		"This account has a value history, so it can't move on budget until you delete its values."
 	);
 	assert_eq!(
 		refused(
@@ -392,7 +396,7 @@ fn a_valued_account_keeps_off_budget_and_an_asset_label_vt26_vt36() {
 				label: "mortgage".to_owned(),
 			}
 		),
-		"This account has a value history. Remove it first."
+		"This account has a value history, so it can't be a loan until you delete its values."
 	);
 	assert_eq!(session.state().unwrap().undo_name, before);
 	let offered: Vec<String> = session
@@ -422,9 +426,10 @@ fn closing_a_valued_account_asks_for_its_value_vt33() {
 				account_id: brokerage.clone(),
 				transfer_to_account_id: None,
 				category_id: None,
+				final_interest: None,
 			}
 		),
-		"Enter its value on the closing date (0 if gone)."
+		"Enter what it was worth on the closing date, or 0 if it's gone."
 	);
 	let close = |date: &str, value: i64| Command::CloseValuedAccount {
 		account_id: brokerage.clone(),
@@ -519,7 +524,7 @@ fn an_overdue_value_is_badged_and_updated_from_one_sheet_vt14_vt30() {
 	assert_eq!(
 		notes.forecast_note.as_deref(),
 		Some(
-			"Asset values are held at their last update. No change in value is assumed. 1 is past its update date."
+			"The forecast assumes no gain or loss on accounts with a value history. 1 is past its update date."
 		)
 	);
 	let overdue = session.overdue_asset_values(TODAY.to_owned()).unwrap();
@@ -531,6 +536,7 @@ fn an_overdue_value_is_badged_and_updated_from_one_sheet_vt14_vt30() {
 				account_id: brokerage.clone(),
 				value: 1_010_000,
 			}],
+			rates: Vec::new(),
 			today: TODAY.to_owned(),
 		},
 	);
@@ -691,7 +697,7 @@ fn a_statement_in_another_currency_is_refused_and_one_below_zero_has_no_value() 
 	match session.asset_statement_value(brokerage.clone(), euros, TODAY.to_owned()) {
 		Err(FfiError::Invalid { message }) => assert_eq!(
 			message,
-			"This statement is in EUR. The budget is in USD. Nothing was imported."
+			"We didn't import this statement because it's in EUR and the budget is in USD."
 		),
 		other => panic!("expected a refusal, got {other:?}"),
 	}
@@ -703,7 +709,7 @@ fn a_statement_in_another_currency_is_refused_and_one_below_zero_has_no_value() 
 	assert_eq!(
 		read.below_zero_line.as_deref(),
 		Some(
-			"This statement's value is -$200.00, which is below 0, so it isn't recorded. Its deposits and withdrawals can still be imported."
+			"This statement's value is -$200.00, which is below 0, so we won't record it. You can still import its deposits and withdrawals."
 		)
 	);
 }
@@ -723,7 +729,7 @@ fn cash_leg(kind: &str, posted: &str, amount: &str, id: &str) -> String {
 
 /// VAL-10.4 and VAL-10.5 (VT-20): an investment statement imported into a
 /// valued account brings its deposits and withdrawals through the D86
-/// review, leaves dividends inside the account out, shows the "Money moved"
+/// review, leaves dividends inside the account out, shows the net-cash
 /// line, and writes the legs and the value in one undo step.
 #[test]
 fn a_statement_import_brings_cash_legs_and_the_value_in_one_step_vt20() {
@@ -788,7 +794,9 @@ fn a_statement_import_brings_cash_legs_and_the_value_in_one_step_vt20() {
 	assert_eq!(preview.already_imported, None);
 	assert_eq!(
 		value.moved_line.as_deref(),
-		Some("Money moved in the file 150.00, recorded 50.00.")
+		Some(
+			"Money in minus money out is 150.00 on the statement, and 50.00 for the transfers already recorded in this account on those dates."
+		)
 	);
 
 	let link = preview
@@ -800,6 +808,7 @@ fn a_statement_import_brings_cash_legs_and_the_value_in_one_step_vt20() {
 					row: row.index,
 					action: veritas_ffi::ImportRowAction::Attach,
 					existing: Some(existing.transaction_id.clone()),
+					toward: None,
 				})
 			}
 			_ => None,
@@ -885,7 +894,7 @@ fn a_statement_import_into_a_budget_account_is_refused() {
 	match block_on(session.import_preview(request, CancelToken::new())) {
 		Err(FfiError::Invalid { message }) => assert_eq!(
 			message,
-			"Budget accounts take their balance from transactions. Use Reconcile."
+			"A budget account's balance comes from its transactions, so use Reconcile to match a statement."
 		),
 		other => panic!("expected a refusal, got {other:?}"),
 	}
@@ -1045,7 +1054,7 @@ fn a_valued_account_reconciles_without_locking_its_value_updates() {
 				statement_balance: cleared + 100,
 			},
 		),
-		"This account's balance is its value. Fix a difference with Update Value."
+		"This account's balance is its value, so use Update Value to fix a difference."
 	);
 	assert_eq!(
 		changes(&session, &brokerage)
@@ -1147,11 +1156,85 @@ fn a_sale_and_a_value_on_the_same_day_vt24() {
 	);
 	assert_eq!(
 		prompts[0].message,
-		"This leaves Second car below 0. Enter its value after this transfer? (0 if it is gone.)"
+		"This leaves Second car below 0. What is it worth after this move? Enter 0 if it's gone."
 	);
 	assert_eq!(balance(&session, &second), -3_000, "V-7 before an update");
 	set_value(&session, &second, "2098-02-10", 0);
 	assert_eq!(changes(&session, &second)[1].2, 3_000, "V-7: A = +3,000");
+}
+
+/// VAL-8.4 for a sale split between a valued account and something else.
+#[test]
+fn a_split_sale_asks_once_for_each_valued_account() {
+	let Master {
+		_scratch,
+		session,
+		checking,
+		..
+	} = master("split-sale");
+	let to_checking = transfer_payee(&session, &checking);
+	let valued = |name: &str| {
+		let account = new_account(&session, name, NewAccountKind::Vehicle);
+		let paid = Some(to_checking.clone());
+		add(&session, &account, "2097-01-20", 50_000, paid);
+		set_value(&session, &account, "2097-12-31", 42_000);
+		account
+	};
+	let sale = "7c1f7a52-1f0e-4b55-9a44-0c5a2f6d1e90".to_owned();
+	let (car, boat) = (valued("Car"), valued("Boat"));
+	let line = |account: Option<&str>, amount: i64| SplitLineDraft {
+		id: None,
+		amount,
+		payee_id: account.map(|account| transfer_payee(&session, account)),
+		payee_name: None,
+		category_id: None,
+		notes: None,
+	};
+	let deposit = |splits: Vec<SplitLineDraft>| TransactionDraft {
+		id: Some(sale.clone()),
+		account_id: checking.clone(),
+		date: "2098-02-10".to_owned(),
+		amount: splits.iter().map(|line| line.amount).sum(),
+		payee_id: None,
+		payee_name: None,
+		category_id: None,
+		notes: None,
+		cleared: true,
+		splits,
+	};
+	let asked = |sale: &str| {
+		let prompts = session.value_below_zero(sale.to_owned()).unwrap();
+		let prompts = prompts
+			.into_iter()
+			.map(|below| (below.account_id, below.date));
+		prompts.collect::<Vec<_>>()
+	};
+	let on = |account: &str| (account.to_owned(), "2098-02-10".to_owned());
+
+	let transaction = deposit(vec![line(Some(&car), 40_000), line(None, 1_500)]);
+	perform(&session, Command::AddTransaction { transaction });
+	assert_eq!(asked(&sale), [], "2,000 is left");
+
+	let edit = |splits| {
+		perform(
+			&session,
+			Command::EditTransaction {
+				transaction_id: sale.clone(),
+				transaction: deposit(splits),
+			},
+		);
+	};
+	edit(vec![line(Some(&car), 45_000), line(None, 1_500)]);
+	assert_eq!(asked(&sale), [on(&car)]);
+	edit(vec![
+		line(Some(&car), 21_500),
+		line(Some(&car), 21_500),
+		line(Some(&boat), 43_000),
+		line(None, 1_500),
+	]);
+	assert_eq!(asked(&sale), [on(&car), on(&boat)], "two lines ask once");
+	edit(vec![line(Some(&boat), 43_000), line(None, 1_500)]);
+	assert_eq!(asked(&sale), [on(&boat)]);
 }
 
 /// VAL-5.4: "Changes in asset value" drills to its rows by account, each
@@ -1211,6 +1294,7 @@ fn kind_unset(session: &Session, index: usize) -> String {
 		Command::SetAccountOffBudget {
 			account_id: account.clone(),
 			off_budget: true,
+			interest_category_id: None,
 		},
 	);
 	account
@@ -1286,6 +1370,7 @@ fn a_duplicate_that_leaves_a_value_below_zero_asks_and_a_loan_payment_never_can(
 				notes: None,
 				cleared: true,
 				fund_principal: false,
+				sides: Vec::new(),
 			},
 		},
 	);
@@ -1410,7 +1495,7 @@ fn equity(session: &Session, first: &str, last: &str) -> veritas_ffi::OwnersEqui
 
 fn sidebar_group(session: &Session, account: &str) -> Option<(veritas_ffi::AccountGroup, bool)> {
 	session
-		.overview()
+		.overview(TODAY.to_owned())
 		.unwrap()
 		.groups
 		.into_iter()
@@ -1480,6 +1565,7 @@ fn import_small(scratch: &Scratch) -> Arc<Session> {
 	block_on(Session::import_actual_zip(
 		zip.display().to_string(),
 		scratch.0.join("budget").display().to_string(),
+		TODAY.to_owned(),
 		CancelToken::new(),
 	))
 	.unwrap()
@@ -1511,7 +1597,6 @@ struct FlowFigures {
 	cash_flow: Vec<veritas_ffi::CashFlowColumn>,
 	cash_flow_range: veritas_ffi::CashFlowColumn,
 	sankey: veritas_ffi::SankeyReport,
-	spending: String,
 	tax: veritas_ffi::TaxSummary,
 	wrapped: (i64, i64, i64, i64, i64, i64, i64),
 }
@@ -1543,11 +1628,7 @@ fn flow_figures(session: &Session) -> FlowFigures {
 			CancelToken::new(),
 		))
 		.unwrap(),
-		sankey: block_on(session.sankey(from.clone(), to.clone(), CancelToken::new())).unwrap(),
-		spending: format!(
-			"{:?}",
-			block_on(session.spending_by_category(from, to, CancelToken::new())).unwrap()
-		),
+		sankey: block_on(session.sankey(from, to, CancelToken::new())).unwrap(),
 		tax: block_on(session.tax_summary(2098, CancelToken::new())).unwrap(),
 		wrapped: (
 			wrapped.total_in,
@@ -1565,11 +1646,10 @@ fn flow_figures(session: &Session) -> FlowFigures {
 	}
 }
 
-/// VT-10, VAL-5.1 and VAL-14: every flow figure, Income vs expense,
-/// Spending by category, Wrapped's Total in and Total out, the assistant's
-/// category breakdown and the tax summary are the same with and without the
-/// valuations, while the equity statement moves by exactly the derived rows.
-/// The assistant's own tools and the Swift card are not reachable from here.
+/// VT-10, VAL-5.1 and VAL-14: every flow figure, Income and expenses,
+/// Wrapped's Total in and Total out and the tax summary
+/// are the same with and without the valuations, while the equity statement
+/// moves by exactly the derived rows.
 #[test]
 fn no_valuation_figure_reaches_a_flow_report_vt10() {
 	let scratch = Scratch::new("flows");
@@ -1739,7 +1819,7 @@ fn the_forecast_holds_valued_accounts_flat_and_says_so_vt13() {
 		previous = month.net_worth;
 	}
 
-	let held_line = "Asset values are held at their last update. No change in value is assumed.";
+	let held_line = "The forecast assumes no gain or loss on accounts with a value history.";
 	let note = |today: &str| {
 		session
 			.asset_value_notes(today.to_owned())
@@ -1964,18 +2044,20 @@ fn a_statement_below_zero_imports_its_legs_without_a_value_vt38() {
 	assert_eq!(
 		value.below_zero_line.as_deref(),
 		Some(
-			"This statement's value is -200.00, which is below 0, so it isn't recorded. Its deposits and withdrawals can still be imported."
+			"This statement's value is -200.00, which is below 0, so we won't record it. You can still import its deposits and withdrawals."
 		)
 	);
 	assert_eq!((value.replaces_line, value.unchanged), (None, false));
 	assert_eq!(
 		value.moved_line.as_deref(),
-		Some("Money moved in the file 500.00, recorded 0.00.")
+		Some(
+			"Money in minus money out is 500.00 on the statement, and 0.00 for the transfers already recorded in this account on those dates."
+		)
 	);
 	assert!(
 		preview
 			.losses
-			.contains(&"1 short position is subtracted from the value.".to_owned()),
+			.contains(&"1 short position counts against the value.".to_owned()),
 		"VAL-10.8's line still prints: {:?}",
 		preview.losses
 	);
@@ -2073,7 +2155,7 @@ fn a_csv_value_column_below_zero_imports_the_rows_without_a_value_vt38() {
 	assert_eq!(
 		value.below_zero_line.as_deref(),
 		Some(
-			"This statement's value is -75.00, which is below 0, so it isn't recorded. Its deposits and withdrawals can still be imported."
+			"This statement's value is -75.00, which is below 0, so we won't record it. You can still import its deposits and withdrawals."
 		)
 	);
 	let values_before = session.asset_values(brokerage.clone()).unwrap();
@@ -2160,7 +2242,7 @@ fn an_import_that_overdraws_a_valued_account_asks_once_vt39() {
 		))
 	};
 	let message =
-		"This leaves Brokerage below 0. Enter its value after this transfer? (0 if it is gone.)"
+		"This leaves Brokerage below 0. What is it worth after this move? Enter 0 if it's gone."
 			.to_owned();
 
 	let rows_only = import_command(&brokerage, file(), None);

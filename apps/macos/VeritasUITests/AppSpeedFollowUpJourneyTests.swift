@@ -55,7 +55,7 @@ final class AppSpeedFollowUpJourneyTests: XCTestCase {
 	func testAnExplainerDrawsItsWholeText() {
 		let app = XCUIApplication.veritas(stub: "open", ["-experienceLevel", "new"])
 		XCTAssertTrue(app.screen("budget").waitForExistence(timeout: 10))
-		app.typeKey("6", modifierFlags: .command)
+		app.sidebar("forecast").click()
 		XCTAssertTrue(app.screen("forecast").waitForExistence(timeout: 5))
 		let explainer = app.descendants(matching: .any).matching(identifier: "explainer")
 			.matching(NSPredicate(format: "label BEGINSWITH %@ OR value BEGINSWITH %@", "The line is where", "The line is where")).firstMatch
@@ -112,7 +112,7 @@ final class AppSpeedFollowUpJourneyTests: XCTestCase {
 		let app = XCUIApplication.veritas(stub: "open", today: "2026-12-10")
 		XCTAssertTrue(app.buttons["envelope.groceries.budgeted"].waitForExistence(timeout: 10))
 		app.sidebar("reports").click()
-		app.reportTile("wrapped").click()
+		app.switchPage(to: "Wrapped")
 		app.buttons["wrapped.watch.2026"].click()
 		let calendar = app.descendants(matching: .any)["wrapped.calendar"].firstMatch
 		for _ in 0..<20 where !calendar.exists {

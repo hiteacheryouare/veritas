@@ -6,16 +6,19 @@ use std::collections::BTreeMap;
 use rusqlite::types::FromSql;
 use rusqlite::{Connection, Row, ToSql, params};
 use veritas_domain::{
-	Account, AccountGroup, AccountGroupId, AccountId, AccountIdentity, AccountMeta, AiProposal,
-	AiProposalDecision, AssetValuation, BudgetCell, BudgetData, BudgetType, Cadence, Category,
-	CategoryEmoji, CategoryGroup, CategoryGroupId, CategoryId, CategoryMeta, CategoryTemplates,
-	CoreError, CustomReportId, CustomReportRow, DashboardPage, DashboardPageId, FormatPrefs, Goal,
-	GoalId, ImportSource, IncomeDelta, LoanPaymentPart, LoanPaymentPartId, MigrationApplied, Money,
-	Payee, PayeeId, ProposalChangeKey, ProposalDecision, ProposalId, ProposalSource, Rule, RuleId,
+	Account, AccountGroup, AccountGroupId, AccountId, AccountIdentity, AccountInterest,
+	AccountMeta, AccountRate, AiProposal, AiProposalDecision, AssetValuation, BillOccurrence,
+	BillPayment, BudgetCell, BudgetData, BudgetType, Cadence, Card, CardExpiry, CardId, CardMove,
+	Category, CategoryEmoji, CategoryGroup, CategoryGroupId, CategoryId, CategoryMeta,
+	CategoryTemplates, CivilDate, CoreError, CustomReportId, CustomReportRow, DashboardPage,
+	DashboardPageId, Filing, FormatPrefs, Goal, GoalId, HeldDays, ImportSource, IncomeDelta,
+	InterestColumns, InterestPeriod, InterestSpan, LoanPaymentPart, LoanPaymentPartId,
+	MigrationApplied, Money, Payee, PayeeId, PeriodStatus, ProposalChangeKey, ProposalDecision,
+	ProposalId, ProposalSource, RateBasis, ReportCard, ReportCardId, ReportCardKind, Rule, RuleId,
 	Scenario, ScenarioChange, ScenarioEvent, ScenarioEventId, ScenarioId, Schedule, ScheduleId,
-	ScheduleJsonPaths, ScheduleMeta, SettingKey, SplitRole, Tag, TagId, Transaction, TransactionId,
-	TransactionMeta, ValuationCadence, ValuationId, ValuationSource, Widget, WidgetId,
-	WidgetOverride, YearMonth,
+	ScheduleJsonPaths, ScheduleMeta, SettingKey, SpanReason, SplitRole, Tag, TagId, Transaction,
+	TransactionId, TransactionMeta, UnpaidFigure, UnpaidFigureId, ValuationCadence, ValuationId,
+	ValuationSource, Widget, WidgetId, WidgetOverride, YearMonth,
 };
 
 use crate::codec::{self, Decoded};
@@ -28,6 +31,11 @@ pub(crate) struct Table {
 }
 
 impl Table {
+	#[cfg(test)]
+	const fn width(&self) -> usize {
+		self.key.len() + self.columns.len()
+	}
+
 	fn all_columns(&self) -> impl Iterator<Item = &&'static str> {
 		self.key.iter().chain(self.columns)
 	}
@@ -845,7 +853,7 @@ fn read_schedule_json_paths(
 pub(crate) const SCHEDULE_META: Table = Table {
 	name: "bills",
 	key: &["schedule_id"],
-	columns: &["paused", "display_name", "icon"],
+	columns: &["paused", "display_name", "icon", "image", "filed_as"],
 };
 
 pub(crate) fn put_schedule_meta(
@@ -855,7 +863,14 @@ pub(crate) fn put_schedule_meta(
 ) -> Result<(), CoreError> {
 	SCHEDULE_META.upsert(
 		conn,
-		params![schedule.as_str(), meta.paused, meta.display_name, meta.icon],
+		params![
+			schedule.as_str(),
+			meta.paused,
+			meta.display_name,
+			meta.icon,
+			meta.image,
+			meta.filed_as.map(Filing::stored)
+		],
 	)
 }
 
@@ -870,6 +885,10 @@ fn read_schedule_meta(
 				paused: flag(row, 1)?,
 				display_name: col(row, 2)?,
 				icon: col(row, 3)?,
+				image: col(row, 4)?,
+				filed_as: col::<Option<String>>(row, 5)?
+					.as_deref()
+					.and_then(Filing::from_stored),
 			},
 		);
 		Ok(())
@@ -1033,7 +1052,7 @@ pub(crate) const ACCOUNT_TREATMENT: Table = Table {
 pub(crate) const LOAN_TERMS: Table = Table {
 	name: "loan_terms",
 	key: &["account_id"],
-	columns: &["rate_bps", "payment", "payment_day", "lender"],
+	columns: &["payment", "payment_day", "lender"],
 };
 
 /// One `AccountMeta` is a treatment row, and a loan terms row when it has
@@ -1052,16 +1071,13 @@ pub(crate) fn put_account_meta(
 			meta.valuation_cadence.stored(),
 		],
 	)?;
-	let has_loan = meta.loan_rate_bps.is_some()
-		|| meta.loan_payment.is_some()
-		|| meta.loan_payment_day.is_some()
-		|| meta.lender.is_some();
+	let has_loan =
+		meta.loan_payment.is_some() || meta.loan_payment_day.is_some() || meta.lender.is_some();
 	if has_loan {
 		LOAN_TERMS.upsert(
 			conn,
 			params![
 				account.as_str(),
-				meta.loan_rate_bps,
 				money_value(meta.loan_payment),
 				meta.loan_payment_day,
 				meta.lender,
@@ -1101,10 +1117,9 @@ fn read_account_meta(
 		let meta = account_meta
 			.entry(AccountId::new(col::<String>(row, 0)?))
 			.or_default();
-		meta.loan_rate_bps = col(row, 1)?;
-		meta.loan_payment = opt_money(row, 2)?;
-		meta.loan_payment_day = col(row, 3)?;
-		meta.lender = col(row, 4)?;
+		meta.loan_payment = opt_money(row, 1)?;
+		meta.loan_payment_day = col(row, 2)?;
+		meta.lender = col(row, 3)?;
 		Ok(())
 	})
 }
@@ -1149,21 +1164,32 @@ fn read_transaction_meta(
 pub(crate) const LOAN_PAYMENT_PARTS: Table = Table {
 	name: "loan_payment_parts",
 	key: &["id"],
-	columns: &["payment_id", "line_id", "part", "tombstone"],
+	columns: &[
+		"payment_id",
+		"line_id",
+		"part",
+		"tombstone",
+		"loan_id",
+		"computed",
+	],
 };
 
 pub(crate) fn put_loan_payment_part(
 	conn: &Connection,
 	row: &LoanPaymentPart,
 ) -> Result<(), CoreError> {
+	let loan = row.loan.as_ref().map(AccountId::as_str);
+	let part = codec::loan_part(row.part);
 	LOAN_PAYMENT_PARTS.upsert(
 		conn,
 		params![
 			row.id.as_str(),
 			row.payment.as_str(),
 			row.line.as_str(),
-			codec::loan_part(row.part),
+			part,
 			row.tombstone,
+			loan,
+			money_value(row.computed),
 		],
 	)
 }
@@ -1178,6 +1204,8 @@ fn read_loan_payment_parts(
 			payment: TransactionId::new(col::<String>(row, 1)?),
 			line: TransactionId::new(col::<String>(row, 2)?),
 			part: codec::loan_part_of(&col::<String>(row, 3)?)?,
+			loan: col::<Option<String>>(row, 5)?.map(AccountId::new),
+			computed: opt_money(row, 6)?,
 			tombstone: flag(row, 4)?,
 		};
 		loan_payment_parts.insert(part.id.clone(), part);
@@ -2025,6 +2053,103 @@ pub(crate) fn put_asset_valuation(
 	)
 }
 
+// ---- report_cards ----
+
+pub(crate) const REPORT_CARDS: Table = Table {
+	name: "report_cards",
+	key: &["id"],
+	columns: &[
+		"page_id", "kind", "x", "y", "width", "height", "name", "period", "removed",
+	],
+};
+
+pub(crate) fn put_report_card(conn: &Connection, row: &ReportCard) -> Result<(), CoreError> {
+	REPORT_CARDS.upsert(
+		conn,
+		params![
+			row.id.as_str(),
+			row.page.as_str(),
+			row.kind.stored(),
+			row.x,
+			row.y,
+			row.width,
+			row.height,
+			row.name,
+			row.period,
+			row.tombstone,
+		],
+	)
+}
+
+fn read_report_cards(
+	conn: &Connection,
+	report_cards: &mut BTreeMap<ReportCardId, ReportCard>,
+) -> Result<(), CoreError> {
+	REPORT_CARDS.read(conn, |row| {
+		let kind: String = col(row, 2)?;
+		let card = ReportCard {
+			id: ReportCardId::new(col::<String>(row, 0)?),
+			page: DashboardPageId::new(col::<String>(row, 1)?),
+			kind: ReportCardKind::from_stored(&kind)
+				.ok_or_else(|| format!("unknown card {kind}"))?,
+			x: col(row, 3)?,
+			y: col(row, 4)?,
+			width: col(row, 5)?,
+			height: col(row, 6)?,
+			name: col(row, 7)?,
+			period: col(row, 8)?,
+			tombstone: flag(row, 9)?,
+		};
+		report_cards.insert(card.id.clone(), card);
+		Ok(())
+	})
+}
+
+// ---- statement_packets ----
+
+pub(crate) const STATEMENT_PACKETS: Table = Table {
+	name: "statement_packets",
+	key: &["year"],
+	columns: &["content"],
+};
+
+pub(crate) fn put_statement_packet(
+	conn: &Connection,
+	year: i32,
+	content: &str,
+) -> Result<(), CoreError> {
+	STATEMENT_PACKETS.upsert(conn, params![year, content])
+}
+
+fn read_statement_packets(
+	conn: &Connection,
+	packets: &mut BTreeMap<i32, String>,
+) -> Result<(), CoreError> {
+	STATEMENT_PACKETS.read(conn, |row| {
+		packets.insert(col(row, 0)?, col(row, 1)?);
+		Ok(())
+	})
+}
+
+// ---- budget_pins ----
+
+pub(crate) const BUDGET_PINS: Table = Table {
+	name: "budget_pins",
+	key: &["pin"],
+	columns: &["position"],
+};
+
+pub(crate) fn put_pin(conn: &Connection, pin: &str, position: i64) -> Result<(), CoreError> {
+	BUDGET_PINS.upsert(conn, params![pin, position])
+}
+
+fn read_pins(conn: &Connection, pins: &mut BTreeMap<String, i64>) -> Result<(), CoreError> {
+	BUDGET_PINS.read(conn, |row| {
+		pins.insert(col(row, 0)?, col(row, 1)?);
+		Ok(())
+	})
+}
+
 // ---- ai_proposals ----
 
 pub(crate) const AI_PROPOSALS: Table = Table {
@@ -2134,6 +2259,562 @@ fn read_ai_decisions(
 	})
 }
 
+// ---- bill_occurrences ----
+
+pub(crate) const BILL_OCCURRENCES: Table = Table {
+	name: "bill_occurrences",
+	key: &["bill_id", "date"],
+	columns: &["amount", "paid_from"],
+};
+
+pub(crate) fn put_bill_occurrence(
+	conn: &Connection,
+	row: &BillOccurrence,
+) -> Result<(), CoreError> {
+	if let Some(problem) = row.problem() {
+		return Err(CoreError::Internal(format!(
+			"{} of bill {}: {problem}",
+			row.date, row.bill
+		)));
+	}
+	BILL_OCCURRENCES.upsert(
+		conn,
+		params![
+			row.bill.as_str(),
+			codec::date(row.date),
+			codec::money(row.amount),
+			codec::money(row.paid_from),
+		],
+	)
+}
+
+fn read_bill_occurrences(
+	conn: &Connection,
+	occurrences: &mut BTreeMap<(ScheduleId, CivilDate), BillOccurrence>,
+) -> Result<(), CoreError> {
+	BILL_OCCURRENCES.read(conn, |row| {
+		let occurrence = BillOccurrence {
+			bill: ScheduleId::new(col::<String>(row, 0)?),
+			date: codec::date_of(col(row, 1)?)?,
+			amount: codec::money_of(col(row, 2)?),
+			paid_from: codec::money_of(col(row, 3)?),
+		};
+		if let Some(problem) = occurrence.problem() {
+			return Err(problem.to_owned());
+		}
+		occurrences.insert((occurrence.bill.clone(), occurrence.date), occurrence);
+		Ok(())
+	})
+}
+
+// ---- bill_payments ----
+
+pub(crate) const BILL_PAYMENTS: Table = Table {
+	name: "bill_payments",
+	key: &["transaction_id"],
+	columns: &["bill_id", "date", "through", "undivided"],
+};
+
+pub(crate) fn put_bill_payment(conn: &Connection, row: &BillPayment) -> Result<(), CoreError> {
+	BILL_PAYMENTS.upsert(
+		conn,
+		params![
+			row.transaction.as_str(),
+			row.bill.as_str(),
+			codec::date(row.date),
+			row.through.map(codec::date),
+			row.undivided,
+		],
+	)
+}
+
+fn read_bill_payments(
+	conn: &Connection,
+	payments: &mut BTreeMap<TransactionId, BillPayment>,
+) -> Result<(), CoreError> {
+	BILL_PAYMENTS.read(conn, |row| {
+		let payment = BillPayment {
+			transaction: TransactionId::new(col::<String>(row, 0)?),
+			bill: ScheduleId::new(col::<String>(row, 1)?),
+			date: codec::date_of(col(row, 2)?)?,
+			through: col::<Option<i64>>(row, 3)?
+				.map(codec::date_of)
+				.transpose()?,
+			undivided: col(row, 4)?,
+		};
+		payments.insert(payment.transaction.clone(), payment);
+		Ok(())
+	})
+}
+
+// ---- account_interest ----
+
+pub(crate) const ACCOUNT_INTEREST: Table = Table {
+	name: "account_interest",
+	key: &["account_id"],
+	columns: &[
+		"active",
+		"posting",
+		"interest_day",
+		"paid_every",
+		"compounding",
+		"loan_method",
+		"category_id",
+		"accrue_from",
+		"periods_from",
+		"unpaid_asked_on",
+		"rate_check_months",
+		"rate_confirmed_on",
+		"remind_on",
+		"known_balance",
+		"known_balance_on",
+		"earlier_balance",
+		"earlier_balance_on",
+		"last_paid_on",
+		"first_due_on",
+		"interest_included_through",
+		"set_up_paid_on",
+	],
+};
+
+pub(crate) fn put_account_interest(
+	conn: &Connection,
+	row: &AccountInterest,
+) -> Result<(), CoreError> {
+	if let Some(problem) = row.problem() {
+		return Err(CoreError::Internal(format!(
+			"interest on {}: {problem}",
+			row.account
+		)));
+	}
+	let kind = InterestColumns::of(&row.kind);
+	let (known, known_on) = split_balance(row.known_balance);
+	let (earlier, earlier_on) = split_balance(row.earlier_balance);
+	ACCOUNT_INTEREST.upsert(
+		conn,
+		params![
+			row.account.as_str(),
+			row.active,
+			kind.posting,
+			row.interest_day,
+			kind.paid_every,
+			kind.compounding,
+			kind.loan_method,
+			kind.category,
+			codec::date(row.accrue_from),
+			codec::date(row.periods_from),
+			row.unpaid_asked_on.map(codec::date),
+			row.rate_check_months,
+			row.rate_confirmed_on.map(codec::date),
+			row.remind_on.map(codec::date),
+			known,
+			known_on,
+			earlier,
+			earlier_on,
+			row.last_paid.map(codec::date),
+			row.first_due.map(codec::date),
+			row.included_through.map(codec::date),
+			row.set_up_paid.map(codec::date),
+		],
+	)
+}
+
+fn split_balance(known: Option<(CivilDate, Money)>) -> (Option<i64>, Option<i64>) {
+	(
+		known.map(|(_, amount)| codec::money(amount)),
+		known.map(|(on, _)| codec::date(on)),
+	)
+}
+
+fn read_account_interest(
+	conn: &Connection,
+	interest: &mut BTreeMap<AccountId, AccountInterest>,
+) -> Result<(), CoreError> {
+	ACCOUNT_INTEREST.read(conn, |row| {
+		let day = |at| -> Result<Option<CivilDate>, String> {
+			col::<Option<i64>>(row, at)?.map(codec::date_of).transpose()
+		};
+		let balance = |at| -> Result<Option<(CivilDate, Money)>, String> {
+			Ok(day(at + 1)?.zip(opt_money(row, at)?))
+		};
+		let settings = AccountInterest {
+			account: AccountId::new(col::<String>(row, 0)?),
+			active: flag(row, 1)?,
+			kind: InterestColumns {
+				posting: &col::<String>(row, 2)?,
+				paid_every: &col::<String>(row, 4)?,
+				compounding: &col::<String>(row, 5)?,
+				loan_method: col::<Option<String>>(row, 6)?.as_deref(),
+				category: col::<Option<String>>(row, 7)?.as_deref(),
+			}
+			.kind()?,
+			interest_day: col(row, 3)?,
+			accrue_from: codec::date_of(col(row, 8)?)?,
+			periods_from: codec::date_of(col(row, 9)?)?,
+			unpaid_asked_on: day(10)?,
+			rate_check_months: col(row, 11)?,
+			rate_confirmed_on: day(12)?,
+			remind_on: day(13)?,
+			known_balance: balance(14)?,
+			earlier_balance: balance(16)?,
+			last_paid: day(18)?,
+			first_due: day(19)?,
+			included_through: day(20)?,
+			set_up_paid: day(21)?,
+		};
+		if let Some(problem) = settings.problem() {
+			return Err(problem.to_owned());
+		}
+		interest.insert(settings.account.clone(), settings);
+		Ok(())
+	})
+}
+
+// ---- account_rates ----
+
+pub(crate) const ACCOUNT_RATES: Table = Table {
+	name: "account_rates",
+	key: &["account_id", "effective_from"],
+	columns: &["rate_e8", "basis", "waives_unpaid"],
+};
+
+/// 0 is from the beginning.
+pub(crate) fn rate_start(from: Option<CivilDate>) -> i64 {
+	from.map_or(0, codec::date)
+}
+
+pub(crate) fn put_account_rate(conn: &Connection, row: &AccountRate) -> Result<(), CoreError> {
+	ACCOUNT_RATES.upsert(
+		conn,
+		params![
+			row.account.as_str(),
+			rate_start(row.from),
+			row.rate_e8,
+			row.basis.stored(),
+			row.waives_unpaid,
+		],
+	)
+}
+
+fn read_account_rates(
+	conn: &Connection,
+	rates: &mut BTreeMap<(AccountId, Option<CivilDate>), AccountRate>,
+) -> Result<(), CoreError> {
+	ACCOUNT_RATES.read(conn, |row| {
+		let from: i64 = col(row, 1)?;
+		let rate = AccountRate {
+			account: AccountId::new(col::<String>(row, 0)?),
+			from: (from != 0).then(|| codec::date_of(from)).transpose()?,
+			rate_e8: col(row, 2)?,
+			basis: RateBasis::from_stored(&col::<String>(row, 3)?).ok_or("unknown rate basis")?,
+			waives_unpaid: flag(row, 4)?,
+		};
+		rates.insert((rate.account.clone(), rate.from), rate);
+		Ok(())
+	})
+}
+
+// ---- interest_spans ----
+
+pub(crate) const INTEREST_SPANS: Table = Table {
+	name: "interest_spans",
+	key: &["account_id", "starts"],
+	columns: &["until", "capitalizes_on", "reason", "asked_paying"],
+};
+
+pub(crate) fn put_interest_span(conn: &Connection, row: &InterestSpan) -> Result<(), CoreError> {
+	INTEREST_SPANS.upsert(
+		conn,
+		params![
+			row.account.as_str(),
+			codec::date(row.from),
+			row.until.map(codec::date),
+			row.capitalizes_on.map(codec::date),
+			row.reason.stored(),
+			row.asked_paying,
+		],
+	)
+}
+
+fn read_interest_spans(
+	conn: &Connection,
+	spans: &mut BTreeMap<(AccountId, CivilDate), InterestSpan>,
+) -> Result<(), CoreError> {
+	INTEREST_SPANS.read(conn, |row| {
+		let day = |at| -> Result<Option<CivilDate>, String> {
+			col::<Option<i64>>(row, at)?.map(codec::date_of).transpose()
+		};
+		let span = InterestSpan {
+			account: AccountId::new(col::<String>(row, 0)?),
+			from: codec::date_of(col(row, 1)?)?,
+			until: day(2)?,
+			capitalizes_on: day(3)?,
+			reason: SpanReason::from_stored(&col::<String>(row, 4)?).ok_or("unknown reason")?,
+			asked_paying: flag(row, 5)?,
+		};
+		spans.insert((span.account.clone(), span.from), span);
+		Ok(())
+	})
+}
+
+// ---- interest_periods ----
+
+pub(crate) const INTEREST_PERIODS: Table = Table {
+	name: "interest_periods",
+	key: &["account_id", "period_end"],
+	columns: &[
+		"period_start",
+		"status",
+		"transaction_id",
+		"computed",
+		"holds_from",
+		"holds_through",
+	],
+};
+
+pub(crate) fn put_interest_period(
+	conn: &Connection,
+	row: &InterestPeriod,
+) -> Result<(), CoreError> {
+	if let Some(problem) = row.problem() {
+		return Err(CoreError::Internal(format!(
+			"interest through {} on {}: {problem}",
+			row.end, row.account
+		)));
+	}
+	INTEREST_PERIODS.upsert(
+		conn,
+		params![
+			row.account.as_str(),
+			codec::date(row.end),
+			codec::date(row.start),
+			row.status.stored(),
+			row.transaction.as_ref().map(TransactionId::as_str),
+			money_value(row.computed),
+			row.holds.map(|days| codec::date(days.from)),
+			row.holds.map(|days| codec::date(days.through)),
+		],
+	)
+}
+
+fn read_interest_periods(
+	conn: &Connection,
+	periods: &mut BTreeMap<(AccountId, CivilDate), InterestPeriod>,
+) -> Result<(), CoreError> {
+	INTEREST_PERIODS.read(conn, |row| {
+		let period = InterestPeriod {
+			account: AccountId::new(col::<String>(row, 0)?),
+			end: codec::date_of(col(row, 1)?)?,
+			start: codec::date_of(col(row, 2)?)?,
+			status: PeriodStatus::from_stored(&col::<String>(row, 3)?).ok_or("unknown status")?,
+			transaction: col::<Option<String>>(row, 4)?.map(TransactionId::new),
+			computed: opt_money(row, 5)?,
+			holds: match (opt_date(row, 6)?, opt_date(row, 7)?) {
+				(Some(from), Some(through)) => Some(HeldDays { from, through }),
+				_ => None,
+			},
+		};
+		if let Some(problem) = period.problem() {
+			return Err(problem.to_owned());
+		}
+		periods.insert((period.account.clone(), period.end), period);
+		Ok(())
+	})
+}
+
+// ---- account_unpaid_figures ----
+
+pub(crate) const UNPAID_FIGURES: Table = Table {
+	name: "account_unpaid_figures",
+	key: &["id"],
+	columns: &[
+		"account_id",
+		"never_paid",
+		"day",
+		"figure",
+		"status",
+		"computed",
+		"transaction_id",
+	],
+};
+
+pub(crate) fn put_unpaid_figure(conn: &Connection, row: &UnpaidFigure) -> Result<(), CoreError> {
+	if let Some(problem) = row.problem() {
+		return Err(CoreError::Internal(format!(
+			"unpaid interest {} on {}: {problem}",
+			row.id, row.account
+		)));
+	}
+	UNPAID_FIGURES.upsert(
+		conn,
+		params![
+			row.id.as_str(),
+			row.account.as_str(),
+			row.never_paid,
+			codec::date(row.day),
+			money_value(Some(row.figure)),
+			row.status.stored(),
+			money_value(row.computed),
+			row.transaction.as_ref().map(TransactionId::as_str),
+		],
+	)
+}
+
+fn read_unpaid_figures(
+	conn: &Connection,
+	figures: &mut BTreeMap<(AccountId, UnpaidFigureId), UnpaidFigure>,
+) -> Result<(), CoreError> {
+	UNPAID_FIGURES.read(conn, |row| {
+		let figure = UnpaidFigure {
+			id: UnpaidFigureId::new(col::<String>(row, 0)?),
+			account: AccountId::new(col::<String>(row, 1)?),
+			never_paid: flag(row, 2)?,
+			day: codec::date_of(col(row, 3)?)?,
+			figure: opt_money(row, 4)?.ok_or("an amount is missing")?,
+			status: PeriodStatus::from_stored(&col::<String>(row, 5)?).ok_or("unknown status")?,
+			computed: opt_money(row, 6)?,
+			transaction: col::<Option<String>>(row, 7)?.map(TransactionId::new),
+		};
+		if let Some(problem) = figure.problem() {
+			return Err(problem.to_owned());
+		}
+		figures.insert((figure.account.clone(), figure.id.clone()), figure);
+		Ok(())
+	})
+}
+
+// ---- cards ----
+
+pub(crate) const CARDS: Table = Table {
+	name: "cards",
+	key: &["id"],
+	columns: &[
+		"kind",
+		"account_id",
+		"name",
+		"design",
+		"colorway",
+		"picture",
+		"expiry",
+		"sort_order",
+		"category_id",
+		"follows_purchases",
+		"last_four",
+		"name_on_card",
+		"put_away_on",
+	],
+};
+
+pub(crate) fn put_card(conn: &Connection, card: &Card) -> Result<(), CoreError> {
+	if let Some(problem) = card.problem() {
+		return Err(CoreError::Internal(format!("card {}: {problem}", card.id)));
+	}
+	CARDS.upsert(
+		conn,
+		params![
+			card.id.as_str(),
+			codec::card_kind(card.kind),
+			card.account.as_ref().map(AccountId::as_str),
+			card.name,
+			card.design,
+			card.colorway,
+			card.picture,
+			card.expiry.map(CardExpiry::stored),
+			card.sort_order,
+			card.envelope.as_ref().map(CategoryId::as_str),
+			card.follows_purchases,
+			card.last_four,
+			card.name_on_card,
+			date_value(card.put_away_on),
+		],
+	)
+}
+
+fn read_cards(conn: &Connection, cards: &mut BTreeMap<CardId, Card>) -> Result<(), CoreError> {
+	CARDS.read(conn, |row| {
+		let card = Card {
+			id: CardId::new(col::<String>(row, 0)?),
+			kind: codec::card_kind_of(&col::<String>(row, 1)?)?,
+			account: col::<Option<String>>(row, 2)?.map(AccountId::new),
+			name: col(row, 3)?,
+			design: col(row, 4)?,
+			colorway: col(row, 5)?,
+			picture: col(row, 6)?,
+			expiry: col::<Option<String>>(row, 7)?
+				.map(|text| CardExpiry::from_stored(&text).ok_or("its expiry isn't a date"))
+				.transpose()?,
+			sort_order: col(row, 8)?,
+			envelope: col::<Option<String>>(row, 9)?.map(CategoryId::new),
+			follows_purchases: flag(row, 10)?,
+			last_four: col(row, 11)?,
+			name_on_card: col(row, 12)?,
+			put_away_on: opt_date(row, 13)?,
+		};
+		match card.problem() {
+			Some(problem) => Err(problem.to_owned()),
+			None => {
+				cards.insert(card.id.clone(), card);
+				Ok(())
+			}
+		}
+	})
+}
+
+// ---- card_moves ----
+
+pub(crate) const CARD_MOVES: Table = Table {
+	name: "card_moves",
+	key: &["transaction_id"],
+	columns: &[
+		"account_id",
+		"other_account_id",
+		"category_id",
+		"other_category_id",
+		"month",
+		"amount",
+		"owed",
+	],
+};
+
+pub(crate) fn put_card_move(conn: &Connection, row: &CardMove) -> Result<(), CoreError> {
+	CARD_MOVES.upsert(
+		conn,
+		params![
+			row.transaction.as_str(),
+			row.account.as_str(),
+			row.other_account.as_ref().map(AccountId::as_str),
+			row.envelope.as_str(),
+			row.other.as_ref().map(CategoryId::as_str),
+			codec::month(row.month),
+			codec::money(row.amount),
+			codec::money(row.owed),
+		],
+	)
+}
+
+fn read_card_moves(
+	conn: &Connection,
+	moves: &mut BTreeMap<TransactionId, CardMove>,
+) -> Result<(), CoreError> {
+	CARD_MOVES.read(conn, |row| {
+		let transaction = TransactionId::new(col::<String>(row, 0)?);
+		moves.insert(
+			transaction.clone(),
+			CardMove {
+				transaction,
+				account: AccountId::new(col::<String>(row, 1)?),
+				other_account: col::<Option<String>>(row, 2)?.map(AccountId::new),
+				envelope: CategoryId::new(col::<String>(row, 3)?),
+				other: col::<Option<String>>(row, 4)?.map(CategoryId::new),
+				month: codec::month_of(col(row, 5)?)?,
+				amount: codec::money_of(col(row, 6)?),
+				owed: codec::money_of(col(row, 7)?),
+			},
+		);
+		Ok(())
+	})
+}
+
 // ---- the whole budget ----
 
 /// Writes every map of `data` into empty native tables. The caller holds
@@ -2159,6 +2840,13 @@ pub(crate) fn write_budget(conn: &Connection, data: &BudgetData) -> Result<(), C
 		account_meta,
 		transaction_meta,
 		loan_payment_parts,
+		bill_occurrences,
+		bill_payments,
+		account_interest,
+		account_rates,
+		interest_spans,
+		interest_periods,
+		unpaid_figures,
 		tax_tags,
 		settings,
 		schedule_json_paths,
@@ -2177,9 +2865,15 @@ pub(crate) fn write_budget(conn: &Connection, data: &BudgetData) -> Result<(), C
 		category_emoji,
 		import_sources,
 		asset_valuations,
+		report_cards,
+		statement_packets,
+		pins,
 		value_updates,
+		local_time: _,
 		ai_proposals,
 		ai_decisions,
+		cards,
+		card_moves,
 	} = data;
 	put_budget_type(conn, *budget_type)?;
 	put_format(conn, format)?;
@@ -2219,6 +2913,13 @@ pub(crate) fn write_budget(conn: &Connection, data: &BudgetData) -> Result<(), C
 		settings => |key: &SettingKey, value: &String| SETTINGS.upsert(conn, params![key.id(), value]),
 		schedule_json_paths => |key, paths| put_schedule_json_paths(conn, key, paths),
 		schedule_meta => |key, meta| put_schedule_meta(conn, key, meta),
+		bill_occurrences => |_key, row| put_bill_occurrence(conn, row),
+		bill_payments => |key, row: &BillPayment| { same_key("bill payment", key, &row.transaction)?; put_bill_payment(conn, row) },
+		account_interest => |key, row: &AccountInterest| { same_key("account interest", key, &row.account)?; put_account_interest(conn, row) },
+		account_rates => |_key, row| put_account_rate(conn, row),
+		interest_spans => |_key, row| put_interest_span(conn, row),
+		interest_periods => |_key, row| put_interest_period(conn, row),
+		unpaid_figures => |_key, row| put_unpaid_figure(conn, row),
 		goals => |key, row: &Goal| { same_key("goal", key, &row.id)?; put_goal(conn, row) },
 		custom_reports => |key, row: &CustomReportRow| { same_key("custom report", key, &row.id)?; put_custom_report(conn, row) },
 		dashboard_pages => |key, row: &DashboardPage| { same_key("dashboard page", key, &row.id)?; put_dashboard_page(conn, row) },
@@ -2233,9 +2934,14 @@ pub(crate) fn write_budget(conn: &Connection, data: &BudgetData) -> Result<(), C
 		account_identities => |key, identity| put_account_identity(conn, key, identity),
 		category_emoji => |key, emoji| put_category_emoji(conn, key, emoji),
 		import_sources => |key, source| put_import_source(conn, key, source),
+		statement_packets => |key: &i32, content: &String| put_statement_packet(conn, *key, content),
+		pins => |key: &String, position: &i64| put_pin(conn, key, *position),
+		report_cards => |key, row: &ReportCard| { same_key("report card", key, &row.id)?; put_report_card(conn, row) },
 		asset_valuations => |key, row: &AssetValuation| { same_key("asset valuation", key, &row.id)?; put_asset_valuation(conn, row) },
 		ai_proposals => |key, row: &AiProposal| { same_key("AI proposal", key, &row.id)?; put_ai_proposal(conn, row) },
 		ai_decisions => |key, row: &AiProposalDecision| { same_key("AI proposal decision", key, &row.key)?; put_ai_decision(conn, row) },
+		cards => |key, row: &Card| { same_key("card", key, &row.id)?; put_card(conn, row) },
+		card_moves => |key, row: &CardMove| { same_key("card set-aside", key, &row.transaction)?; put_card_move(conn, row) },
 	);
 	Ok(())
 }
@@ -2263,6 +2969,13 @@ pub(crate) fn read_budget(conn: &Connection) -> Result<BudgetData, CoreError> {
 		account_meta,
 		transaction_meta,
 		loan_payment_parts,
+		bill_occurrences,
+		bill_payments,
+		account_interest,
+		account_rates,
+		interest_spans,
+		interest_periods,
+		unpaid_figures,
 		tax_tags,
 		settings,
 		schedule_json_paths,
@@ -2281,9 +2994,15 @@ pub(crate) fn read_budget(conn: &Connection) -> Result<BudgetData, CoreError> {
 		category_emoji,
 		import_sources,
 		asset_valuations,
+		report_cards,
+		statement_packets,
+		pins,
 		value_updates: _,
+		local_time: _,
 		ai_proposals,
 		ai_decisions,
+		cards,
+		card_moves,
 	} = &mut data;
 	read_budget_row(conn, budget_type, format)?;
 	read_accounts(conn, accounts)?;
@@ -2307,6 +3026,13 @@ pub(crate) fn read_budget(conn: &Connection) -> Result<BudgetData, CoreError> {
 	read_settings(conn, settings)?;
 	read_schedule_json_paths(conn, schedule_json_paths)?;
 	read_schedule_meta(conn, schedule_meta)?;
+	read_bill_occurrences(conn, bill_occurrences)?;
+	read_bill_payments(conn, bill_payments)?;
+	read_account_interest(conn, account_interest)?;
+	read_account_rates(conn, account_rates)?;
+	read_interest_spans(conn, interest_spans)?;
+	read_interest_periods(conn, interest_periods)?;
+	read_unpaid_figures(conn, unpaid_figures)?;
 	read_goals(conn, goals)?;
 	read_custom_reports(conn, custom_reports)?;
 	read_dashboard_pages(conn, dashboard_pages)?;
@@ -2320,8 +3046,13 @@ pub(crate) fn read_budget(conn: &Connection) -> Result<BudgetData, CoreError> {
 	read_category_emoji(conn, category_emoji)?;
 	read_import_sources(conn, import_sources)?;
 	read_asset_valuations(conn, asset_valuations)?;
+	read_report_cards(conn, report_cards)?;
+	read_statement_packets(conn, statement_packets)?;
+	read_pins(conn, pins)?;
 	read_ai_proposals(conn, ai_proposals)?;
 	read_ai_decisions(conn, ai_decisions)?;
+	read_cards(conn, cards)?;
+	read_card_moves(conn, card_moves)?;
 	Ok(data)
 }
 
@@ -2367,10 +3098,17 @@ pub(crate) fn mirrored_tables() -> BTreeMap<&'static str, usize> {
 		&CATEGORY_EMOJI,
 		&IMPORT_SOURCES,
 		&ASSET_VALUATIONS,
+		&REPORT_CARDS,
+		&STATEMENT_PACKETS,
+		&BUDGET_PINS,
 		&AI_PROPOSALS,
 		&AI_PROPOSAL_DECISIONS,
+		&BILL_OCCURRENCES,
+		&BILL_PAYMENTS,
+		&CARDS,
+		&CARD_MOVES,
 	]
 	.into_iter()
-	.map(|table| (table.name, table.key.len() + table.columns.len()))
+	.map(|table| (table.name, table.width()))
 	.collect()
 }

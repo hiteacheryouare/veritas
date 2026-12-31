@@ -3,6 +3,7 @@ import SwiftUI
 import Testing
 import VeritasDesign
 import VeritasKit
+import VeritasTestSupport
 @testable import VeritasMacUI
 
 /// The launch logo's move onto the sidebar's lockup (design/motion.md, launch),
@@ -52,7 +53,7 @@ struct LaunchSplashHandoffTests {
 	/// 14% too big, and the sidebar's still lockup appeared under it.
 	@Test(.enabled(if: !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion, "Reduce Motion makes the move a fade"))
 	func theLogoLeavesOnlyOnceItHasSettledOnTheLanding() async throws {
-		let suite = "launch-splash-handoff-\(UUID().uuidString)"
+		let suite = TestDefaults.suite("launch-splash-handoff")
 		let defaults = try #require(UserDefaults(suiteName: suite))
 		defer { defaults.removePersistentDomain(forName: suite) }
 		defaults.set(true, forKey: LaunchSplash.drawnOnKey)
@@ -102,6 +103,31 @@ private final class StageChanges {
 			MainActor.assumeIsolated {
 				self?.times.append(.now)
 				Task { @MainActor in self?.watch() }
+			}
+		}
+	}
+}
+
+/// The launch logo's ground is the person's accent, custom colors included.
+@MainActor
+@Suite(.processGlobals)
+struct LaunchBackdropTests {
+	@Test(arguments: [AccentChoice.preset(.amethyst), .preset(.matcha), .custom(RGBA(0x0b4f4a)), .custom(RGBA(0xfff3a0))], [NSAppearance.Name.aqua, .darkAqua])
+	func theFirstFrameIsThePersonsAccent(accent: AccentChoice, appearance: NSAppearance.Name) throws {
+		let before = AccentSelection.shared.choice
+		defer { AccentSelection.shared.choice = before }
+		AccentSelection.shared.choice = accent
+		let host = NSHostingView(rootView: LaunchBackdrop().frame(width: 40, height: 400))
+		host.frame.size = CGSize(width: 40, height: 400)
+		host.appearance = NSAppearance(named: appearance)
+		host.layoutSubtreeIfNeeded()
+		let bitmap = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+		host.cacheDisplay(in: host.bounds, to: bitmap)
+		let fill = accent.palette.fill.light
+		for (y, share) in [(0, 1.0), (bitmap.pixelsHigh - 1, 0.5)] {
+			let drawn = try #require(bitmap.colorAt(x: bitmap.pixelsWide / 2, y: y)?.usingColorSpace(.sRGB))
+			for (channel, expected) in [(drawn.redComponent, fill.red), (drawn.greenComponent, fill.green), (drawn.blueComponent, fill.blue)] {
+				#expect(abs(channel - expected * share) < 0.03, "\(accent) \(appearance.rawValue), row \(y): drew \(channel), not \(expected * share)")
 			}
 		}
 	}

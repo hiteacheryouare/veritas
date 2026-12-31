@@ -9,14 +9,15 @@ use std::io::Read;
 use std::time::{Duration, Instant};
 
 use veritas_domain::{
-	Account, AccountId, AccountMeta, BudgetData, BudgetType, Category, CategoryGroup,
-	CategoryGroupId, CategoryId, CategoryKind, CategoryMeta, CivilDate, CoreError, Money, Payee,
-	PayeeId, SplitRole, Transaction, TransactionId, TransactionMeta, VALUE_UPDATE_NOTE,
-	ValuationId, YearMonth, sha256_hex,
+	Account, AccountId, AccountMeta, AccountRate, BudgetData, BudgetType, Category, CategoryGroup,
+	CategoryGroupId, CategoryId, CategoryKind, CategoryMeta, CivilDate, CoreError, InterestPeriod,
+	Money, Payee, PayeeId, PeriodStatus, SplitRole, Transaction, TransactionId, TransactionMeta,
+	VALUE_UPDATE_NOTE, ValuationId, YearMonth, sha256_hex,
 };
 use veritas_providers::{
-	ExportOptions, ExportProvider, ExportScope, ImportInput, ImportOptions, ImportProvider,
-	LossKind, OfxExport, OfxImport, PlanContent, PlanFigure, UtcInstant, YnabCsvExport,
+	CsvExport, ExportOptions, ExportProvider, ExportScope, ImportInput, ImportOptions,
+	ImportProvider, LossKind, OfxExport, OfxImport, PlanContent, PlanFigure, UtcInstant,
+	YnabCsvExport,
 };
 
 /// 2026-02-01 12:00:00 UTC.
@@ -177,6 +178,13 @@ fn clock() -> UtcInstant {
 	UtcInstant::from_unix_seconds(CLOCK)
 }
 
+fn ofx_provider() -> OfxExport {
+	OfxExport {
+		now: clock(),
+		today: CivilDate::new(2026, 2, 1).unwrap(),
+	}
+}
+
 fn ynab(
 	data: &BudgetData,
 	scope: &ExportScope,
@@ -188,7 +196,7 @@ fn ynab(
 }
 
 fn ofx(data: &BudgetData, scope: &ExportScope) -> veritas_providers::ExportArtifact {
-	OfxExport { now: clock() }
+	ofx_provider()
 		.export(data, scope, &ExportOptions::default())
 		.unwrap()
 }
@@ -278,7 +286,7 @@ fn yex_e1_the_csv_for_chk_is_exact_and_closes_against_the_balance() {
 	);
 	assert_eq!(
 		message(&artifact, LossKind::ExportCannotCarry),
-		"Categories, splits, budgets, flags and cleared state can't go into YNAB by file. Only date, payee, memo and amount do."
+		"Only each transaction's date, payee, memo and amount can go into YNAB by file, so envelopes, splits, budgets, flags and cleared marks stay out."
 	);
 }
 
@@ -437,7 +445,7 @@ fn the_plan_file_has_expense_groups_only_with_kinds_hidden_and_archived() {
 	);
 	assert_eq!(
 		message(&artifact, LossKind::PlanFileScope),
-		"The plan file has the categories of expense groups only, which means every group that isn't an income group. Income and To Budget aren't in it, and YNAB can't import it."
+		"The plan file holds only the envelopes outside your income groups, so income and To Budget aren't in it. YNAB can't import a plan file."
 	);
 	assert!(text(&files, "README.txt").contains("Veritas Plan.csv"));
 }
@@ -551,7 +559,7 @@ fn oex_e1_ofx_for_chk_is_exact() {
 	assert_eq!(String::from_utf8(artifact.bytes.clone()).unwrap(), expected);
 	assert_eq!(
 		message(&artifact, LossKind::ExportCannotCarry),
-		"Categories, splits and budgets can't go into an OFX file. Reconciled and cleared state and transfer links can't either."
+		"Envelopes, splits, budgets, cleared and reconciled marks and transfer links can't go into an OFX file."
 	);
 	let second = ofx(&example(), &through_january());
 	assert_eq!(
@@ -735,7 +743,7 @@ fn oex_e5_zero_rows_missing_currency_and_date_only_round_trip() {
 		"<TRNTYPE>OTHER</TRNTYPE><DTPOSTED>20260116120000[0:GMT]</DTPOSTED><TRNAMT>0.00</TRNAMT>"
 	));
 	data.format.currency_code = None;
-	let error = OfxExport { now: clock() }
+	let error = ofx_provider()
 		.export(&data, &ExportScope::default(), &ExportOptions::default())
 		.unwrap_err();
 	assert!(
@@ -766,6 +774,24 @@ fn without_an_end_date_the_balance_includes_future_rows() {
 	assert!(body.contains("<BALAMT>1.50</BALAMT>"));
 	assert!(body.contains("<DTEND>20270304120000[0:GMT]</DTEND>"));
 	assert!(body.contains("<DTASOF>20270304120000[0:GMT]</DTASOF>"));
+
+	// 8 pm on New Year's Eve in New York, already January in UTC.
+	let evening = OfxExport {
+		now: UtcInstant::from_unix_seconds(1_798_765_200),
+		today: CivilDate::new(2026, 12, 31).unwrap(),
+	}
+	.export(
+		&BudgetData {
+			transactions: BTreeMap::new(),
+			..data
+		},
+		&ExportScope::default(),
+		&ExportOptions::default(),
+	)
+	.unwrap();
+	let body = String::from_utf8(evening.bytes).unwrap();
+	assert!(body.contains("<DTSERVER>20270101010000[0:GMT]</DTSERVER>"));
+	assert!(body.contains("<DTASOF>20261231120000[0:GMT]</DTASOF>"));
 }
 
 #[test]
@@ -874,6 +900,7 @@ fn a_second_export_has_the_same_bytes() {
 	assert_eq!(a.bytes, b.bytes);
 	let later = OfxExport {
 		now: UtcInstant::from_unix_seconds(CLOCK + 60),
+		..ofx_provider()
 	}
 	.export(&data, &through_january(), &ExportOptions::default())
 	.unwrap();
@@ -933,11 +960,7 @@ fn split_parts_too_large_to_add_are_refused_without_a_panic() {
 	}
 	for result in [
 		YnabCsvExport::default().export(&data, &ExportScope::default(), &ExportOptions::default()),
-		OfxExport { now: clock() }.export(
-			&data,
-			&ExportScope::default(),
-			&ExportOptions::default(),
-		),
+		ofx_provider().export(&data, &ExportScope::default(), &ExportOptions::default()),
 	] {
 		assert!(matches!(
 			result,
@@ -955,11 +978,7 @@ fn an_account_that_does_not_add_up_is_refused_not_plugged() {
 		.amount = Money::from_minor(-10_001);
 	for result in [
 		YnabCsvExport::default().export(&data, &ExportScope::default(), &ExportOptions::default()),
-		OfxExport { now: clock() }.export(
-			&data,
-			&ExportScope::default(),
-			&ExportOptions::default(),
-		),
+		ofx_provider().export(&data, &ExportScope::default(), &ExportOptions::default()),
 	] {
 		assert!(matches!(
 			result,
@@ -1300,10 +1319,12 @@ fn timed(label: &str, data: &BudgetData) -> Duration {
 
 #[test]
 fn one_export_of_many_same_named_accounts_costs_about_the_same_as_eight_small_ones() {
-	let one = timed("one", &big_budget(3_000, 10));
-	let mut eight = Duration::ZERO;
-	for _ in 0..8 {
-		eight += timed("part", &big_budget(375, 10));
+	let (large, small) = (big_budget(3_000, 10), big_budget(375, 10));
+	// A busy machine can slow either side of one run, so the fastest are compared.
+	let (mut one, mut eight) = (Duration::MAX, Duration::MAX);
+	for _ in 0..3 {
+		one = one.min(timed("one", &large));
+		eight = eight.min((0..8).map(|_| timed("part", &small)).sum());
 	}
 	assert!(
 		one < eight * 2 + Duration::from_millis(50),
@@ -1552,9 +1573,7 @@ fn a_category_in_a_hidden_group_is_hidden_in_the_plan_file() {
 	assert!(text(&files, "Veritas Plan.csv").contains(",1.00,0.00,1.00,true,false\n"));
 }
 
-/// One run of `groups` against eight runs of a eighth of that, each the best of
-/// several, so a cost that grows with groups times categories shows as a ratio.
-fn plan_time(groups: usize, runs: usize) -> Duration {
+fn plan_of_size(groups: usize) -> (BudgetData, Vec<PlanFigure>) {
 	let mut data = empty_budget();
 	let mut figures = Vec::new();
 	let month = YearMonth::new(2026, 1).unwrap();
@@ -1585,28 +1604,32 @@ fn plan_time(groups: usize, runs: usize) -> Duration {
 			});
 		}
 	}
-	(0..5)
-		.map(|_| {
-			let started = Instant::now();
-			for _ in 0..runs {
-				let artifact = ynab(&data, &ExportScope::default(), Some(figures.clone()));
-				assert!(artifact.bytes.len() > 100);
-			}
-			started.elapsed()
-		})
-		.min()
-		.unwrap()
+	(data, figures)
 }
 
+fn plan_time((data, figures): &(BudgetData, Vec<PlanFigure>), runs: usize) -> Duration {
+	let started = Instant::now();
+	for _ in 0..runs {
+		let artifact = ynab(data, &ExportScope::default(), Some(figures.clone()));
+		assert!(artifact.bytes.len() > 100);
+	}
+	started.elapsed()
+}
+
+/// One plan of 4,000 groups against eight of 500. A cost that grows with groups times
+/// categories makes the one slower. Both are timed in turns, so a busy machine slows them alike.
 #[test]
 fn the_plan_file_grows_linearly_with_groups_times_categories() {
-	let n = 4_000;
-	let whole = plan_time(n, 1);
-	let pieces = plan_time(n / 8, 8);
+	let (whole, piece) = (plan_of_size(4_000), plan_of_size(500));
+	let (mut one, mut eight) = (Duration::MAX, Duration::MAX);
+	for _ in 0..15 {
+		one = one.min(plan_time(&whole, 1));
+		eight = eight.min(plan_time(&piece, 8));
+	}
+	let ratio = one.as_secs_f64() / eight.as_secs_f64();
 	assert!(
-		whole.as_secs_f64() < pieces.as_secs_f64() * 2.0 + 0.05,
-		"{n} groups took {whole:?} against eight runs of {} groups at {pieces:?}",
-		n / 8
+		ratio < 2.0,
+		"one plan of 4,000 groups took {ratio:.1}x as long as eight of 500 ({one:?} against {eight:?})"
 	);
 }
 
@@ -1751,4 +1774,56 @@ fn a_fitid_of_exactly_255_characters_is_kept_and_256_is_hashed_counting_characte
 		.map(|r| r.external_id.clone().unwrap())
 		.collect();
 	assert_eq!(ids, [kept, format!("V{}", sha256_hex(hashed.as_bytes()))]);
+}
+
+/// INT-13, XL14 and XL15.
+#[test]
+fn interest_is_marked_in_ofx_and_its_settings_are_named_as_left_out() {
+	let mut data = example();
+	let plain = ofx(&data, &only(&["chk"]));
+	assert!(
+		!plain
+			.losses
+			.iter()
+			.any(|loss| loss.message.contains("nterest"))
+	);
+	add(&mut data, row("earned", "chk", day(1, 31), 402));
+	let account = AccountId::new("chk");
+	let period = InterestPeriod {
+		account: account.clone(),
+		start: day(1, 1),
+		end: day(1, 31),
+		status: PeriodStatus::Booked,
+		transaction: Some(TransactionId::new("earned")),
+		computed: None,
+		holds: None,
+	};
+	data.interest_periods
+		.insert((period.account.clone(), period.end), period);
+	let rate = AccountRate::first(account, 4_400_000);
+	data.account_rates.insert(rate.key(), rate);
+	let options = ExportOptions {
+		waiting_interest: 2,
+		..ExportOptions::default()
+	};
+	let scope = only(&["chk"]);
+	let file = ofx_provider().export(&data, &scope, &options).unwrap();
+	let words = String::from_utf8(file.bytes.clone()).unwrap();
+	assert_eq!(words.matches("<TRNTYPE>INT</TRNTYPE>").count(), 1);
+	assert!(words.contains(
+		"<TRNTYPE>INT</TRNTYPE><DTPOSTED>20260131120000[0:GMT]</DTPOSTED><TRNAMT>4.02</TRNAMT>"
+	));
+	let csv = CsvExport.export(&data, &scope, &options).unwrap();
+	let ynab = YnabCsvExport::default()
+		.export(&data, &scope, &options)
+		.unwrap();
+	for file in [file, csv, ynab] {
+		let said = |text: &str| file.losses.iter().any(|loss| loss.message == text);
+		assert!(said(
+			"Interest rates and settings aren't in this file, but the interest already recorded is."
+		));
+		assert!(said(
+			"2 interest entries are waiting and aren't in this file."
+		));
+	}
 }

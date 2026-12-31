@@ -57,6 +57,9 @@ final class StubBudget: @unchecked Sendable {
 		])
 	]
 	private var held: Int64 = 0
+	/// Shows a plan before To Budget's quick actions, as a budget with amounts from another currency does. Fund Goals then has one too.
+	var asksFirst = false
+	private var oldGym: Int64 = -1_250
 	/// What Set Budget wrote in months other than November, which otherwise show November's figures.
 	private var otherMonths: [Month: [String: Int64]] = [:]
 	private var created = 0
@@ -158,17 +161,22 @@ final class StubBudget: @unchecked Sendable {
 			total: empty == nil ? fills.reduce(0) { $0 + $1.amount } : 0,
 			hiddenLeftOut: 0,
 			skipped: [],
-			requiresConfirm: false
+			requiresConfirm: asksFirst
 		)
-		let goals = ToBudgetPlanView(block: empty ?? .noGoalNeedsFunding, fills: [], envelopes: 0, total: 0, hiddenLeftOut: 0, skipped: [], requiresConfirm: false)
+		let goals = asksFirst ? assign : ToBudgetPlanView(block: empty ?? .noGoalNeedsFunding, fills: [], envelopes: 0, total: 0, hiddenLeftOut: 0, skipped: [], requiresConfirm: false)
 		return ToBudgetActions(
 			month: sheet.month,
 			toBudget: sheet.toBudget,
 			state: sheet.toBudget < 0 ? .overbudgeted : sheet.toBudget == 0 ? .zero : .positive,
 			assign: assign,
 			fundGoals: goals,
-			hold: ToBudgetHold(offered: true, block: empty, defaultAmount: max(sheet.toBudget, 0), held: sheet.forNextMonth, autoHeld: 0, canReset: sheet.forNextMonth != 0, requiresConfirm: false)
+			hold: ToBudgetHold(offered: true, block: empty, defaultAmount: max(sheet.toBudget, 0), held: sheet.forNextMonth, autoHeld: 0, canReset: sheet.forNextMonth != 0, requiresConfirm: asksFirst)
 		)
+	}
+
+	func holdPreview(_ month: Month, amount: Int64) -> HoldPreview? {
+		let sheet = self.month(month)
+		return asksFirst ? HoldPreview(change: amount, heldAfter: sheet.forNextMonth + amount, toBudgetAfter: sheet.toBudget - amount) : nil
 	}
 
 	/// Overspent expense envelopes in screen order, each covered from what To
@@ -251,7 +259,7 @@ final class StubBudget: @unchecked Sendable {
 	func perform(_ command: Command, kinds: (String) -> CategoryKind = { _ in .expense }) throws {
 		try lock.withLock {
 			switch command {
-			case .assignToUnderfunded:
+			case .assignToUnderfunded, .fundGoalsMonthly where asksFirst:
 				let income = groups.filter(\.isIncome).flatMap(\.envelopes).reduce(0) { $0 + $1.spent }
 				let budgeted = groups.filter { !$0.isIncome }.flatMap(\.envelopes).reduce(0) { $0 + $1.budgeted }
 				let fills = overspentFills(toBudget: income - budgeted - held)
@@ -263,7 +271,7 @@ final class StubBudget: @unchecked Sendable {
 				throw FfiError.Invalid(message: "No active goal needs funding.")
 			case .assignWithholding(let id):
 				guard splits[id] != nil else { throw FfiError.NotFound(entity: "transaction", id: id) }
-				guard let plan = withholding(id, kinds: kinds) else { throw FfiError.Invalid(message: "nothing to assign") }
+				guard let plan = withholding(id, kinds: kinds) else { throw FfiError.Invalid(message: "There's nothing to assign right now.") }
 				for (category, amount) in plan.writes where amount > 0 {
 					try update(category) { $0.budgeted += amount }
 				}
@@ -334,8 +342,20 @@ final class StubBudget: @unchecked Sendable {
 			case .setGoalIcon(let id, let icon):
 				let icon = try StubBudget.checkedIcon(icon)
 				try updateGoal(id) { $0.icon = icon }
-			case .closeGoal(let id, _, _):
+			case .closeGoal(let id, _, let rows, _):
+				let short = goalList.first { $0.id == id }.map { $0.available < 0 } ?? false
+				try move(rows, short: short)
 				try updateGoal(id) { $0.state = .closed; $0.closedMonth = StubBudget.month }
+			case .closeEnvelope("oldgym", _, _, _):
+				oldGym = 0
+			case .closeEnvelope(let id, _, let rows, _):
+				let balance = groups.flatMap(\.envelopes).first { $0.id == id }.map(available) ?? 0
+				guard rows.reduce(0, { $0 + $1.amount }) == abs(balance) else { throw FfiError.Invalid(message: "The balance changed.") }
+				try move(rows, short: balance < 0)
+				try update(id) { $0.budgeted -= balance; $0.hidden = true }
+			case .coverFromSeveral(_, let id, let rows):
+				try move(rows, short: true)
+				try update(id) { $0.budgeted += rows.reduce(0) { $0 + $1.amount } }
 			case .reopenGoal(let id):
 				try updateGoal(id) { $0.state = $0.available >= $0.target ? .reached : .active; $0.closedMonth = nil }
 			case .retargetGoal(let id, let target, let date):
@@ -360,16 +380,43 @@ final class StubBudget: @unchecked Sendable {
 		return withHistory.contains(id) ? CategoryHistory(transactions: 14, budgetedMonths: 6, taxBucket: bucket) : CategoryHistory(transactions: 0, budgetedMonths: 0, taxBucket: bucket)
 	}
 
-	/// A goal's leftover goes to the destination; Japan trip has later-month budget (D66).
-	func closePreview(_ goalID: String, releaseTo: String?) -> GoalClosePreview {
-		let sheet = month(Self.month)
-		return lock.withLock {
-			let goal = goalList.first { $0.id == goalID }
-			let leftover = goal?.available ?? 0
-			let before = releaseTo.flatMap { id in sheet.groups.flatMap(\.envelopes).first { $0.id == id }?.available } ?? sheet.toBudget
-			let later = goalID == "japan" ? [MonthAmount(month: Month(year: 2026, month: 12), amount: 33_546)] : []
-			return GoalClosePreview(leftover: leftover, laterBudget: later, destinationAvailableAfter: before + leftover)
-		}
+	/// Gifts and the Japan trip have budget in a later month. Hobbies has a rule and a
+	/// bill that file into it.
+	func closePreview(_ categoryID: String, rows: [SplitDraft], moveLaterTo: BudgetPlace?) throws -> ClosePreview {
+		let split = try splitPreview(categoryID, month: Self.month, rows: rows)
+		let later = ["japan", "gifts"].contains(categoryID) ? [MonthAmount(month: Month(year: 2026, month: 12), amount: categoryID == "gifts" ? 4_000 : 33_546)] : []
+		let files = categoryID == "hobbies"
+		return ClosePreview(
+			split: split, laterBudget: later, laterTotal: later.reduce(0) { $0 + $1.amount },
+			laterDefault: rows.count == 1 ? rows[0].place ?? BudgetPlace(categoryId: nil) : BudgetPlace(categoryId: nil), belowZero: nil,
+			schedules: files ? [FilingItem(id: "lessons", name: "Guitar lessons")] : [], rules: files ? [FilingItem(id: "strings", name: nil)] : [],
+			holdsNothing: split.balance == 0 && later.isEmpty
+		)
+	}
+
+	func splitPreview(_ categoryID: String, month: Month, rows: [SplitDraft]) throws -> SplitPreview {
+		let sheet = self.month(month)
+		let figures = Dictionary(sheet.groups.flatMap(\.envelopes).map { ($0.id, $0.available) }, uniquingKeysWith: { first, _ in first })
+		let balance = figures[categoryID] ?? archivedBalances.first { $0.categoryId == categoryID }?.available ?? goals.first { $0.categoryId == categoryID }?.available ?? 0
+		let rest = max(abs(balance) - rows.reduce(0) { $0 + ($1.amount ?? 0) }, 0)
+		let amounts = rows.map { $0.amount ?? rest }
+		let left = abs(balance) - amounts.reduce(0, +)
+		return SplitPreview(
+			balance: balance, unassigned: left,
+			rows: zip(rows, amounts).map { row, amount in
+				let before = row.place.map { place in place.categoryId.map { figures[$0] ?? 0 } ?? sheet.toBudget }
+				return SplitRowPreview(amount: amount, change: before.map { before in
+					let after = before + (balance < 0 ? -amount : amount)
+					return PlaceChange(before: before, after: after, warns: after < 0)
+				})
+			},
+			ready: left == 0 && rows.allSatisfy { $0.place != nil }
+		)
+	}
+
+	/// Late transactions reached Old gym after it was archived.
+	var archivedBalances: [ArchivedBalance] {
+		lock.withLock { oldGym == 0 ? [] : [ArchivedBalance(categoryId: "oldgym", name: "Old gym", available: oldGym)] }
 	}
 
 	static func goal(_ id: String, _ name: String, target: Int64, available: Int64, date: String?, state: GoalState, monthly: Int64? = nil, monthsLeft: UInt32 = 5, spent: Int64 = 0, closed: Month? = nil, pace: GoalPace? = nil, icon: String? = nil) -> GoalSummary {
@@ -433,6 +480,13 @@ final class StubBudget: @unchecked Sendable {
 
 	private func envelope(_ id: String) -> Envelope? {
 		groups.lazy.flatMap(\.envelopes).first { $0.id == id }
+	}
+
+	private func move(_ rows: [SplitRow], short: Bool) throws {
+		for row in rows {
+			guard let id = row.place.categoryId else { continue }
+			try update(id) { $0.budgeted += short ? -row.amount : row.amount }
+		}
 	}
 
 	private func update(_ id: String, _ change: (inout Envelope) -> Void) throws {

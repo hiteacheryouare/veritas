@@ -18,6 +18,8 @@ struct TurnIntoGoalSheet: View {
 				} else {
 					form(offer)
 				}
+			} else if let failure = model.failure {
+				LoadFailureView(failure: failure, place: .card) { await model.load() }
 			} else {
 				ScreenState(kind: .loading)
 					.frame(height: 120)
@@ -42,8 +44,8 @@ struct TurnIntoGoalSheet: View {
 		VStack(alignment: .leading, spacing: Spacing.s3) {
 			GroupedRows {
 				LabeledRow("Target") {
-					AmountTextField(field: model.target, takesFocus: true) { _ in }
-						.frame(width: 140, height: Size.control)
+					AmountTextField(field: model.target, takesFocus: true)
+						.frame(width: 140)
 						.accessibilityIdentifier("turnIntoGoal.target")
 				}
 				Divider().padding(.leading, Spacing.s4)
@@ -83,9 +85,6 @@ struct TurnIntoGoalSheet: View {
 				}
 			}
 			.fixedSize(horizontal: false, vertical: true)
-			if offer.makesGoalsGroup {
-				Text("We'll add a Goals group after your other groups.").foregroundStyle(.textSecondary)
-			}
 			if offer.hiddenGoalsGroup != nil {
 				Toggle("Show the Goals group again", isOn: $model.consentShowGoalsGroup)
 					.toggleStyle(.checkbox).veritasToggle()
@@ -115,6 +114,8 @@ struct TurnIntoEnvelopeSheet: View {
 				} else {
 					lines(offer)
 				}
+			} else if let failure = model.failure {
+				LoadFailureView(failure: failure, place: .card) { await model.load() }
 			} else {
 				ScreenState(kind: .loading)
 					.frame(height: 120)

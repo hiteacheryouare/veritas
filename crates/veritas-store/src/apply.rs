@@ -118,6 +118,80 @@ pub(crate) fn apply(conn: &Connection, change: &Change) -> Result<(), CoreError>
 				None => delete_by_id(conn, &rows::SCHEDULE_JSON_PATHS, delta.key.as_str()),
 			}
 		}
+		Change::BillOccurrence(delta) => {
+			match kept("bill date", delta, |row| (row.bill.clone(), row.date))?
+				.and_then(|row| row.value.as_ref())
+			{
+				Some(value) => rows::put_bill_occurrence(conn, value),
+				None => rows::BILL_OCCURRENCES.delete(
+					conn,
+					params![delta.key.0.as_str(), crate::codec::date(delta.key.1)],
+				),
+			}
+		}
+		Change::BillPayment(delta) => {
+			match kept("bill payment", delta, |row| row.transaction.clone())?
+				.and_then(|row| row.value.as_ref())
+			{
+				Some(value) => rows::put_bill_payment(conn, value),
+				None => delete_by_id(conn, &rows::BILL_PAYMENTS, delta.key.as_str()),
+			}
+		}
+		Change::AccountInterest(delta) => {
+			match kept("account interest", delta, |row| row.account.clone())?
+				.and_then(|row| row.value.as_ref())
+			{
+				Some(value) => rows::put_account_interest(conn, value),
+				None => delete_by_id(conn, &rows::ACCOUNT_INTEREST, delta.key.as_str()),
+			}
+		}
+		Change::AccountRate(delta) => {
+			match kept("rate", delta, |row| (row.account.clone(), row.from))?
+				.and_then(|row| row.value.as_ref())
+			{
+				Some(value) => rows::put_account_rate(conn, value),
+				None => rows::ACCOUNT_RATES.delete(
+					conn,
+					params![delta.key.0.as_str(), rows::rate_start(delta.key.1)],
+				),
+			}
+		}
+		Change::InterestSpan(delta) => {
+			match kept("interest stretch", delta, |row| {
+				(row.account.clone(), row.from)
+			})?
+			.and_then(|row| row.value.as_ref())
+			{
+				Some(value) => rows::put_interest_span(conn, value),
+				None => rows::INTEREST_SPANS.delete(
+					conn,
+					params![delta.key.0.as_str(), crate::codec::date(delta.key.1)],
+				),
+			}
+		}
+		Change::InterestPeriod(delta) => {
+			match kept("interest period", delta, |row| {
+				(row.account.clone(), row.end)
+			})?
+			.and_then(|row| row.value.as_ref())
+			{
+				Some(value) => rows::put_interest_period(conn, value),
+				None => rows::INTEREST_PERIODS.delete(
+					conn,
+					params![delta.key.0.as_str(), crate::codec::date(delta.key.1)],
+				),
+			}
+		}
+		Change::UnpaidFigure(delta) => {
+			match kept("unpaid interest", delta, |row| {
+				(row.account.clone(), row.id.clone())
+			})?
+			.and_then(|row| row.value.as_ref())
+			{
+				Some(value) => rows::put_unpaid_figure(conn, value),
+				None => rows::UNPAID_FIGURES.delete(conn, params![delta.key.1.as_str()]),
+			}
+		}
 		Change::ScheduleMeta(delta) => {
 			match kept("schedule meta", delta, |row| row.schedule.clone())? {
 				Some(row) => rows::put_schedule_meta(conn, &delta.key, &row.meta),
@@ -255,6 +329,31 @@ pub(crate) fn apply(conn: &Connection, change: &Change) -> Result<(), CoreError>
 				None => delete_by_id(conn, &rows::CATEGORY_EMOJI, delta.key.as_str()),
 			}
 		}
+		Change::ReportCard(delta) => {
+			match kept("report card", delta, |row| row.id.clone())?
+				.and_then(|row| row.value.as_ref())
+			{
+				Some(card) => {
+					same_key("report card", &delta.key, &card.id)?;
+					rows::put_report_card(conn, card)
+				}
+				None => delete_by_id(conn, &rows::REPORT_CARDS, delta.key.as_str()),
+			}
+		}
+		Change::StatementPacket(delta) => {
+			match kept("statement packet", delta, |row| row.year)?
+				.and_then(|row| row.content.as_deref())
+			{
+				Some(content) => rows::put_statement_packet(conn, delta.key, content),
+				None => rows::STATEMENT_PACKETS.delete(conn, params![delta.key]),
+			}
+		}
+		Change::Pin(delta) => {
+			match kept("pin", delta, |row| row.pin.clone())?.and_then(|row| row.position) {
+				Some(position) => rows::put_pin(conn, &delta.key, position),
+				None => delete_by_id(conn, &rows::BUDGET_PINS, &delta.key),
+			}
+		}
 		Change::AssetValuation(delta) => {
 			match kept("asset valuation", delta, |row| row.id.clone())?
 				.and_then(|row| row.value.as_ref())
@@ -264,6 +363,26 @@ pub(crate) fn apply(conn: &Connection, change: &Change) -> Result<(), CoreError>
 					rows::put_asset_valuation(conn, valuation)
 				}
 				None => delete_by_id(conn, &rows::ASSET_VALUATIONS, delta.key.as_str()),
+			}
+		}
+		Change::Card(delta) => {
+			match kept("card", delta, |row| row.id.clone())?.and_then(|row| row.value.as_ref()) {
+				Some(card) => {
+					same_key("card", &delta.key, &card.id)?;
+					rows::put_card(conn, card)
+				}
+				None => delete_by_id(conn, &rows::CARDS, delta.key.as_str()),
+			}
+		}
+		Change::CardMove(delta) => {
+			match kept("card set-aside", delta, |row| row.transaction.clone())?
+				.and_then(|row| row.value.as_ref())
+			{
+				Some(value) => {
+					same_key("card set-aside", &delta.key, &value.transaction)?;
+					rows::put_card_move(conn, value)
+				}
+				None => delete_by_id(conn, &rows::CARD_MOVES, delta.key.as_str()),
 			}
 		}
 		Change::ImportSource(delta) => {

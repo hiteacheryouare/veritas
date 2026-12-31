@@ -12,15 +12,18 @@ struct ReconcileBar: View {
 	let model: ReconcileModel
 	let format: MoneyFormat
 	let updateValue: (() -> Void)?
+	/// Interest that waits is asked about before the statement balance.
+	let interest: AccountInterestModel?
 	let done: () -> Void
 	@State private var statement: AmountFieldModel
 	@State private var figuresWidth: CGFloat = 0
 	@State private var actionsWidth: CGFloat = 0
 
-	init(model: ReconcileModel, format: MoneyFormat, updateValue: (() -> Void)?, done: @escaping () -> Void) {
+	init(model: ReconcileModel, format: MoneyFormat, updateValue: (() -> Void)?, interest: AccountInterestModel? = nil, done: @escaping () -> Void) {
 		self.model = model
 		self.format = format
 		self.updateValue = updateValue
+		self.interest = interest
 		self.done = done
 		_statement = State(initialValue: AmountFieldModel(amount: model.statementBalance ?? 0, style: .commaDot, reader: CoreAmountReader()))
 	}
@@ -28,6 +31,22 @@ struct ReconcileBar: View {
 	static let valueHint = "Update Value sets the whole balance, so uncleared transactions can still leave a difference."
 
 	var body: some View {
+		Group {
+			if let interest, let entry = interest.waiting.first {
+				InterestEntryRow(entry: entry, answers: interest.answers, place: .reconciling, cancel: done)
+					.id(entry.id)
+			} else {
+				statementBalance
+			}
+		}
+		.padding(.horizontal, Spacing.s5)
+		.padding(.vertical, Spacing.s3)
+		.background(Color.accentSoft)
+		.motion(.settle, value: interest?.waiting.first?.id)
+		.containerIdentifier("reconcile.bar")
+	}
+
+	private var statementBalance: some View {
 		VStack(alignment: .leading, spacing: Spacing.s2) {
 			ReflowLines(spacing: Spacing.s5, lineSpacing: Spacing.s2) {
 				entry
@@ -44,10 +63,6 @@ struct ReconcileBar: View {
 					.accessibilityIdentifier("reconcile.valueHint")
 			}
 		}
-		.padding(.horizontal, Spacing.s5)
-		.padding(.vertical, Spacing.s3)
-		.background(Color.accentSoft)
-		.containerIdentifier("reconcile.bar")
 	}
 
 	private var entry: some View {
@@ -57,7 +72,7 @@ struct ReconcileBar: View {
 					.font(.text(.body, weight: .medium))
 				WhatsThis("Reconciling", "Match this register to your bank statement: check off what the statement shows until the difference is zero.")
 			}
-			AmountTextField(field: statement, takesFocus: true) { exit in
+			AmountTextField(field: statement, takesFocus: true, label: "Statement balance") { exit in
 				if exit == .done || exit == .next { check() }
 				if exit == .cancel { done() }
 			}
@@ -72,8 +87,8 @@ struct ReconcileBar: View {
 
 	private func figures(_ result: Reconciliation) -> some View {
 		HStack(spacing: Spacing.s4) {
-			LabeledFigure(title: "Cleared", value: format.amount(result.cleared))
-			LabeledFigure(title: "Difference", value: format.amount(result.difference))
+			LabeledFigure(title: "Cleared", value: format.reconciling(result.cleared))
+			LabeledFigure(title: "Difference", value: format.reconciling(result.difference))
 				.foregroundStyle(result.difference == 0 ? Color.moneyAvailable : Color.moneyOverspent)
 				.accessibilityIdentifier("reconcile.difference")
 		}

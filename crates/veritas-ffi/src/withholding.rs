@@ -135,7 +135,9 @@ pub(crate) fn assign(
 		return Err(CoreError::Invalid("not a gross-split paycheck".to_owned()));
 	};
 	if planned.total()? == Money::ZERO {
-		return Err(CoreError::Invalid("nothing to assign".to_owned()));
+		return Err(CoreError::Invalid(
+			"There's nothing to assign right now.".to_owned(),
+		));
 	}
 	Ok(veritas_session::writes::rows(
 		data,
@@ -219,6 +221,7 @@ mod tests {
 					kind: NewAccountKind::Checking,
 					starting_balance: 0,
 					loan: None,
+					savings_rate: None,
 				}],
 			};
 			let format = NumberFormat {
@@ -233,6 +236,7 @@ mod tests {
 				&scratch.budget(),
 				&format,
 				&options,
+				TODAY,
 				&veritas_session::CancelToken::default(),
 			)
 			.unwrap();
@@ -800,7 +804,7 @@ mod tests {
 		let undo = w.undo_title();
 		let refused = w.assign(&far).unwrap_err();
 		assert!(
-			matches!(&refused, crate::FfiError::Invalid { message } if message == "nothing to assign")
+			matches!(&refused, crate::FfiError::Invalid { message } if message == "There's nothing to assign right now.")
 		);
 		assert_eq!(w.undo_title(), undo, "no undo step");
 	}
@@ -828,7 +832,7 @@ mod tests {
 		let (data, undo) = (w.data(), w.undo_title());
 		let refused = w.assign(&pay).unwrap_err();
 		assert!(
-			matches!(&refused, crate::FfiError::Invalid { message } if message == "nothing to assign")
+			matches!(&refused, crate::FfiError::Invalid { message } if message == "There's nothing to assign right now.")
 		);
 		assert_eq!(w.data(), data, "nothing written");
 		assert_eq!(w.undo_title(), undo, "no undo step");

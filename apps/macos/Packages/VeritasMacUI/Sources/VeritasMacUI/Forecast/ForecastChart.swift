@@ -76,7 +76,7 @@ struct NetWorthForecastChart: View {
 			if !band.isEmpty {
 				HStack(spacing: Spacing.s2) {
 					RoundedRectangle(cornerRadius: Radius.bar).fill(Color.chartBand).frame(width: 22, height: 12)
-					Text("Likely range")
+					Text(ForecastWords.rangeLabel(forecast.bandMethod))
 				}
 				.font(.text(.caption))
 				.foregroundStyle(.textSecondary)
@@ -102,7 +102,7 @@ struct NetWorthForecastChart: View {
 				ForEach(points) { point in
 					LineMark(x: .value("Date", point.date), y: .value("Net worth", point.value), series: .value("Series", "\(point.series)"))
 						.foregroundStyle(ForecastColors.color(point.series))
-						.lineStyle(StrokeStyle(lineWidth: 2.25, lineCap: .round, lineJoin: .round, dash: point.series == 0 ? [6, 4] : []))
+						.lineStyle(StrokeStyle(lineWidth: 2.25, lineCap: .round, lineJoin: .round, dash: ForecastColors.dash(point.series)))
 				}
 				ForEach(selected) { point in
 					PointMark(x: .value("Date", point.date), y: .value("Net worth", point.value))
@@ -124,7 +124,7 @@ struct NetWorthForecastChart: View {
 			}
 			.chartXAxis {
 				AxisMarks(values: .stride(by: .month, count: history.isEmpty ? 2 : 3)) { mark in
-					AxisValueLabel(format: .dateTime.month(.abbreviated))
+					AxisValueLabel(format: .dateTime.month(.abbreviated).year())
 						.foregroundStyle(Color.textSecondary)
 				}
 			}
@@ -138,9 +138,14 @@ struct NetWorthForecastChart: View {
 enum ForecastColors {
 	/// 0 is the baseline, then the compared what-ifs in order.
 	static func color(_ series: Int) -> Color { .chartScenario(series) }
+
+	/// The baseline's dash, and a different one for each what-if, so no line depends on color alone.
+	static func dash(_ series: Int) -> [CGFloat] {
+		series == 0 ? [6, 4] : ForecastLineStyle.dash([0, 2, 3][(series - 1) % 3])
+	}
 }
 
-/// The line a series draws, as a legend swatch: the baseline dashed.
+/// The line a series draws, as a legend swatch, in its color and dash.
 struct SeriesSwatch: View {
 	let series: Int
 
@@ -149,7 +154,7 @@ struct SeriesSwatch: View {
 			var path = Path()
 			path.move(to: CGPoint(x: 0, y: size.height / 2))
 			path.addLine(to: CGPoint(x: size.width, y: size.height / 2))
-			context.stroke(path, with: .color(ForecastColors.color(series)), style: StrokeStyle(lineWidth: 2.5, dash: series == 0 ? [5, 3] : []))
+			context.stroke(path, with: .color(ForecastColors.color(series)), style: StrokeStyle(lineWidth: 2.5, dash: ForecastColors.dash(series)))
 		}
 		.frame(width: 22, height: 6)
 		.accessibilityHidden(true)

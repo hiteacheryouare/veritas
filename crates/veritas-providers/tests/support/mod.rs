@@ -3,16 +3,25 @@
 use std::path::{Path, PathBuf};
 
 use veritas_actual::{Access, ImportOutcome, Store, import_actual_zip};
+use veritas_domain::{AccountId, AccountRate, Change};
 use veritas_domain::{
 	AccountIdentity, AccountKind, AccountMeta, BudgetData, Cadence, CategoryEmoji, CivilDate, Goal,
 	GoalId, GoalStatus, ImportSource, IncomeDelta, LoanPart, LoanPaymentPart, LoanPaymentPartId,
 	MigrationApplied, Money, Scenario, ScenarioChange, ScenarioEvent, ScenarioEventId, ScenarioId,
-	ScheduleId, ScheduleMeta, TransactionMeta, WidgetId, WidgetOverride, YearMonth,
+	ScheduleId, ScheduleMeta, TransactionId, TransactionMeta, WidgetId, WidgetOverride, YearMonth,
 };
+use veritas_domain::{
+	AiProposal, AiProposalDecision, ProposalChangeKey, ProposalDecision, ProposalId, ProposalSource,
+};
+use veritas_domain::{DashboardPageId, ReportCard, ReportCardId, ReportCardKind};
 use veritas_providers::{
 	ImportError, ImportInput, ImportOptions, ImportPlan, ImportProvider, OfxImport, PlanContent,
 	QifImport, StagedTransactions,
 };
+
+#[path = "../../../veritas-domain/tests/support/interest_rows.rs"]
+mod interest_rows;
+use interest_rows::interest_rows;
 
 pub fn fixture_path(relative: &str) -> PathBuf {
 	Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -95,6 +104,7 @@ pub fn with_veritas_rows(mut data: BudgetData) -> BudgetData {
 		},
 	);
 	add_goal_scenario_and_meta(&mut data, &account, &category, &transaction);
+	add_suggestion(&mut data);
 	data.import_sources.insert(
 		transaction,
 		ImportSource {
@@ -106,6 +116,30 @@ pub fn with_veritas_rows(mut data: BudgetData) -> BudgetData {
 		},
 	);
 	data
+}
+
+fn add_suggestion(data: &mut BudgetData) {
+	let id = ProposalId::new("proposal-1");
+	data.ai_proposals.insert(
+		id.clone(),
+		AiProposal {
+			id: id.clone(),
+			source: ProposalSource::Bridge,
+			received_at: 1_794_225_600_002,
+			text: r#"{"changes":[{"id":"c1"}]}"#.to_owned(),
+		},
+	);
+	let key = ProposalChangeKey {
+		proposal: id,
+		change: "c1".to_owned(),
+	};
+	data.ai_decisions.insert(
+		key.clone(),
+		AiProposalDecision {
+			key,
+			decision: ProposalDecision::Rejected,
+		},
+	);
 }
 
 fn add_goal_scenario_and_meta(
@@ -209,11 +243,12 @@ fn add_goal_scenario_and_meta(
 				.collect(),
 		},
 	);
+	let rate = AccountRate::first(account.clone(), 6_490_000);
+	data.account_rates.insert(rate.key(), rate);
 	data.account_meta.insert(
 		account.clone(),
 		AccountMeta {
 			kind: Some(AccountKind::Liability),
-			loan_rate_bps: Some(649),
 			loan_payment: Some(Money::from_minor(123_456)),
 			loan_payment_day: Some(15),
 			lender: Some("Fernwood Credit Union".to_owned()),
@@ -236,6 +271,8 @@ fn add_goal_scenario_and_meta(
 			payment: transaction.clone(),
 			line: transaction.clone(),
 			part: LoanPart::Escrow,
+			loan: Some(veritas_domain::AccountId::new("part-loan")),
+			computed: None,
 			tombstone: false,
 		},
 	);
@@ -245,6 +282,8 @@ fn add_goal_scenario_and_meta(
 			paused: true,
 			display_name: Some("Rent".to_owned()),
 			icon: Some("house".to_owned()),
+			image: Some(vec![0x89, 0x50, 0]),
+			filed_as: Some(veritas_domain::Filing::Scheduled),
 		},
 	);
 	data.widget_overrides.insert(
@@ -256,6 +295,44 @@ fn add_goal_scenario_and_meta(
 			fingerprint: "abc123".to_owned(),
 		},
 	);
+	data.statement_packets
+		.insert(2027, r#"{"pages":[]}"#.to_owned());
+	data.pins.insert("report:netProfit".to_owned(), 0);
+	data.report_cards.insert(
+		ReportCardId::new("card-1"),
+		ReportCard {
+			id: ReportCardId::new("card-1"),
+			page: DashboardPageId::new("page-1"),
+			kind: ReportCardKind::NetProfit,
+			x: 4,
+			y: -7,
+			width: 4,
+			height: 4,
+			name: Some("Left over".to_owned()),
+			period: Some("last-months:6".to_owned()),
+			tombstone: false,
+		},
+	);
+	let part_paid = veritas_domain::BillOccurrence {
+		bill: ScheduleId::new("schedule-1"),
+		date: CivilDate::new(2027, 3, 1).unwrap(),
+		amount: Money::from_minor(-150_000),
+		paid_from: Money::from_minor(-138_750),
+	};
+	data.bill_occurrences
+		.insert((part_paid.bill.clone(), part_paid.date), part_paid);
+	let part = veritas_domain::BillPayment {
+		transaction: TransactionId::new("groceries"),
+		bill: ScheduleId::new("schedule-1"),
+		date: CivilDate::new(2027, 3, 1).unwrap(),
+		through: Some(CivilDate::new(2027, 3, 8).unwrap()),
+		undivided: true,
+	};
+	data.bill_payments.insert(part.transaction.clone(), part);
+	let savings = AccountId::new("rates-savings");
+	for row in interest_rows(&savings, account, category, transaction) {
+		Change::put(data, row).apply(data);
+	}
 	data.migration_applied.insert(
 		"goal:groceries".to_owned(),
 		MigrationApplied {

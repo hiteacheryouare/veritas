@@ -9,6 +9,7 @@ import VeritasKit
 /// Settings, the Integrity report and Open budget, light and dark, into
 /// target/screenshots/shell for review.
 @MainActor
+@Suite(.processGlobals)
 struct ShellScreenshotTests {
 	static let output = URL(filePath: #filePath)
 		.deletingLastPathComponent()
@@ -22,6 +23,16 @@ struct ShellScreenshotTests {
 		await settings.backUpNow()
 		await settings.load()
 		try render(BackupSettingsView(settings: settings) { StorageSettingsView(model: model) }.settingsPage().frame(width: 900, height: 820), named: "settings-backups")
+	}
+
+	@Test func watchingTheBudgetsFolder() async throws {
+		let library = StubLibrary(readOnly: nil, importError: nil, folders: StubFolders())
+		let model = WorkspaceModel(library: library, localSettings: InMemoryBudgetSettings(), format: MoneyFormat(), panels: ScratchPanels())
+		await model.reopen(document: StubLaunch.budgetDocument)
+		try render(StorageSettingsView(model: model).settingsPage().frame(width: 900, height: 620), named: "settings-watch-folder")
+		await model.chooseFolderToWatch()
+		#expect(model.watchedFolderName == "Budgets")
+		try render(StorageSettingsView(model: model).settingsPage().frame(width: 900, height: 620), named: "settings-watch-folder-watching")
 	}
 
 	@Test func failedBackup() async throws {
@@ -63,9 +74,9 @@ struct ShellScreenshotTests {
 
 	@Test func noticeOfEachTone() throws {
 		let stack = VStack(spacing: 0) {
-			Notice(.error, "We couldn't back up Household.", action: .init("Show Settings") {})
-			Notice(.warning, "This budget is open in another window, so it's read-only here.")
-			Notice(.action, "3 suggestions are waiting for you.", action: .init("Review") {})
+			Notice(.error, "We couldn't back up Household.", action: .init("Show Settings") {}, dismiss: {})
+			Notice(.warning, "This budget is open in another window, so it's read-only here.", dismiss: {})
+			Notice(.action, "3 suggestions are waiting for you.", action: .init("Review") {}, dismiss: {})
 			Notice(.info, "Car loan was due Nov 12, and 2 other bills are due by Nov 18.", action: .init("Show Bills") {}, dismiss: {})
 			Notice(.success, "Household is backed up.", dismiss: {})
 		}
@@ -104,6 +115,7 @@ struct SettingsSectionTests {
 
 /// The Budget screen and its actions, light and dark, into target/screenshots/budget.
 @MainActor
+@Suite(.processGlobals)
 struct BudgetScreenshotTests {
 	static let output = URL(filePath: #filePath)
 		.deletingLastPathComponent()
@@ -169,7 +181,7 @@ struct BudgetScreenshotTests {
 		let (_, screen) = await openBudget()
 		await screen.load()
 		let dining = try #require(screen.envelope("dining"))
-		try render(CoverPopover(screen: screen, envelope: dining, close: {}), named: "cover-overspending")
+		try render(CoverPopover(screen: screen, envelope: dining, split: { _ in }, close: {}), named: "cover-overspending")
 	}
 
 	@Test func goals() async throws {
@@ -185,16 +197,16 @@ struct BudgetScreenshotTests {
 	@Test func closeGoal() async throws {
 		let (_, goals) = await openGoals()
 		let japan = try #require(goals.open.first { $0.id == "japan" })
-		let destinations = await goals.destinations()
-		let preview = await goals.preview(close: japan, releaseTo: nil)
-		try render(CloseGoalSheet(goals: goals, goal: japan, destinations: destinations, preview: preview), named: "close-goal")
+		let closer = goals.closer(for: japan)
+		await closer.open()
+		try render(BudgetSplit(closer), named: "close-goal")
 	}
 
 	@Test func deleteMovingHistory() async throws {
 		let (_, screen) = await openBudget()
 		await screen.load()
 		let dining = try #require(screen.envelope("dining"))
-		try render(DeleteMovingHistorySheet(screen: screen, envelope: dining, transactions: 14, budgetedMonths: 6, taxBucket: nil), named: "delete-moving-history")
+		try render(DeleteMovingHistorySheet(model: DeleteMovingModel(screen: screen, envelope: dining, taxBucket: nil), transactions: 14, budgetedMonths: 6), named: "delete-moving-history")
 	}
 
 	private func openGoals() async -> (WorkspaceModel, GoalsScreenModel) {

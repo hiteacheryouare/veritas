@@ -33,6 +33,8 @@ pub struct IncomeStatement {
 	pub revenue: Vec<StatementGroup>,
 	pub total_revenue: ReportLine,
 	pub expenses: Vec<StatementGroup>,
+	/// v87, INT-10.3: interest added to loans, an expense in no group.
+	pub added_interest: ReportLine,
 	pub total_expenses: ReportLine,
 	pub net_income: ReportLine,
 }
@@ -83,6 +85,7 @@ pub(crate) fn income_statement(
 		revenue: statement_groups(budget, &statement.revenue),
 		total_revenue: report_line(&statement.total_revenue),
 		expenses: statement_groups(budget, &statement.expenses),
+		added_interest: report_line(&statement.added_interest),
 		total_expenses: report_line(&statement.total_expenses),
 		net_income: report_line(&statement.net_income),
 	})

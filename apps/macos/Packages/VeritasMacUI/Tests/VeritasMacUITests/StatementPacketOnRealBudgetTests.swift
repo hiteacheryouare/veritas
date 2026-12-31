@@ -3,6 +3,7 @@ import PDFKit
 import Testing
 import VeritasCore
 import VeritasKit
+import VeritasTestSupport
 @testable import VeritasMacUI
 
 /// The statement packet (ST-3.1) exported from fixtures/synthetic/all-features
@@ -52,7 +53,7 @@ struct StatementPacketOnRealBudgetTests {
 			let footnote = StatementsScreenshotTests.flattened(StatementDocument.footnote)
 
 			#expect(pages.joined(separator: " ").components(separatedBy: footnote).count - 1 == 1, "the footnote is printed once")
-			#expect(pages.dropLast().allSatisfy { !$0.contains("to show what such a statement would look like") }, "and nowhere before the back page, not even in part")
+			#expect(pages.dropLast().allSatisfy { !$0.contains("No accountant prepared, reviewed or audited it") }, "and nowhere before the back page, not even in part")
 			#expect(try #require(pages.last).contains("\(StatementDocument.footnoteMark) \(footnote)"), "on the back page")
 			#expect(pages[0].contains("Financial statements") && pages[0].contains(entity))
 
@@ -78,10 +79,10 @@ struct StatementPacketOnRealBudgetTests {
 			let closing = try #require(documents.first { $0.kind == .ownersEquity }?.lines.last)
 			#expect(netWorth.title == "Net worth" && closing.title == "Closing equity" && closing.amount == netWorth.amount, "ST-3 check 3 as printed")
 
-			let sankeyPage = try #require(pages.firstIndex { $0.contains("Where the income went") && !$0.hasPrefix("Financial statements") })
+			let sankeyPage = try #require(pages.firstIndex { $0.contains("Money flow") && !$0.hasPrefix("Financial statements") })
 			#expect(pages[sankeyPage].contains("2025"), "the chart's own period")
 			let cardPage = try #require(pages.firstIndex { $0.contains("Spending in 2025") })
-			let figure = try #require(charts.values.compactMap { content -> CardFigure? in
+			let figure = try #require(charts.values.compactMap { content -> SummaryCardFigure? in
 				if case .card(let card) = content { card.summaryFigure } else { nil }
 			}.first)
 			guard case .money(let spent) = figure else {
@@ -146,7 +147,7 @@ struct StatementPacketOnRealBudgetTests {
 
 			let pdf = try #require(PDFDocument(data: StatementPDF.data([gap], title: "Equity", format: model.format, packet: packet)))
 			let expected = try #require(gap.notice(format: model.format))
-			#expect(expected.hasSuffix("10.00 short of closing equity. Budget › Check Budget for Problems can find the rows behind the gap."), "\(expected)")
+			#expect(expected.hasSuffix("10.00 short of closing equity. Budget › Check Budget for Problems… may turn up the cause."), "\(expected)")
 			let page = try #require(pdf.page(at: pdf.pageCount - 2), "the statement fits one page")
 			#expect(pdf.pageCount == 3)
 			func box(_ text: String) throws -> CGRect {
@@ -163,8 +164,8 @@ struct StatementPacketOnRealBudgetTests {
 		}
 	}
 
-	@Test func notesAreKeptPerYearOnThisMacAndNeverWrittenToTheBudget() async throws {
-		let suite = "veritas-packet-\(UUID().uuidString)"
+	@Test func notesAreKeptPerYearInTheBudgetAndNotOnThisMac() async throws {
+		let suite = TestDefaults.suite("veritas-packet")
 		let defaults = try #require(UserDefaults(suiteName: suite))
 		defer { defaults.removePersistentDomain(forName: suite) }
 		let marker = "packet-note-\(UUID().uuidString)"
@@ -194,18 +195,9 @@ struct StatementPacketOnRealBudgetTests {
 			#expect(workspace.statementPacket(year: model.statementYear) == nil, "2025 has its own, empty packet")
 
 			await workspace.closeBudget()
-			let saved = try #require(BookmarkedBudgetSettings(defaults: defaults).statementPacket(for: directory, year: 2026), "kept after the budget closes")
-			#expect(saved == packetModel.packet, "the chart pages and notes survive the saved form")
-			let scratch = directory.deletingLastPathComponent().deletingLastPathComponent()
-			let files = try #require(FileManager.default.enumerator(at: scratch, includingPropertiesForKeys: [.isRegularFileKey]))
-				.compactMap { $0 as? URL }
-				.filter { (try? $0.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true }
-			#expect(files.contains { $0.lastPathComponent == "db.sqlite" && $0.pathComponents.dropLast(2).last == "WorkingCopies" }, "the scan covered the working copy")
-			#expect(files.contains { $0.pathExtension == "veritas" })
-			for file in files {
-				let bytes = try Data(contentsOf: file)
-				#expect(bytes.range(of: Data(marker.utf8)) == nil, "\(file.lastPathComponent) holds no packet text")
-			}
+			#expect(BookmarkedBudgetSettings(defaults: defaults).statementPackets(for: directory).isEmpty)
+			await workspace.reopen(document: directory)
+			#expect(workspace.statementPacket(year: 2026) == packetModel.packet, "the chart pages and notes come back from the file")
 		}
 	}
 

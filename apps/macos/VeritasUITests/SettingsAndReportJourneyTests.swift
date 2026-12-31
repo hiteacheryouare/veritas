@@ -22,7 +22,7 @@ final class SettingsAndReportJourneyTests: XCTestCase {
 
 		app.typeKey("o", modifierFlags: .command)
 		XCTAssertTrue(sheet.waitForExistence(timeout: 5))
-		let row = sheet.descendants(matching: .any)["openBudget.Stub"]
+		let row = sheet.descendants(matching: .any)["openBudget.Household"]
 		XCTAssertTrue(row.waitForExistence(timeout: 5), "the file is in the recent list now, under the stub budget's name")
 		attachScreenshot(of: app, named: "open-budget-recent")
 	}
@@ -35,7 +35,7 @@ final class SettingsAndReportJourneyTests: XCTestCase {
 		XCTAssertEqual(lastBackup.value as? String, "Never")
 		XCTAssertFalse(app.buttons["settings.backUpNow"].isEnabled)
 		app.buttons["settings.chooseBackupFolder"].click()
-		XCTAssertTrue(app.staticTexts["/stub/Backups"].waitForExistence(timeout: 5))
+		XCTAssertTrue(app.staticTexts["/Users/Shared/Budgets/Backups"].waitForExistence(timeout: 5))
 		app.buttons["settings.backUpNow"].click()
 		XCTAssertTrue(waitUntil { (lastBackup.value as? String) != "Never" })
 		attachScreenshot(of: app, named: "settings-backups")
@@ -53,7 +53,7 @@ final class SettingsAndReportJourneyTests: XCTestCase {
 		XCTAssertTrue(app.screen("settings").waitForDisappearance())
 		XCTAssertTrue(banner.waitForExistence(timeout: 5), "the popup hides the page from accessibility, so the banner shows once it closes")
 		attachScreenshot(of: app, named: "backup-failed")
-		app.typeKey("3", modifierFlags: .command)
+		app.sidebar("bills").click()
 		XCTAssertTrue(app.screen("bills").waitForExistence(timeout: 5))
 		XCTAssertTrue(banner.exists)
 		banner.buttons["Show Settings"].click()
@@ -82,8 +82,8 @@ final class SettingsAndReportJourneyTests: XCTestCase {
 		let app = openSettings(group: "backups")
 		let folder = app.staticTexts["settings.backupFolder"]
 		XCTAssertTrue(folder.waitForExistence(timeout: 5))
-		XCTAssertEqual(app.text(of: folder), "/stub/Backups")
-		XCTAssertEqual(app.text(of: app.staticTexts["settings.defaultBackupFolder"]), "/stub/Backups")
+		XCTAssertEqual(app.text(of: folder), "/Users/Shared/Budgets/Backups")
+		XCTAssertEqual(app.text(of: app.staticTexts["settings.defaultBackupFolder"]), "/Users/Shared/Budgets/Backups")
 		XCTAssertFalse(app.buttons["settings.useDefaultBackupFolder"].exists, "it already uses the default")
 		app.buttons["settings.chooseBackupFolder"].click()
 		let useDefault = app.buttons["settings.useDefaultBackupFolder"]
@@ -99,7 +99,7 @@ final class SettingsAndReportJourneyTests: XCTestCase {
 		XCTAssertTrue(folder.waitForExistence(timeout: 5))
 		XCTAssertEqual(app.text(of: folder), "None")
 		app.buttons["settings.chooseDefaultBackupFolder"].click()
-		XCTAssertTrue(waitUntil { app.text(of: folder) == "/stub/Backups" })
+		XCTAssertTrue(waitUntil { app.text(of: folder) == "/Users/Shared/Budgets/Backups" })
 		XCTAssertTrue(app.buttons["settings.backUpNow"].isEnabled)
 	}
 
@@ -108,7 +108,7 @@ final class SettingsAndReportJourneyTests: XCTestCase {
 		let app = openBudgetsOnThisMac()
 		let cabin = app.descendants(matching: .any)["settings.storage.row.stub-cabin"]
 		XCTAssertTrue(cabin.waitForExistence(timeout: 5))
-		XCTAssertEqual(app.text(of: app.staticTexts["settings.storage.path.stub-cabin"]), "/stub/Cabin.veritas")
+		XCTAssertEqual(app.text(of: app.staticTexts["settings.storage.path.stub-cabin"]), "/Users/Shared/Budgets/Cabin.veritas")
 		XCTAssertTrue(app.staticTexts["settings.storage.detail.stub-cabin"].exists, "last saved and size")
 		XCTAssertTrue(app.buttons["settings.storage.show.stub-cabin"].exists, "the file is there, so Finder can show it")
 		attachScreenshot(of: app, named: "settings-storage")
@@ -224,7 +224,7 @@ final class SettingsAndReportJourneyTests: XCTestCase {
 		XCTAssertTrue(appearance.waitForExistence(timeout: 5))
 		appearance.radioButtons["Dark"].click()
 		attachScreenshot(of: app, named: "settings-appearance-dark")
-		appearance.radioButtons["System"].click()
+		appearance.radioButtons["Match system"].click()
 	}
 
 	@MainActor
@@ -293,8 +293,8 @@ final class SettingsAndReportJourneyTests: XCTestCase {
 	@MainActor
 	func testThePageBehindThePopupDoesNotTakeInput() {
 		let app = openSettings()
-		app.typeKey("3", modifierFlags: .command)
-		XCTAssertFalse(app.screen("bills").waitForExistence(timeout: 1), "⌘3 does nothing behind the popup")
+		app.typeKey("4", modifierFlags: .command)
+		XCTAssertFalse(app.screen("bills").waitForExistence(timeout: 1), "⌘4 does nothing behind the popup")
 		XCTAssertTrue(app.screen("settings").exists)
 		app.typeKey("n", modifierFlags: .command)
 		XCTAssertFalse(app.descendants(matching: .any)["sheet.transaction"].waitForExistence(timeout: 1), "⌘N opens nothing behind it")

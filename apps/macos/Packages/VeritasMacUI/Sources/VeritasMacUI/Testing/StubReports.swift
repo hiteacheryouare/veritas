@@ -48,7 +48,7 @@ final class StubReports: @unchecked Sendable {
 		8: MonthFigures(income: 569_040, expenses: 610_490, debt: 32_331, savings: 20_000),
 		9: MonthFigures(income: 541_200, expenses: 451_137, debt: 32_595, savings: 40_000),
 		10: MonthFigures(income: 541_200, expenses: 461_844, debt: 32_860, savings: 40_000),
-		11: MonthFigures(income: 387_440, expenses: 310_566, debt: 0, savings: 20_000)
+		11: MonthFigures(income: 387_440, expenses: 310_566, debt: 33_126, savings: 20_000)
 	]
 
 	private let lock = NSLock()
@@ -106,7 +106,7 @@ final class StubReports: @unchecked Sendable {
 				reportCategory(paycheck, income - interest, UInt64(months.count * 2)),
 				reportCategory(interestCategory, interest, UInt64(months.count))
 			]),
-			expenses: ReportSection(total: expenses, count: rows, categories: lines),
+			expenses: ReportSection(total: expenses, count: rows, categories: lines), addedInterest: line(0, 0),
 			netProfit: line(netProfit, rows + incomeCount),
 			debtPaydown: ReportSection(total: debt, count: debt == 0 ? 0 : UInt64(months.count), categories: []),
 			savings: ReportSection(total: savings, count: UInt64(months.count), categories: []),
@@ -124,7 +124,7 @@ final class StubReports: @unchecked Sendable {
 		ReportPeriod(first: first, last: last).months.map { month in
 			let index = Int64(Month(year: 2026, month: 1).months(through: month))
 			let assets = 6_420_000 + index * 61_500
-			let liabilities = 1_890_000 - index * 32_200
+			let liabilities = Self.owed(month)
 			return NetWorthMonth(month: month, assets: assets, liabilities: liabilities, netWorth: assets - liabilities)
 		}
 	}
@@ -151,7 +151,7 @@ final class StubReports: @unchecked Sendable {
 		let change = column.netCashFlow.total
 		return CashFlowColumn(
 			first: first ?? column.first, last: last ?? column.last, month: month, opening: opening,
-			netProfit: column.netProfit, debtPaydown: line(-column.debtPaydown.total, column.debtPaydown.count),
+			netProfit: column.netProfit, addedInterest: line(0, 0), debtPaydown: line(-column.debtPaydown.total, column.debtPaydown.count),
 			savings: line(-column.savings.total, column.savings.count), netCashFlow: column.netCashFlow,
 			unreviewedTransfers: line(0, 0), changeFromOperations: change, inTransit: line(0, 0),
 			startingBalances: line(0, 0), reconciliationAdjustments: line(0, 0), closing: opening + change
@@ -193,12 +193,16 @@ final class StubReports: @unchecked Sendable {
 		return SankeyReport(first: column.first, last: column.last, nodes: nodes, flows: flows)
 	}
 
+	static func owed(_ month: Month) -> Int64 {
+		1_890_000 - Int64(Month(year: 2026, month: 1).months(through: month)) * 32_200
+	}
+
 	static let payees: [String: [String]] = [
-		"groceries": ["Trader Joe's", "Safeway", "Farmers market"],
-		"dining": ["Blue Bottle", "Tacos El Gordo", "Pho 99", "Pizza Night"],
-		"gas": ["Shell", "Chevron"],
+		"groceries": ["Fernwood Market", "Greenleaf Market", "Farmers market"],
+		"dining": ["Lantern Coffee", "Taco Window", "Pho Corner", "Pizza Night"],
+		"gas": ["Roadside Fuel", "Ridgeline Gas"],
 		"rent": ["Parkside Apartments"],
-		"gifts": ["Bookshop", "Florist", "Etsy"],
+		"gifts": ["Bookshop", "Florist", "Craft fair"],
 		"paycheck": ["Acme Corp payroll"]
 	]
 
@@ -230,6 +234,21 @@ final class StubReports: @unchecked Sendable {
 			transfer = Self.transfer(key.kind)
 			let node = sankey(first: from, last: to).nodes.first { $0.key == key }
 			(first, last, total, count, category) = (from, to, node?.value ?? 0, node?.count ?? 0, key.kind == .category ? key.id : nil)
+		case .card(let from, let to, let line):
+			let months = ReportPeriod(first: Month(date: from) ?? Month(year: 2026, month: 11), last: Month(date: to) ?? Month(year: 2026, month: 11)).months
+			let column = Self.column(months)
+			switch line {
+			case .debtTo, .debtToOthers:
+				transfer = Self.transfer(.debtPaydown)
+				(first, last, total, count, category) = (from, to, column.debtPaydown.total, column.debtPaydown.count, nil)
+			case .unsorted, .uncounted:
+				transfer = Self.transfer(.debtPaydown)
+				let match = column.expenses.categories.first { $0.categoryId == StubOwnCards.unsorted }
+				(first, last, total, count, category) = (from, to, match?.total ?? 0, match?.count ?? 0, StubOwnCards.unsorted)
+			default:
+				transfer = nil
+				(first, last, total, count, category) = (from, to, column.expenses.total, column.expenses.count, nil)
+			}
 		case .ownersEquity(let from, let to, _):
 			transfer = nil
 			(first, last, total, count, category) = (from, to, 0, 0, nil)
@@ -276,7 +295,7 @@ final class StubReports: @unchecked Sendable {
 
 	static func view(_ settings: CustomReportSettings) -> CustomReportView {
 		if settings.balanceType == .budgeted {
-			return CustomReportView(settings: settings, data: nil, problem: "Veritas can't evaluate this report yet: the Budgeted balance type")
+			return CustomReportView(settings: settings, data: nil, problem: "We can't show this report yet: the Budgeted balance type.")
 		}
 		let period = Self.period(settings)
 		let months = period.months

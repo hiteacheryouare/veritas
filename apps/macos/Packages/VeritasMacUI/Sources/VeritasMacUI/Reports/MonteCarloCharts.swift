@@ -4,18 +4,26 @@ import VeritasCore
 import VeritasDesign
 import VeritasKit
 
-/// The x axis of the single-run charts: one category per year, labelled by
-/// age, thinned so the labels don't collide.
-private func ageAxis(_ labels: [String]) -> some AxisContent {
-	let step = max(1, labels.count / 12)
-	let shown = labels.enumerated().filter { $0.offset % step == 0 }.map(\.element)
-	return AxisMarks(values: shown) { value in
-		AxisValueLabel {
-			if let label = value.as(String.self) {
+/// The x axis of the single-run charts: one category per year, labelled by age.
+/// Charts marks every category whatever values it's given, so an age without a label draws nothing.
+@MainActor private func ageAxis(_ ages: [Double]) -> some AxisContent {
+	let shown = Set(labelledAges(ages).map { CardWords.number($0) })
+	return AxisMarks(values: ages.map { CardWords.number($0) }) { value in
+		if let label = value.as(String.self), shown.contains(label) {
+			AxisValueLabel {
 				Text(label).font(.figures(.caption)).foregroundStyle(.textTertiary)
+					.fixedSize()
 			}
 		}
 	}
+}
+
+/// Every age, fifth or tenth age by the plan's length, on ages that divide by it, or counted from
+/// the first when none does, as with an imported age of 45.5.
+func labelledAges(_ ages: [Double]) -> [Double] {
+	let every = ages.count <= 12 ? 1 : ages.count <= 60 ? 5 : 10
+	let round = ages.filter { $0.truncatingRemainder(dividingBy: Double(every)) == 0 }
+	return round.isEmpty ? ages.enumerated().filter { $0.offset % every == 0 }.map(\.element) : round
 }
 
 private func seriesColor(_ color: MonteCarloSeriesColor) -> Color {
@@ -66,10 +74,18 @@ private struct TooltipRow: View {
 	}
 }
 
+/// A legend swatch, drawn the way its bars are.
+struct LegendKey {
+	let label: String
+	let color: Color
+	var bar: BarFill = .solid
+	var opacity: Double = 1
+}
+
 /// A legend section: a heading over its swatches.
 private struct LegendGroup: View {
 	let heading: String
-	let entries: [(label: String, color: Color)]
+	let entries: [LegendKey]
 
 	var body: some View {
 		VStack(alignment: .leading, spacing: Spacing.s1) {
@@ -79,7 +95,7 @@ private struct LegendGroup: View {
 	}
 
 	private struct FlowRow: View {
-		let entries: [(label: String, color: Color)]
+		let entries: [LegendKey]
 
 		var body: some View {
 			ViewThatFits(in: .horizontal) {
@@ -91,21 +107,23 @@ private struct LegendGroup: View {
 		@ViewBuilder private var items: some View {
 			ForEach(entries.indices, id: \.self) { index in
 				HStack(spacing: Spacing.s1) {
-					RoundedRectangle(cornerRadius: Radius.bar).fill(entries[index].color).frame(width: 12, height: 12)
+					BarSwatch(color: entries[index].color, bar: entries[index].bar).opacity(entries[index].opacity).frame(width: 12, height: 12)
 					Text(entries[index].label).font(.text(.caption))
 				}
+				.reportsFrame("monteCarlo.key.\(entries[index].label)")
 			}
 		}
 	}
 }
 
 /// `MonteCarloCashflowGraph`: one run's yearly cashflow as stacked bars,
-/// money in above zero and money out below, with the years after the plan
-/// ran out dimmed.
+/// money in above zero and money out below. Spending in the years after the
+/// money ran out is dimmed, or hatched with Differentiate Without Color on.
 struct CashflowChart: View {
 	let run: MonteCarloRun
 	let format: MoneyFormat
 	@State private var hovered: String?
+	@WithoutColor private var withoutColor
 
 	private var cashflow: MonteCarloCashflow { run.cashflow }
 	private var series: [MonteCarloSeries] { cashflow.inflow + cashflow.outflow }
@@ -118,13 +136,18 @@ struct CashflowChart: View {
 					let point = cashflow.points[pointIndex]
 					ForEach(series.indices, id: \.self) { seriesIndex in
 						let entry = series[seriesIndex]
-						let dims = point.afterDepletion && (entry.kind == .phase || entry.kind == .lumpSum)
-						BarMark(
+						let unfunded = point.afterDepletion && entry.isSpending
+						let mark = BarMark(
 							x: .value("Age", labels[pointIndex]),
 							y: .value("Amount", format.chartValue(point.amounts[seriesIndex]))
 						)
-						.foregroundStyle(seriesColor(entry.color))
-						.opacity(dims ? 0.45 : 1)
+						if unfunded, withoutColor {
+							mark.foregroundStyle(ChartHatch.paint(seriesColor(entry.color))).clipShape(StackGap())
+						} else if withoutColor {
+							mark.foregroundStyle(seriesColor(entry.color)).clipShape(StackGap())
+						} else {
+							mark.foregroundStyle(seriesColor(entry.color)).opacity(unfunded ? 0.45 : 1)
+						}
 					}
 				}
 				RuleMark(y: .value("Zero", 0)).foregroundStyle(Color.textSecondary)
@@ -136,7 +159,8 @@ struct CashflowChart: View {
 						}
 				}
 			}
-			.chartXAxis { ageAxis(labels) }
+			.chartXAxis { ageAxis(cashflow.points.map(\.age)) }
+			.chartPlotStyle { $0.reportsFrame("monteCarlo.cashflow.plot") }
 			.chartYAxis { moneyAxis(format) }
 			.chartOverlay { proxy in
 				Rectangle().fill(.clear).contentShape(.rect)
@@ -157,15 +181,26 @@ struct CashflowChart: View {
 	}
 
 	@ViewBuilder private var legend: some View {
-		LegendGroup(heading: MonteCarloReportWords.moneyIn, entries: cashflow.inflow.map { (MonteCarloReportWords.label($0, pots: run.pots), seriesColor($0.color)) })
-		LegendGroup(heading: MonteCarloReportWords.moneyOut, entries: cashflow.outflow.map { (MonteCarloReportWords.label($0, pots: run.pots), seriesColor($0.color)) })
+		let moneyIn = cashflow.inflow.map { LegendKey(label: MonteCarloReportWords.label($0, pots: run.pots), color: seriesColor($0.color)) }
+		LegendGroup(heading: MonteCarloReportWords.moneyIn, entries: withoutColor ? moneyIn.reversed() : moneyIn)
+		LegendGroup(heading: MonteCarloReportWords.moneyOut, entries: moneyOut)
+	}
+
+	private var moneyOut: [LegendKey] {
+		let keys = cashflow.outflow.map { LegendKey(label: MonteCarloReportWords.label($0, pots: run.pots), color: seriesColor($0.color)) }
+		guard let first = cashflow.firstUnfunded else { return keys }
+		let color = seriesColor(series[first].color)
+		let unfunded = withoutColor
+			? LegendKey(label: MonteCarloReportWords.afterRanOut, color: color, bar: .hatched(edge: color))
+			: LegendKey(label: MonteCarloReportWords.afterRanOut, color: color, opacity: 0.45)
+		return keys + [unfunded]
 	}
 
 	private func tooltip(_ point: MonteCarloCashflowPoint) -> some View {
 		ChartTooltip {
 			Text(MonteCarloReportWords.age(point.age)).fontWeight(.semibold)
-			if point.afterDepletion {
-				Text(MonteCarloReportWords.unfundedNote).foregroundStyle(Color.moneyOverspent)
+			if let note = MonteCarloReportWords.unfundedNote(point, series: series) {
+				Text(note).foregroundStyle(Color.moneyOverspent).fixedSize(horizontal: false, vertical: true)
 			}
 			if point.unspentIncome > 0 {
 				Text(MonteCarloReportWords.unspentIncome(money(format, point.unspentIncome)))
@@ -202,6 +237,7 @@ struct PotBalancesChart: View {
 	let run: MonteCarloRun
 	let format: MoneyFormat
 	@State private var hovered: String?
+	@WithoutColor private var withoutColor
 
 	private var points: [MonteCarloPotBalancesPoint] { run.potBalances }
 	private var labels: [String] { points.map { CardWords.number($0.age) } }
@@ -221,6 +257,20 @@ struct PotBalancesChart: View {
 						.opacity(0.6)
 					}
 				}
+				if withoutColor {
+					ForEach(Array(run.pots.indices.dropLast()), id: \.self) { pot in
+						ForEach(points.indices, id: \.self) { pointIndex in
+							LineMark(
+								x: .value("Age", labels[pointIndex]),
+								y: .value("Balance", points[pointIndex].balances[...pot].reduce(0) { $0 + format.chartValue($1) }),
+								series: .value("Gap", pot)
+							)
+							.foregroundStyle(Color.surfaceGrouped)
+							.lineStyle(StrokeStyle(lineWidth: 1))
+							.interpolationMethod(.monotone)
+						}
+					}
+				}
 				if let hovered, let index = labels.firstIndex(of: hovered) {
 					RuleMark(x: .value("Age", hovered))
 						.foregroundStyle(Color.textTertiary.opacity(0.4))
@@ -231,7 +281,7 @@ struct PotBalancesChart: View {
 			}
 			.chartForegroundStyleScale(domain: Array(run.pots.indices), range: run.pots.indices.map(potColor))
 			.chartLegend(.hidden)
-			.chartXAxis { ageAxis(labels) }
+			.chartXAxis { ageAxis(points.map(\.age)) }
 			.chartYAxis { moneyAxis(format) }
 			.chartOverlay { proxy in
 				Rectangle().fill(.clear).contentShape(.rect)
@@ -244,15 +294,16 @@ struct PotBalancesChart: View {
 			}
 			.frame(height: 300)
 			.accessibilityIdentifier("cardDetail.monteCarlo.pots")
-			LegendGroup(heading: MonteCarloReportWords.potsLegend, entries: run.pots.indices.map { (CardWords.potLabel(run.pots, index: $0), potColor($0)) })
+			let pots = run.pots.indices.map { LegendKey(label: CardWords.potLabel(run.pots, index: $0), color: potColor($0)) }
+			LegendGroup(heading: MonteCarloReportWords.potsLegend, entries: withoutColor ? pots.reversed() : pots)
 		}
 	}
 
 	private func tooltip(_ point: MonteCarloPotBalancesPoint) -> some View {
 		ChartTooltip {
 			Text(MonteCarloReportWords.age(point.age)).fontWeight(.semibold)
-			if point.afterDepletion {
-				Text(MonteCarloReportWords.potsRanOutNote).foregroundStyle(Color.moneyOverspent)
+			if let note = MonteCarloReportWords.potsRanOutNote(point) {
+				Text(note).foregroundStyle(Color.moneyOverspent).fixedSize(horizontal: false, vertical: true)
 			}
 			TooltipRow(label: MonteCarloReportWords.total, amount: money(format, point.total), bold: true)
 			ForEach(run.pots.indices, id: \.self) { pot in
@@ -272,6 +323,7 @@ struct PotBalancesChart: View {
 struct RunsList: View {
 	@Bindable var model: MonteCarloReportModel
 	let report: MonteCarloReport
+	@WithoutColor private var withoutColor
 
 	var body: some View {
 		let rows = model.pageRows
@@ -311,10 +363,21 @@ struct RunsList: View {
 					}
 					.padding(.vertical, Spacing.s1)
 					.background(model.highlightedRank == row.rank ? Color.accent.opacity(0.12) : Color.clear)
+					.anchorPreference(key: HighlightedRow.self, value: .bounds) { model.highlightedRank == row.rank ? [$0] : [] }
 					.contentShape(.rect)
 					.onTapGesture { Task { await model.open(row.run.simulationIndex) } }
 					.accessibilityAddTraits(.isButton)
 					Divider()
+				}
+			}
+			.overlayPreferenceValue(HighlightedRow.self) { cells in
+				if withoutColor, !cells.isEmpty {
+					GeometryReader { proxy in
+						let row = cells.map { proxy[$0] }.reduce(CGRect.null) { $0.union($1) }
+						Rectangle().strokeBorder(Color.focusRing, lineWidth: 2)
+							.frame(width: row.width, height: row.height)
+							.offset(x: row.minX, y: row.minY)
+					}
 				}
 			}
 			.font(.text(.body))
@@ -338,7 +401,7 @@ struct RunsList: View {
 	}
 }
 
-/// "When did the pot run out?" (`MonteCarloHistogram`): the runs that ran
+/// "When did the money run out?" (`MonteCarloHistogram`): the runs that ran
 /// out, by the age of the year they couldn't fund, with the typical age
 /// dashed.
 struct DepletionHistogram: View {
@@ -374,7 +437,7 @@ struct DepletionHistogram: View {
 							}
 					}
 				}
-				.chartXAxis { ageAxis(labels) }
+				.chartXAxis { ageAxis(report.histogram.map(\.age)) }
 				.chartYAxis {
 					AxisMarks(position: .leading) { value in
 						AxisGridLine().foregroundStyle(Color.chartGrid)
@@ -488,5 +551,13 @@ struct FanChart: View {
 				}
 			}
 		}
+	}
+}
+
+/// The cells of the run the list has jumped to, so one ring can go round the whole row.
+private struct HighlightedRow: PreferenceKey {
+	static let defaultValue: [Anchor<CGRect>] = []
+	static func reduce(value: inout [Anchor<CGRect>], nextValue: () -> [Anchor<CGRect>]) {
+		value += nextValue()
 	}
 }

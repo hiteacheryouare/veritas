@@ -70,12 +70,17 @@ public final class CsvImportModel: Identifiable {
 	public private(set) var isApplying = false
 	public private(set) var isFinished = false
 	public private(set) var isStale = false
+	/// The budget's `changeCount` when the review was read.
+	@ObservationIgnored private var reviewedAt = 0
+	/// The mapping the value was read with. Another one gives another value, so what was typed over the last one goes.
+	@ObservationIgnored private var valuedWith: CsvMapping?
 	public private(set) var savedMappings: [CsvSavedMapping] = []
 	private var startedFromSaved: String?
 	public private(set) var names = BudgetNames.empty
 	public private(set) var accountDrafts: [AccountDraft] = []
 	public private(set) var categoryDrafts: [String: CategoryDraft] = [:]
 	public private(set) var picked: [UInt32: ImportRowAction] = [:]
+	public private(set) var bills = ImportBillAnswers()
 	public private(set) var pairs: [CsvTransferPair] = []
 	public var selectedPairs: Set<String> = []
 	public var tagExcluded = true
@@ -85,8 +90,9 @@ public final class CsvImportModel: Identifiable {
 	public var saveChoice = SaveChoice.saveAsNew
 
 	@ObservationIgnored private let workspace: WorkspaceModel
+	@ObservationIgnored private let openYnabImport: @MainActor () -> Void
 	@ObservationIgnored private let file: Data
-	@ObservationIgnored private let today: String
+	@ObservationIgnored private let readToday: () -> String
 	@ObservationIgnored private var batch = ""
 	/// The import was written to the budget, even if the pairs step was left open.
 	public private(set) var wroteImport = false
@@ -94,18 +100,20 @@ public final class CsvImportModel: Identifiable {
 	@ObservationIgnored private var generation = 0
 	@ObservationIgnored private let debounce: Duration
 
-	public init(workspace: WorkspaceModel, file: Data, fileName: String, source: Source, today: String = WorkspaceModel.today(), debounce: Duration = .milliseconds(200)) {
+	public init(workspace: WorkspaceModel, file: Data, fileName: String, source: Source, today: @autoclosure @escaping () -> String = WorkspaceModel.today(), debounce: Duration = .milliseconds(200), openYnabImport: (@MainActor () -> Void)? = nil) {
 		self.workspace = workspace
+		self.openYnabImport = openYnabImport ?? { workspace.closeCsvSheetForYnabImport() }
 		self.debounce = debounce
 		self.file = file
 		self.fileName = fileName
 		self.source = source
-		self.today = today
+		readToday = today
 		mappingName = CsvWords.defaultMappingName(fileName: fileName, source: source)
 	}
 
 	public nonisolated var id: ObjectIdentifier { ObjectIdentifier(self) }
 	public var format: MoneyFormat { workspace.format }
+	private var today: String { readToday() }
 
 	public var targetAccountName: String? {
 		if case .bank(_, let name) = source { name } else { nil }
@@ -129,7 +137,7 @@ public final class CsvImportModel: Identifiable {
 
 	/// CSV-9.7: the dedicated import reads a YNAB register whole. This sheet closes, then File, "Import from YNAB…" opens.
 	public func importFromYnabInstead() {
-		workspace.closeCsvSheetForYnabImport()
+		openYnabImport()
 	}
 
 	// MARK: Mapper
@@ -211,6 +219,7 @@ public final class CsvImportModel: Identifiable {
 		accountDrafts = []
 		categoryDrafts = [:]
 		picked = [:]
+		bills = ImportBillAnswers()
 		guard await refreshPreview() else { return }
 		step = steps.first { $0 != .mapper } ?? .review
 	}
@@ -428,14 +437,17 @@ public final class CsvImportModel: Identifiable {
 		isLoading = true
 		problem = nil
 		defer { if mine == generation { isLoading = false } }
-		let choices = importChoices
+		let change = workspace.changeCount
 		do {
-			guard let shown = try await workspace.quietly({ try await $0.csvImportPreview(request, choices: choices) }) else { return false }
+			guard let shown = try await review(request, isOvertaken: { mine != self.generation }) else { return false }
 			guard mine == generation else { return false }
 			if shown.statementValue != preview?.statementValue {
-				value = shown.statementValue.map { StatementValueField(review: $0, style: workspace.numberStyle, today: today) }
+				let last = valuedWith == request.mapping ? value : nil
+				value = shown.statementValue.map { StatementValueField(review: $0, style: workspace.numberStyle, today: today).keepingTyped(from: last) }
 			}
+			valuedWith = request.mapping
 			preview = shown
+			reviewedAt = change
 			adopt(shown)
 			isStale = false
 			return true
@@ -444,6 +456,35 @@ public final class CsvImportModel: Identifiable {
 			problem = message(for: error, fallback: CsvWords.unreadable)
 			return false
 		}
+	}
+
+	/// The core refuses the whole review for one choice the budget no longer allows, such as a link to a transaction
+	/// that was deleted. The rows are then read without any, to see which choices still can be made.
+	private func review(_ request: CsvImportRequest, isOvertaken: () -> Bool) async throws -> CsvImportPreview? {
+		let choices = importChoices
+		do {
+			return try await workspace.quietly { try await $0.csvImportPreview(request, choices: choices) }
+		} catch let refusal as FfiError where refusal.isInvalid && !choices.isEmpty {
+			guard let bare = try await workspace.quietly({ try await $0.csvImportPreview(request, choices: []) }), !isOvertaken() else { return nil }
+			let (rows, before) = (bare.rows.map(\.row), (picked, bills))
+			keepAllowed(rows)
+			let kept = bills.choices(rows, picked: picked).sorted { $0.row < $1.row }
+			guard kept != choices else { throw refusal }
+			do {
+				let shown = try await workspace.quietly { try await $0.csvImportPreview(request, choices: kept) }
+				if shown != nil, !isOvertaken() { problem = ImportWords.changedSinceReview }
+				return shown
+			} catch {
+				(picked, bills) = before
+				throw error
+			}
+		}
+	}
+
+	private func keepAllowed(_ rows: [ImportPreviewRow]) {
+		let allowed = Dictionary(uniqueKeysWithValues: rows.map { ($0.index, $0.allowedActions) })
+		picked = picked.filter { allowed[$0.key]?.contains($0.value) == true }
+		bills.keep(rows)
 	}
 
 	/// Keeps the user's choices through a recount, and starts a new line at its default.
@@ -456,8 +497,7 @@ public final class CsvImportModel: Identifiable {
 			drafts[line.text] = categoryDrafts[line.text] ?? CategoryDraft(name: line.text.trimmingCharacters(in: .whitespaces))
 		}
 		categoryDrafts = drafts
-		let valid = Set(shown.rows.map(\.row.index))
-		picked = picked.filter { valid.contains($0.key) }
+		keepAllowed(shown.rows.map(\.row))
 	}
 
 	// MARK: Review
@@ -470,22 +510,38 @@ public final class CsvImportModel: Identifiable {
 
 	public func choose(_ action: ImportRowAction, for row: ImportPreviewRow) {
 		guard row.allowedActions.contains(action) else { return }
-		if action == row.defaultAction { picked[row.index] = nil } else { picked[row.index] = action }
+		if action == row.defaultAction, row.interest?.asks != true { picked[row.index] = nil } else { picked[row.index] = action }
+		changed()
+	}
+
+	public func isIncluded(_ row: ImportPreviewRow) -> Bool { action(for: row) == row.including }
+
+	public func include(_ row: ImportPreviewRow, _ included: Bool) { choose(included ? row.including : .skip, for: row) }
+
+	public var interestWords: InterestWords { InterestWords(workspace) }
+
+	public func waitingInterest(for row: ImportPreviewRow) -> InterestEntry? {
+		guard case .bank(let accountID, _) = source else { return nil }
+		return workspace.waitingInterest(accountID, for: row.interest)
+	}
+
+	/// What "Is this the interest?" is set to. A possible match starts on nothing.
+	public func interestChoice(for row: ImportPreviewRow) -> ImportRowAction? {
+		row.interest?.asks == true ? picked[row.index] : action(for: row)
+	}
+
+	public func answer(_ bills: ImportBillAnswers) {
+		self.bills = bills
 		changed()
 	}
 
 	public var importChoices: [ImportChoice] {
-		guard let preview else { return [] }
-		return picked.keys.sorted().compactMap { index -> ImportChoice? in
-			guard let action = picked[index], let row = preview.rows.first(where: { $0.row.index == index })?.row else { return nil }
-			var existing: String?
-			if action == .attach, case .matched(let entered, _) = row.status { existing = entered.transactionId }
-			return ImportChoice(row: index, action: action, existing: existing)
-		}
+		bills.choices(preview?.rows.map(\.row) ?? [], picked: picked).sorted { $0.row < $1.row }
 	}
 
 	public var added: Int { Int(preview?.summary.added ?? 0) }
 	public var linked: Int { Int(preview?.summary.linked ?? 0) }
+	public var linkedToImported: Int { Int(preview?.summary.linkedToImported ?? 0) }
 
 	/// The core's "This file is already imported. …", while the value field
 	/// still holds what the file gave it.
@@ -496,6 +552,8 @@ public final class CsvImportModel: Identifiable {
 
 	public var canApply: Bool {
 		guard step == .review, preview != nil, !isApplying, !isStale, workspace.readOnly == nil else { return false }
+		guard needsChoice.allSatisfy({ action(for: $0.row) != .add || bills.isReady($0.row) }) else { return false }
+		if needsChoice.contains(where: { $0.row.interest?.asks == true && picked[$0.row.index] == nil }) { return false }
 		if alreadyImportedLine != nil { return false }
 		return added + linked > 0 || value != nil
 	}
@@ -519,30 +577,43 @@ public final class CsvImportModel: Identifiable {
 	/// True when the import was written. The sheet stays on the pairs step when the file has some.
 	@discardableResult
 	public func apply() async -> Bool {
-		guard canApply, let request = importRequest else { return false }
+		guard canApply else { return false }
 		isApplying = true
 		problem = nil
 		defer { isApplying = false }
+		batch = "csv-\(UUID().uuidString)"
+		guard let command = await workspace.checked({ await importing() }, by: reviewIfChanged), problem == nil, !isStale, reviewedAt == workspace.changeCount else { return false }
+		guard await workspace.performImport(command, inline: { problem = $0 }) else { return false }
+		wroteImport = true
+		await rememberMapping()
+		if case .importCsv(let request, _, _, _, _) = command { await loadPairs(request) }
+		if pairs.isEmpty { isFinished = true } else { step = .pairs }
+		return true
+	}
+
+	/// The import as it stands, or `nil` with `problem` set when there's nothing to import.
+	private func importing() async -> Command? {
 		var stated: ImportValue?
 		switch await value?.outcome() ?? .none {
 		case .none: break
 		case .value(let found): stated = found
 		case .problem(let message):
 			problem = message
-			return false
+			return nil
 		}
 		guard stated != nil || added + linked > 0 else {
-			problem = "Enter the account's value, or choose rows to import."
-			return false
+			problem = problem ?? "Enter the account's value, or choose rows to import."
+			return nil
 		}
-		batch = "csv-\(UUID().uuidString)"
-		let command = Command.importCsv(request: request, choices: importChoices, markCleared: markCleared, batch: batch, value: stated)
-		guard await workspace.performImport(command, inline: { problem = $0 }) else { return false }
-		wroteImport = true
-		await rememberMapping()
-		await loadPairs(request)
-		if pairs.isEmpty { isFinished = true } else { step = .pairs }
-		return true
+		return importRequest.map { .importCsv(request: $0, choices: importChoices, markCleared: markCleared, batch: batch, value: stated) }
+	}
+
+	/// The core finds matches as the budget is when it imports, so a review that isn't the one on screen is shown instead.
+	private func reviewIfChanged() async {
+		guard isStale || workspace.changeCount != reviewedAt else { return }
+		let shown = preview
+		guard await refreshPreview(), preview != shown else { return }
+		problem = ImportWords.changedSinceReview
 	}
 
 	private func rememberMapping() async {

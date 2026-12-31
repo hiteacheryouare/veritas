@@ -4,10 +4,11 @@
 //! their text.
 
 use veritas_domain::{
-	BudgetData, CoreError, DashboardPage, DashboardPageId, Row, Widget, WidgetId,
+	BudgetData, BudgetType, CoreError, DashboardPage, DashboardPageId, Row, Widget, WidgetId,
+	YearMonth,
 };
 
-use crate::dashboard::{GRID_COLUMNS, WidgetType};
+use crate::dashboard::{GRID_COLUMNS, WidgetType, live_pages};
 use crate::filter::TransactionFilter;
 use crate::json::Json;
 use crate::widgets::monte_carlo::{MonteCarloSettings, lump_sums_json, monte_carlo_settings};
@@ -48,6 +49,190 @@ pub struct WidgetSettings {
 	/// editor needs; `None` for other cards and for a Monte Carlo card whose
 	/// settings Veritas can't read. Only its lump sums are written.
 	pub monte_carlo: Option<MonteCarloSettings>,
+	/// The spending card's months; `None` for other cards.
+	pub spending: Option<SpendingDates>,
+}
+
+/// The months the spending card compares (`Spending.tsx` `onSaveWidget`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SpendingDates {
+	/// `isLive`: the card follows the current month.
+	pub live: bool,
+	/// `YYYY-MM`, `None` when the card doesn't store it.
+	pub compare: Option<String>,
+	pub compare_to: Option<String>,
+	pub average: AverageWindow,
+}
+
+/// `averageRange`, normalized as the card reads it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AverageWindow {
+	LastMonths(u32),
+	YearToDate,
+	AllTime,
+}
+
+pub(crate) fn average_window(meta: Option<&Json>) -> AverageWindow {
+	let range = meta.and_then(|meta| meta.get("averageRange"));
+	let field = |key: &str| range.and_then(|range| range.get(key));
+	match field("mode").and_then(Json::as_str) {
+		Some("year-to-date") => AverageWindow::YearToDate,
+		Some("all-time") => AverageWindow::AllTime,
+		Some("last-n-months") => match field("months").and_then(Json::as_i64) {
+			Some(6) => AverageWindow::LastMonths(6),
+			Some(12) => AverageWindow::LastMonths(12),
+			_ => AverageWindow::LastMonths(3),
+		},
+		_ => AverageWindow::LastMonths(3),
+	}
+}
+
+fn spending_dates(meta: Option<&Json>) -> SpendingDates {
+	SpendingDates {
+		live: !matches!(
+			meta.and_then(|meta| meta.get("isLive")),
+			Some(Json::Bool(false))
+		),
+		compare: text(meta, "compare"),
+		compare_to: text(meta, "compareTo"),
+		average: average_window(meta),
+	}
+}
+
+fn write_spending(
+	entries: &mut Vec<(String, Json)>,
+	old: Option<&SpendingDates>,
+	new: &SpendingDates,
+) {
+	if old.map(|old| old.live) != Some(new.live) {
+		set(entries, "isLive", Some(Json::Bool(new.live)));
+	}
+	if old.and_then(|old| old.compare.as_ref()) != new.compare.as_ref() {
+		set(entries, "compare", string(new.compare.as_ref()));
+	}
+	if old.and_then(|old| old.compare_to.as_ref()) != new.compare_to.as_ref() {
+		set(entries, "compareTo", string(new.compare_to.as_ref()));
+	}
+	if old.map(|old| old.average) != Some(new.average) {
+		let mode = |mode: &str| ("mode".to_owned(), Json::String(mode.to_owned()));
+		let range = match new.average {
+			AverageWindow::LastMonths(months) => vec![
+				mode("last-n-months"),
+				("months".to_owned(), Json::Number(months.to_string())),
+			],
+			AverageWindow::YearToDate => vec![mode("year-to-date")],
+			AverageWindow::AllTime => vec![mode("all-time")],
+		};
+		set(entries, "averageRange", Some(Json::Object(range)));
+	}
+}
+
+/// What a card's filters can narrow.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum FilterScope {
+	/// The card reads no filters.
+	#[default]
+	None,
+	/// Only conditions on envelopes and their groups.
+	Envelopes,
+	Any,
+}
+
+/// The settings a card's figures answer to, so an editor offers no control
+/// that does nothing.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct WidgetControls {
+	pub range: bool,
+	pub filters: FilterScope,
+	/// The keys the card stores and reads that Veritas doesn't edit.
+	pub kept: Vec<&'static str>,
+}
+
+pub fn widget_controls(
+	budget: &BudgetData,
+	kind: WidgetType,
+	meta: Option<&Json>,
+) -> WidgetControls {
+	let tracking = kind == WidgetType::BalanceForecast
+		&& budget.budget_type == BudgetType::Tracking
+		&& text(meta, "source").as_deref() == Some("tracking-budget");
+	let rolls = kind == WidgetType::BalanceForecast
+		&& !tracking
+		&& meta
+			.and_then(|meta| meta.get("monthsFromToday"))
+			.is_some_and(|months| !matches!(months, Json::Null));
+	let kept: &[&'static str] = match kind {
+		WidgetType::NetWorth => &["interval"],
+		WidgetType::BudgetAnalysis => &["showHiddenCategories"],
+		WidgetType::Crossover => &[
+			"expenseCategoryIds",
+			"incomeAccountIds",
+			"safeWithdrawalRate",
+			"estimatedReturn",
+			"expectedContribution",
+			"projectionType",
+			"expenseAdjustmentFactor",
+			"showHiddenCategories",
+		],
+		WidgetType::Formula => &["queries", "fontSizeMode", "staticFontSize", "showTitle"],
+		WidgetType::Sankey => &[
+			"topNcategories",
+			"categorySort",
+			"showPercentages",
+			"groupAccounts",
+			"showTransfers",
+			"layerFrom",
+			"layerTo",
+		],
+		WidgetType::BalanceForecast => &["monthsFromToday", "source", "granularity", "yAxisBase"],
+		WidgetType::AgeOfMoney => &["granularity"],
+		_ => &[],
+	};
+	let mut kept: Vec<&'static str> = kept
+		.iter()
+		.copied()
+		.filter(|key| {
+			meta.and_then(|meta| meta.get(key))
+				.is_some_and(|value| !matches!(value, Json::Null))
+		})
+		.collect();
+	if kind == WidgetType::Summary
+		&& summary_content(meta)
+			.as_ref()
+			.and_then(|content| content.get("divisorConditions"))
+			.and_then(Json::as_array)
+			.is_some_and(|conditions| !conditions.is_empty())
+	{
+		kept.push("divisorConditions");
+	}
+	if kind == WidgetType::MonteCarlo && matches!(meta, Some(Json::Object(_))) {
+		kept.push("plan");
+	}
+	WidgetControls {
+		range: match kind {
+			WidgetType::Spending
+			| WidgetType::CustomReport
+			| WidgetType::Markdown
+			| WidgetType::Formula
+			| WidgetType::MonteCarlo => false,
+			WidgetType::BalanceForecast => !rolls,
+			_ => true,
+		},
+		filters: match kind {
+			WidgetType::Crossover
+			| WidgetType::CustomReport
+			| WidgetType::Markdown
+			| WidgetType::Formula
+			| WidgetType::MonteCarlo => FilterScope::None,
+			WidgetType::BudgetAnalysis => FilterScope::Envelopes,
+			WidgetType::Sankey if text(meta, "mode").as_deref() == Some("budgeted") => {
+				FilterScope::Envelopes
+			}
+			WidgetType::BalanceForecast if tracking => FilterScope::None,
+			_ => FilterScope::Any,
+		},
+		kept,
+	}
 }
 
 /// One balance forecast line as `ForecastSeriesEditor.tsx` edits it.
@@ -113,6 +298,15 @@ const SORT_INCREMENT: f64 = 16384.0;
 pub const DEFAULT_MARKDOWN: &str =
 	"### Text Widget\n\nEdit this widget to change the **markdown** content.";
 
+/// `meta` for a markdown card nobody has written in yet.
+pub fn default_markdown_meta() -> String {
+	Json::Object(vec![(
+		"content".to_owned(),
+		Json::String(DEFAULT_MARKDOWN.to_owned()),
+	)])
+	.stringify()
+}
+
 fn text(meta: Option<&Json>, key: &str) -> Option<String> {
 	meta.and_then(|meta| meta.get(key))
 		.and_then(Json::as_str)
@@ -137,10 +331,16 @@ fn summary_content(meta: Option<&Json>) -> Option<Json> {
 pub fn parse_meta(meta: Option<&str>) -> Result<Option<Json>, CoreError> {
 	match meta {
 		None | Some("null") => Ok(None),
-		Some(text) => Json::parse(text)
-			.map(Some)
-			.map_err(|reason| CoreError::Invalid(format!("a widget's settings: {reason}"))),
+		Some(text) => Json::parse(text).map(Some).map_err(|_| unreadable_card()),
 	}
+}
+
+/// Removing a card always works, so that's the one fix the message offers.
+pub(crate) fn unreadable_card() -> CoreError {
+	CoreError::Invalid(
+		"We can't read this card's saved settings, so we can't show it. Remove the card and add it again."
+			.to_owned(),
+	)
 }
 
 pub fn read_settings(kind: Option<WidgetType>, meta: Option<&Json>) -> WidgetSettings {
@@ -202,6 +402,7 @@ pub fn read_settings(kind: Option<WidgetType>, meta: Option<&Json>) -> WidgetSet
 		lines: forecast
 			.then(|| forecast_lines(meta).ok().flatten())
 			.flatten(),
+		spending: (kind == Some(WidgetType::Spending)).then(|| spending_dates(meta)),
 	}
 }
 
@@ -222,7 +423,7 @@ fn write_lines(
 ) -> Result<(), CoreError> {
 	let Ok(old_lines) = forecast_lines(old) else {
 		return Err(CoreError::Invalid(
-			"This card's lines can't be read here, so change them in Actual.".to_owned(),
+			"We can't read this card's lines, so change them in Actual.".to_owned(),
 		));
 	};
 	let Some(lines) = lines.filter(|lines| !lines.is_empty()) else {
@@ -338,7 +539,7 @@ pub fn condition(
 	options: Option<Json>,
 ) -> Result<Json, CoreError> {
 	let kind = field_type(field)
-		.ok_or_else(|| CoreError::Invalid(format!("Veritas can't filter by {field}.")))?;
+		.ok_or_else(|| CoreError::Invalid(format!("We can't filter by {field}.")))?;
 	let mut entries = vec![
 		("field".to_owned(), Json::String(field.to_owned())),
 		("op".to_owned(), Json::String(op.to_owned())),
@@ -355,6 +556,17 @@ pub fn condition(
 /// refuses ones it can't run.
 pub fn check_conditions(conditions: &[Json], any: bool) -> Result<(), CoreError> {
 	TransactionFilter::new(conditions, any).map(|_| ())
+}
+
+fn check_spending(dates: &SpendingDates) -> Result<(), CoreError> {
+	for month in [&dates.compare, &dates.compare_to].into_iter().flatten() {
+		YearMonth::parse(month).map_err(|_| {
+			CoreError::Invalid(format!(
+				"\"{month}\" isn't a month we can read, so choose another one."
+			))
+		})?;
+	}
+	Ok(())
 }
 
 /// The meta text with `settings` applied. Only keys whose value changed are
@@ -374,7 +586,7 @@ pub fn write_settings(
 		}),
 		(Some(new), None) if !new.lump_sums.is_empty() => {
 			return Err(CoreError::Invalid(
-				"This card's settings can't be read here, so edit its one-off withdrawals in Actual."
+				"We can't read this card's settings, so edit its one-off withdrawals in Actual."
 					.to_owned(),
 			));
 		}
@@ -457,6 +669,12 @@ pub fn write_settings(
 			settings.show_balance.map(Json::Bool),
 		);
 	}
+	if let (Some(WidgetType::Spending), Some(new)) = (kind, &settings.spending)
+		&& old.spending.as_ref() != Some(new)
+	{
+		check_spending(new)?;
+		write_spending(&mut entries, old.spending.as_ref(), new);
+	}
 	if let (Some(old), Some(new)) = (&old.monte_carlo, &settings.monte_carlo)
 		&& old.lump_sums != new.lump_sums
 	{
@@ -469,7 +687,10 @@ pub fn write_settings(
 	Ok(Some(Json::Object(entries).stringify()))
 }
 
-fn live_page<'a>(budget: &'a BudgetData, id: &str) -> Result<&'a DashboardPage, CoreError> {
+pub(crate) fn live_page<'a>(
+	budget: &'a BudgetData,
+	id: &str,
+) -> Result<&'a DashboardPage, CoreError> {
 	budget
 		.dashboard_pages
 		.get(&DashboardPageId::new(id))
@@ -494,7 +715,7 @@ pub fn live_widget<'a>(budget: &'a BudgetData, id: &str) -> Result<&'a Widget, C
 fn check_report(budget: &BudgetData, settings: &WidgetSettings) -> Result<(), CoreError> {
 	let Some(id) = &settings.report_id else {
 		return Err(CoreError::Invalid(
-			"Choose the custom report this widget shows.".to_owned(),
+			"Choose the custom report this card shows.".to_owned(),
 		));
 	};
 	let live = budget
@@ -524,7 +745,7 @@ pub fn add_widget(
 ) -> Result<Row, CoreError> {
 	let page = live_page(budget, page)?;
 	let known = WidgetType::parse(kind)
-		.ok_or_else(|| CoreError::Invalid(format!("Actual has no {kind} widget.")))?;
+		.ok_or_else(|| CoreError::Invalid(format!("Actual has no {kind} card.")))?;
 	let mut settings = settings.clone();
 	if known == WidgetType::CustomReport {
 		check_report(budget, &settings)?;
@@ -575,7 +796,8 @@ pub fn set_widget_settings(
 		.and_then(WidgetType::parse)
 		.ok_or_else(|| {
 			CoreError::Invalid(
-				"Veritas can't change the settings of this kind of widget.".to_owned(),
+				"We can't change this kind of card's settings here, so change them in Actual."
+					.to_owned(),
 			)
 		})?;
 	if kind == WidgetType::CustomReport {
@@ -661,20 +883,17 @@ pub fn move_page(
 			return Ok(Vec::new());
 		}
 	}
-	let mut pages: Vec<&DashboardPage> = budget
-		.dashboard_pages
-		.values()
-		.filter(|page| !page.tombstone && page.id != moved.id)
-		.collect();
-	pages.sort_by(|a, b| {
-		a.sort_order
-			.total_cmp(&b.sort_order)
-			.then_with(|| a.id.cmp(&b.id))
-	});
+	let mut pages = live_pages(budget);
+	pages.retain(|page| page.id != moved.id);
 	let at = before
 		.and_then(|before| pages.iter().position(|page| page.id.as_str() == before))
 		.unwrap_or(pages.len());
 	pages.insert(at, moved);
+	let first = live_pages(budget).first().map(|page| page.id.clone());
+	let pinned = (pages.first().map(|page| &page.id) != first.as_ref())
+		.then(|| crate::own_cards::pinned(budget))
+		.into_iter()
+		.flatten();
 	Ok(pages
 		.into_iter()
 		.zip(1_u32..)
@@ -686,6 +905,7 @@ pub fn move_page(
 				..page.clone()
 			})
 		})
+		.chain(pinned)
 		.collect())
 }
 
@@ -719,6 +939,7 @@ pub fn delete_page(budget: &BudgetData, id: &str) -> Result<Vec<Row>, CoreError>
 				})
 			}),
 	);
+	rows.extend(crate::own_cards::removed_with(budget, &page.id));
 	Ok(rows)
 }
 
@@ -1201,6 +1422,7 @@ mod tests {
 		move_page(&budget, id, before)
 			.unwrap()
 			.into_iter()
+			.filter(|row| !matches!(row, Row::ReportCard(_)))
 			.map(|row| match row {
 				Row::DashboardPage(page) => (page.id.to_string(), page.sort_order),
 				other => panic!("moved {other:?}"),

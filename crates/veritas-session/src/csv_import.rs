@@ -14,16 +14,19 @@ use veritas_providers::csv_import::{
 	self, Analysis, Mapping, Options, SavedMapping, loss, parse_saved, stage, write_saved,
 };
 use veritas_providers::{
-	DuplicateKind, ImportPlan, Loss, LossKind, PlanContent, ProviderId, Review, ReviewContext,
-	RowAction, RowStatus, StagedTransactions, match_window_days, normalize_payee, review,
+	DuplicateKind, ImportPlan, Loss, LossKind, MatchedFrom, PlanContent, ProviderId, Review,
+	ReviewContext, ReviewRow, RowAction, RowStatus, StagedTransaction, StagedTransactions,
+	normalize_payee, review_together,
 };
-use veritas_rules::RuleBook;
+use veritas_rules::{InterestBook, LinkedRows, RuleBook};
 
+use crate::bill_offers::{self, BillOffer};
 use crate::bus::Command;
 use crate::import::{
-	CHANGED, Choice, Writer, apply_rows, is_liability, live_target, pick_actions, staged_review,
-	warnings,
+	CHANGED, Choice, Writer, apply_rows, check_answers, is_liability, live_target, pick_actions,
+	staged_review, warnings,
 };
+use crate::interest;
 use crate::snapshot::SnapshotReason;
 use crate::undo_name::UndoName;
 use crate::valuations::{StatementReview, set_statement_value};
@@ -98,6 +101,8 @@ pub struct Prepared {
 	pub warnings: Vec<String>,
 	/// What a value column says the target account is worth (CSV-4.12).
 	pub value: Option<StatementReview>,
+	/// The rows that could go toward a bill's date (LN-5.8).
+	pub offers: Vec<BillOffer>,
 }
 
 fn invalid(text: &str) -> CoreError {
@@ -166,7 +171,7 @@ fn live_target_category(data: &BudgetData, id: &CategoryId) -> Result<(), CoreEr
 			id: id.to_string(),
 		})?;
 	if category.hidden || category_named_for_opening(&category.name) {
-		return Err(invalid("That category can't be chosen for imported rows."));
+		return Err(invalid("That envelope can't be chosen for imported rows."));
 	}
 	Ok(())
 }
@@ -184,7 +189,9 @@ pub fn prepare(
 ) -> Result<Prepared, CoreError> {
 	let problems = spec.mapping.problems();
 	if !problems.is_empty() {
-		return Err(invalid("The column mapping isn't complete."));
+		return Err(invalid(
+			"Finish matching the file's columns before you import.",
+		));
 	}
 	let file = csv_import::open(bytes, &spec.mapping)?;
 	let analysis = csv_import::analyze(
@@ -253,7 +260,10 @@ pub fn prepare(
 				.accounts
 				.get(target)
 				.map_or(String::new(), |a| a.name.clone());
-			let line = format!("Two accounts in the file go into {name}.");
+			let line = format!(
+				"Two accounts in the file go into {}",
+				veritas_domain::end_with_period(&name)
+			);
 			if !out_warnings.contains(&line) {
 				out_warnings.push(line);
 			}
@@ -310,7 +320,9 @@ pub fn prepare(
 			}
 			CategoryChoice::Create { name, group } => {
 				if category_named_for_opening(name) {
-					return Err(invalid("That name is used for opening balances."));
+					return Err(invalid(
+						"That name is kept for starting balances, so choose another one.",
+					));
 				}
 				if category_rows
 					.get(text)
@@ -393,24 +405,42 @@ pub fn prepare(
 	};
 	let staged = &staged;
 
-	let reviews: Vec<Option<Review>> = targets
-		.iter()
-		.enumerate()
-		.map(|(at, target)| {
-			target.as_ref().map(|target| {
-				review(
-					&ReviewContext {
-						data: &work,
-						target,
-						provider,
-						today,
-					},
-					staged,
-					at,
-				)
-			})
-		})
-		.collect();
+	let mut sources_of: BTreeMap<&AccountId, Vec<usize>> = BTreeMap::new();
+	for (at, target) in targets.iter().enumerate() {
+		if let Some(target) = target {
+			sources_of.entry(target).or_default().push(at);
+		}
+	}
+	let mut reviews: Vec<Option<Review>> = targets.iter().map(|_| None).collect();
+	for (target, sources) in sources_of {
+		let context = ReviewContext {
+			data: &work,
+			target,
+			provider,
+			today,
+		};
+		for (at, review) in sources
+			.iter()
+			.zip(review_together(&context, staged, &sources))
+		{
+			reviews[*at] = Some(review);
+		}
+	}
+
+	let tracked = |target: &AccountId| work.tracked_interest(target).is_some();
+	if targets.iter().flatten().any(tracked) {
+		let linked = LinkedRows::new(&work);
+		let book = InterestBook::new(&linked, today)?;
+		let filed = |row: &StagedTransaction| {
+			let text = row.csv.as_ref()?.source_category.as_ref()?;
+			category_of.get(text)
+		};
+		for (target, review) in targets.iter().zip(&mut reviews) {
+			if let (Some(target), Some(review)) = (target, review) {
+				interest::match_interest(&book, target, staged, review, today, filed)?;
+			}
+		}
+	}
 
 	let added = rows_added_by_default(&reviews)?;
 	let mut account_categories: Vec<AccountCategories> = (0..targets.len().max(1))
@@ -575,8 +605,26 @@ pub fn prepare(
 		}
 		_ => None,
 	};
+	let mut offers = Vec::new();
+	let reviewed: Vec<(&AccountId, &Review)> = targets
+		.iter()
+		.zip(&reviews)
+		.filter_map(|(target, review)| target.as_ref().zip(review.as_ref()))
+		.collect();
+	let with_rows;
+	let known = if reviewed.len() > 1 {
+		with_rows = bill_offers::with_file_rows(&work, staged, &reviewed)?;
+		&with_rows
+	} else {
+		&work
+	};
+	let linked = LinkedRows::new(known);
+	for (target, review) in &reviewed {
+		offers.extend(bill_offers::offers(&linked, staged, review, target, today)?);
+	}
 	Ok(Prepared {
 		value,
+		offers,
 		staged: staged.clone(),
 		work,
 		created,
@@ -616,7 +664,7 @@ fn rows_added_by_default(reviews: &[Option<Review>]) -> Result<HashSet<usize>, C
 		.iter()
 		.zip(&actions)
 		.flat_map(|(review, actions)| review.rows.iter().zip(actions))
-		.filter(|(_, action)| matches!(action, RowAction::Add))
+		.filter(|(row, action)| row.status.adds(**action))
 		.map(|(row, _)| row.index)
 		.collect())
 }
@@ -752,14 +800,19 @@ fn recount_file_losses(
 fn merged(kind: LossKind, count: usize, sample: &Loss) -> Loss {
 	let message = match kind {
 		LossKind::BeforeStartingBalance => format!(
-			"{} dated before their account's starting balance. The starting balance may already include {}. {} not selected.",
+			"{} dated before {} account's starting balance, which may already include {}, so {} selected.",
 			if count == 1 {
 				"1 row is".to_owned()
 			} else {
 				format!("{count} rows are")
 			},
+			if count == 1 { "its" } else { "their" },
 			if count == 1 { "it" } else { "them" },
-			if count == 1 { "It's" } else { "They're" }
+			if count == 1 {
+				"it isn't"
+			} else {
+				"they aren't"
+			}
 		),
 		LossKind::CategoriesNotImported => loss::categories_not_imported(count).message,
 		LossKind::FutureDated => format!(
@@ -790,8 +843,13 @@ pub struct Summary {
 	pub added: usize,
 	pub imported_before: usize,
 	pub repeated_ids: usize,
+	/// Left out for matching a row the person entered.
 	pub matched_left_out: usize,
+	/// Left out for matching a row an earlier file brought in.
+	pub imported_left_out: usize,
 	pub linked: usize,
+	/// How many of `linked` are to a row an earlier file brought in.
+	pub linked_to_imported: usize,
 	pub not_selected: usize,
 	pub not_imported: usize,
 	pub money_in: i64,
@@ -805,6 +863,7 @@ impl Summary {
 			+ self.imported_before
 			+ self.repeated_ids
 			+ self.matched_left_out
+			+ self.imported_left_out
 			+ self.linked
 			+ self.not_selected
 			+ self.not_imported
@@ -824,8 +883,15 @@ pub fn summary(prepared: &Prepared, choices: &[Choice]) -> Result<Summary, CoreE
 	out.not_imported = out.rows_in_file - readable + (readable - reviewed_rows);
 	for (reviewed, row_actions) in reviews.iter().zip(&actions) {
 		for (row, action) in reviewed.rows.iter().zip(row_actions) {
+			let is_imported = matches!(
+				row.status,
+				RowStatus::Matched {
+					from: MatchedFrom::Imported { .. },
+					..
+				}
+			);
 			match (&row.status, action) {
-				(_, RowAction::Add) => {
+				(status, action) if status.adds(*action) => {
 					out.added += 1;
 					let amount = staged
 						.transactions
@@ -837,9 +903,13 @@ pub fn summary(prepared: &Prepared, choices: &[Choice]) -> Result<Summary, CoreE
 						out.money_out -= amount;
 					}
 				}
-				(_, RowAction::Attach) => out.linked += 1,
+				(_, RowAction::Attach | RowAction::AsInterest) => {
+					out.linked += 1;
+					out.linked_to_imported += usize::from(is_imported);
+				}
 				(RowStatus::Duplicate(DuplicateKind::RepeatedInFile), _) => out.repeated_ids += 1,
 				(RowStatus::Duplicate(_), _) => out.imported_before += 1,
+				(RowStatus::Matched { .. }, _) if is_imported => out.imported_left_out += 1,
 				(RowStatus::Matched { .. }, _) => out.matched_left_out += 1,
 				_ => out.not_selected += 1,
 			}
@@ -874,6 +944,7 @@ impl Command for CsvImport {
 		)?;
 		let reviews: Vec<&Review> = prepared.reviews.iter().flatten().collect();
 		let actions = pick_actions(&reviews, &self.choices)?;
+		check_answers(&reviews, &self.choices)?;
 		let staged = &prepared.staged;
 		let provider = prepared.plan.provider;
 		let writer = Writer {
@@ -884,48 +955,111 @@ impl Command for CsvImport {
 		let mut work = prepared.work.clone();
 		let mut rows = prepared.created.clone();
 		let created_len = rows.len();
-		let mut added = 0usize;
+		let toward = bill_offers::chosen(&prepared.offers, &self.choices)?;
+		let mut closing = bill_offers::Closing::new(&toward);
 		let present: Vec<(usize, &AccountId)> = prepared
 			.targets
 			.iter()
 			.enumerate()
 			.filter_map(|(at, target)| target.as_ref().map(|target| (at, target)))
 			.collect();
+		let mut picked = Vec::new();
+		let mut added = 0usize;
 		for ((_, target), (reviewed, row_actions)) in
 			present.iter().zip(reviews.iter().zip(&actions))
 		{
 			for (row, action) in reviewed.rows.iter().zip(row_actions) {
-				let staged_row = staged
-					.transactions
-					.get(row.index)
-					.ok_or_else(|| invalid(CHANGED))?;
-				let source = ImportSource {
-					provider: provider.as_str().to_owned(),
-					account: (*target).clone(),
-					external_id: staged_row.external_id.clone(),
-					fingerprint: Some(row.fingerprint.clone()),
-					batch: self.batch.clone(),
-				};
-				match (action, &row.status) {
-					(RowAction::Add, _) => {
-						let category = staged_row
-							.csv
-							.as_ref()
-							.and_then(|meta| meta.source_category.as_ref())
-							.and_then(|text| prepared.category_of.get(text))
-							.filter(|_| !work.accounts.get(*target).is_some_and(|a| a.off_budget))
-							.cloned();
-						writer.add(
-							&mut work, &book, target, category, staged_row, source, added,
-							&mut rows,
-						)?;
-						added += 1;
+				picked.push((*target, row, action, added));
+				added += usize::from(row.status.adds(*action));
+			}
+		}
+		let amount = |row: &ReviewRow| staged.transactions.get(row.index).map(|row| row.amount);
+		let paying: Vec<(&AccountId, Option<Money>)> = picked
+			.iter()
+			.filter(|(_, row, ..)| toward.contains_key(&row.index))
+			.map(|(target, row, ..)| {
+				(
+					*target,
+					amount(row).and_then(|paid| paid.checked_neg().ok()),
+				)
+			})
+			.collect();
+		// What the person put toward a bill goes ahead of the rows its rule
+		// links, oldest first, and after what the file says about the accounts
+		// it pays into.
+		picked.sort_by_key(|(target, row, ..)| {
+			let pays_none = paying.iter().all(|(from, _)| from != target);
+			let other_side = |(from, received): &(&AccountId, Option<Money>)| {
+				from != target && *received == amount(row)
+			};
+			if toward.contains_key(&row.index) {
+				let staged = staged.transactions.get(row.index);
+				(1, staged.map(|row| row.date))
+			} else if pays_none || paying.iter().any(other_side) {
+				(0, None)
+			} else {
+				(2, None)
+			}
+		});
+		let mut made: BTreeMap<TransactionId, TransactionId> = BTreeMap::new();
+		for (target, row, action, at) in picked {
+			let staged_row = staged
+				.transactions
+				.get(row.index)
+				.ok_or_else(|| invalid(CHANGED))?;
+			let source = ImportSource {
+				provider: provider.as_str().to_owned(),
+				account: target.clone(),
+				external_id: staged_row.external_id.clone(),
+				fingerprint: Some(row.fingerprint.clone()),
+				batch: self.batch.clone(),
+			};
+			let category = staged_row
+				.csv
+				.as_ref()
+				.and_then(|meta| meta.source_category.as_ref())
+				.and_then(|text| prepared.category_of.get(text))
+				.filter(|_| !work.accounts.get(target).is_some_and(|a| a.off_budget))
+				.cloned();
+			match (action, &row.status) {
+				(RowAction::Add, _) => {
+					let mut paying = toward.get(&row.index).map(|chosen| closing.next(chosen));
+					for side in paying
+						.iter_mut()
+						.flat_map(|paying| paying.sides.values_mut())
+					{
+						if let Some(id) = side.as_ref().and_then(|side| made.get(side)) {
+							*side = Some(id.clone());
+						}
 					}
-					(RowAction::Attach, RowStatus::Matched { existing, .. }) => {
-						writer.attach(&mut work, existing, staged_row, source, &mut rows)?;
-					}
-					_ => {}
+					let id = writer.add(
+						&mut work,
+						&book,
+						target,
+						category,
+						staged_row,
+						source,
+						at,
+						paying.as_ref().map(|chosen| (chosen, self.today)),
+						&mut rows,
+					)?;
+					made.insert(bill_offers::file_row(row.index), id);
 				}
+				(RowAction::Attach, RowStatus::Matched { existing, .. }) => {
+					writer.attach(&mut work, existing, staged_row, source, &mut rows)?;
+				}
+				(RowAction::AsInterest, RowStatus::Interest(found)) => {
+					let place = (target, category, at);
+					interest::as_interest(
+						&writer, &mut work, &book, place, found, staged_row, source, &mut rows,
+					)?;
+				}
+				(RowAction::Attach, RowStatus::Interest(found)) => {
+					interest::link(
+						&writer, &mut work, target, found, staged_row, source, &mut rows,
+					)?;
+				}
+				_ => {}
 			}
 		}
 		if let Some((on, value)) = self.value {
@@ -965,7 +1099,9 @@ pub fn saved_mappings(data: &BudgetData) -> Result<Vec<SavedMapping>, CoreError>
 			.get(&SettingKey::CsvMappings)
 			.map(String::as_str),
 	)
-	.map_err(|_| invalid("The saved mappings couldn't be read, so they aren't changed."))
+	.map_err(|_| {
+		invalid("We couldn't read your saved column mappings, so we left them as they are.")
+	})
 }
 
 /// What the mapper and the list read: a value that can't be read is no
@@ -1110,7 +1246,7 @@ impl DateIndex {
 	}
 
 	fn window(&self, day: i64) -> (usize, u128) {
-		let reach = match_window_days();
+		let reach = veritas_domain::MATCH_WINDOW_DAYS;
 		let low = self.days.partition_point(|at| *at < day - reach);
 		let high = self.days.partition_point(|at| *at <= day + reach);
 		(high - low, self.sums[high] - self.sums[low])
@@ -1166,37 +1302,62 @@ fn out_first<'a>(a: &'a Transaction, b: &'a Transaction) -> (&'a Transaction, &'
 	if a.amount.minor() < 0 { (a, b) } else { (b, a) }
 }
 
-/// What linking will change about categories, and nothing it will not (CSV-10.4).
-fn link_message(data: &BudgetData, first: &Transaction, second: &Transaction) -> Option<String> {
+/// What linking will change about envelopes, and nothing it will not (CSV-10.4).
+fn link_message(
+	data: &BudgetData,
+	linked: &LinkedRows,
+	first: &Transaction,
+	second: &Transaction,
+	today: CivilDate,
+) -> Result<Option<String>, CoreError> {
 	let account_of = |row: &Transaction| data.accounts.get(&row.account);
 	let off = |row: &Transaction| account_of(row).is_some_and(|account| account.off_budget);
 	let name_of = |row: &Transaction| {
 		account_of(row).map_or("on-budget account", |account| account.name.as_str())
 	};
-	match (off(first), off(second)) {
+	Ok(match (off(first), off(second)) {
 		(true, true) => None,
 		(false, false) => match (first.category.is_some(), second.category.is_some()) {
-			(true, true) => Some("Linking clears the category on both rows.".to_owned()),
+			(true, true) => Some("Linking clears the envelope on both rows.".to_owned()),
 			(true, false) => Some(format!(
-				"Linking clears the category on the {} row.",
+				"Linking clears the envelope on the {} row.",
 				name_of(first)
 			)),
 			(false, true) => Some(format!(
-				"Linking clears the category on the {} row.",
+				"Linking clears the envelope on the {} row.",
 				name_of(second)
 			)),
 			(false, false) => None,
 		},
 		(first_off, _) => {
 			let on_budget = if first_off { second } else { first };
-			on_budget.category.is_some().then(|| {
-				format!(
-					"Linking keeps the category on the {} row.",
-					name_of(on_budget)
-				)
-			})
+			let account = name_of(on_budget);
+			let filed = on_budget
+				.category
+				.as_ref()
+				.and_then(|id| data.resolve_category(id));
+			let filed_after =
+				crate::make_transfer::question_about(data, linked, first, second, today)?
+					.map_or_else(|| filed.cloned(), |question| question.category);
+			let envelope = |id: &CategoryId| data.categories.get(id).map(|found| &found.name);
+			match (
+				filed.and_then(envelope),
+				filed_after.as_ref().and_then(envelope),
+			) {
+				(None, None) => None,
+				(Some(_), Some(_)) if filed == filed_after.as_ref() => {
+					Some(format!("Linking keeps the envelope on the {account} row."))
+				}
+				(Some(old), Some(new)) => Some(format!(
+					"Linking moves the {account} row out of {old} and into {new}."
+				)),
+				(Some(old), None) => Some(format!(
+					"Linking moves the {account} row out of {old} and leaves it Uncategorized."
+				)),
+				(None, Some(new)) => Some(format!("Linking puts the {account} row in {new}.")),
+			}
 		}
-	}
+	})
 }
 
 /// Rows of this import that are each other's only partner, by structure and
@@ -1206,7 +1367,8 @@ pub fn transfer_pairs(
 	data: &BudgetData,
 	batch: &str,
 	marked: &BTreeSet<MarkKey>,
-) -> Vec<TransferPair> {
+	today: CivilDate,
+) -> Result<Vec<TransferPair>, CoreError> {
 	let rows = batch_rows(data, batch);
 	let is_marked = |row: &Transaction| {
 		let payee = row
@@ -1216,7 +1378,7 @@ pub fn transfer_pairs(
 			.map_or("", |payee| payee.name.as_str());
 		marked.contains(&(row.date, row.amount.minor(), normalize_payee(payee)))
 	};
-	pairs_among(data, &rows, &is_marked)
+	pairs_among(data, &rows, &is_marked, today)
 }
 
 /// `transfer_pairs` over any set of rows, with `is_marked` saying which rows carry a transfer marker.
@@ -1224,7 +1386,8 @@ pub(crate) fn pairs_among(
 	data: &BudgetData,
 	rows: &[&Transaction],
 	is_marked: &dyn Fn(&Transaction) -> bool,
-) -> Vec<TransferPair> {
+	today: CivilDate,
+) -> Result<Vec<TransferPair>, CoreError> {
 	let partner = lone_partners(rows);
 	let mut found: Vec<(&Transaction, &Transaction)> = Vec::new();
 	for (at, other) in partner.iter().enumerate() {
@@ -1244,13 +1407,16 @@ pub(crate) fn pairs_among(
 		};
 		key(a).cmp(&key(b))
 	});
+	let linked = LinkedRows::new(data);
 	found
 		.into_iter()
-		.map(|(first, second)| TransferPair {
-			first: first.id.clone(),
-			second: second.id.clone(),
-			marked: is_marked(first) && is_marked(second),
-			message: link_message(data, first, second),
+		.map(|(first, second)| {
+			Ok(TransferPair {
+				first: first.id.clone(),
+				second: second.id.clone(),
+				marked: is_marked(first) && is_marked(second),
+				message: link_message(data, &linked, first, second, today)?,
+			})
 		})
 		.collect()
 }
@@ -1320,7 +1486,7 @@ mod tests {
 		assert_eq!(partner[2], None, "-700 has two partners");
 		assert_eq!(partner[3], Some(2), "its partner doesn't pair back");
 		assert_eq!(partner[5], None, "the same account is never a partner");
-		let window = match_window_days();
+		let window = veritas_domain::MATCH_WINDOW_DAYS;
 		let far = [
 			row("x", 1, 0, -100),
 			row("y", 2, (window + 1) as usize, 100),

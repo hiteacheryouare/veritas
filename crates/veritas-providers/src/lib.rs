@@ -4,10 +4,12 @@
 //! panics on hostile input (R-REL-7).
 
 mod amount;
+mod contents;
 mod csv_export;
 pub mod csv_import;
 mod error;
 mod export_common;
+mod in_actual;
 mod json;
 mod ofx;
 mod ofx_export;
@@ -21,15 +23,17 @@ mod ynab_export;
 
 use std::collections::BTreeSet;
 
-use veritas_domain::{AccountId, BudgetData, CivilDate, CoreError};
+use veritas_domain::{AccountId, BudgetData, CivilDate, CoreError, Filing};
 
 pub use amount::{
 	AmountError, DecimalMark, MAX_MINOR, parse_amount, parse_amount_strict, parse_csv_amount,
 	parse_csv_parts, parse_exact,
 };
+pub use contents::{NoteLines, OutsideTheBudget, actual_export_review};
 pub use csv_export::CsvExport;
 pub use error::ImportError;
 pub use export_common::UtcInstant;
+pub use in_actual::{ScheduleNames, loan_rates_in_bps, note_lines, schedule_names};
 pub use json::{EXPORT_VERSION, JsonExport, JsonImport};
 pub use ofx::{OfxImport, StatementValue, budget_currency_check, investment_value};
 pub use ofx_export::OfxExport;
@@ -40,8 +44,9 @@ pub use plan::{
 };
 pub use qif::QifImport;
 pub use review::{
-	CurrencyMismatch, DuplicateKind, HoldReason, Review, ReviewContext, ReviewRow, RowAction,
-	RowStatus, fingerprint, match_window_days, normalize_payee, review,
+	CurrencyMismatch, DuplicateKind, HoldReason, InterestFigure, InterestRow, MatchedFrom, Review,
+	ReviewContext, ReviewRow, RowAction, RowStatus, fingerprint, normalize_payee, review,
+	review_together,
 };
 pub use text::{
 	Decoded, Encoding, MAX_EXPORT_BYTES, MAX_INPUT_BYTES, decode, decode_csv, decode_up_to,
@@ -53,7 +58,7 @@ pub use ynab_export::{PlanFigure, YnabCsvExport};
 pub struct ProviderId(pub &'static str);
 
 impl ProviderId {
-	pub const OFX: ProviderId = ProviderId("ofx");
+	pub const OFX: ProviderId = ProviderId(veritas_domain::ImportSource::OFX);
 	pub const QIF: ProviderId = ProviderId("qif");
 	pub const VERITAS_JSON: ProviderId = ProviderId("veritas-json");
 	pub const CSV: ProviderId = ProviderId("csv");
@@ -119,6 +124,15 @@ pub struct ExportOptions {
 	pub include_actual_origin: bool,
 	/// The Actual origin to carry, when the budget has one.
 	pub actual_origin: Option<Vec<u8>>,
+	/// Where the budget's schedules are filed (bills.md BL-7), for the lines
+	/// that say what's left out. The caller works it out, because the default
+	/// filing isn't stored.
+	pub filings: BTreeSet<Filing>,
+	/// Revert Upgrade is offered for at least one item, for the line in a JSON
+	/// export that says what goes along.
+	pub can_revert: bool,
+	/// Interest that is due and not yet answered (XL15).
+	pub waiting_interest: usize,
 }
 
 impl Default for ExportOptions {
@@ -126,6 +140,9 @@ impl Default for ExportOptions {
 		ExportOptions {
 			include_actual_origin: true,
 			actual_origin: None,
+			filings: BTreeSet::new(),
+			can_revert: false,
+			waiting_interest: 0,
 		}
 	}
 }

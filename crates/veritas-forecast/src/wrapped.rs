@@ -5,10 +5,11 @@ use veritas_domain::{
 	SplitRole, TransactionId, TransactionKind, YearMonth,
 };
 use veritas_reports::{
-	CategoryLabels, Classification, ClassifiedRow, Leg, Period, net_profit, net_worth,
+	CategoryLabels, Classification, ClassifiedRow, Decision, Leg, Period, net_profit, net_worth,
 };
+use veritas_rules::LinkedRows;
 
-use crate::history::bill_linked;
+use crate::history::BillRows;
 use crate::math::{median, round_half_away, to_money};
 
 const TOP: usize = 5;
@@ -440,7 +441,7 @@ fn totals(
 fn period_of(year: i32, today: CivilDate) -> Result<Period, CoreError> {
 	if year > today.year() {
 		return Err(CoreError::Invalid(format!(
-			"{year} hasn't started yet, so there's nothing to wrap"
+			"{year} hasn't started yet, so there's nothing to wrap."
 		)));
 	}
 	let last = if year == today.year() {
@@ -553,6 +554,9 @@ pub fn wrapped(
 		*month = month
 			.checked_sub(row.amount.minor())
 			.ok_or(CoreError::Overflow)?;
+		if row.decision == Decision::AddedInterest {
+			continue;
+		}
 		let Some(payee) = payee_of(budget, row).filter(|payee| {
 			budget
 				.payees
@@ -805,14 +809,16 @@ fn no_spend(
 		return Ok(empty);
 	};
 	let loans = loan_payment_parents(budget, classification);
+	let bill_rows = BillRows::new(&LinkedRows::new(budget));
 	let spent: BTreeSet<CivilDate> = classification
 		.within(evaluated)
 		.iter()
 		.filter(|row| {
 			row.is_primary()
 				&& row.kind() == TransactionKind::Expense
+				&& row.decision != Decision::AddedInterest
 				&& row.amount.is_negative()
-				&& !bill_linked(budget, row)
+				&& !bill_rows.has(row)
 				&& !row
 					.parent
 					.as_ref()

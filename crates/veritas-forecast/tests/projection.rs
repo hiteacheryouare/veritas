@@ -7,14 +7,15 @@ mod support;
 
 use support::*;
 use veritas_domain::{
-	Cadence, CoreError, GoalId, IncomeDelta, Scenario, ScenarioChange, ScenarioId, ScheduleId,
-	TransactionId,
+	Cadence, CoreError, GoalId, IncomeDelta, LiveRows, RateHistory, Scenario, ScenarioChange,
+	ScenarioId, ScheduleId, SmallestUnit, TransactionId,
 };
 use veritas_forecast::{
 	BandMethod, Certainty, FlowKind, Forecaster, KnownFlow, LoanPayment, Projection,
 	ScheduleAmount, cadence_dates,
 };
 use veritas_reports::{Json, classify, net_worth_by_month, net_worth_card};
+use veritas_rules::{Ledger, LinkedRows};
 
 const TODAY: &str = "2027-01-15";
 
@@ -199,6 +200,7 @@ fn fc_3_transfers_move_balances_not_net_worth() {
 		schedule: None,
 		name: "Card".to_owned(),
 		certainty: Certainty::Exact,
+		row: None,
 	};
 	let mut flows = fc_3_flows();
 	flows.push(card);
@@ -212,11 +214,12 @@ fn fc_3_transfers_move_balances_not_net_worth() {
 #[test]
 fn fc_2_loan_payments_split_interest_and_principal() {
 	let loan = LoanPayment {
+		unit: SmallestUnit::CENT,
 		from: acct("CHK"),
 		loan: acct("LOAN"),
 		name: "Car loan".to_owned(),
 		payment: cents(40000),
-		rate_bps: Some(980),
+		rates: RateHistory::flat(9_800_000),
 		last_interest: cents(0),
 		escrow: cents(0),
 		outstanding: cents(980000),
@@ -255,11 +258,12 @@ fn fc_2_loan_payments_split_interest_and_principal() {
 #[test]
 fn fc_2_final_loan_payment_is_capped_at_what_is_owed() {
 	let loan = LoanPayment {
+		unit: SmallestUnit::CENT,
 		from: acct("CHK"),
 		loan: acct("LOAN"),
 		name: "Car loan".to_owned(),
 		payment: cents(40000),
-		rate_bps: None,
+		rates: RateHistory::default(),
 		last_interest: cents(100),
 		escrow: cents(0),
 		outstanding: cents(20000),
@@ -291,19 +295,39 @@ fn fc_2_amount_per_occurrence() {
 	}
 	let electric = ScheduleId::new("electric");
 	let approx = ScheduleAmount::IsApprox(cents(-8000))
-		.per_occurrence(&book.budget, &electric)
+		.per_occurrence(
+			&book.budget,
+			&Ledger::new(&book.budget, &LinkedRows::new(&book.budget), &electric),
+			&electric,
+		)
 		.unwrap();
 	assert_eq!(approx, (cents(-9050), Certainty::Estimate));
 	let unlinked = ScheduleAmount::IsApprox(cents(-8000))
-		.per_occurrence(&book.budget, &ScheduleId::new("water"))
+		.per_occurrence(
+			&book.budget,
+			&Ledger::new(
+				&book.budget,
+				&LinkedRows::new(&book.budget),
+				&ScheduleId::new("water"),
+			),
+			&ScheduleId::new("water"),
+		)
 		.unwrap();
 	assert_eq!(unlinked.0, cents(-8000));
 	let between = ScheduleAmount::IsBetween(cents(-9001), cents(-11000))
-		.per_occurrence(&book.budget, &electric)
+		.per_occurrence(
+			&book.budget,
+			&Ledger::new(&book.budget, &LinkedRows::new(&book.budget), &electric),
+			&electric,
+		)
 		.unwrap();
 	assert_eq!(between.0, cents(-10000), "Math.round(-10000.5) is -10000");
 	let tie = ScheduleAmount::IsBetween(cents(-1001), cents(-1000))
-		.per_occurrence(&book.budget, &electric)
+		.per_occurrence(
+			&book.budget,
+			&Ledger::new(&book.budget, &LinkedRows::new(&book.budget), &electric),
+			&electric,
+		)
 		.unwrap();
 	assert_eq!(
 		tie.0,
@@ -311,11 +335,19 @@ fn fc_2_amount_per_occurrence() {
 		"a negative tie goes toward +∞, as Math.round"
 	);
 	let positive = ScheduleAmount::IsBetween(cents(1000), cents(1001))
-		.per_occurrence(&book.budget, &electric)
+		.per_occurrence(
+			&book.budget,
+			&Ledger::new(&book.budget, &LinkedRows::new(&book.budget), &electric),
+			&electric,
+		)
 		.unwrap();
 	assert_eq!(positive.0, cents(1001));
 	let exact = ScheduleAmount::Is(cents(-165000))
-		.per_occurrence(&book.budget, &electric)
+		.per_occurrence(
+			&book.budget,
+			&Ledger::new(&book.budget, &LinkedRows::new(&book.budget), &electric),
+			&electric,
+		)
 		.unwrap();
 	assert_eq!(exact, (cents(-165000), Certainty::Exact));
 }
@@ -351,7 +383,9 @@ fn fc_3_ap_1_an_asset_purchase_is_not_spending() {
 		projection
 			.asset_purchase_note(&book.budget.format)
 			.as_deref(),
-		Some("1 asset purchase excluded: $500")
+		Some(
+			"We left out 1 asset purchase of $500 from the past months this forecast is based on."
+		)
 	);
 	assert_eq!(projection.not_forecast_note(&book.budget.format), None);
 }
@@ -644,7 +678,8 @@ fn nh_2_net_worth_history_uses_st_2_dating_not_the_cards() {
 
 	let april = Json::parse(r#"{"timeFrame":{"start":"2027-04","end":"2027-04","mode":"static"}}"#)
 		.unwrap();
-	let card = net_worth_card(&book.budget, Some(&april), today.naive(), 0).unwrap();
+	let card =
+		net_worth_card(&LiveRows::new(&book.budget), Some(&april), today.naive(), 0).unwrap();
 	let last = card.periods.last().unwrap();
 	assert_eq!(last.start, date("2027-04-01").naive());
 	assert_eq!(last.net_worth.minor(), 3_000_000, "the card shows no dip");
@@ -889,11 +924,12 @@ fn r_fc_2_what_ifs_count_from_today_and_reject_the_past() {
 #[test]
 fn fc_2_a_negative_loan_payment_is_rejected_not_wrapped() {
 	let loan = LoanPayment {
+		unit: SmallestUnit::CENT,
 		from: acct("CHK"),
 		loan: acct("LOAN"),
 		name: "Odd".to_owned(),
 		payment: cents(i64::MIN),
-		rate_bps: Some(980),
+		rates: RateHistory::flat(9_800_000),
 		last_interest: cents(0),
 		escrow: cents(0),
 		outstanding: cents(980000),
@@ -946,11 +982,12 @@ fn fc_2_warns_when_an_income_baseline_sits_next_to_an_income_flow() {
 
 fn mortgage(outstanding: i64, rate: Option<i64>, last_interest: i64, payment: i64) -> LoanPayment {
 	LoanPayment {
+		unit: SmallestUnit::CENT,
 		from: acct("CHK"),
 		loan: acct("LOAN"),
 		name: "Mortgage".to_owned(),
 		payment: cents(payment),
-		rate_bps: rate,
+		rates: rate.map_or_else(RateHistory::default, |bps| RateHistory::flat(bps * 10_000)),
 		last_interest: cents(last_interest),
 		escrow: cents(50000),
 		outstanding: cents(outstanding),
@@ -1182,7 +1219,9 @@ fn fc_3_notes_round_half_up_without_overflow() {
 		projection
 			.asset_purchase_note(&book.budget.format)
 			.as_deref(),
-		Some("2 asset purchases excluded: −$2"),
+		Some(
+			"We left out 2 asset purchases, −$2 in all, from the past months this forecast is based on."
+		),
 		"half up, not away"
 	);
 	projection.asset_purchase_total = cents(250);
@@ -1190,7 +1229,9 @@ fn fc_3_notes_round_half_up_without_overflow() {
 		projection
 			.asset_purchase_note(&book.budget.format)
 			.as_deref(),
-		Some("2 asset purchases excluded: $3")
+		Some(
+			"We left out 2 asset purchases, $3 in all, from the past months this forecast is based on."
+		)
 	);
 }
 
@@ -1377,11 +1418,12 @@ fn fc_2_a_payment_below_interest_and_escrow_is_listed_for_a_warning() {
 #[test]
 fn fc_2_fl_6_biweekly_payments_share_one_month_of_interest() {
 	let loan = LoanPayment {
+		unit: SmallestUnit::CENT,
 		from: acct("CHK"),
 		loan: acct("LOAN"),
 		name: "Mortgage".to_owned(),
 		payment: cents(110000),
-		rate_bps: Some(600),
+		rates: RateHistory::flat(6_000_000),
 		last_interest: cents(0),
 		escrow: cents(25000),
 		outstanding: cents(30_000_000),
@@ -1434,11 +1476,12 @@ fn fc_2_fl_6_biweekly_payments_share_one_month_of_interest() {
 #[test]
 fn fc_2_the_current_month_books_only_the_interest_still_to_come() {
 	let loan = LoanPayment {
+		unit: SmallestUnit::CENT,
 		from: acct("CHK"),
 		loan: acct("LOAN"),
 		name: "Mortgage".to_owned(),
 		payment: cents(110000),
-		rate_bps: Some(600),
+		rates: RateHistory::flat(6_000_000),
 		last_interest: cents(0),
 		escrow: cents(25000),
 		outstanding: cents(29_990_000),
@@ -1450,15 +1493,87 @@ fn fc_2_the_current_month_books_only_the_interest_still_to_come() {
 		month: ym("2027-02"),
 		interest: cents(75000),
 		principal: cents(10000),
+		is_ahead: false,
 	};
 	let flows = loan
-		.split_from(&[date("2027-02-15")], Some(so_far))
+		.split_from(&[date("2027-02-15")], &[so_far])
 		.unwrap()
 		.flows;
 	assert_eq!(
 		flows[0].amount,
 		cents(-75000),
 		"150000 for the month, 75000 already booked"
+	);
+}
+
+#[test]
+fn fc_2_principal_entered_ahead_comes_off_the_same_months_last_payment() {
+	let loan = LoanPayment {
+		unit: SmallestUnit::CENT,
+		loan: acct("Car"),
+		name: "Car loan".to_owned(),
+		from: acct("Checking"),
+		payment: cents(204_000),
+		escrow: cents(0),
+		outstanding: cents(50_000),
+		rates: RateHistory::flat(4_500_000),
+		last_interest: cents(0),
+		interest_category: Some(cat("Interest")),
+		escrow_category: None,
+		principal_category: Some(cat("Loan principal")),
+	};
+	let paid = |on: &str, interest: i64, principal: i64| veritas_forecast::MonthSoFar {
+		month: ym(on),
+		interest: cents(interest),
+		principal: cents(principal),
+		is_ahead: true,
+	};
+	let amounts = |so_far: &[veritas_forecast::MonthSoFar]| -> Vec<i64> {
+		let dates = [date("2027-01-16"), date("2027-02-16")];
+		let flows = loan.split_from(&dates, so_far).unwrap().flows;
+		flows.iter().map(|flow| flow.amount.minor()).collect()
+	};
+	assert_eq!(amounts(&[]), [-188, -50_000]);
+	assert_eq!(amounts(&[paid("2027-01", 188, 30_000)]), [-20_000]);
+	assert!(amounts(&[paid("2027-01", 188, 50_000)]).is_empty());
+	assert_eq!(
+		amounts(&[paid("2027-01", 0, 50_000)]),
+		[-188],
+		"its interest is still owed"
+	);
+}
+
+#[test]
+fn fc_2_a_loan_paid_off_ahead_owes_only_that_months_interest() {
+	let loan = LoanPayment {
+		unit: SmallestUnit::CENT,
+		payment: cents(30_000),
+		escrow: cents(2_500),
+		outstanding: cents(50_000),
+		..mortgage(50_000, Some(450), 200, 30_000)
+	};
+	let paid_off = [veritas_forecast::MonthSoFar {
+		month: ym("2027-01"),
+		interest: cents(0),
+		principal: cents(50_000),
+		is_ahead: true,
+	}];
+	let dates = [date("2027-01-10"), date("2027-01-24"), date("2027-02-10")];
+	let split = loan.split_from(&dates, &paid_off).unwrap();
+	let amounts: Vec<i64> = split.flows.iter().map(|flow| flow.amount.minor()).collect();
+	assert_eq!(amounts, [-94, -94], "no principal and no escrow");
+	assert!(split.shortfalls.is_empty());
+
+	let no_rate = LoanPayment {
+		rates: RateHistory::default(),
+		..loan
+	};
+	assert!(
+		no_rate
+			.split_from(&dates, &paid_off)
+			.unwrap()
+			.flows
+			.is_empty()
 	);
 }
 
@@ -1477,7 +1592,7 @@ proptest::proptest! {
 		#[allow(clippy::cast_precision_loss, clippy::cast_possible_truncation)]
 		let posted = ((num1 + num2) as f64 / 2.0 + 0.5).floor() as i64;
 		let (amount, certainty) = ScheduleAmount::IsBetween(cents(num1), cents(num2))
-			.per_occurrence(&book.budget, &ScheduleId::new("any"))
+			.per_occurrence(&book.budget, &Ledger::new(&book.budget, &LinkedRows::new(&book.budget), &ScheduleId::new("any")), &ScheduleId::new("any"))
 			.unwrap();
 		proptest::prop_assert_eq!(amount, cents(posted));
 		proptest::prop_assert_eq!(certainty, Certainty::Estimate);

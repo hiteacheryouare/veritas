@@ -10,49 +10,43 @@ import VeritasKit
 struct OnboardingPreviewPane: View {
 	let flow: OnboardingFlow
 	let isCovered: Bool
-	let lockupMoved: (CGRect) -> Void
-	@AppStorage(ToBudgetCelebration.storageKey) private var celebrates = true
 
 	var body: some View {
 		ZStack {
 			switch flow.step {
 			case .hello:
-				hello
+				brand
+			case .source:
+				SourcePreview(source: flow.source)
 			case .lesson:
-				backdrop
-				LessonBoard(lesson: flow.lesson, celebrates: celebrates)
-					.padding(Spacing.s7)
+				LessonBoardView(lesson: flow.lesson)
+					.previewInset()
 			default:
-				backdrop
 				BudgetPreview(flow: flow)
-					.padding(Spacing.s6)
+					.previewInset()
 					.allowsHitTesting(false)
 			}
 		}
 		.motion(.fast, value: flow.step == .hello)
 	}
 
-	private var backdrop: some View {
-		ZStack {
-			Color.surfaceWindow
-			Color.tone(.neutral, .wash)
-		}
-		.ignoresSafeArea()
-	}
-
-	private var hello: some View {
+	/// The lockup is in the question, so the art here is the coin alone.
+	private var brand: some View {
 		ZStack {
 			Color.brand
 				.ignoresSafeArea()
 				.backgroundExtensionEffect()
-			VeritasLockup(capHeight: EmptyStateView.lockupCapHeight * 1.5)
-				.foregroundStyle(.textOnBrand)
-				.onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { lockupMoved($0) }
+			CoinMark()
+				.fill(.textOnBrand)
+				.frame(width: Self.coinSize, height: Self.coinSize)
 				.opacity(isCovered ? 0 : 1)
+				.motion(.sheet, value: isCovered)
 				.accessibilityHidden(true)
 		}
 		.environment(\.colorScheme, .dark)
 	}
+
+	private static let coinSize: CGFloat = 220
 }
 
 /// A budget being built, from the answers so far. Before the budget exists it
@@ -86,58 +80,57 @@ private struct BudgetPreview: View {
 private struct PreviewSidebar: View {
 	let flow: OnboardingFlow
 
-	private var name: String {
-		let typed = flow.setup.name.trimmingCharacters(in: .whitespaces)
-		return typed.isEmpty ? NewBudgetSetup.defaultName : typed
-	}
-
 	var body: some View {
 		VStack(alignment: .leading, spacing: Spacing.s4) {
 			VStack(alignment: .leading, spacing: Spacing.s2) {
 				VeritasLockup(capHeight: SidebarLockup.capHeight)
 					.foregroundStyle(Color.accent)
 					.padding(.vertical, SidebarLockup.capHeight / 2)
-				Text(name)
+				Text(flow.budgetName)
 					.font(.text(.heading, weight: .semibold))
 					.foregroundStyle(.textPrimary)
 					.lineLimit(1)
+					.still(whenChanging: flow.budgetName)
 					.accessibilityIdentifier("onboarding.preview.name")
 			}
 			PreviewRow(symbol: Screen.budget.symbol, title: OnboardingWords.Preview.budget, isCurrent: true)
 			ForEach(sections, id: \.title) { section in
-				self.section(section.title, section.rows)
+				self.section(section.title, section.rows, from: section.start)
 			}
 		}
 		.padding(Spacing.s4)
 		.motion(.settle, value: accounts.map(\.id))
 	}
 
-	/// The sidebar's own groups, in its order.
-	private var sections: [(title: String, rows: [PreviewAccount])] {
+	/// The sidebar's own groups, in its order, and how many accounts come before each.
+	private var sections: [(title: String, rows: [PreviewAccount], start: Int)] {
 		let accounts = accounts
 		let order = VeritasCore.AccountGroup.allCases.map(\.title)
-		return order.compactMap { title in
+		var start = 0
+		return (order + Set(accounts.map(\.section)).subtracting(order).sorted()).compactMap { title in
 			let rows = accounts.filter { $0.section == title }
-			return rows.isEmpty ? nil : (title, rows)
-		} + Set(accounts.map(\.section)).subtracting(order).sorted().map { title in (title, accounts.filter { $0.section == title }) }
+			defer { start += rows.count }
+			return rows.isEmpty ? nil : (title, rows, start)
+		}
 	}
 
-	private func section(_ title: String, _ rows: [PreviewAccount]) -> some View {
+	private func section(_ title: String, _ rows: [PreviewAccount], from start: Int) -> some View {
 		VStack(alignment: .leading, spacing: Spacing.s1) {
 			Text(title)
 				.font(.text(.caption, weight: .semibold))
 				.foregroundStyle(.textSecondary)
 				.padding(.horizontal, Spacing.s2)
-			ForEach(rows) { row in
+				.fills(.account(start))
+			ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
 				PreviewAccountRow(flow: flow, account: row)
-					.motionTransition(.reveal)
+					.fills(.account(start + index))
 			}
 		}
 	}
 
 	/// Accounts the budget has, or, before it exists, the ones being typed.
 	private var accounts: [PreviewAccount] {
-		if flow.hasBudget, let groups = flow.createdAccountGroups {
+		if let groups = flow.createdAccountGroups {
 			return groups.flatMap { group in
 				group.accounts.filter { !$0.isInactive }.map { PreviewAccount(id: $0.id, name: $0.name, section: group.name, figure: .core($0.balance)) }
 			}
@@ -152,7 +145,7 @@ private struct PreviewSidebar: View {
 	}
 
 	private var savingsAccounts: [PreviewAccount] {
-		guard !flow.hasBudget else { return [] }
+		guard !flow.hasBudget, !flow.isImport else { return [] }
 		var rows: [PreviewAccount] = []
 		if flow.setup.hasRetirementPlan {
 			rows.append(PreviewAccount(id: "401k", name: OnboardingWords.Preview.retirement, section: VeritasCore.AccountGroup.investments.title, figure: nil))
@@ -215,7 +208,7 @@ private struct PreviewAccountRow: View {
 	}
 }
 
-private struct PreviewRow: View {
+struct PreviewRow: View {
 	let symbol: String
 	let title: String
 	let isCurrent: Bool
@@ -237,8 +230,8 @@ private struct PreviewMain: View {
 	var body: some View {
 		VStack(alignment: .leading, spacing: Spacing.s5) {
 			if let sheet = flow.previewSheet {
-				ToBudgetPreview(sheet: sheet, format: flow.format)
-					.motionTransition(.reveal)
+				ToBudgetPreview(toBudget: sheet.toBudget, isAssigned: sheet.allAssigned, format: flow.format)
+					.fills(.toBudget)
 			}
 			if let expected = expectedLine {
 				VStack(alignment: .leading, spacing: Spacing.s0) {
@@ -266,43 +259,48 @@ private struct PreviewMain: View {
 		if let bill = flow.paycheckBill, let amount = bill.scheduledAmount {
 			return OnboardingWords.Preview.paycheck(flow.format.currency(amount), every: flow.cadence)
 		}
-		guard !flow.hasBudget, flow.cadence != .varies, let paycheck, paycheck > 0 else { return nil }
+		guard !flow.hasBudget, !flow.isImport, flow.cadence != .varies, let paycheck, paycheck > 0 else { return nil }
 		return OnboardingWords.Preview.paycheck(flow.format.currency(paycheck), every: flow.cadence)
 	}
 }
 
-private struct ToBudgetPreview: View {
-	let sheet: BudgetMonth
+/// The To Budget card without its actions, for a preview.
+struct ToBudgetPreview: View {
+	let toBudget: Int64
+	let isAssigned: Bool
 	let format: MoneyFormat
+	var isCompact = false
 
 	var body: some View {
-		let done = sheet.allAssigned
-		let over = sheet.toBudget < 0
+		let done = isAssigned
+		let over = toBudget < 0
 		HStack(spacing: Spacing.s3) {
-			VStack(alignment: .leading, spacing: Spacing.s0) {
+			let figure = isCompact ? AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: Spacing.s2)) : AnyLayout(VStackLayout(alignment: .leading, spacing: Spacing.s0))
+			figure {
 				Text(ToBudgetWords.label(over ? .overbudgeted : .positive))
 					.font(.text(.body, weight: .semibold))
 				if done {
 					Text(ToBudgetWords.allAssigned)
-						.font(.text(.title, weight: .bold))
+						.font(.text(isCompact ? .heading : .title, weight: .bold))
 						.motionTransition(.fade)
 				} else {
-					Text(format.currency(sheet.toBudget))
-						.font(.figures(.title, weight: .bold))
-						.valueChange(sheet.toBudget)
+					Text(format.currency(toBudget))
+						.font(.figures(isCompact ? .heading : .title, weight: .bold))
+						.valueChange(toBudget)
 						.motionTransition(.fade)
 				}
 			}
 			Spacer(minLength: 0)
 			if done {
 				Image(systemName: "checkmark.circle.fill")
-					.font(.text(.title))
+					.font(.text(isCompact ? .heading : .title))
 					.motionTransition(.fade)
 			}
 		}
 		.foregroundStyle(done ? Color.textOnToBudgetDone : Color.textOnAccent)
-		.padding(Spacing.s4)
-		.frame(maxWidth: Size.dialogConfirm, alignment: .leading)
+		.padding(.horizontal, Spacing.s4)
+		.padding(.vertical, isCompact ? Spacing.s2 : Spacing.s4)
+		.frame(maxWidth: .infinity, alignment: .leading)
 		.background(over ? Color.toBudgetOver : done ? Color.toBudgetDone : Color.accentFill, in: .rect(cornerRadius: Radius.section))
 		.motion(.sheet, value: done)
 		.accessibilityIdentifier("onboarding.preview.toBudget")
@@ -311,10 +309,26 @@ private struct ToBudgetPreview: View {
 
 private struct EnvelopePreview: View {
 	let flow: OnboardingFlow
+	@Environment(\.previewFill) private var fill
+
+	/// The core's own envelopes, rather than the ones being picked.
+	private var showsSheet: Bool {
+		flow.isImport || [.assign, .bankFile, .backups, .experience].contains(flow.step)
+	}
 
 	var body: some View {
-		if let sheet = flow.previewSheet, flow.step == .assign || flow.step == .bankFile || flow.step == .backups {
+		if let sheet = flow.previewSheet, showsSheet {
 			rows(sheet)
+		} else if flow.entry == .bringing {
+			HStack(spacing: Spacing.s2) {
+				ProgressView()
+					.controlSize(.small)
+				Text(OnboardingWords.Import.working)
+					.font(.text(.body))
+					.foregroundStyle(.textSecondary)
+			}
+		} else if flow.isImport {
+			EmptyView()
 		} else if !flow.picks.groups.isEmpty {
 			picked
 		} else {
@@ -345,12 +359,30 @@ private struct EnvelopePreview: View {
 		.motion(.settle, value: flow.picks.groups.flatMap(\.envelopes).filter(\.isPicked).map(\.id))
 	}
 
+	private struct ShownGroup: Identifiable {
+		let id: String
+		let name: String
+		let envelopes: [EnvelopeRow]
+		/// How many envelopes come before it.
+		let start: Int
+	}
+
+	private func groups(_ sheet: BudgetMonth) -> [ShownGroup] {
+		var start = 0
+		return sheet.groups.filter { !$0.isIncome && !$0.hidden }.compactMap { group in
+			let envelopes = group.envelopes.filter { !$0.hidden }
+			defer { start += envelopes.count }
+			return envelopes.isEmpty ? nil : ShownGroup(id: group.id, name: group.name, envelopes: envelopes, start: start)
+		}
+	}
+
 	private func rows(_ sheet: BudgetMonth) -> some View {
 		VStack(alignment: .leading, spacing: Spacing.s4) {
-			ForEach(sheet.groups.filter { !$0.isIncome && !$0.hidden && $0.envelopes.contains { !$0.hidden } }, id: \.id) { group in
+			ForEach(groups(sheet)) { group in
 				VStack(alignment: .leading, spacing: Spacing.s1) {
 					groupTitle(group.name)
-					ForEach(group.envelopes.filter { !$0.hidden }, id: \.id) { envelope in
+						.fills(.envelope(group.start))
+					ForEach(Array(group.envelopes.enumerated()), id: \.element.id) { index, envelope in
 						VStack(alignment: .leading, spacing: Spacing.s1) {
 							HStack {
 								Text(envelope.name)
@@ -359,9 +391,10 @@ private struct EnvelopePreview: View {
 								Spacer(minLength: Spacing.s2)
 								AvailableLabel(amount: envelope.available, tone: envelope.tone.design, format: flow.format)
 							}
-							DrainBar(fill: envelope.fill, tone: envelope.tone.design)
+							DrainBar(fill: fill == .rows ? 0 : envelope.fill, tone: envelope.tone.design, easing: fill == nil ? .fast : .settle)
 						}
 						.padding(.vertical, Spacing.s1)
+						.fills(.envelope(group.start + index))
 					}
 				}
 			}

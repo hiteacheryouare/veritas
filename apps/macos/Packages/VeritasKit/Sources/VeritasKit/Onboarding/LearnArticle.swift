@@ -5,5 +5,5 @@ import Foundation
 public enum LearnArticle {
 	public static let zeroSumBudgeting = URL(string: "https://hiteacheryouare.github.io/veritas/learn/zero-sum-budgeting/")
 
-	public static let linkTitle = "Read more about zero\u{2011}sum budgeting"
+	public static let linkTitle = "Read About Zero\u{2011}Sum Budgeting"
 }

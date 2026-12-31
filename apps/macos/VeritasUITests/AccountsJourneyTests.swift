@@ -17,7 +17,7 @@ final class AccountsJourneyTests: XCTestCase {
 	}
 
 	@MainActor
-	func testHoveringTheBalanceGraphShowsThatDaysBalance() {
+	func testHoveringTheBalanceGraphShowsThatDaysBalance() throws {
 		let app = openChecking()
 		let graph = app.descendants(matching: .any)["register.graph"]
 		XCTAssertTrue(graph.waitForExistence(timeout: 5))
@@ -26,9 +26,23 @@ final class AccountsJourneyTests: XCTestCase {
 		graph.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5)).hover()
 		XCTAssertTrue(callout.waitForExistence(timeout: 5), "hovering the line shows the day and its balance")
 		let shown = text(callout)
-		XCTAssertNotNil(shown.range(of: #"(Oct|Nov) \d{1,2}, 2026"#, options: .regularExpression), "the day: \(shown)")
+		let day = try XCTUnwrap(shownDay(shown), "the day: \(shown)")
 		XCTAssertNotNil(shown.range(of: #"\d{1,3}(,\d{3})*\.\d{2}"#, options: .regularExpression), "the balance: \(shown)")
+		// ST-9.8 (0126a5030): All dates runs from Checking's first row, Sep 30, 2023, to the pinned Nov 15, 2026,
+		// so 30% across is near September 2024.
+		let range = try XCTUnwrap(shownDay("Jun 1, 2024"))...XCTUnwrap(shownDay("Dec 31, 2024"))
+		XCTAssertTrue(range.contains(day), "30% across the graph is near September 2024: \(shown)")
+		graph.coordinate(withNormalizedOffset: CGVector(dx: 0.05, dy: 0.5)).hover()
+		XCTAssertTrue(waitUntil { self.shownDay(self.text(callout)).map { $0 < day } ?? false }, "the callout follows the pointer to an earlier day: \(text(callout))")
 		attachScreenshot(of: app, named: "register-graph-hover")
+	}
+
+	private func shownDay(_ text: String) -> Date? {
+		guard let range = text.range(of: #"[A-Z][a-z]{2} \d{1,2}, \d{4}"#, options: .regularExpression) else { return nil }
+		let formatter = DateFormatter()
+		formatter.locale = Locale(identifier: "en_US_POSIX")
+		formatter.dateFormat = "MMM d, yyyy"
+		return formatter.date(from: String(text[range]))
 	}
 
 	@MainActor
@@ -130,10 +144,7 @@ final class AccountsJourneyTests: XCTestCase {
 		XCTAssertEqual(field.value as? String, "100.00+12.34", "typing + over the amount keeps it")
 		attachScreenshot(of: app, named: "transaction-amount-editing")
 		field.typeKey(.return, modifierFlags: [])
-		if sheet.exists {
-			sheet.buttons["transaction.save"].click()
-		}
-		XCTAssertTrue(sheet.waitForDisappearance())
+		XCTAssertTrue(sheet.waitForDisappearance(), "Return saves and closes")
 
 		row.doubleClick()
 		XCTAssertTrue(sheet.waitForExistence(timeout: 5))
@@ -158,11 +169,16 @@ final class AccountsJourneyTests: XCTestCase {
 		// Each lookup in this sheet takes about two seconds, so five seconds allowed only two tries.
 		let after = sheet.staticTexts["moveMoney.to.after"]
 		XCTAssertTrue(waitUntil(timeout: 15) { "\(after.label) \(after.value as? String ?? "")".contains("32,300.00") }, "the To account shows its balance after the move")
-		XCTAssertFalse(sheet.buttons["moveMoney.save"].isEnabled, "money leaving the budget waits for an answer")
+		let stopped = app.descendants(matching: .any)["save.stopped"]
+		XCTAssertFalse(stopped.exists)
+		sheet.buttons["moveMoney.save"].click()
+		XCTAssertTrue(stopped.waitForExistence(timeout: 10), "money leaving the budget asks what it's for")
+		XCTAssertTrue(app.text(of: stopped).contains("Choose what this money is for."))
 		sheet.radioButtons["Saving or investing"].click()
+		XCTAssertTrue(stopped.waitForNonExistence(timeout: 5))
 		sheet.popUpButtons["purpose.envelope"].click()
 		app.menuItems["Investments"].click()
-		XCTAssertTrue(sheet.buttons["moveMoney.save"].isEnabled)
+		XCTAssertTrue(waitUntil(timeout: 15) { sheet.popUpButtons["purpose.envelope"].value as? String == "Investments" && sheet.buttons["moveMoney.save"].isEnabled })
 		attachScreenshot(of: app, named: "move-money-purpose")
 		sheet.buttons["moveMoney.save"].click()
 		XCTAssertTrue(sheet.waitForDisappearance())
@@ -273,11 +289,14 @@ final class AccountsJourneyTests: XCTestCase {
 	}
 
 	@MainActor
-	func testClosingAnAccountMovesItsBalanceAndListsItAsClosed() {
+	func testClosingAnAccountMovesItsBalanceAndListsItAsClosed() throws {
 		let app = openAccounts()
 		let savings = app.descendants(matching: .any)["account.savings"]
 		XCTAssertTrue(savings.waitForExistence(timeout: 5))
-		savings.rightClick()
+		let closed = app.descendants(matching: .any)["accounts.closed"]
+		let before = closed.reveal(in: app.screen("accounts")).label
+		let count = try XCTUnwrap(before.split(separator: " ").last.flatMap { Int($0) }, before)
+		savings.reveal(in: app.screen("accounts")).rightClick()
 		app.menuItems["Close Account…"].click()
 		let sheet = app.descendants(matching: .any)["sheet.closeAccount"]
 		XCTAssertTrue(sheet.waitForExistence(timeout: 5))
@@ -285,6 +304,10 @@ final class AccountsJourneyTests: XCTestCase {
 		app.menuItems["Checking"].click()
 		sheet.buttons["closeAccount.close"].click()
 		XCTAssertTrue(sheet.waitForDisappearance())
+		XCTAssertTrue(waitUntil { !savings.exists }, "a closed account leaves the open lanes")
+		XCTAssertEqual(closed.reveal(in: app.screen("accounts")).label, "Closed, \(count + 1)")
+		closed.click()
+		XCTAssertTrue(savings.reveal(in: app.screen("accounts")).exists, "and is listed under Closed")
 		XCTAssertTrue(waitUntil { savings.label.contains("balance 0.00") }, savings.label)
 		attachScreenshot(of: app, named: "accounts-after-close")
 	}
@@ -302,9 +325,9 @@ final class AccountsJourneyTests: XCTestCase {
 		func shows(_ words: String) -> Bool {
 			sheet.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", words, words)).firstMatch.exists
 		}
-		XCTAssertTrue(shows("rows will change how they are counted:"))
+		XCTAssertTrue(shows("This changes how "))
 		XCTAssertTrue(shows("become Unreviewed transfers"))
-		XCTAssertTrue(shows("Net Profit screen, "))
+		XCTAssertFalse(shows("On Net profit for"), "Savings has nothing in October's Net profit")
 		attachScreenshot(of: app, named: "off-budget-flip-confirm")
 		XCTAssertEqual(sheet.buttons["flip.confirm"].label, "Move Off Budget")
 		sheet.buttons["flip.cancel"].click()
@@ -380,7 +403,7 @@ final class AccountsJourneyTests: XCTestCase {
 	private func openAccounts() -> XCUIApplication {
 		let app = XCUIApplication.veritas(stub: "open")
 		XCTAssertTrue(app.buttons["envelope.groceries.budgeted"].waitForExistence(timeout: 10))
-		app.typeKey("2", modifierFlags: .command)
+		app.sidebar("accounts").click()
 		XCTAssertTrue(app.screen("accounts").waitForExistence(timeout: 5))
 		return app
 	}

@@ -22,6 +22,14 @@ public final class StatementValueField {
 		latestDate = CivilDate.date(today) ?? AppClock.shared.now
 	}
 
+	/// The same field for the file read again, with what the person typed in the last one.
+	func keepingTyped(from last: StatementValueField?) -> StatementValueField {
+		guard let last, !last.isAsFiled else { return self }
+		date = last.date
+		if !last.amount.isUntouched { amount.type(last.amount.text) }
+		return self
+	}
+
 	public var label: String {
 		guard let date else { return "Value" }
 		return "Value on \(RegisterDates.full(CivilDate.text(date)))"

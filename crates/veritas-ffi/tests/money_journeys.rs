@@ -89,6 +89,7 @@ fn import(scratch: &Scratch) -> Arc<Session> {
 	let session = block_on(Session::import_actual_zip(
 		text(&zip),
 		text(&scratch.join("budget")),
+		TODAY.to_owned(),
 		CancelToken::new(),
 	))
 	.unwrap();
@@ -118,6 +119,7 @@ fn new_account(session: &Session, name: &str, kind: NewAccountKind, starting: i6
 				kind,
 				starting_balance: starting,
 				loan: None,
+				savings_rate: None,
 			},
 		},
 	);
@@ -235,6 +237,34 @@ fn by_id<'a>(dump: &'a Value, table: &str) -> BTreeMap<String, &'a Value> {
 		.iter()
 		.map(|row| (row["id"].as_str().unwrap().to_owned(), row))
 		.collect()
+}
+
+fn sketch(
+	loan: String,
+	date: String,
+	total: i64,
+	interest: i64,
+	escrow: i64,
+	fees: i64,
+) -> veritas_ffi::LoanPaymentDraft {
+	veritas_ffi::LoanPaymentDraft {
+		id: None,
+		from_account_id: String::new(),
+		loan_account_id: loan,
+		date,
+		total,
+		interest,
+		escrow,
+		fees,
+		principal_category_id: String::new(),
+		interest_category_id: None,
+		escrow_category_id: None,
+		fees_category_id: None,
+		notes: None,
+		cleared: false,
+		fund_principal: false,
+		sides: Vec::new(),
+	}
 }
 
 #[test]
@@ -386,7 +416,12 @@ fn deleting_the_loan_side_of_a_payment_deletes_the_whole_payment() {
 			transaction_id: loan_side,
 		},
 	);
-	block_on(session.export_actual_zip(text(&zip), CancelToken::new())).unwrap();
+	block_on(session.export_actual_zip(
+		text(&zip),
+		veritas_ffi::ActualExportOptions::default(),
+		CancelToken::new(),
+	))
+	.unwrap();
 	let Some(oracle) = oracle() else {
 		return;
 	};
@@ -419,9 +454,8 @@ fn refused(result: Result<Change, veritas_ffi::FfiError>) -> bool {
 
 #[test]
 fn move_money_shows_both_balances_and_asks_only_when_money_leaves_the_budget() {
-	// R-XFER-1, R-XFER-4 (off → on doesn't ask), ST-9.1 for the loan.
+	// R-XFER-1, R-XFER-4, LN-17 (off → on asks where it is from), ST-9.1 for the loan.
 	use NewAccountKind::{Checking, Investment, Loan, Savings};
-	use veritas_ffi::TransferPurpose::{Ask, None as NoAsk};
 	let scratch = Scratch::new("preview");
 	let session = import(&scratch);
 	let checking = new_account(&session, "Joint checking", Checking, 250_000);
@@ -437,21 +471,42 @@ fn move_money_shows_both_balances_and_asks_only_when_money_leaves_the_budget() {
 		(total(&session, &checking), 230_000)
 	);
 	assert_eq!((to_savings.to.now, to_savings.to.after), (10_000, 30_000));
-	assert_eq!((to_savings.purpose, to_savings.to_loan), (NoAsk, false));
+	assert_eq!(
+		(
+			to_savings.question.map(|asked| asked.incoming),
+			to_savings.to_loan
+		),
+		(None, false)
+	);
 
 	let invest = session
 		.transfer_preview(checking.clone(), brokerage.clone(), 5_000)
 		.unwrap();
-	assert_eq!((invest.purpose, invest.to_loan), (Ask, false));
+	assert_eq!(
+		(invest.question.map(|asked| asked.incoming), invest.to_loan),
+		(Some(false), false)
+	);
 	let pay_loan = session
 		.transfer_preview(checking.clone(), loan.clone(), 40_000)
 		.unwrap();
-	assert_eq!((pay_loan.purpose, pay_loan.to_loan), (Ask, true));
+	assert_eq!(
+		(
+			pay_loan.question.map(|asked| asked.incoming),
+			pay_loan.to_loan
+		),
+		(Some(false), true)
+	);
 	assert_eq!((pay_loan.to.now, pay_loan.to.after), (-980_000, -940_000));
 	let cash_out = session
 		.transfer_preview(brokerage.clone(), checking.clone(), 5_000)
 		.unwrap();
-	assert_eq!((cash_out.purpose, cash_out.to_loan), (NoAsk, false));
+	assert_eq!(
+		(
+			cash_out.question.map(|asked| asked.incoming),
+			cash_out.to_loan
+		),
+		(Some(true), false)
+	);
 
 	for amount in [0, -5] {
 		assert!(
@@ -471,7 +526,7 @@ fn move_money_shows_both_balances_and_asks_only_when_money_leaves_the_budget() {
 fn a_kind_change_is_counted_before_it_reclassifies_history() {
 	// CLS-3.3's example in cents: a -20000 transfer to an off-budget account
 	// and a -5000 purchase, both in one expense category, set to savings:
-	// "2 rows will change". CLS-4.1: kindTarget, then createKindCategory.
+	// "2 entries change". CLS-4.1: kindTarget, then createKindCategory.
 	use NewAccountKind::{Checking, Investment};
 	use veritas_ffi::{CategoryKind, KindTarget};
 	let scratch = Scratch::new("kinds");
@@ -612,7 +667,11 @@ fn rates_read_as_basis_points() {
 		0
 	);
 	assert!(evaluate_rate("-1".to_owned(), NumberStyle::CommaDot).is_err());
-	assert!(evaluate_rate("lots".to_owned(), NumberStyle::CommaDot).is_err());
+	let unread = evaluate_rate("lots".to_owned(), NumberStyle::CommaDot).unwrap_err();
+	assert_eq!(
+		unread.to_string(),
+		"We can't read that as a rate. Enter a percent, such as 6.25."
+	);
 }
 
 fn terms(
@@ -622,7 +681,7 @@ fn terms(
 	lender: Option<&str>,
 ) -> veritas_ffi::LoanTerms {
 	veritas_ffi::LoanTerms {
-		rate_bps: rate,
+		rate_e8: rate,
 		payment,
 		payment_day: day,
 		lender: lender.map(str::to_owned),
@@ -638,6 +697,7 @@ fn new_loan(session: &Session, name: &str, owed: i64, loan: veritas_ffi::LoanTer
 				kind: NewAccountKind::Loan,
 				starting_balance: owed,
 				loan: Some(loan),
+				savings_rate: None,
 			},
 		},
 	);
@@ -654,12 +714,17 @@ fn a_loan_keeps_its_terms_and_only_loans_have_them() {
 		&session,
 		"Car loan",
 		980_000,
-		terms(Some(980), Some(40_000), Some(15), Some(" Credit union ")),
+		terms(
+			Some(9_800_000),
+			Some(40_000),
+			Some(15),
+			Some(" Credit union "),
+		),
 	);
 	assert_eq!(
 		session.loan_terms(loan.clone()).unwrap(),
 		Some(terms(
-			Some(980),
+			Some(9_800_000),
 			Some(40_000),
 			Some(15),
 			Some("Credit union")
@@ -668,7 +733,7 @@ fn a_loan_keeps_its_terms_and_only_loans_have_them() {
 	assert_eq!(session.loan_terms(checking.clone()).unwrap(), None);
 	assert_eq!(
 		session
-			.overview()
+			.overview(TODAY.to_owned())
 			.unwrap()
 			.groups
 			.iter()
@@ -685,12 +750,12 @@ fn a_loan_keeps_its_terms_and_only_loans_have_them() {
 		&session,
 		Command::SetLoanTerms {
 			account_id: loan.clone(),
-			terms: terms(Some(925), None, Some(1), Some("Credit union")),
+			terms: terms(Some(9_250_000), None, Some(1), Some("Credit union")),
 		},
 	);
 	assert_eq!(
 		session.loan_terms(loan.clone()).unwrap(),
-		Some(terms(Some(925), None, Some(1), Some("Credit union"))),
+		Some(terms(Some(9_250_000), None, Some(1), Some("Credit union"))),
 		"a nil field clears it"
 	);
 	session.undo().unwrap();
@@ -701,7 +766,7 @@ fn a_loan_keeps_its_terms_and_only_loans_have_them() {
 
 	assert!(refused(session.perform(Command::SetLoanTerms {
 		account_id: checking.clone(),
-		terms: terms(Some(980), None, None, None),
+		terms: terms(Some(9_800_000), None, None, None),
 	})));
 	for bad in [
 		terms(Some(-1), None, None, None),
@@ -719,7 +784,8 @@ fn a_loan_keeps_its_terms_and_only_loans_have_them() {
 			name: "Not a loan".to_owned(),
 			kind: NewAccountKind::Checking,
 			starting_balance: 0,
-			loan: Some(terms(Some(980), None, None, None)),
+			loan: Some(terms(Some(9_800_000), None, None, None)),
+			savings_rate: None,
 		},
 	})));
 }
@@ -748,7 +814,7 @@ fn loan_setup(label: &str, owed: i64) -> LoanSetup {
 		&session,
 		"Car loan",
 		owed,
-		terms(Some(980), Some(40_000), Some(3), Some("Credit union")),
+		terms(Some(9_800_000), Some(40_000), Some(3), Some("Credit union")),
 	);
 	let principal = created(
 		&perform(
@@ -795,6 +861,7 @@ fn payment(
 		notes: None,
 		cleared: true,
 		fund_principal: false,
+		sides: Vec::new(),
 	}
 }
 
@@ -806,7 +873,14 @@ fn the_wizard_previews_the_split_and_refuses_a_payment_below_its_interest() {
 	let session = &setup.session;
 	let preview = |date: &str, total, interest| {
 		session
-			.loan_payment_preview(setup.loan.clone(), date.to_owned(), total, interest, 0, 0)
+			.loan_payment_preview(sketch(
+				setup.loan.clone(),
+				date.to_owned(),
+				total,
+				interest,
+				0,
+				0,
+			))
 			.unwrap()
 	};
 	let l1 = preview("2026-11-20", 40_000, 8_000);
@@ -815,10 +889,10 @@ fn the_wizard_previews_the_split_and_refuses_a_payment_below_its_interest() {
 			l1.principal,
 			l1.outstanding,
 			l1.estimate,
-			l1.rate_bps,
+			l1.rate_e8,
 			l1.problem
 		),
-		(32_000, 980_000, Some(8_003), Some(980), None)
+		(32_000, 980_000, Some(8_003), Some(9_800_000), None)
 	);
 	assert_eq!(
 		preview("2026-11-20", 5_000, 8_000).problem,
@@ -852,26 +926,26 @@ fn the_wizard_previews_the_split_and_refuses_a_payment_below_its_interest() {
 	);
 	assert!(
 		session
-			.loan_payment_preview(
+			.loan_payment_preview(sketch(
 				setup.loan.clone(),
 				"2026-11-20".to_owned(),
 				40_000,
 				-1,
 				0,
 				0
-			)
+			))
 			.is_err()
 	);
 	assert!(
 		session
-			.loan_payment_preview(
+			.loan_payment_preview(sketch(
 				setup.checking.clone(),
 				"2026-11-20".to_owned(),
 				40_000,
 				0,
 				0,
 				0
-			)
+			))
 			.is_err(),
 		"checking isn't a loan"
 	);
@@ -940,14 +1014,14 @@ fn a_recorded_payment_is_the_split_actual_reads_and_prefills_the_next_one() {
 		}
 	);
 	let hint = session
-		.loan_payment_preview(
+		.loan_payment_preview(sketch(
 			setup.loan.clone(),
 			"2026-12-03".to_owned(),
 			40_000,
 			8_000,
 			0,
 			0,
-		)
+		))
 		.unwrap();
 	assert_eq!(hint.estimate, Some(7_742));
 
@@ -994,7 +1068,12 @@ fn a_recorded_payment_is_the_split_actual_reads_and_prefills_the_next_one() {
 	assert_eq!(total(session, &setup.loan), -980_000 + 60_000 + 32_000);
 
 	let zip = setup._scratch.join("payments.zip");
-	block_on(session.export_actual_zip(text(&zip), CancelToken::new())).unwrap();
+	block_on(session.export_actual_zip(
+		text(&zip),
+		veritas_ffi::ActualExportOptions::default(),
+		CancelToken::new(),
+	))
+	.unwrap();
 	if let Some(oracle) = oracle() {
 		let actual = actual_reads(&oracle, &zip);
 		let transactions = by_id(&actual, "transactions");
@@ -1061,14 +1140,14 @@ fn a_recorded_payment_is_the_split_actual_reads_and_prefills_the_next_one() {
 	);
 	let hint = capped
 		.session
-		.loan_payment_preview(
+		.loan_payment_preview(sketch(
 			capped.loan.clone(),
 			"2026-12-01".to_owned(),
 			20_000,
 			0,
 			0,
 			0,
-		)
+		))
 		.unwrap()
 		.estimate;
 	assert_eq!(
@@ -1231,7 +1310,12 @@ fn the_next_payment_prefills_only_the_parts_the_wizard_recorded() {
 	);
 
 	let zip = setup._scratch.join("parts.zip");
-	block_on(session.export_actual_zip(text(&zip), CancelToken::new())).unwrap();
+	block_on(session.export_actual_zip(
+		text(&zip),
+		veritas_ffi::ActualExportOptions::default(),
+		CancelToken::new(),
+	))
+	.unwrap();
 	let Some(oracle) = oracle() else {
 		return;
 	};
@@ -1268,6 +1352,7 @@ fn the_next_payment_prefills_only_the_parts_the_wizard_recorded() {
 	let reopened = block_on(Session::import_actual_zip(
 		text(&deleted),
 		text(&after_delete.join("budget")),
+		TODAY.to_owned(),
 		CancelToken::new(),
 	))
 	.unwrap();
@@ -1308,6 +1393,7 @@ fn the_next_payment_prefills_only_the_parts_the_wizard_recorded() {
 	let opened = block_on(Session::import_actual_zip(
 		text(&made),
 		text(&in_actual.join("budget")),
+		TODAY.to_owned(),
 		CancelToken::new(),
 	))
 	.unwrap();
@@ -1436,6 +1522,7 @@ fn reimported(zip: &Path, label: &str) -> (Scratch, Arc<Session>) {
 	let session = block_on(Session::import_actual_zip(
 		text(zip),
 		text(&scratch.join("budget")),
+		TODAY.to_owned(),
 		CancelToken::new(),
 	))
 	.unwrap();
@@ -1455,7 +1542,12 @@ fn a_mapped_line_fixed_in_actual_prefills_its_new_amount_and_envelope_and_the_ma
 	first.escrow_category_id = Some(setup.escrow.clone());
 	perform(session, Command::RecordLoanPayment { payment: first });
 	let zip = setup._scratch.join("before.zip");
-	block_on(session.export_actual_zip(text(&zip), CancelToken::new())).unwrap();
+	block_on(session.export_actual_zip(
+		text(&zip),
+		veritas_ffi::ActualExportOptions::default(),
+		CancelToken::new(),
+	))
+	.unwrap();
 	let Some(oracle) = oracle() else {
 		return;
 	};
@@ -1607,6 +1699,7 @@ fn a_payment_with_no_interest_never_prefills_its_escrow_as_interest() {
 				.join("../../fixtures/synthetic/all-features.zip"),
 		),
 		text(&scratch.join("budget")),
+		TODAY.to_owned(),
 		CancelToken::new(),
 	))
 	.unwrap();
@@ -1641,6 +1734,7 @@ fn a_payment_with_no_interest_never_prefills_its_escrow_as_interest() {
 				notes: None,
 				cleared: true,
 				fund_principal: false,
+				sides: Vec::new(),
 			},
 		},
 	);
@@ -1721,11 +1815,11 @@ fn a_principal_only_payment_made_in_actual_prefills_its_principal() {
 	// the total with interest blank and escrow 0, not the loan's usual 40000.
 	let setup = loan_setup("principal-only-actual", 980_000);
 	let zip = setup._scratch.join("base.zip");
-	block_on(
-		setup
-			.session
-			.export_actual_zip(text(&zip), CancelToken::new()),
-	)
+	block_on(setup.session.export_actual_zip(
+		text(&zip),
+		veritas_ffi::ActualExportOptions::default(),
+		CancelToken::new(),
+	))
 	.unwrap();
 	let Some(oracle) = oracle() else {
 		return;

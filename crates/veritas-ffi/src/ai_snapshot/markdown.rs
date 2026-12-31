@@ -107,6 +107,61 @@ fn month_label(month: &str, partial: bool) -> String {
 	}
 }
 
+/// The interest of the listed accounts that keep track of it.
+fn interest_table(out: &mut String, snapshot: &Snapshot, shown: Shown) {
+	let mut rows = Vec::new();
+	for account in &snapshot.accounts {
+		let Some(interest) = &account.interest else {
+			continue;
+		};
+		let rate = interest
+			.rate
+			.as_ref()
+			.map(|(rate, basis)| format!("{rate}% {}", basis.to_uppercase()));
+		let home = match (interest.posting, interest.paying) {
+			(Some(posting), _) => posting,
+			(None, Some(true)) => "paying",
+			(None, _) => "added to the loan",
+		};
+		let mut cells = vec![
+			cell(&account.name),
+			account.id.clone(),
+			rate.unwrap_or_default(),
+			home.to_owned(),
+		];
+		let waiting = interest.waiting.iter().map(|(date, amount)| {
+			if shown.percent() {
+				date.clone()
+			} else {
+				format!("{date}: {}", shown.amount(*amount))
+			}
+		});
+		cells.push(waiting.collect::<Vec<_>>().join(", "));
+		if !shown.percent() {
+			let unpaid = interest.unpaid.map(|unpaid| shown.amount(unpaid));
+			cells.push(unpaid.unwrap_or_default());
+		}
+		rows.push(cells);
+	}
+	if rows.is_empty() {
+		return;
+	}
+	let _ = writeln!(out, "### Interest\n");
+	let mut headers = vec!["Account", "Id", "Rate", "Interest", "Waiting (estimate)"];
+	if !shown.percent() {
+		headers.push("Unpaid (estimate)");
+	}
+	table(out, &headers, rows);
+}
+
+fn flag_words(flags: &[&str], estimate: bool) -> String {
+	let mut words = flags.to_vec();
+	if estimate {
+		words.push("estimate");
+	}
+	words.join(" ")
+}
+
 fn bill_rows(bills: &[Bill], shown: Shown) -> impl Iterator<Item = Vec<String>> + '_ {
 	bills.iter().map(move |bill| {
 		let mut cells = vec![
@@ -127,6 +182,7 @@ fn bill_rows(bills: &[Bill], shown: Shown) -> impl Iterator<Item = Vec<String>> 
 		cells.extend([
 			bill.amount_kind.unwrap_or_default().to_owned(),
 			bill.direction.to_owned(),
+			bill.filed_as.to_owned(),
 			if bill.auto_post { "yes" } else { "no" }.to_owned(),
 			counterpart(&bill.transfers_to),
 			bill.transfers_to
@@ -140,11 +196,18 @@ fn bill_rows(bills: &[Bill], shown: Shown) -> impl Iterator<Item = Vec<String>> 
 }
 
 fn bill_headers(shown: Shown) -> Vec<&'static str> {
-	let mut headers = vec!["Date", "Missed", "Bill", "Payee", "Account"];
+	let mut headers = vec!["Date", "Missed", "Name", "Payee", "Account"];
 	if !shown.percent() {
 		headers.push("Amount");
 	}
-	headers.extend(["Amount kind", "Direction", "Auto-post", "Pays into", "Type"]);
+	headers.extend([
+		"Amount kind",
+		"Direction",
+		"Filed as",
+		"Auto-post",
+		"Pays into",
+		"Type",
+	]);
 	headers
 }
 
@@ -181,6 +244,10 @@ pub(super) fn render(snapshot: &Snapshot) -> Result<String, CoreError> {
 		.accounts
 		.iter()
 		.any(|account| account.value_updated_on.is_some());
+	let cards = snapshot
+		.accounts
+		.iter()
+		.any(|account| account.card_kind.is_some());
 	let mut accounts = Vec::new();
 	for account in &snapshot.accounts {
 		let base = if account.balance.is_negative() {
@@ -204,10 +271,19 @@ pub(super) fn render(snapshot: &Snapshot) -> Result<String, CoreError> {
 				.into_iter()
 				.for_each(|cells| cells.push(optional(&account.value_updated_on)));
 		}
+		if cards {
+			accounts
+				.last_mut()
+				.into_iter()
+				.for_each(|cells| cells.push(account.card_kind.unwrap_or_default().to_owned()));
+		}
 	}
 	let mut headers = vec!["Account", "Id", "Type", "Label", "Balance"];
 	if dated {
 		headers.push("Value updated");
+	}
+	if cards {
+		headers.push("Card kind");
 	}
 	table(&mut out, &headers, accounts);
 	if !percent {
@@ -219,6 +295,7 @@ pub(super) fn render(snapshot: &Snapshot) -> Result<String, CoreError> {
 		figure(shown, totals.liabilities, totals.assets)?,
 		figure(shown, totals.net_worth, totals.assets)?,
 	);
+	interest_table(&mut out, snapshot, shown);
 
 	for month in &snapshot.months {
 		let base = month.budget_income;
@@ -385,27 +462,37 @@ pub(super) fn render(snapshot: &Snapshot) -> Result<String, CoreError> {
 		}),
 	);
 
-	let _ = writeln!(out, "## Missed (dated before today, not paid)\n");
+	let _ = writeln!(out, "## Missed (dated before today, nothing recorded)\n");
 	table(
 		&mut out,
 		&bill_headers(shown),
 		bill_rows(&snapshot.missed_bills, shown),
 	);
-	let _ = writeln!(out, "## Bills, next 60 days\n");
+	let _ = writeln!(
+		out,
+		"## Bills, paychecks and scheduled transactions, next 60 days\n"
+	);
 	table(
 		&mut out,
 		&bill_headers(shown),
 		bill_rows(&snapshot.bills, shown),
 	);
 
-	let _ = writeln!(out, "## Net Profit, last 6 months\n");
+	let _ = writeln!(out, "## Net profit, last 6 months\n");
 	let mut profit_headers = vec!["Month"];
 	if !percent {
 		profit_headers.push("Income");
 	}
+	let adds_interest = snapshot
+		.net_profit
+		.iter()
+		.any(|month| month.interest_added != Money::ZERO);
+	profit_headers.push("Expenses");
+	if adds_interest {
+		profit_headers.push("Interest added to loans (in Expenses, no money moved)");
+	}
 	profit_headers.extend([
-		"Expenses",
-		"Net Profit",
+		"Net profit",
 		"Debt paydown (not spending)",
 		"Savings (not spending)",
 		"Net cash flow",
@@ -418,8 +505,11 @@ pub(super) fn render(snapshot: &Snapshot) -> Result<String, CoreError> {
 		if !percent {
 			cells.push(shown.amount(base));
 		}
+		cells.push(figure(shown, month.expenses, base)?);
+		if adds_interest {
+			cells.push(figure(shown, month.interest_added, base)?);
+		}
 		for money in [
-			month.expenses,
 			month.net_profit,
 			month.debt_paydown,
 			month.savings,
@@ -482,7 +572,7 @@ fn transaction_table(out: &mut String, transactions: &Transactions, shown: Shown
 			optional(&transaction.category),
 			transaction.kind.unwrap_or_default().to_owned(),
 			transaction.leg.unwrap_or_default().to_owned(),
-			transaction.flags.join(" "),
+			flag_words(&transaction.flags, transaction.estimate),
 			transaction.adjustment.unwrap_or_default().to_owned(),
 			counterpart(&transaction.transfer_to),
 			optional(&transaction.notes),
@@ -505,7 +595,7 @@ fn transaction_table(out: &mut String, transactions: &Transactions, shown: Shown
 				optional(&line.category),
 				line.kind.unwrap_or_default().to_owned(),
 				line.leg.unwrap_or_default().to_owned(),
-				line.flags.join(" "),
+				flag_words(&line.flags, line.estimate),
 				String::new(),
 				counterpart(&line.transfer_to),
 				optional(&line.notes),

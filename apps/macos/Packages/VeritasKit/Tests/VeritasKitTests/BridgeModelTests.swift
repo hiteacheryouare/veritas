@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 import VeritasCore
+import VeritasTestSupport
 @testable import VeritasKit
 
 final class BridgeFakeSession: BudgetSession, @unchecked Sendable {
@@ -17,7 +18,7 @@ final class BridgeFakeSession: BudgetSession, @unchecked Sendable {
 	func undo() async throws {}
 	func redo() async throws {}
 	func maintain() async throws {}
-	func exportActualZip(to destination: URL) async throws -> [AuditFinding] { [] }
+	func exportActualZip(to destination: URL, options: ActualExportOptions) async throws -> [AuditFinding] { [] }
 	func observeChanges(_ changed: @escaping @Sendable () -> Void) async throws {}
 	func close() async {}
 
@@ -41,8 +42,9 @@ final class BridgeFakeSession: BudgetSession, @unchecked Sendable {
 @Suite(.timeLimit(.minutes(5)))
 struct BridgeModelTests {
 	let session = BridgeFakeSession()
-	let root = URL.temporaryDirectory.appending(path: "veritas-bridge-\(UUID().uuidString)", directoryHint: .isDirectory).appending(path: "bridge", directoryHint: .isDirectory)
-	let defaults = UserDefaults(suiteName: "veritas-bridge-tests-\(UUID().uuidString)")!
+	let scratch = TestFolder("bridge")
+	var root: URL { scratch.url.appending(path: "bridge", directoryHint: .isDirectory) }
+	let defaults = UserDefaults(suiteName: TestDefaults.suite("veritas-bridge-tests"))!
 
 	func model(_ session: (any BudgetSession)? = nil, root: URL? = nil, isWritable: @escaping @MainActor () -> Bool = { true }) -> BridgeModel {
 		BridgeModel(session: session ?? self.session, root: root ?? self.root, defaults: defaults, debounce: .milliseconds(60), inboxPoll: .milliseconds(40), isWritable: isWritable)
@@ -346,6 +348,25 @@ struct BridgeModelTests {
 		#expect(model.unavailableReason != nil)
 	}
 
+	@Test func aReadOnlyBudgetSaysWhyBeforeAnyoneIsAskedAndCanStillBeTurnedOff() async {
+		var writable = false
+		let model = model(isWritable: { writable })
+		await model.start()
+		#expect(!model.canTurnOn)
+		#expect(model.unavailableReason == BridgeModel.readOnlyProblem)
+
+		writable = true
+		#expect(model.canTurnOn)
+		#expect(model.unavailableReason == nil)
+		await model.turnOn()
+		#expect(model.isOn)
+
+		writable = false
+		#expect(model.unavailableReason == nil, "access that is on says what is wrong in its own problem line")
+		await model.turnOff()
+		#expect(!model.isOn)
+	}
+
 	@Test func aFailedWriteIsOneQuietLine() async {
 		session.writeFailure = FfiError.Io(message: "The disk is full.")
 		let model = model()
@@ -364,7 +385,7 @@ struct RealCoreBridgeTests {
 	@Test func anAiAppsProposalComesInThroughTheInboxAndTurningOffRemovesTheFolder() async throws {
 		try await RealBudget.with { budget in
 			let root = budget.budgets.appending(path: "bridge", directoryHint: .isDirectory)
-			let defaults = UserDefaults(suiteName: "veritas-bridge-real-\(UUID().uuidString)")!
+			let defaults = UserDefaults(suiteName: TestDefaults.suite("veritas-bridge-real"))!
 			let session = try #require(budget.workspace.session)
 			let model = BridgeModel(session: session, root: root, defaults: defaults, debounce: .milliseconds(60), inboxPoll: .milliseconds(40))
 			await model.start()
@@ -389,7 +410,7 @@ struct RealCoreBridgeTests {
 @MainActor
 struct BridgeInASecondWindowTests {
 	let root = URL.temporaryDirectory.appending(path: "veritas-bridge-second-\(UUID().uuidString)", directoryHint: .isDirectory).appending(path: "bridge", directoryHint: .isDirectory)
-	let defaults = UserDefaults(suiteName: "veritas-bridge-second-\(UUID().uuidString)")!
+	let defaults = UserDefaults(suiteName: TestDefaults.suite("veritas-bridge-second"))!
 
 	@Test func aWindowOpenedReadOnlyDoesNotRunTheBridge() async throws {
 		defer { try? FileManager.default.removeItem(at: root.deletingLastPathComponent()) }
@@ -425,13 +446,13 @@ struct BridgeInASecondWindowTests {
 		let workspace = WorkspaceModel(library: SharedBudgetLibrary(session: session), format: MoneyFormat(), bridgeRoot: root, bridgeDefaults: defaults)
 		await workspace.reopen(document: URL(filePath: "/tmp/budget"))
 		let bridge = try #require(workspace.bridge)
-		for _ in 0..<100 where !bridge.isEngaged { try? await Task.sleep(for: .milliseconds(10)) }
+		await eventually { bridge.isEngaged }
 		#expect(bridge.isEngaged)
 
 		session.readOnly = .openElsewhere
 		await workspace.refresh()
 		#expect(workspace.readOnly == .openElsewhere)
-		for _ in 0..<100 where bridge.isEngaged { try? await Task.sleep(for: .milliseconds(10)) }
+		await eventually { !bridge.isEngaged && bridge.problem != nil }
 		#expect(!bridge.isEngaged)
 		#expect(bridge.problem == "AI apps can't use this budget while it's read-only.")
 		#expect(
@@ -448,7 +469,7 @@ struct BridgeInASecondWindowTests {
 
 		session.readOnly = nil
 		await workspace.refresh()
-		for _ in 0..<200 where session.ingests == 0 { try? await Task.sleep(for: .milliseconds(10)) }
+		await eventually { session.ingests > 0 }
 		#expect(bridge.isEngaged)
 		#expect(session.ingests > 0)
 		#expect(workspace.readOnlyNotice == nil)
@@ -465,7 +486,6 @@ final class SharedBudgetLibrary: BudgetLibrary, @unchecked Sendable {
 
 	func newBudgetDirectory() -> URL { URL(filePath: "/tmp/budgets/new") }
 	func open(document: URL) async throws -> any BudgetSession { session }
-	func importActualZip(_ zip: URL, saveAs document: URL) async throws -> any BudgetSession { session }
 	func createBudget(_ budget: NewBudget, saveAs document: URL) async throws -> any BudgetSession { session }
 	func currencies() async throws -> [CurrencyOption] { FakeAmounts.currencies }
 	func evaluateAmount(_ text: String, style: NumberStyle) async throws -> Int64 { try FakeAmounts.evaluate(text) }

@@ -90,6 +90,7 @@ fn import(scratch: &Scratch) -> Arc<Session> {
 	let session = block_on(Session::import_actual_zip(
 		zip.display().to_string(),
 		scratch.0.join("budget").display().to_string(),
+		TODAY.to_owned(),
 		CancelToken::new(),
 	))
 	.unwrap();
@@ -530,7 +531,7 @@ fn a_proposal_goes_through_the_inbox_and_its_state_comes_back() {
 	assert_eq!(checks, ["ok", "refused", "needsPick"]);
 	assert_eq!(
 		sent["changes"][1]["message"],
-		"This Veritas can't make a \"account.close\" change."
+		"We can't make this kind of change (account.close)."
 	);
 
 	let waiting = helper.answer("proposal_status", json!({ "proposalId": id }));
@@ -619,7 +620,7 @@ fn hostile_and_misdirected_proposals_are_refused_before_the_inbox() {
 				{ "id": "g1", "op": "goal.create", "name": "Trip", "target": "1.00", "reason": "r" }
 			])) })
 		),
-		"This suggestion was made for a different budget."
+		"These suggestions were made for a different budget."
 	);
 	let big = "x".repeat(300 * 1024);
 	let refused = helper.refusal(
@@ -672,7 +673,7 @@ fn hostile_and_misdirected_proposals_are_refused_before_the_inbox() {
 				{ "id": "g1", "op": "goal.create", "name": "One more", "target": "1.00", "reason": "r" }
 			])) })
 		),
-		"20 suggestions from other AI apps are already waiting. Ask the person to review or remove some in Veritas first."
+		"20 sets of suggestions from AI apps are already waiting, which is as many as we hold. Ask the person to approve or dismiss some in Veritas, then send this one again."
 	);
 	assert_eq!(files(), 20);
 }
@@ -713,7 +714,7 @@ fn the_helper_refuses_to_start_without_a_bridge() {
 	assert!(!ok);
 	assert_eq!(
 		stderr.trim(),
-		"The bridge for budget not-a-budget-here is off. Turn it on in Veritas › Magic Money › Connect."
+		"AI apps can't read budget not-a-budget-here because access is off. To turn it on, open that budget in Veritas and go to Magic Money."
 	);
 	let (ok, stderr) = run(&["--budget", "../etc", "--root", &root]);
 	assert!(!ok);
@@ -954,7 +955,7 @@ fn percentages_only_say_so_and_never_claim_amounts() {
 		if tool == "bills" {
 			assert_eq!(
 				notices[3],
-				"Missed means dated before today and not paid. Due means dated today. Upcoming means dated after today."
+				"Missed means dated before today with no payment or deposit recorded. Due means dated today. Upcoming means dated after today."
 			);
 		}
 	}
@@ -1081,6 +1082,110 @@ fn a_left_out_transaction_list_says_so_instead_of_answering_no_rows() {
 	);
 }
 
+/// SNAP-0.10.1: `accounts` says what a rate and its estimates mean (X-16),
+/// and `transactions` that a figure is ours (X-17).
+#[test]
+fn interest_is_explained_where_its_figures_are() {
+	use veritas_ffi::{
+		Command, InterestArrives, InterestBasis, InterestCommand, InterestCompounds,
+		InterestPosting, InterestRateDraft, SavingsInterest,
+	};
+	let budget = Budget::with("interest", ai_snapshot_defaults());
+	let created = |command: Command, kind: veritas_ffi::EntityKind| {
+		let change = budget.session.perform(command).unwrap();
+		let found = change.entities.iter().find(|entity| entity.kind == kind);
+		found.and_then(|entity| entity.id.clone()).unwrap()
+	};
+	let savings = created(
+		Command::CreateAccount {
+			account: veritas_ffi::NewAccount {
+				name: "HYS".to_owned(),
+				kind: veritas_ffi::NewAccountKind::Investment,
+				starting_balance: 0,
+				loan: None,
+				savings_rate: None,
+			},
+		},
+		veritas_ffi::EntityKind::Account,
+	);
+	created(
+		Command::AddTransaction {
+			transaction: veritas_ffi::TransactionDraft {
+				id: None,
+				account_id: savings.clone(),
+				date: "2026-09-30".to_owned(),
+				amount: 1_000_000,
+				payee_id: None,
+				payee_name: Some("Somebody".to_owned()),
+				category_id: None,
+				notes: None,
+				cleared: true,
+				splits: Vec::new(),
+			},
+		},
+		veritas_ffi::EntityKind::Transaction,
+	);
+	let saved = budget
+		.session
+		.perform(Command::Interest {
+			command: InterestCommand::SaveSavings {
+				account_id: savings.clone(),
+				interest: SavingsInterest {
+					is_on: true,
+					posting: InterestPosting::AddIt,
+					arrives: InterestArrives::EveryMonth,
+					compounds: InterestCompounds::EveryDay,
+					last_arrived: Some("2026-09-30".to_owned()),
+					category_id: None,
+					rate: Some(InterestRateDraft {
+						from: None,
+						rate_e8: 4_400_000,
+						basis: InterestBasis::Apy,
+						forgives_unpaid: false,
+					}),
+				},
+			},
+			today: TODAY.to_owned(),
+			shown: None,
+			previewed: None,
+		})
+		.unwrap();
+	assert_eq!(saved.interest_added.unwrap().entries, 1);
+	let daily = budget.session.maintain(TODAY.to_owned()).unwrap();
+	assert_eq!(daily.interest_added, None, "saving added all of it");
+	budget.write(ai_snapshot_defaults());
+
+	let mut helper = budget.helper();
+	Helper::modern()(&mut helper);
+	for (tool, _, notices) in notices_by_tool(&mut helper) {
+		let says = |start: &str| notices.iter().any(|line| line.starts_with(start));
+		assert_eq!(
+			says("An account with interest shows its rate"),
+			tool == "accounts",
+			"{tool}: {notices:?}"
+		);
+		assert_eq!(
+			says("A row or line with estimate true"),
+			tool == "transactions",
+			"{tool}: {notices:?}"
+		);
+	}
+	let accounts = helper.answer("accounts", json!({}));
+	let accounts = accounts["accounts"].as_array().unwrap();
+	let listed = accounts
+		.iter()
+		.find(|account| account["id"] == savings.as_str())
+		.unwrap();
+	assert_eq!(listed["interest"]["rate"], "4.40");
+	let rows = helper.answer("transactions", json!({ "accountId": savings, "limit": 10 }));
+	let rows = rows["rows"].as_array().unwrap();
+	let added = rows.iter().find(|row| row["date"] == "2026-10-31").unwrap();
+	assert_eq!(
+		(&added["amount"], &added["estimate"]),
+		(&json!("36.64"), &json!(true))
+	);
+}
+
 /// SNAP-0.10.1: `accounts` says a stated value is not live (X-14), and
 /// `transactions` says what a value-update row is (X-15).
 #[test]
@@ -1110,6 +1215,7 @@ fn a_stated_value_is_explained_where_its_figures_are() {
 				kind: veritas_ffi::NewAccountKind::Investment,
 				starting_balance: 0,
 				loan: None,
+				savings_rate: None,
 			},
 		},
 		veritas_ffi::EntityKind::Account,

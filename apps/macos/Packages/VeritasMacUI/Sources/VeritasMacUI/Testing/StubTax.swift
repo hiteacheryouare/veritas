@@ -10,7 +10,7 @@ enum StubTax {
 		switch year {
 		case 2026: y2026
 		case 2025: y2025
-		default: TaxSummary(year: year, buckets: [], detail: [], conflicts: 0, summaryCsv: summaryHeader, detailCsv: detailHeader)
+		default: TaxSummary(year: year, buckets: [], detail: [], conflicts: 0, waitingInterest: [], offBudgetInterest: [], paidAddedInterest: false, summaryCsv: summaryHeader, detailCsv: detailHeader)
 		}
 	}
 
@@ -51,7 +51,7 @@ enum StubTax {
 			row("tax-salary-30", "2026-10-30", .w2Income, 312_500, 312_500, "Salary")
 		],
 		conflicts: 1,
-		summaryCsv: summaryHeader + """
+		waitingInterest: [], offBudgetInterest: [], paidAddedInterest: false, summaryCsv: summaryHeader + """
 			2026,business_expense,outflow,-1500,-15.00,1
 			2026,charitable,outflow,13000,130.00,3
 			2026,hsa,outflow,40000,400.00,2
@@ -61,18 +61,18 @@ enum StubTax {
 
 			""",
 		detailCsv: detailHeader + """
-			2026,business_expense,category,2026-04-03,Visa Card,Office Depot,Supplies,,1500,-1500,Returned toner,tax-supplies-refund,
-			2026,charitable,category,2026-03-14,Checking,Red Cross,Donations,,-10000,10000,,tax-donation-march,
+			2026,business_expense,category,2026-04-03,Credit card,Inkwell Supply,Supplies,,1500,-1500,Returned toner,tax-supplies-refund,
+			2026,charitable,category,2026-03-14,Checking,Riverside Shelter,Donations,,-10000,10000,,tax-donation-march,
 			2026,charitable,category,2026-06-02,Checking,Food Bank,Donations,,-5000,5000,,tax-donation-june,
-			2026,charitable,category,2026-09-20,Checking,Red Cross,Donations,,2000,-2000,Duplicate gift refunded,tax-donation-refund,
-			2026,conflict,tag,2026-05-22,Visa Card,Campus Optical,Shopping,,-2500,,"Glasses, for class #medical #education",tax-glasses,
+			2026,charitable,category,2026-09-20,Checking,Riverside Shelter,Donations,,2000,-2000,Duplicate gift refunded,tax-donation-refund,
+			2026,conflict,tag,2026-05-22,Credit card,Campus Optical,Shopping,,-2500,,"Glasses, for class #medical #education",tax-glasses,
 			2026,hsa,tag,2026-01-15,Checking,HSA,Health savings,,-20000,20000,#hsa,tax-hsa-january,
 			2026,hsa,tag,2026-07-15,Checking,HSA,Health savings,,-20000,20000,#hsa,tax-hsa-july,
-			2026,interest_income,category,2026-03-31,Savings,First Bank,Interest,,1240,1240,,tax-interest-march,
-			2026,interest_income,category,2026-06-30,Savings,First Bank,Interest,,1270,1270,,tax-interest-june,
-			2026,interest_income,category,2026-09-30,Savings,First Bank,Interest,,1300,1300,,tax-interest-september,
-			2026,medical,category,2026-02-11,Visa Card,Dr. Patel,Medical,,-4500,4500,,tax-doctor,
-			2026,medical,tag,2026-08-08,Visa Card,Corner Pharmacy,Groceries,,-2300,2300,Prescription #medical,tax-pharmacy,
+			2026,interest_income,category,2026-03-31,Savings,Lakeshore Savings,Interest,,1240,1240,,tax-interest-march,
+			2026,interest_income,category,2026-06-30,Savings,Lakeshore Savings,Interest,,1270,1270,,tax-interest-june,
+			2026,interest_income,category,2026-09-30,Savings,Lakeshore Savings,Interest,,1300,1300,,tax-interest-september,
+			2026,medical,category,2026-02-11,Credit card,Dr. Patel,Medical,,-4500,4500,,tax-doctor,
+			2026,medical,tag,2026-08-08,Credit card,Corner Pharmacy,Groceries,,-2300,2300,Prescription #medical,tax-pharmacy,
 			2026,w2_income,category,2026-10-15,Checking,Acme Corp,Salary,,312500,312500,,tax-salary-15,
 			2026,w2_income,category,2026-10-30,Checking,Acme Corp,Salary,,312500,312500,,tax-salary-30,
 
@@ -92,16 +92,16 @@ enum StubTax {
 			row("tax-interest-december-2025", "2025-12-31", .interestIncome, 1_210, 1_210, "Interest")
 		],
 		conflicts: 0,
-		summaryCsv: summaryHeader + """
+		waitingInterest: [], offBudgetInterest: [], paidAddedInterest: false, summaryCsv: summaryHeader + """
 			2025,charitable,outflow,10000,100.00,2
 			2025,interest_income,inflow,2390,23.90,2
 
 			""",
 		detailCsv: detailHeader + """
 			2025,charitable,category,2025-11-28,Checking,Food Bank,Donations,,-7500,7500,,tax-donation-november-2025,
-			2025,charitable,category,2025-12-20,Checking,Red Cross,Donations,,-2500,2500,,tax-donation-december-2025,
-			2025,interest_income,category,2025-09-30,Savings,First Bank,Interest,,1180,1180,,tax-interest-september-2025,
-			2025,interest_income,category,2025-12-31,Savings,First Bank,Interest,,1210,1210,,tax-interest-december-2025,
+			2025,charitable,category,2025-12-20,Checking,Riverside Shelter,Donations,,-2500,2500,,tax-donation-december-2025,
+			2025,interest_income,category,2025-09-30,Savings,Lakeshore Savings,Interest,,1180,1180,,tax-interest-september-2025,
+			2025,interest_income,category,2025-12-31,Savings,Lakeshore Savings,Interest,,1210,1210,,tax-interest-december-2025,
 
 			"""
 	)

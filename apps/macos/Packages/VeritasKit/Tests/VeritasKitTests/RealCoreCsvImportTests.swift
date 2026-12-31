@@ -62,6 +62,35 @@ struct RealCoreCsvImportTests {
 		}
 	}
 
+	/// The core refuses every choice for one it no longer allows, so the list is read again without that one.
+	@Test func aRowLinkedToATransactionThatWasDeletedIsShownAgainAndThenImports() async throws {
+		try await RealBudget.with { budget in
+			func add(_ payee: String, _ amount: Int64, on date: String) async throws -> String {
+				let id = UUID().uuidString.lowercased()
+				try #require(await budget.workspace.perform(.addTransaction(transaction: TransactionDraft(
+					id: id, accountId: F.checking, date: date, amount: amount, payeeId: nil, payeeName: payee, categoryId: nil, notes: nil, cleared: false, splits: []
+				))))
+				return id
+			}
+			let deleted = try await add("Corner Cafe", -4_550, on: "2026-11-26")
+			_ = try await add("Fernwood Market", -1_200, on: "2026-11-27")
+			let before = try await amounts(budget, account: F.checking).count
+			let model = bankModel(budget, ["2026-11-26,Corner Cafe,-45.50", "2026-11-27,Fernwood Market,-12.00", "2026-11-28,Payroll,2500.00"])
+			await map(model, roles: [.date, .payee, .amount])
+			await model.continueFromMapper()
+			for row in model.needsChoice.map(\.row) { model.choose(.attach, for: row) }
+			await model.settle()
+			try #require(model.linked == 2 && model.canApply, "\(model.problem ?? "")")
+
+			try #require(await budget.workspace.perform(.deleteTransactions(transactionIds: [deleted])))
+			#expect(await !model.apply())
+			#expect(model.problem == ImportWords.changedSinceReview && model.linked == 1 && model.added == 2)
+			#expect(model.importChoices.map(\.action) == [.attach], "a choice that's still allowed stays")
+			#expect(await model.apply(), "\(model.problem ?? "")")
+			#expect(try await amounts(budget, account: F.checking).count == before + 1, "the deleted one is gone and two are added")
+		}
+	}
+
 	@Test func theSameFileAgainAddsNothingAndTheRememberedMappingIsProposed() async throws {
 		try await RealBudget.with { budget in
 			let lines = ["2026-11-26,Corner Cafe,-45.50", "2026-11-27,Fernwood Market,-12.00"]
@@ -231,7 +260,8 @@ struct RealCoreCsvImportTests {
 			#expect(renamed.mapping.roles == saved.mapping.roles, "the roles stay as they were")
 
 			mappings.deleting = renamed
-			await mappings.confirmDelete()
+			mappings.deleting = nil
+			await mappings.confirmDelete(renamed)
 			#expect(mappings.mappings.isEmpty)
 			let after = try await budget.transactionRows()
 			#expect(after == before)

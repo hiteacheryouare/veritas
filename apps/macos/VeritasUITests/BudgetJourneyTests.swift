@@ -104,7 +104,8 @@ final class BudgetJourneyTests: XCTestCase {
 		field.typeKey("a", modifierFlags: .command)
 		field.typeText("((")
 		field.typeKey(.return, modifierFlags: [])
-		XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "value BEGINSWITH %@", "Can't read ((")).firstMatch.waitForExistence(timeout: 5))
+		XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "value BEGINSWITH %@", "We can't read (( as an amount.")).firstMatch.waitForExistence(timeout: 5))
+		XCTAssertEqual(field.value as? String, "((", "the field stays open with what was typed")
 		attachScreenshot(of: app, named: "budget-unreadable")
 		field.typeKey(.escape, modifierFlags: [])
 		XCTAssertEqual(app.buttons["envelope.groceries.budgeted"].label, "Budgeted 412.00")
@@ -246,7 +247,7 @@ final class BudgetJourneyTests: XCTestCase {
 		XCTAssertTrue(laptop.waitForExistence(timeout: 5))
 		// A goal card reads as one element: name, progress, then where it stands.
 		XCTAssertEqual(laptop.label, "New laptop, $1,120 of $1,500, On track for March")
-		XCTAssertEqual(app.descendants(matching: .any)["goal.japan"].label, "Japan trip, $2,310 of $6,000, Behind, needs $335.46 a month")
+		XCTAssertEqual(app.descendants(matching: .any)["goal.japan"].label, "Japan trip, $2,310 of $6,000, Not on track, needs $335.46 a month")
 		XCTAssertFalse(app.buttons["envelope.landline.budgeted"].exists, "hidden until asked")
 		app.menuBars.menuBarItems["View"].click()
 		app.menuItems["Show Hidden Envelopes"].click()

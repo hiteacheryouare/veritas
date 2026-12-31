@@ -14,7 +14,8 @@
 //! so the fastest run is the one closest to what the code costs. Taking the
 //! middle run went over on CI half the time with no change to the code.
 //! An account's register is timed and printed but has no budget: on GitHub's
-//! runners it read about 51 ms against 50.
+//! runners it read about 51 ms against 50. Neither does the forecast, which reads
+//! about 440 ms on a Mac with 60 bills, against R-PERF-4's 500.
 
 use std::future::Future;
 use std::path::{Path, PathBuf};
@@ -25,7 +26,10 @@ use std::thread::Thread;
 use std::time::{Duration, Instant};
 
 use veritas_ffi::{
-	CancelToken, Month, RegisterFilter, RegisterScope, RegisterSort, RegisterSortKey, Session,
+	BillAmount, BillDate, BillDraft, BillFrequency, BillRepeat, BillRepeatEnd, CancelToken,
+	CardKind, CardLoad, CardLoadSource, CardLook, CardPurchase, Command, Month, NewCard,
+	RegisterFilter, RegisterScope, RegisterSort, RegisterSortKey, Session, WalletCommand,
+	WalletEnvelope,
 };
 
 struct Unpark(Thread);
@@ -64,6 +68,9 @@ const THIS_MONTH: Month = Month {
 };
 const OPEN: Duration = Duration::from_millis(400);
 const SCREEN: Duration = Duration::from_millis(50);
+/// Asked for while someone fills in a form, a quarter of a second after they
+/// stop typing.
+const PREVIEW: Duration = Duration::from_millis(100);
 /// The register's page size (`RegisterModel.pageSize`).
 const PAGE: u64 = 250;
 
@@ -143,6 +150,91 @@ fn register(session: &Session, scope: RegisterScope) {
 	}
 }
 
+fn new_gift_card(envelope: &str) -> Command {
+	Command::Wallet {
+		command: WalletCommand::AddCard {
+			card_id: "gift".to_owned(),
+			look: CardLook {
+				design: "plain".to_owned(),
+				colorway: 0,
+				picture: None,
+			},
+			expiry: None,
+			card: NewCard::StoredValue {
+				kind: CardKind::Gift,
+				name: "Lantern Books".to_owned(),
+				load: Some(CardLoad {
+					amount: 5_000,
+					date: TODAY.to_owned(),
+					source: CardLoadSource::AlreadyHad,
+					payee: None,
+					notes: None,
+				}),
+				envelope: WalletEnvelope::Existing {
+					category_id: envelope.to_owned(),
+				},
+				follows_purchases: true,
+			},
+		},
+		today: TODAY.to_owned(),
+	}
+}
+
+fn purchase(envelope: &str, amount: i64) -> WalletCommand {
+	WalletCommand::RecordPurchase {
+		card_id: "gift".to_owned(),
+		purchase: CardPurchase {
+			id: "purchase".to_owned(),
+			amount,
+			date: TODAY.to_owned(),
+			payee: None,
+			category_id: Some(envelope.to_owned()),
+			notes: None,
+			rest: None,
+		},
+	}
+}
+
+/// A weekly bill on `account` for each of the 60 payees with the most rows. The
+/// fixture has no bills of its own.
+fn add_bills(session: &Session, account: &str) {
+	let mut payees = session.payees().unwrap();
+	payees.retain(|payee| payee.transfer_account_id.is_none());
+	payees.sort_by_key(|payee| std::cmp::Reverse(payee.transactions));
+	for payee in payees.into_iter().take(60) {
+		let memory = session.payee_memory(payee.id.clone()).unwrap().unwrap();
+		let bill = BillDraft {
+			name: None,
+			payee_id: Some(payee.id),
+			account_id: Some(account.to_owned()),
+			amount: BillAmount::About {
+				amount: memory.amount,
+			},
+			date: BillDate::Repeat {
+				repeat: BillRepeat {
+					start: "2026-11-20".to_owned(),
+					interval: 1,
+					frequency: BillFrequency::Weekly,
+					patterns: Vec::new(),
+					weekend: None,
+					end: BillRepeatEnd::Never,
+				},
+			},
+			category_id: None,
+			auto_post: false,
+			extras: None,
+			filed_as: None,
+			icon: None,
+			lines: None,
+			parties: None,
+		};
+		let bill_id = None;
+		session
+			.perform(Command::CreateBill { bill_id, bill })
+			.unwrap();
+	}
+}
+
 #[test]
 #[cfg_attr(
 	debug_assertions,
@@ -160,6 +252,7 @@ fn opening_perf_100k_and_switching_screens_stay_within_their_budgets() {
 	let imported = block_on(Session::import_actual_zip(
 		zip.display().to_string(),
 		budget.clone(),
+		TODAY.to_owned(),
 		CancelToken::new(),
 	))
 	.unwrap();
@@ -185,8 +278,13 @@ fn opening_perf_100k_and_switching_screens_stay_within_their_budgets() {
 	let runs: Vec<Duration> = (0..7)
 		.map(|_| {
 			let started = Instant::now();
-			let session = block_on(Session::open(budget.clone(), CancelToken::new())).unwrap();
-			session.overview().unwrap();
+			let session = block_on(Session::open(
+				budget.clone(),
+				TODAY.to_owned(),
+				CancelToken::new(),
+			))
+			.unwrap();
+			session.overview(TODAY.to_owned()).unwrap();
 			budget_screen(&session);
 			let took = started.elapsed();
 			wait_for_open_check(&session);
@@ -197,7 +295,12 @@ fn opening_perf_100k_and_switching_screens_stay_within_their_budgets() {
 	let open = runs.into_iter().min().unwrap();
 	check("open until the Budget screen reads", open, OPEN);
 
-	let session = block_on(Session::open(budget.clone(), CancelToken::new())).unwrap();
+	let session = block_on(Session::open(
+		budget.clone(),
+		TODAY.to_owned(),
+		CancelToken::new(),
+	))
+	.unwrap();
 	wait_for_open_check(&session);
 	session.maintain(TODAY.to_owned()).unwrap();
 	let accounts = session.accounts().unwrap().accounts;
@@ -285,6 +388,43 @@ fn opening_perf_100k_and_switching_screens_stay_within_their_budgets() {
 		}),
 		SCREEN,
 	);
+	let envelopes: Vec<String> = session
+		.budget_month(THIS_MONTH, TODAY.to_owned())
+		.unwrap()
+		.groups
+		.into_iter()
+		.filter(|group| !group.is_income)
+		.flat_map(|group| group.envelopes)
+		.filter(|envelope| !envelope.hidden)
+		.map(|envelope| envelope.id)
+		.collect();
+	session.perform(new_gift_card(&envelopes[0])).unwrap();
+	// Each asks about a different amount, as someone typing does.
+	let mut amount = 1_000;
+	check(
+		"what a purchase on a gift card would move (41.5 ms on 2026-12-27)",
+		best(|| {
+			amount += 1;
+			let preview = session
+				.card_preview(purchase(&envelopes[1], amount), TODAY.to_owned())
+				.unwrap();
+			assert_eq!(preview.effects.set_asides[0].moved.amount, amount);
+		}),
+		PREVIEW,
+	);
+	let forecast = || {
+		let forecast = session.forecast(TODAY.to_owned(), Vec::new(), CancelToken::new());
+		block_on(forecast).unwrap();
+	};
+	let without = best(forecast);
+	add_bills(&session, &biggest);
+	let with = best(forecast);
+	for (what, took) in [("Forecast", without), ("Forecast, with 60 bills", with)] {
+		eprintln!(
+			"      {what}: best of 7 {:.2} ms, not gated",
+			took.as_secs_f64() * 1000.0
+		);
+	}
 	session.close().unwrap();
 	assert!(over.is_empty(), "over budget: {over:?}");
 }

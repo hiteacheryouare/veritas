@@ -146,8 +146,11 @@ struct RealCoreReportTests {
 			dining.conditions = [RuleCondition(field: .category, op: .is, value: .id(id: AllFeatures.diningOut))]
 			await model.add(.summary, config: dining)
 			let added = try #require(model.sheet?.cards.first { $0.config.name == "Dining this year" })
-			let bottom = try #require(model.sheet?.cards.filter { $0.id != added.id }.map { $0.y + $0.height }.max())
-			#expect((added.x, added.y, added.width, added.height) == (0, bottom, 4, 2), "under everything, at Actual's default size")
+			let bottom = added.y
+			#expect((added.width, added.height) == (4, 2), "at Actual's default size")
+			for other in try #require(model.sheet?.cards.filter { $0.id != added.id }) {
+				#expect(added.x + added.width <= other.x || other.x + other.width <= added.x || added.y + added.height <= other.y || other.y + other.height <= added.y, "it lands clear of \(other.rawKind)")
+			}
 			guard case .money(let total)? = added.summaryFigure else {
 				Issue.record("a dining total, got \(added.content)")
 				return
@@ -157,13 +160,13 @@ struct RealCoreReportTests {
 			var renamed = added.config
 			renamed.name = "Dining, per month"
 			renamed.summaryKind = .avgPerMonth
-			await model.configure(added, renamed)
+			await model.save(added, renamed)
 			let configured = try #require(model.sheet?.cards.first { $0.id == added.id })
 			#expect(configured.config.name == "Dining, per month")
 			#expect(configured.config.summaryKind == .avgPerMonth)
 			#expect(configured.config.conditions == dining.conditions, "the filter rode along")
 
-			await model.move(configured, columns: 3, rows: 1)
+			await model.move(configured, columns: 3 - configured.x, rows: 1)
 			var card = try #require(model.sheet?.cards.first { $0.id == added.id })
 			#expect((card.x, card.y) == (3, bottom + 1))
 			await model.resize(card, columns: 2)
@@ -281,7 +284,7 @@ struct RealCoreReportTests {
 			var opened = 0
 			for node in report.nodes {
 				guard let drill = model.drilldown(node) else {
-					#expect(node.key.kind == .shortfall || node.count == 0, "only Shortfall and empty nodes don't open")
+					#expect(node.key.kind == .shortfall || node.count == 0, "only Shortfall and nodes with no rows of their own don't open")
 					continue
 				}
 				await drill.load()
@@ -306,7 +309,7 @@ struct RealCoreReportTests {
 			let card = try #require(model.sheet?.cards.first { $0.kind == .cashFlow })
 			var config = card.config
 			config.timeFrame = WidgetTimeFrame(mode: .fixed, start: Month(year: 2026, month: 5), end: Self.october)
-			await model.configure(card, config)
+			await model.save(card, config)
 			let shown = try #require(model.sheet?.cards.first { $0.id == card.id })
 			guard case .cashFlow(_, let income, let expense, let change) = shown.content else {
 				Issue.record("a cash flow card, got \(shown.content)")
@@ -422,7 +425,7 @@ struct RealCoreReportTests {
 
 			var hidden = added.config
 			hidden.showBalance = false
-			await model.configure(added, hidden)
+			await model.save(added, hidden)
 			let off = try #require(model.sheet?.cards.first { $0.id == added.id })
 			#expect(off.config.showBalance == false)
 			#expect(off.content == added.content, "it hides only the line")
@@ -436,9 +439,19 @@ struct RealCoreReportTests {
 
 			var shown = off.config
 			shown.showBalance = true
-			await model.configure(off, shown)
+			await model.save(off, shown)
 			#expect(model.sheet?.cards.first { $0.id == added.id }?.config.showBalance == true)
 		}
 	}
 }
 
+private extension DashboardModel {
+	/// Saves settings the way the card editor does.
+	func save(_ card: DashboardCard, _ config: WidgetConfig) async {
+		guard let kind = card.kind else { return }
+		let editor = CardEditorModel(workspace: workspace, card: card, kind: kind)
+		editor.config = config
+		#expect(await editor.save())
+		await load()
+	}
+}

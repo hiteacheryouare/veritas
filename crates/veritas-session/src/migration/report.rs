@@ -9,6 +9,7 @@ use veritas_reports::{
 };
 
 use super::{Confidence, Conversion, Inputs, Suggestion, figure, signal};
+use crate::valuations::date_text;
 
 pub const NET_WORTH_CARD: &str = "net-worth-card";
 
@@ -91,37 +92,27 @@ fn net_worth(
 	}
 	let name = row.name.clone().unwrap_or_default();
 	let mut suggestion = Suggestion::new(Conversion::Report, widget.id.as_str(), &name);
-	suggestion.signals.push(signal(
-		"shape",
-		"Built like a net worth report: totals by account, net balance, off-budget accounts and uncategorized rows included",
-		Vec::new(),
-	));
+	suggestion.found_in = format!("Your report \"{name}\"");
+	let dates = match totals.as_slice() {
+		[(day, _)] => date_text(*day),
+		_ => format!("{} dates", totals.len()),
+	};
 	suggestion.signals.push(signal(
 		"equal",
-		format!(
-			"Equal to your net worth, account by account and to the cent, on {} dates",
-			totals.len()
-		),
+		format!("It matches your net worth to the cent, account by account, on {dates}."),
 		totals
 			.iter()
 			.map(|(day, total)| figure(&day.to_string(), total.minor()))
 			.collect(),
 	));
+	suggestion.fixed_dates = report.date_static;
 	suggestion.confidence = if report.date_static {
-		suggestion.signals.push(signal(
-			"static_range",
-			"Its dates are fixed, and the native card moves with today",
-			Vec::new(),
-		));
 		Confidence::Shown
 	} else {
 		Confidence::PreTicked
 	};
 	suggestion.proposed.native_type = Some(NET_WORTH_CARD.to_owned());
 	suggestion.proposed.native_meta = Some(native_meta(row));
-	suggestion.confirm_lines.push(format!(
-		"Veritas shows its native Net worth card in this slot and hides \"{name}\" from its report list. Actual still shows the report in the same place."
-	));
 	Ok(Some(suggestion))
 }
 

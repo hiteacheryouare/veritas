@@ -86,6 +86,7 @@ fn import(scratch: &Scratch) -> Arc<Session> {
 	let session = block_on(Session::import_actual_zip(
 		zip.display().to_string(),
 		scratch.0.join("budget").display().to_string(),
+		TODAY.to_owned(),
 		CancelToken::new(),
 	))
 	.unwrap();
@@ -685,7 +686,7 @@ fn the_pending_cap_counts_proposals_in_veritas_and_files_still_in_the_inbox() {
 	}
 	assert_eq!(
 		helper.refusal("propose", json!({ "proposal": goal("One too many") })),
-		"20 suggestions from other AI apps are already waiting. Ask the person to review or remove some in Veritas first."
+		"20 sets of suggestions from AI apps are already waiting, which is as many as we hold. Ask the person to approve or dismiss some in Veritas, then send this one again."
 	);
 
 	let ingest = budget.ingest();

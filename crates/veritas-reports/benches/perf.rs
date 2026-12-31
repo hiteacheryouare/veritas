@@ -8,7 +8,7 @@ use std::hint::black_box;
 use std::path::Path;
 
 use criterion::{Criterion, criterion_group, criterion_main};
-use veritas_domain::{BudgetData, CivilDate, YearMonth};
+use veritas_domain::{BudgetData, CivilDate, LiveRows, YearMonth};
 use veritas_reports::{
 	Json, Period, age_of_money, balance_forecast_card, balance_sheet, budget_analysis, calendar,
 	cash_flow, classify, crossover, formula_card, monte_carlo_card, net_profit, net_worth_by_month,
@@ -175,10 +175,10 @@ fn widgets(c: &mut Criterion) {
 	let mut group = c.benchmark_group("perf-100k widgets");
 	group.sample_size(20);
 	group.bench_function("summary, average per month", |b| {
-		b.iter(|| summary(&budget, Some(&summary_meta), today).unwrap())
+		b.iter(|| summary(&LiveRows::new(&budget), Some(&summary_meta), today).unwrap())
 	});
 	group.bench_function("calendar, one year", |b| {
-		b.iter(|| calendar(&budget, Some(&plain), today, 0).unwrap())
+		b.iter(|| calendar(&LiveRows::new(&budget), Some(&plain), today, 0).unwrap())
 	});
 	group.bench_function("age of money, weekly", |b| {
 		b.iter(|| age_of_money(&budget, Some(&weekly), today).unwrap())

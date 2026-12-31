@@ -16,6 +16,7 @@ use veritas_actual::{
 	Access, ExportOutcome, Store, canonical_dump_to_vec, export_actual_zip, import_actual_zip,
 	load, open_read_only,
 };
+use veritas_domain::AccountRate;
 use veritas_domain::{
 	AccountGroup, AccountGroupId, AccountId, AccountIdentity, AccountIdentityRow, AccountKind,
 	AccountMeta, AccountMetaRow, BudgetCell, BudgetData, BudgetType, Cadence, Category,
@@ -23,12 +24,12 @@ use veritas_domain::{
 	CategoryMeta, CategoryMetaRow, Change, CivilDate, ConditionsOp, CustomReportId,
 	CustomReportRow, DashboardPage, DashboardPageId, Goal, GoalId, GoalRemoval, GoalStatus, Hold,
 	IncomeDelta, LoanPart, LoanPaymentPart, LoanPaymentPartId, MigrationApplied,
-	MigrationAppliedRow, Money, NextDateReset, Note, Payee, PayeeId, PayeeMapping, Row, RuleId,
-	RuleStage, Scenario, ScenarioChange, ScenarioEvent, ScenarioEventId, ScenarioId, ScenarioRow,
-	Schedule, ScheduleId, ScheduleJsonPaths, ScheduleJsonPathsRow, ScheduleMeta, ScheduleMetaRow,
-	Setting, SettingKey, SplitRole, StoreTransaction, Tag, TagId, TaxTag, Transaction,
-	TransactionId, TransactionMeta, TransactionMetaRow, Widget, WidgetId, WidgetOverride,
-	WidgetOverrideRow, YearMonth,
+	MigrationAppliedRow, Money, NextDateReset, Note, Payee, PayeeId, PayeeMapping, ReportCard,
+	ReportCardId, ReportCardKind, ReportCardRow, Row, RuleId, RuleStage, Scenario, ScenarioChange,
+	ScenarioEvent, ScenarioEventId, ScenarioId, ScenarioRow, Schedule, ScheduleId,
+	ScheduleJsonPaths, ScheduleJsonPathsRow, ScheduleMeta, ScheduleMetaRow, Setting, SettingKey,
+	SplitRole, StoreTransaction, Tag, TagId, TaxTag, Transaction, TransactionId, TransactionMeta,
+	TransactionMetaRow, Widget, WidgetId, WidgetOverride, WidgetOverrideRow, YearMonth,
 };
 
 struct Rng(u64);
@@ -811,13 +812,15 @@ fn edit_every_table(editor: &mut Editor, tag: &str) {
 
 	let meta = AccountMeta {
 		kind: Some(AccountKind::Liability),
-		loan_rate_bps: Some(450),
 		loan_payment: Some(Money::from_minor(120_000)),
 		loan_payment_day: Some(5),
 		lender: Some("Bank".to_owned()),
 		label: Some("mortgage".to_owned()),
 		..Default::default()
 	};
+	editor.put(Row::AccountRate(
+		AccountRate::first(at.a.clone(), 4_500_000).into(),
+	));
 	editor.put(Row::AccountMeta(AccountMetaRow {
 		account: at.a.clone(),
 		meta: meta.clone(),
@@ -852,6 +855,8 @@ fn edit_every_table(editor: &mut Editor, tag: &str) {
 		payment: TransactionId::new(id("out")),
 		line: TransactionId::new(id("kid-1")),
 		part: LoanPart::Interest,
+		loan: Some(veritas_domain::AccountId::new("part-loan")),
+		computed: None,
 		tombstone: false,
 	};
 	editor.put(Row::LoanPaymentPart(part.clone()));
@@ -862,6 +867,7 @@ fn edit_every_table(editor: &mut Editor, tag: &str) {
 	editor.put(Row::LoanPaymentPart(LoanPaymentPart {
 		id: LoanPaymentPartId::new(id("part-2")),
 		part: LoanPart::Fees,
+		loan: Some(veritas_domain::AccountId::new("part-loan")),
 		tombstone: true,
 		..part
 	}));
@@ -870,6 +876,8 @@ fn edit_every_table(editor: &mut Editor, tag: &str) {
 		paused: true,
 		display_name: Some("Rent".to_owned()),
 		icon: Some("house".to_owned()),
+		image: Some(vec![0x89, 0x50, 0]),
+		filed_as: Some(veritas_domain::Filing::Scheduled),
 	};
 	editor.put(Row::ScheduleMeta(ScheduleMetaRow {
 		schedule: at.schedule.id.clone(),
@@ -1221,6 +1229,67 @@ fn goals_overrides_and_migration_records_replay_apart_from_their_clock_stamp() {
 			widget: gone,
 			value: None,
 		}));
+
+		let card = ReportCard {
+			id: ReportCardId::new("c-1"),
+			page: DashboardPageId::new("p-1"),
+			kind: ReportCardKind::NetProfit,
+			x: 4,
+			y: -7,
+			width: 4,
+			height: 4,
+			name: Some("Left over".to_owned()),
+			period: Some("last-months:6".to_owned()),
+			tombstone: false,
+		};
+		let first = ReportCardId::new("c-1");
+		let second = ReportCardId::new("c-2");
+		for (id, value) in [
+			(&first, Some(card.clone())),
+			(
+				&first,
+				Some(ReportCard {
+					tombstone: true,
+					..card.clone()
+				}),
+			),
+			(
+				&second,
+				Some(ReportCard {
+					id: second.clone(),
+					..card
+				}),
+			),
+			(&second, None),
+		] {
+			editor.put(Row::ReportCard(ReportCardRow {
+				id: id.clone(),
+				value,
+			}));
+		}
+
+		for (year, content) in [
+			(2027, Some("first")),
+			(2027, Some("second")),
+			(2028, Some("gone")),
+			(2028, None),
+		] {
+			editor.put(Row::StatementPacket(veritas_domain::StatementPacketRow {
+				year,
+				content: content.map(str::to_owned),
+			}));
+		}
+		for (pin, position) in [
+			("goal:g-1", Some(0)),
+			("goal:g-1", Some(1)),
+			("account:a-1", Some(0)),
+			("account:a-1", None),
+		] {
+			editor.put(Row::Pin(veritas_domain::PinRow {
+				pin: pin.to_owned(),
+				position,
+			}));
+		}
 
 		let applied = MigrationApplied {
 			key: "m-1".to_owned(),

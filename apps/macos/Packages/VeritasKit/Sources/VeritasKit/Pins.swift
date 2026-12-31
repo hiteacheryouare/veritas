@@ -48,6 +48,26 @@ public enum Pin: Hashable, Codable, Sendable {
 	case account(id: String)
 	case goal(id: String)
 
+	/// How the budget keeps it.
+	public init?(rawValue: String) {
+		let parts = rawValue.split(separator: ":", maxSplits: 1, omittingEmptySubsequences: false).map(String.init)
+		guard parts.count == 2, !parts[1].isEmpty else { return nil }
+		switch parts[0] {
+		case "report": guard let report = ReportRef(rawValue: parts[1]) else { return nil }; self = .report(report)
+		case "account": self = .account(id: parts[1])
+		case "goal": self = .goal(id: parts[1])
+		default: return nil
+		}
+	}
+
+	public var rawValue: String {
+		switch self {
+		case .report(let report): "report:\(report.rawValue)"
+		case .account(let id): "account:\(id)"
+		case .goal(let id): "goal:\(id)"
+		}
+	}
+
 	public var destination: Destination {
 		switch self {
 		case .report(let report): report.destination
@@ -88,6 +108,7 @@ extension WorkspaceModel {
 
 	/// "Pin to Sidebar" and "Unpin". A new pin goes last.
 	public func togglePin(_ pin: Pin) {
+		guard readOnly == nil else { return }
 		if let index = pins.firstIndex(of: pin) {
 			pins.remove(at: index)
 		} else {
@@ -99,6 +120,7 @@ extension WorkspaceModel {
 	/// Puts the pins that are shown in `order`, keeping any that can't be
 	/// shown now (a deleted goal) after them, in case the thing comes back.
 	public func reorderPins(_ order: [Pin]) {
+		guard readOnly == nil else { return }
 		let rest = pins.filter { !order.contains($0) }
 		pins = order + rest
 		savePins()

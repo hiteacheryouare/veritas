@@ -251,7 +251,7 @@ fn unknown_tax_bucket_ids_are_reported_tax_3() {
 	conn.execute_batch(&format!(
 		"PRAGMA ignore_check_constraints = ON;
 		 INSERT INTO veritas_category_meta (category_id, tax_bucket) VALUES ('{category}', 'schedule-c');
-		 INSERT INTO veritas_tax_tag VALUES ('rx', 'medical'), ('notax', 'none'), ('crypto', 'capital_gains');"
+		 INSERT INTO veritas_tax_tag (tag, bucket) VALUES ('rx', 'medical'), ('notax', 'none'), ('crypto', 'capital_gains');"
 	))
 	.unwrap();
 	let found: Vec<(Check, String, Option<String>)> = violations(&db_path)

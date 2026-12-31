@@ -10,6 +10,10 @@ public final class WhatIfsModel {
 	public private(set) var scenarios: [ScenarioSummary] = []
 	public private(set) var names = BudgetNames.empty
 	public private(set) var goals: [GoalSummary] = []
+	/// Each what-if's net worth less the baseline's, at the far end of the forecast.
+	public private(set) var differences: [String: ForecastHorizon] = [:]
+	public private(set) var hasLoaded = false
+	public private(set) var failure: LoadFailure?
 
 	@ObservationIgnored let workspace: WorkspaceModel
 	@ObservationIgnored private let clock: @Sendable () -> String
@@ -39,12 +43,31 @@ public final class WhatIfsModel {
 		let today = today
 		async let names = workspace.budgetNames()
 		async let goals = workspace.goals()
-		let scenarios = await workspace.report { try await $0.scenarios(today: today) }
+		let answer = await workspace.attempt { session in
+			let scenarios = try await session.scenarios(today: today)
+			var differences: [String: ForecastHorizon] = [:]
+			for start in stride(from: 0, to: scenarios.count, by: ForecastModel.maxCompared) {
+				let ids = scenarios[start..<min(start + ForecastModel.maxCompared, scenarios.count)].map(\.id)
+				for projection in try await session.forecast(today: today, scenarioIDs: ids).scenarios {
+					guard let id = projection.scenarioId else { continue }
+					differences[id] = projection.horizons.max { $0.months < $1.months }
+				}
+			}
+			return (scenarios, differences)
+		}
 		let (loadedNames, loadedGoals) = await (names, goals)
 		guard generation == loadGeneration else { return }
 		self.names = loadedNames
 		self.goals = loadedGoals
-		if let scenarios { self.scenarios = scenarios }
+		switch answer {
+		case .success(let loaded):
+			(scenarios, differences) = loaded
+			hasLoaded = true
+			failure = nil
+		case .failure(let error):
+			failure = LoadFailure(error, loading: .whatIfs, after: failure)
+		case nil: break
+		}
 	}
 
 	// MARK: Choices

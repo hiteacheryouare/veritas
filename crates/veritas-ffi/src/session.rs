@@ -1,7 +1,7 @@
 use std::path::Path;
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use veritas_domain::{CoreError, NewBudget};
+use veritas_domain::{CoreError, LocalTime, NewBudget, ZoneOffset};
 use veritas_session::{
 	Backend, Cadence, CancelToken, ChangeSet, Session as CoreSession, SessionOptions,
 	SharedSession, SnapshotReason, run_backup,
@@ -13,12 +13,16 @@ use crate::accounts::{
 };
 use crate::blocking::{CancelToken as CancelHandle, run};
 use crate::budget::BudgetMonth;
+use crate::closing::{ArchivedBalance, BudgetPlace, ClosePreview, CoverPreview, SplitDraft};
 use crate::commands::Command;
-use crate::goals::{GoalClosePreview, GoalList};
+use crate::from_actual::{ActualEdit, ActualExportOptions};
+use crate::goals::GoalList;
+use crate::interest::LoanStarts;
+use crate::proposals::KeptGroups;
 use crate::records::NewBudgetOptions;
 use crate::records::{
-	AuditFinding, BackupInfo, CategoryHistory, Change, NumberFormat, Overview, Retention,
-	SessionState, SnapshotInfo,
+	AuditFinding, BackupInfo, CategoryHistory, Change, InterestProblem, NumberFormat, Overview,
+	Retention, SessionState, SnapshotInfo, StepTaken,
 };
 use crate::{FfiError, Month, guard};
 
@@ -68,6 +72,13 @@ impl veritas_session::ChangeListener for Outbox {
 	}
 }
 
+fn options_on(today: &str) -> Result<SessionOptions, FfiError> {
+	Ok(SessionOptions {
+		today: Some(crate::budget::civil_date(today)?),
+		..SessionOptions::default()
+	})
+}
+
 /// The native working copy every `Session` edits (D85).
 pub(crate) type NativeStore = veritas_store::WorkingCopy;
 
@@ -78,6 +89,7 @@ pub(crate) struct Core<B: Backend> {
 	outbox: Arc<Outbox>,
 	subscribers: Subscribers,
 	next_subscription: Mutex<u64>,
+	kept_groups: Mutex<KeptGroups>,
 }
 
 impl<B: Backend> Core<B> {
@@ -89,13 +101,19 @@ impl<B: Backend> Core<B> {
 			outbox,
 			subscribers: Mutex::new(Vec::new()),
 			next_subscription: Mutex::new(0),
+			kept_groups: Mutex::default(),
 		}
 	}
 
 	/// A cancel that lands after the budget opened closes it again.
-	pub(crate) fn open(directory: &str, cancel: &CancelToken) -> Result<Self, FfiError> {
+	pub(crate) fn open(
+		directory: &str,
+		today: &str,
+		cancel: &CancelToken,
+	) -> Result<Self, FfiError> {
+		let options = options_on(today)?;
 		guard(|| {
-			let session = CoreSession::open(Path::new(directory), SessionOptions::default())?;
+			let session = CoreSession::open(Path::new(directory), options)?;
 			if cancel.is_cancelled() {
 				return Err(CoreError::Cancelled);
 			}
@@ -109,8 +127,18 @@ impl<B: Backend> Core<B> {
 		directory: &str,
 		format: &NumberFormat,
 		options: &NewBudgetOptions,
+		today: &str,
 		cancel: &CancelToken,
 	) -> Result<Self, FfiError> {
+		let session_options = options_on(today)?;
+		if options
+			.accounts
+			.iter()
+			.any(|new| new.savings_rate.is_some())
+		{
+			let only = "only createAccount takes a savings rate";
+			return Err(CoreError::Internal(only.to_owned()).into());
+		}
 		let budget = NewBudget {
 			name: name.to_owned(),
 			format: format.into(),
@@ -119,12 +147,7 @@ impl<B: Backend> Core<B> {
 			accounts: options.accounts.iter().map(Into::into).collect(),
 		};
 		guard(|| {
-			CoreSession::create_budget_until(
-				Path::new(directory),
-				&budget,
-				SessionOptions::default(),
-				cancel,
-			)
+			CoreSession::create_budget_until(Path::new(directory), &budget, session_options, cancel)
 		})
 		.map(Core::new)
 	}
@@ -132,17 +155,25 @@ impl<B: Backend> Core<B> {
 	pub(crate) fn import_actual_zip(
 		zip: &str,
 		into_directory: &str,
+		today: &str,
 		cancel: &CancelToken,
 	) -> Result<Self, FfiError> {
+		let options = options_on(today)?;
 		guard(|| {
 			CoreSession::import_actual_zip_until(
 				Path::new(zip),
 				Path::new(into_directory),
-				SessionOptions::default(),
+				options,
 				cancel,
 			)
 		})
 		.map(Core::new)
+	}
+
+	pub(crate) fn kept_groups(&self) -> MutexGuard<'_, KeptGroups> {
+		self.kept_groups
+			.lock()
+			.unwrap_or_else(PoisonError::into_inner)
 	}
 
 	/// Runs one call on the session, then hands what changed to subscribers.
@@ -191,6 +222,7 @@ impl<B: Backend> Core<B> {
 				snapshot_problem_is_import: session.snapshot_problem_reason()
 					== Some(SnapshotReason::Import),
 				schedule_problem: session.schedule_problem().map(ToOwned::to_owned),
+				interest_problem: interest_problem(session)?,
 				skipped_rows: session.load_report().skipped.len() as u64,
 				audit_findings: match session.audit_report() {
 					Some(report) => Some(
@@ -207,8 +239,11 @@ impl<B: Backend> Core<B> {
 		})
 	}
 
-	pub(crate) fn overview(&self) -> Result<Overview, FfiError> {
-		self.call(|session| session.overview().map(|overview| Overview::from(&overview)))
+	pub(crate) fn overview(&self, today: &str) -> Result<Overview, FfiError> {
+		self.call(|session| {
+			session.set_today(crate::budget::civil_date(today)?);
+			session.overview().map(|overview| Overview::from(&overview))
+		})
 	}
 
 	pub(crate) fn category_history(&self, category_id: &str) -> Result<CategoryHistory, FfiError> {
@@ -283,23 +318,6 @@ impl<B: Backend> Core<B> {
 		self.call(|session| crate::accounts::reconciliation(session.data()?, account, statement))
 	}
 
-	pub(crate) fn period_guard(
-		&self,
-		question: &str,
-	) -> Result<crate::period_guard::PeriodGuard, FfiError> {
-		self.call(|session| Ok(crate::period_guard::period_guard(question, session.data()?)))
-	}
-
-	pub(crate) fn assistant_route(
-		&self,
-		question: &str,
-		today: &str,
-	) -> Result<crate::assistant_route::AssistantRoute, FfiError> {
-		self.call(|session| {
-			crate::assistant_route::assistant_route(question, today, session.data()?)
-		})
-	}
-
 	pub(crate) fn goal_list(&self, today: &str) -> Result<GoalList, FfiError> {
 		self.call(|session| {
 			session.with_sheet_and_classification(
@@ -314,15 +332,16 @@ impl<B: Backend> Core<B> {
 		self.goal_list(today).map(|list| list.goals)
 	}
 
-	pub(crate) fn goal_close_preview(
+	pub(crate) fn close_preview(
 		&self,
-		goal_id: &str,
-		release_to_category_id: &Option<String>,
+		category_id: &str,
+		rows: &[SplitDraft],
+		move_later_to: Option<&BudgetPlace>,
 		today: &str,
-	) -> Result<GoalClosePreview, FfiError> {
+	) -> Result<ClosePreview, FfiError> {
 		self.call(|session| {
 			session.with_sheet(crate::budget::civil_date(today)?, |data, sheet| {
-				crate::goals::close_preview(data, sheet, goal_id, release_to_category_id)
+				crate::closing::close_preview(data, sheet, category_id, rows, move_later_to)
 			})
 		})
 	}
@@ -357,11 +376,12 @@ impl<B: Backend> Core<B> {
 	pub(crate) fn export_actual_zip(
 		&self,
 		to: &str,
+		options: ActualExportOptions,
 		cancel: &CancelToken,
 	) -> Result<Vec<AuditFinding>, FfiError> {
 		self.call(|session| {
 			session
-				.export_actual_zip_until(Path::new(to), cancel)
+				.export_actual_zip_until(Path::new(to), &options.into(), cancel)
 				.map(|report| report.violations.iter().map(AuditFinding::from).collect())
 		})
 	}
@@ -463,19 +483,53 @@ impl<B: Backend> Core<B> {
 			if let Some(today) = command.local_today() {
 				session.set_today(crate::budget::civil_date(today)?);
 			}
-			session.perform(&command)
+			let before = match &command {
+				Command::Interest { command, .. } => command.before(session.data()?),
+				_ => None,
+			};
+			let starts = LoanStarts::of(session.data()?);
+			let mut change = Change::from(&session.perform(&command)?);
+			let data = session.data()?;
+			change.interest_added = match &before {
+				Some(before) => before.added(data),
+				None => {
+					change.unpaid_moved_to = starts.moved_to(data).map(|on| on.to_string());
+					let added = starts.added(data);
+					(!added.is_empty()).then(|| crate::interest::interest_added(&added))
+				}
+			};
+			if let (Some(before), None) = (&before, &change.interest_added) {
+				change.interest_changed = before.changed(data);
+			}
+			Ok(change)
 		})
-		.map(|changes| Change::from(&changes))
 	}
 
+	#[cfg(test)]
 	pub(crate) fn undo(&self) -> Result<Change, FfiError> {
 		self.call(CoreSession::undo)
 			.map(|changes| Change::from(&changes))
 	}
 
+	#[cfg(test)]
 	pub(crate) fn redo(&self) -> Result<Change, FfiError> {
 		self.call(CoreSession::redo)
 			.map(|changes| Change::from(&changes))
+	}
+
+	fn take_step(
+		&self,
+		name: fn(&CoreSession<B>) -> Option<veritas_session::UndoName>,
+		take: fn(&mut CoreSession<B>) -> Result<veritas_session::ChangeSet, CoreError>,
+	) -> Result<StepTaken, FfiError> {
+		self.call(|session| {
+			let name = name(session).map(|name| name.title().to_owned());
+			let changes = take(session)?;
+			Ok(StepTaken {
+				name,
+				change: Change::from(&changes),
+			})
+		})
 	}
 
 	pub(crate) fn subscribe(&self, listener: Arc<dyn ChangeListener>) -> Result<u64, FfiError> {
@@ -537,24 +591,64 @@ impl<B: Backend> Core<B> {
 		})
 	}
 
-	pub(crate) fn maintain(&self, today: &str) -> Result<Change, FfiError> {
+	pub(crate) fn maintain(&self, today: &str) -> Result<Maintained, FfiError> {
 		self.call(|session| {
 			let today = crate::budget::civil_date(today)?;
 			session.set_today(today);
+			session.lock_cards_if_idle();
 			let flipped = session.poll();
 			session.snapshot_if_due()?;
-			let posted = session.run_schedules(today).unwrap_or_default();
-			Ok(match flipped {
-				Some(flipped) => flipped,
-				None => posted,
+			let starts = LoanStarts::of(session.data()?);
+			let mut posted = session.run_schedules(today).unwrap_or_default();
+			let mut added = starts.added(session.data()?);
+			let (interest, due) = session.run_interest(today).unwrap_or_default();
+			added.extend(due);
+			posted.entities.extend(interest.entities);
+			Ok(Maintained {
+				change: Change::from(&flipped.unwrap_or(posted)),
+				interest_added: (!added.is_empty())
+					.then(|| crate::interest::interest_added(&added)),
 			})
 		})
-		.map(|changes| Change::from(&changes))
 	}
 
 	pub(crate) fn close(&self) -> Result<(), FfiError> {
 		guard(|| self.shared.close())
 	}
+}
+
+fn interest_problem<B: Backend>(
+	session: &veritas_session::Session<B>,
+) -> Result<Option<InterestProblem>, CoreError> {
+	Ok(match session.interest_problem() {
+		None => None,
+		Some(veritas_session::InterestProblem::Failed(message)) => Some(InterestProblem::Failed {
+			message: message.clone(),
+		}),
+		Some(veritas_session::InterestProblem::Skipped(account)) => {
+			let found = session.data()?.accounts.get(account);
+			found.map(|found| InterestProblem::Skipped {
+				account_id: account.to_string(),
+				account_name: found.name.clone(),
+			})
+		}
+	})
+}
+
+/// How far a time zone is ahead of UTC from one moment on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Record)]
+pub struct TimeZoneOffset {
+	/// Milliseconds since 1970.
+	pub from_ms: i64,
+	pub seconds: i32,
+}
+
+/// What `maintain` did.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct Maintained {
+	pub change: Change,
+	/// For the toast. `nil` when it added none.
+	pub interest_added: Option<crate::interest::InterestAdded>,
 }
 
 /// An open working copy's folder (D85): the working copy, its lock, its
@@ -582,15 +676,19 @@ impl Session {
 	#[uniffi::constructor]
 	pub async fn open(
 		directory: String,
+		today: String,
 		cancel: Arc<CancelHandle>,
 	) -> Result<Arc<Session>, FfiError> {
-		run(&cancel, move |cancel| Core::open(&directory, cancel))
-			.await
-			.map(Session::wrap)
+		run(&cancel, move |cancel| {
+			Core::open(&directory, &today, cancel)
+		})
+		.await
+		.map(Session::wrap)
 	}
 
 	/// Starts a brand-new budget in `directory`, which must not exist yet, and
-	/// opens it (R-IO-0). It is built aside and renamed into place, so
+	/// opens it (R-IO-0). `today` is the local date, which its starting
+	/// balances are dated. It is built aside and renamed into place, so
 	/// cancelling `cancel` before then leaves nothing behind.
 	#[uniffi::constructor]
 	pub async fn create_budget(
@@ -598,26 +696,29 @@ impl Session {
 		directory: String,
 		format: NumberFormat,
 		options: NewBudgetOptions,
+		today: String,
 		cancel: Arc<CancelHandle>,
 	) -> Result<Arc<Session>, FfiError> {
 		run(&cancel, move |cancel| {
-			Core::create_budget(&name, &directory, &format, &options, cancel)
+			Core::create_budget(&name, &directory, &format, &options, &today, cancel)
 		})
 		.await
 		.map(Session::wrap)
 	}
 
 	/// Copies an Actual export into `into_directory`, which must not exist
-	/// yet, then opens it. The zip itself is only read, and cancelling
+	/// yet, then opens it as of `today`, the local date. The zip itself is
+	/// only read, and cancelling
 	/// `cancel` before the copy is in place leaves nothing behind.
 	#[uniffi::constructor]
 	pub async fn import_actual_zip(
 		zip: String,
 		into_directory: String,
+		today: String,
 		cancel: Arc<CancelHandle>,
 	) -> Result<Arc<Session>, FfiError> {
 		run(&cancel, move |cancel| {
-			Core::import_actual_zip(&zip, &into_directory, cancel)
+			Core::import_actual_zip(&zip, &into_directory, &today, cancel)
 		})
 		.await
 		.map(Session::wrap)
@@ -627,25 +728,21 @@ impl Session {
 		self.core.state()
 	}
 
-	/// v23, R-AI-1 (AI-6.17): whether the user's question names a time the
-	/// period words don't read, outside the budget's names. A tool that reads
-	/// a period runs only when this is clear.
-	pub fn period_guard(
-		&self,
-		question: String,
-	) -> Result<crate::period_guard::PeriodGuard, FfiError> {
-		self.core.period_guard(&question)
-	}
-
-	/// v74, R-AI-1 (docs/finance/assistant.md AI-15): which read-only tool
-	/// answers the question, from its own words and the budget's names, or
-	/// `unrouted` when the on-device model should answer.
-	pub fn assistant_route(
-		&self,
-		question: String,
-		today: String,
-	) -> Result<crate::assistant_route::AssistantRoute, FfiError> {
-		self.core.assistant_route(&question, &today)
+	/// v83, EXP-6. What Actual changed in the file this session imported, for
+	/// the summary after the import. Empty for a budget that was only opened.
+	pub fn actual_edits(&self) -> Result<Vec<ActualEdit>, FfiError> {
+		self.core.call(|session| {
+			let mut edits: Vec<ActualEdit> =
+				session.actual_edits().iter().map(Into::into).collect();
+			let data = session.data()?;
+			edits.extend(
+				session
+					.card_rows_edited_in_actual()
+					.iter()
+					.map(|edit| ActualEdit::card_row(data, edit)),
+			);
+			Ok(edits)
+		})
 	}
 
 	/// `None` while the background check still runs, or if it couldn't run.
@@ -736,16 +833,43 @@ impl Session {
 		self.core.goal_list(&today)
 	}
 
-	/// What `Command::CloseGoal` would move, before the user confirms. `None`
-	/// releases to To Budget.
-	pub fn goal_close_preview(
+	/// v79. What `Command::CloseEnvelope` or `Command::CloseGoal` would do as
+	/// the lines stand, and nothing is written. `rows` can be unfinished.
+	pub fn close_preview(
 		&self,
-		goal_id: String,
-		release_to_category_id: Option<String>,
+		category_id: String,
+		rows: Vec<SplitDraft>,
+		move_later_to: Option<BudgetPlace>,
 		today: String,
-	) -> Result<GoalClosePreview, FfiError> {
+	) -> Result<ClosePreview, FfiError> {
 		self.core
-			.goal_close_preview(&goal_id, &release_to_category_id, &today)
+			.close_preview(&category_id, &rows, move_later_to.as_ref(), &today)
+	}
+
+	/// v79. What `Command::CoverFromSeveral` would do in `month`. Refused once
+	/// the envelope isn't overspent there.
+	pub fn cover_preview(
+		&self,
+		category_id: String,
+		month: Month,
+		rows: Vec<SplitDraft>,
+		today: String,
+	) -> Result<CoverPreview, FfiError> {
+		self.core.call(|session| {
+			session.with_sheet(crate::budget::civil_date(&today)?, |data, sheet| {
+				crate::closing::cover_preview(data, sheet, &category_id, month, &rows)
+			})
+		})
+	}
+
+	/// v79. Archived envelopes that hold money or are overspent this month, in
+	/// budget order (TB-13.15). A closed goal isn't one.
+	pub fn archived_balances(&self, today: String) -> Result<Vec<ArchivedBalance>, FfiError> {
+		self.core.call(|session| {
+			session.with_sheet(crate::budget::civil_date(&today)?, |data, sheet| {
+				Ok(crate::closing::archived_balances(data, sheet))
+			})
+		})
 	}
 
 	/// Call when the Budget screen opens, before `budget_month`: the months
@@ -775,20 +899,25 @@ impl Session {
 
 	/// The budget's name and its accounts in the sidebar groups, balances as
 	/// of today.
-	pub fn overview(&self) -> Result<Overview, FfiError> {
-		self.core.overview()
+	pub fn overview(&self, today: String) -> Result<Overview, FfiError> {
+		self.core.overview(&today)
 	}
 
 	/// Writes an Actual zip to `to` (R-IO-2), snapshotting a writable budget
 	/// first. SQLite damage refuses it with `AuditFailed`. Other audit
 	/// findings come back with the export.
+	/// v83: `options` says what the file adds for a person to read in Actual.
 	pub async fn export_actual_zip(
 		&self,
 		to: String,
+		options: ActualExportOptions,
 		cancel: Arc<CancelHandle>,
 	) -> Result<Vec<AuditFinding>, FfiError> {
 		let core = self.core.clone();
-		run(&cancel, move |cancel| core.export_actual_zip(&to, cancel)).await
+		run(&cancel, move |cancel| {
+			core.export_actual_zip(&to, options, cancel)
+		})
+		.await
 	}
 
 	/// The folder `back_up_now` writes to. Swift starts security-scoped
@@ -850,12 +979,14 @@ impl Session {
 		self.core.perform(command)
 	}
 
-	pub fn undo(&self) -> Result<Change, FfiError> {
-		self.core.undo()
+	pub fn undo(&self) -> Result<StepTaken, FfiError> {
+		self.core
+			.take_step(CoreSession::undo_name, CoreSession::undo)
 	}
 
-	pub fn redo(&self) -> Result<Change, FfiError> {
-		self.core.redo()
+	pub fn redo(&self) -> Result<StepTaken, FfiError> {
+		self.core
+			.take_step(CoreSession::redo_name, CoreSession::redo)
 	}
 
 	/// Returns an id for `unsubscribe`.
@@ -893,9 +1024,32 @@ impl Session {
 	/// auto-post bills are posted and paid ones move on, outside undo as in Actual,
 	/// gated by `metadata.json`'s `lastScheduleRun` as Actual gates it
 	/// (R-BILL-2). The change says what that posted, or that the check
-	/// turned the budget read-only.
-	pub fn maintain(&self, today: String) -> Result<Change, FfiError> {
+	/// turned the budget read-only. v87: then it adds the interest that is due
+	/// and needn't be asked about, as one undo step.
+	pub fn maintain(&self, today: String) -> Result<Maintained, FfiError> {
 		self.core.maintain(&today)
+	}
+
+	/// v83. The local date (`YYYY-MM-DD`) for calls that take none, such as
+	/// `perform`. The app sets it before each one, so a budget left open past
+	/// midnight writes the new day.
+	pub fn set_today(&self, today: String) -> Result<(), FfiError> {
+		self.core.pin_today(&today)
+	}
+
+	/// v89. The person's time zone, as every change of its offset, for a day
+	/// that is stored as a moment, such as when an account was last
+	/// reconciled. Each moment takes the offset in force then. Until it is
+	/// set, those days are UTC's. The app sets it beside `setToday`.
+	pub fn set_time_zone(&self, offsets: Vec<TimeZoneOffset>) -> Result<(), FfiError> {
+		self.core.call(|session| {
+			let offsets = offsets.iter().map(|offset| ZoneOffset {
+				from_ms: offset.from_ms,
+				seconds: offset.seconds,
+			});
+			session.set_local_time(LocalTime::new(offsets.collect())?);
+			Ok(())
+		})
 	}
 
 	/// Releases the budget's connection and lock now. Later calls fail.
@@ -957,6 +1111,7 @@ pub(crate) mod tests {
 		let core = Core::<crate::session::NativeStore>::import_actual_zip(
 			&small_zip(),
 			&scratch.budget(),
+			TODAY,
 			&CancelToken::default(),
 		)
 		.unwrap();
@@ -1096,9 +1251,12 @@ pub(crate) mod tests {
 		assert!(!state.snapshot_problem_is_import);
 		assert!(state.directory.ends_with("budget"));
 
-		let second =
-			Core::<crate::session::NativeStore>::open(&scratch.budget(), &CancelToken::default())
-				.unwrap();
+		let second = Core::<crate::session::NativeStore>::open(
+			&scratch.budget(),
+			"2026-11-18",
+			&CancelToken::default(),
+		)
+		.unwrap();
 		assert_eq!(
 			second.state().unwrap().read_only,
 			Some(ReadOnlyKind::OpenElsewhere)
@@ -1169,8 +1327,12 @@ pub(crate) mod tests {
 		let reopened = while_no_child_starts(|| {
 			core.close().unwrap();
 			assert!(matches!(core.state(), Err(FfiError::Invalid { .. })));
-			Core::<crate::session::NativeStore>::open(&scratch.budget(), &CancelToken::default())
-				.unwrap()
+			Core::<crate::session::NativeStore>::open(
+				&scratch.budget(),
+				"2026-11-18",
+				&CancelToken::default(),
+			)
+			.unwrap()
 		});
 		assert_eq!(reopened.state().unwrap().read_only, None);
 	}
@@ -1194,11 +1356,9 @@ pub(crate) mod tests {
 			.unwrap()
 		};
 		let (notice, finding) = as_yen(&core);
-		assert!(
-			notice
-				.unwrap()
-				.starts_with("Amounts in this budget are read at 2 decimals")
-		);
+		assert!(notice.unwrap().starts_with(
+			"Some budget amounts, holds or goals in this budget may show 100 times too small"
+		));
 		let finding = finding.unwrap();
 		assert_eq!(finding.check, crate::AuditCheck::OldScaleAmounts);
 		assert!(finding.detail.unwrap().contains("budget amounts"));
@@ -1253,17 +1413,18 @@ pub(crate) mod tests {
 			&scratch.budget(),
 			&format,
 			&options,
+			TODAY,
 			&CancelToken::default(),
 		)
 		.unwrap();
 		let placement = |core: &Core<crate::session::NativeStore>| {
-			let format = core.overview().unwrap().number_format.unwrap();
+			let format = core.overview(TODAY).unwrap().number_format.unwrap();
 			(format.symbol_first, format.symbol_space)
 		};
 		assert_eq!(placement(&core), (Some(false), Some(true)));
 		assert!(
 			!core
-				.overview()
+				.overview(TODAY)
 				.unwrap()
 				.number_format
 				.unwrap()
@@ -1295,8 +1456,12 @@ pub(crate) mod tests {
 			connection.execute_batch(sql).unwrap();
 		};
 		let reopened = || {
-			Core::<crate::session::NativeStore>::open(&scratch.budget(), &CancelToken::default())
-				.unwrap()
+			Core::<crate::session::NativeStore>::open(
+				&scratch.budget(),
+				"2026-11-18",
+				&CancelToken::default(),
+			)
+			.unwrap()
 		};
 
 		prefs("UPDATE budget SET symbol_position = 'before', symbol_space = 'false';");
@@ -1339,11 +1504,12 @@ pub(crate) mod tests {
 					hsa: false,
 					accounts: Vec::new(),
 				},
+				TODAY,
 				&CancelToken::default(),
 			)
 			.unwrap();
 			let shown = core
-				.overview()
+				.overview(TODAY)
 				.unwrap()
 				.number_format
 				.unwrap()
@@ -1365,7 +1531,7 @@ pub(crate) mod tests {
 	fn the_shell_gets_an_overview_an_export_a_backup_and_the_budget_list() {
 		// R-IO-2, R-REL-4, docs/finance/statements.md ST-9
 		let (scratch, core) = imported("shell");
-		let overview = core.overview().unwrap();
+		let overview = core.overview(TODAY).unwrap();
 		assert!(overview.budget_name.is_some());
 		let format = overview.number_format.clone().unwrap();
 		let prefs = data(&core).format;
@@ -1383,8 +1549,12 @@ pub(crate) mod tests {
 		);
 
 		let zip = scratch.0.join("export.zip");
-		core.export_actual_zip(&zip.display().to_string(), &CancelToken::default())
-			.unwrap();
+		core.export_actual_zip(
+			&zip.display().to_string(),
+			ActualExportOptions::default(),
+			&CancelToken::default(),
+		)
+		.unwrap();
 		assert!(zip.is_file());
 
 		let back_up = |core: &Arc<Core<NativeStore>>| core.back_up("2026-12-14", "Test Mac", None);
@@ -1469,6 +1639,7 @@ pub(crate) mod tests {
 			kind,
 			starting_balance,
 			loan: None,
+			savings_rate: None,
 		};
 		let options = NewBudgetOptions {
 			retirement_401k: true,
@@ -1494,11 +1665,12 @@ pub(crate) mod tests {
 			&scratch.budget(),
 			&format,
 			&options,
+			TODAY,
 			&CancelToken::default(),
 		)
 		.unwrap();
 
-		let overview = core.overview().unwrap();
+		let overview = core.overview(TODAY).unwrap();
 		assert_eq!(overview.budget_name.as_deref(), Some("Household"));
 		let balances: std::collections::BTreeMap<String, (String, i64)> = overview
 			.groups
@@ -1518,16 +1690,15 @@ pub(crate) mod tests {
 
 		let zip = scratch.0.join("Household.zip");
 		let findings = core
-			.export_actual_zip(&zip.display().to_string(), &CancelToken::default())
+			.export_actual_zip(
+				&zip.display().to_string(),
+				ActualExportOptions::default(),
+				&CancelToken::default(),
+			)
 			.unwrap();
 		assert!(findings.is_empty(), "{findings:?}");
 
-		// The session dates starting balances by its clock; Actual must agree
-		// on what today is.
-		let today = chrono::DateTime::<chrono::Utc>::from(std::time::SystemTime::now())
-			.format("%Y-%m-%d")
-			.to_string();
-		let Some(actual) = actual_reads(&zip, &today) else {
+		let Some(actual) = actual_reads(&zip, TODAY) else {
 			return;
 		};
 		let computed = &actual["computed"]["accounts"];
@@ -1540,6 +1711,70 @@ pub(crate) mod tests {
 			);
 		}
 		assert_eq!(computed.as_object().unwrap().len(), balances.len());
+	}
+
+	#[test]
+	fn a_budget_left_open_past_midnight_writes_the_new_day() {
+		let scratch = Scratch::new("past-midnight");
+		let made = Core::<crate::session::NativeStore>::create_budget(
+			"Household",
+			&scratch.budget(),
+			&crate::NumberFormat {
+				currency: Some("USD".to_owned()),
+				style: crate::NumberStyle::CommaDot,
+				hide_decimals: false,
+				symbol_first: None,
+				symbol_space: None,
+			},
+			&crate::NewBudgetOptions {
+				accounts: vec![crate::NewAccount {
+					name: "Everyday".to_owned(),
+					kind: crate::NewAccountKind::Checking,
+					starting_balance: 100_000,
+					loan: None,
+					savings_rate: None,
+				}],
+				retirement_401k: false,
+				hsa: false,
+			},
+			"2026-12-31",
+			&CancelToken::default(),
+		)
+		.unwrap();
+		let session = Session::wrap(made);
+		let account = session.accounts().unwrap().accounts[0].id.clone();
+		let adjust = |statement_balance| {
+			let before = dates(&session);
+			session
+				.perform(Command::AddReconcileAdjustment {
+					account_id: account.clone(),
+					statement_balance,
+				})
+				.unwrap();
+			let mut after = dates(&session);
+			for date in before {
+				after.remove(after.iter().position(|kept| *kept == date).unwrap());
+			}
+			after
+		};
+		assert_eq!(dates(&session), ["2026-12-31"]);
+		assert_eq!(adjust(100_500), ["2026-12-31"]);
+		session.set_today("2027-01-01".to_owned()).unwrap();
+		assert_eq!(adjust(100_900), ["2027-01-01"]);
+	}
+
+	fn dates(session: &Session) -> Vec<String> {
+		session
+			.core
+			.call(|session| {
+				Ok(session
+					.data()?
+					.transactions
+					.values()
+					.map(|row| row.date.to_string())
+					.collect())
+			})
+			.unwrap()
 	}
 
 	fn entries(dir: &Path) -> Vec<String> {
@@ -1590,6 +1825,7 @@ pub(crate) mod tests {
 				kind: NewAccountKind::Checking,
 				starting_balance: 120_000,
 				loan: None,
+				savings_rate: None,
 			}],
 		};
 		let create = |into: &str, cancel: &CancelToken| {
@@ -1598,11 +1834,17 @@ pub(crate) mod tests {
 				into,
 				&format,
 				&options,
+				TODAY,
 				cancel,
 			)
 		};
 		let import = |into: &str, cancel: &CancelToken| {
-			Core::<crate::session::NativeStore>::import_actual_zip(&small_zip(), into, cancel)
+			Core::<crate::session::NativeStore>::import_actual_zip(
+				&small_zip(),
+				into,
+				TODAY,
+				cancel,
+			)
 		};
 		let mut outcomes = std::collections::BTreeMap::new();
 
@@ -1637,6 +1879,7 @@ pub(crate) mod tests {
 							core.close().unwrap();
 							Core::<crate::session::NativeStore>::open(
 								&scratch.budget(),
+								"2026-11-18",
 								&CancelToken::default(),
 							)
 							.unwrap()
@@ -1672,15 +1915,20 @@ pub(crate) mod tests {
 			let cancel = CancelToken::default();
 			cancel.cancel();
 
-			let opened = Core::<crate::session::NativeStore>::open(&scratch.budget(), &cancel);
+			let opened =
+				Core::<crate::session::NativeStore>::open(&scratch.budget(), "2026-11-18", &cancel);
 
 			assert!(
 				matches!(opened, Err(FfiError::Cancelled)),
 				"{:?}",
 				opened.err()
 			);
-			Core::<crate::session::NativeStore>::open(&scratch.budget(), &CancelToken::default())
-				.unwrap()
+			Core::<crate::session::NativeStore>::open(
+				&scratch.budget(),
+				"2026-11-18",
+				&CancelToken::default(),
+			)
+			.unwrap()
 		});
 		assert_eq!(reopened.state().unwrap().read_only, None);
 	}
@@ -1705,6 +1953,7 @@ pub(crate) mod tests {
 		let imported = Core::<crate::session::NativeStore>::import_actual_zip(
 			&zip,
 			&scratch.budget(),
+			TODAY,
 			&cancel,
 		);
 
@@ -2257,8 +2506,12 @@ pub(crate) mod tests {
 		})
 		.unwrap();
 		let veritas = scratch.0.join("veritas.zip");
-		core.export_actual_zip(&veritas.display().to_string(), &CancelToken::default())
-			.unwrap();
+		core.export_actual_zip(
+			&veritas.display().to_string(),
+			ActualExportOptions::default(),
+			&CancelToken::default(),
+		)
+		.unwrap();
 
 		let actual = scratch.0.join("actual.zip");
 		let ops = serde_json::json!([{"op": "setNote", "id": id, "note": "Weekly stuff"}]);
@@ -2315,7 +2568,7 @@ pub(crate) mod tests {
 		(group, members.into_iter().map(|(_, id)| id).collect())
 	}
 
-	/// v20 (R-AI-1, AI-10.2): each envelope carries its effective kind, the
+	/// v20: each envelope carries its effective kind, the
 	/// one `kindTarget` reads. An archived category shown again keeps its
 	/// kind beside a visible one of the same kind, where `kindTarget` would
 	/// name only the visible one.
@@ -2348,8 +2601,12 @@ pub(crate) mod tests {
 			)
 			.unwrap();
 		let core = Arc::new(
-			Core::<crate::session::NativeStore>::open(&scratch.budget(), &CancelToken::default())
-				.unwrap(),
+			Core::<crate::session::NativeStore>::open(
+				&scratch.budget(),
+				"2026-11-18",
+				&CancelToken::default(),
+			)
+			.unwrap(),
 		);
 		let after = data(&core);
 		let archived_id = veritas_domain::CategoryId::new(archived.as_str());
@@ -2400,36 +2657,6 @@ pub(crate) mod tests {
 			.find(|e| e.kind == crate::EntityKind::Category && e.id.is_some())
 			.and_then(|e| e.id.clone())
 			.unwrap()
-	}
-
-	#[test]
-	fn the_period_guard_reads_the_budgets_own_names() {
-		// AI-6.17: a whole category name is never read for time words.
-		let (_scratch, core) = imported("period-guard");
-		let question = "How much did I spend on Holiday Gifts last year?".to_owned();
-		let refused = crate::period_guard::PeriodGuard::Refused {
-			hint: crate::periods::PERIOD_HINT.to_owned(),
-		};
-		assert_eq!(
-			core.period_guard(&question).unwrap(),
-			refused,
-			"not yet a name"
-		);
-		let (group, _) = busy_group(&data(&core));
-		core.perform(Command::CreateCategory {
-			group_id: group,
-			name: "Holiday Gifts".to_owned(),
-		})
-		.unwrap();
-		assert_eq!(
-			core.period_guard(&question).unwrap(),
-			crate::period_guard::PeriodGuard::Clear
-		);
-		assert_eq!(
-			core.period_guard("How much did I spend on Holiday Gifts over the holidays last year?")
-				.unwrap(),
-			refused
-		);
 	}
 
 	#[test]
@@ -2594,9 +2821,12 @@ pub(crate) mod tests {
 		);
 
 		core.close().unwrap();
-		let reopened =
-			Core::<crate::session::NativeStore>::open(&scratch.budget(), &CancelToken::default())
-				.unwrap();
+		let reopened = Core::<crate::session::NativeStore>::open(
+			&scratch.budget(),
+			"2026-11-18",
+			&CancelToken::default(),
+		)
+		.unwrap();
 		let reloaded = data(&reopened);
 		assert!(reloaded.categories[&with_history.id].tombstone);
 		assert_eq!(
@@ -2700,6 +2930,43 @@ pub(crate) mod tests {
 		month: 12,
 	};
 
+	/// Closing a goal with the whole leftover, or shortfall, in one place.
+	fn close_goal(
+		core: &Core<crate::session::NativeStore>,
+		id: &str,
+		to: Option<String>,
+		move_later: bool,
+	) -> Command {
+		let place = BudgetPlace { category_id: to };
+		let balance = goal_of(core, id).available;
+		let amount = balance.abs();
+		let rows = (amount != 0).then(|| crate::SplitRow {
+			place: place.clone(),
+			amount,
+		});
+		Command::CloseGoal {
+			goal_id: id.to_owned(),
+			balance,
+			rows: rows.into_iter().collect(),
+			move_later_to: move_later.then_some(place),
+		}
+	}
+
+	/// One line of the whole balance at `to`.
+	fn close_preview(
+		core: &Core<crate::session::NativeStore>,
+		id: &str,
+		to: Option<String>,
+	) -> crate::ClosePreview {
+		let (_, today) = this_month();
+		let row = SplitDraft {
+			place: Some(BudgetPlace { category_id: to }),
+			amount: None,
+		};
+		core.close_preview(&goal_of(core, id).category_id, &[row], None, &today)
+			.unwrap()
+	}
+
 	fn goal_of(core: &Core<crate::session::NativeStore>, id: &str) -> crate::GoalSummary {
 		let (_, today) = this_month();
 		core.goals(&today)
@@ -2774,8 +3041,8 @@ pub(crate) mod tests {
 		.unwrap();
 		let exports = |core: &Core<crate::session::NativeStore>| {
 			(
-				core.export_csv(&token).unwrap().bytes,
-				core.export_ofx(1_769_947_200, &token).unwrap().bytes,
+				core.export_csv("2026-11-10", &token).unwrap().bytes,
+				core.export_ofx(1_769_947_200, TODAY, &token).unwrap().bytes,
 				core.export_json(&token).unwrap().bytes,
 			)
 		};
@@ -2968,6 +3235,7 @@ pub(crate) mod tests {
 				hsa: false,
 				accounts: Vec::new(),
 			},
+			TODAY,
 			&CancelToken::default(),
 		)
 		.unwrap();
@@ -3151,10 +3419,8 @@ pub(crate) mod tests {
 		let dest_budget = budgeted(&core, NOVEMBER, &destination);
 		let dest_december = budgeted(&core, DECEMBER, &destination);
 
-		let preview = core
-			.goal_close_preview(&id, &Some(destination.clone()), &today)
-			.unwrap();
-		assert_eq!(preview.leftover, 50_000);
+		let preview = close_preview(&core, &id, Some(destination.clone()));
+		assert_eq!(preview.split.balance, 50_000);
 		assert_eq!(
 			preview.later_budget,
 			vec![crate::MonthAmount {
@@ -3162,15 +3428,14 @@ pub(crate) mod tests {
 				amount: 30_000
 			}]
 		);
-		assert_eq!(preview.destination_available_after, dest_before + 50_000);
+		assert_eq!(
+			preview.split.rows[0].change.as_ref().unwrap().after,
+			dest_before + 50_000
+		);
 
 		let transactions = data(&core).transactions;
-		core.perform(Command::CloseGoal {
-			goal_id: id.clone(),
-			release_to_category_id: Some(destination.clone()),
-			also_move_later: false,
-		})
-		.unwrap();
+		core.perform(close_goal(&core, &id, Some(destination.clone()), false))
+			.unwrap();
 		let closed = goal_of(&core, &id);
 		assert_eq!(closed.state, crate::GoalState::Closed);
 		assert_eq!(closed.closed_month, Some(NOVEMBER));
@@ -3187,11 +3452,7 @@ pub(crate) mod tests {
 		assert!(after.categories[&veritas_domain::CategoryId::new(category.as_str())].hidden);
 		assert_eq!(after.transactions, transactions, "GOAL-1");
 		assert!(matches!(
-			core.perform(Command::CloseGoal {
-				goal_id: id.clone(),
-				release_to_category_id: None,
-				also_move_later: false,
-			}),
+			core.perform(close_goal(&core, &id, None, false)),
 			Err(FfiError::Invalid { .. })
 		));
 
@@ -3199,12 +3460,8 @@ pub(crate) mod tests {
 		assert_eq!(goal_of(&core, &id).state, crate::GoalState::Active);
 		assert_eq!(budgeted(&core, NOVEMBER, &category), 50_000);
 
-		core.perform(Command::CloseGoal {
-			goal_id: id.clone(),
-			release_to_category_id: Some(destination.clone()),
-			also_move_later: true,
-		})
-		.unwrap();
+		core.perform(close_goal(&core, &id, Some(destination.clone()), true))
+			.unwrap();
 		assert!(goal_of(&core, &id).later_budget.is_empty());
 		assert_eq!(budgeted(&core, DECEMBER, &category), 0);
 		let december_note = data(&core).notes["budget-2026-12"]
@@ -3241,8 +3498,9 @@ pub(crate) mod tests {
 		on("2027-03-10");
 		core.perform(Command::CloseGoal {
 			goal_id: id.clone(),
-			release_to_category_id: None,
-			also_move_later: false,
+			balance: 0,
+			rows: Vec::new(),
+			move_later_to: None,
 		})
 		.unwrap();
 		let row = |id: &str, account: &str, amount: i64| veritas_domain::Transaction {
@@ -3302,8 +3560,9 @@ pub(crate) mod tests {
 		on("2027-03-10");
 		core.perform(Command::CloseGoal {
 			goal_id: id.clone(),
-			release_to_category_id: None,
-			also_move_later: false,
+			balance: 0,
+			rows: Vec::new(),
+			move_later_to: None,
 		})
 		.unwrap();
 		assert_eq!(on("2027-03-10").closed_month, Some(march));
@@ -3381,15 +3640,13 @@ pub(crate) mod tests {
 		budget(&core, NOVEMBER, &category, -2_000);
 		let (_, today) = this_month();
 		let to_budget = core.budget_month(NOVEMBER, &today).unwrap().to_budget;
-		let preview = core.goal_close_preview(&id, &None, &today).unwrap();
-		assert_eq!(preview.leftover, -2_000);
-		assert_eq!(preview.destination_available_after, to_budget - 2_000);
-		core.perform(Command::CloseGoal {
-			goal_id: id.clone(),
-			release_to_category_id: None,
-			also_move_later: false,
-		})
-		.unwrap();
+		let preview = close_preview(&core, &id, None);
+		assert_eq!(preview.split.balance, -2_000);
+		assert_eq!(
+			preview.split.rows[0].change.as_ref().unwrap().after,
+			to_budget - 2_000
+		);
+		core.perform(close_goal(&core, &id, None, false)).unwrap();
 		assert_eq!(goal_of(&core, &id).available, 0);
 		assert_eq!(
 			core.budget_month(NOVEMBER, &today).unwrap().to_budget,
@@ -3411,12 +3668,7 @@ pub(crate) mod tests {
 		));
 		budget(&core, NOVEMBER, &category, 50_000);
 		assert_eq!(goal_of(&core, &id).state, crate::GoalState::Reached);
-		core.perform(Command::CloseGoal {
-			goal_id: id.clone(),
-			release_to_category_id: None,
-			also_move_later: false,
-		})
-		.unwrap();
+		core.perform(close_goal(&core, &id, None, false)).unwrap();
 		assert!(
 			matches!(
 				core.perform(Command::RetargetGoal {
@@ -3465,8 +3717,12 @@ pub(crate) mod tests {
 
 		let reopened = while_no_child_starts(|| {
 			core.close().unwrap();
-			Core::<crate::session::NativeStore>::open(&scratch.budget(), &CancelToken::default())
-				.unwrap()
+			Core::<crate::session::NativeStore>::open(
+				&scratch.budget(),
+				"2026-11-18",
+				&CancelToken::default(),
+			)
+			.unwrap()
 		});
 		assert_eq!(goal_of(&reopened, &id), retargeted);
 		budget(&reopened, NOVEMBER, &category, 80_000);
@@ -3485,17 +3741,17 @@ pub(crate) mod tests {
 		let category = goal_of(&core, &id).category_id;
 		let destination = other_envelope(&core, &category);
 		budget(&core, NOVEMBER, &category, 50_000);
-		core.perform(Command::CloseGoal {
-			goal_id: id,
-			release_to_category_id: Some(destination.clone()),
-			also_move_later: false,
-		})
-		.unwrap();
+		core.perform(close_goal(&core, &id, Some(destination.clone()), false))
+			.unwrap();
 		let (_, today) = this_month();
 		let ours = core.budget_month(NOVEMBER, &today).unwrap();
 		let zip = scratch.0.join("Goals.zip");
-		core.export_actual_zip(&zip.display().to_string(), &CancelToken::default())
-			.unwrap();
+		core.export_actual_zip(
+			&zip.display().to_string(),
+			ActualExportOptions::default(),
+			&CancelToken::default(),
+		)
+		.unwrap();
 		let Some(actual) = actual_reads(&zip, &today) else {
 			return;
 		};
@@ -3712,6 +3968,7 @@ pub(crate) mod tests {
 					kind,
 					starting_balance,
 					loan: None,
+					savings_rate: None,
 				},
 			})
 			.unwrap();
@@ -3792,6 +4049,7 @@ pub(crate) mod tests {
 					kind: Checking,
 					starting_balance: 0,
 					loan: None,
+					savings_rate: None,
 				},
 			}),
 			Err(FfiError::Invalid { .. })
@@ -3844,6 +4102,7 @@ pub(crate) mod tests {
 				account_id: card.clone(),
 				transfer_to_account_id: None,
 				category_id: None,
+				final_interest: None,
 			}),
 			Err(FfiError::Invalid { .. })
 		));
@@ -3851,6 +4110,7 @@ pub(crate) mod tests {
 			account_id: card.clone(),
 			transfer_to_account_id: Some(checking.clone()),
 			category_id: None,
+			final_interest: None,
 		})
 		.unwrap();
 		let closed = account_of(&core, &card);
@@ -3889,6 +4149,7 @@ pub(crate) mod tests {
 			account_id: empty.clone(),
 			transfer_to_account_id: None,
 			category_id: None,
+			final_interest: None,
 		})
 		.unwrap();
 		assert!(
@@ -4454,8 +4715,12 @@ pub(crate) mod tests {
 		assert!(core.register_row("odd").unwrap().cleared);
 
 		let zip = scratch.0.join("odd.zip");
-		core.export_actual_zip(&zip.display().to_string(), &CancelToken::default())
-			.unwrap();
+		core.export_actual_zip(
+			&zip.display().to_string(),
+			ActualExportOptions::default(),
+			&CancelToken::default(),
+		)
+		.unwrap();
 		let (_, today) = this_month();
 		let Some(actual) = actual_reads(&zip, &today) else {
 			return;
@@ -4497,6 +4762,7 @@ pub(crate) mod tests {
 			account_id: card.clone(),
 			transfer_to_account_id: Some(checking.clone()),
 			category_id: None,
+			final_interest: None,
 		})
 		.unwrap();
 		core.perform(Command::AddReconcileAdjustment {
@@ -4509,8 +4775,12 @@ pub(crate) mod tests {
 		let ours = core.accounts().unwrap();
 		let budget = core.budget_month(NOVEMBER, &today).unwrap();
 		let zip = scratch.0.join("register.zip");
-		core.export_actual_zip(&zip.display().to_string(), &CancelToken::default())
-			.unwrap();
+		core.export_actual_zip(
+			&zip.display().to_string(),
+			ActualExportOptions::default(),
+			&CancelToken::default(),
+		)
+		.unwrap();
 		let Some(actual) = actual_reads(&zip, &today) else {
 			return;
 		};
@@ -4534,12 +4804,7 @@ pub(crate) mod tests {
 		let (_scratch, core) = imported("goal-kind");
 		let id = new_goal(&core, "New laptop", 50_000, None);
 		let category = veritas_domain::CategoryId::new(goal_of(&core, &id).category_id.as_str());
-		core.perform(Command::CloseGoal {
-			goal_id: id.clone(),
-			release_to_category_id: None,
-			also_move_later: false,
-		})
-		.unwrap();
+		core.perform(close_goal(&core, &id, None, false)).unwrap();
 		let set_kind = |kind| {
 			core.call(|session| {
 				let write = veritas_engine::category_kinds::set_category_kind(
@@ -4637,8 +4902,12 @@ pub(crate) mod tests {
 		let savings = new_account(&core, "Rainy day", Savings, 0);
 		let category = an_expense(&core);
 		let base = scratch.0.join("base.zip");
-		core.export_actual_zip(&base.display().to_string(), &CancelToken::default())
-			.unwrap();
+		core.export_actual_zip(
+			&base.display().to_string(),
+			ActualExportOptions::default(),
+			&CancelToken::default(),
+		)
+		.unwrap();
 		core.close().unwrap();
 		(scratch, base, checking, savings, category)
 	}
@@ -4651,6 +4920,7 @@ pub(crate) mod tests {
 		Core::<crate::session::NativeStore>::import_actual_zip(
 			&zip.display().to_string(),
 			&scratch.0.join(name).display().to_string(),
+			TODAY,
 			&CancelToken::default(),
 		)
 		.unwrap()
@@ -4867,6 +5137,8 @@ pub(crate) mod tests {
 		assert_eq!((schedule(theirs), schedule(other)), ours);
 	}
 
+	const TODAY: &str = "2026-11-18";
+
 	mod bills {
 		// Bills through the FFI (R-BILL-1 to R-BILL-5), checked against Actual's
 		// own schedule handlers on the same base where Actual has one.
@@ -4923,6 +5195,10 @@ pub(crate) mod tests {
 				category_id: None,
 				auto_post,
 				extras: None,
+				filed_as: None,
+				icon: None,
+				lines: None,
+				parties: None,
 			}
 		}
 
@@ -4965,8 +5241,12 @@ pub(crate) mod tests {
 				.unwrap();
 			}
 			let base = scratch.0.join("base.zip");
-			core.export_actual_zip(&base.display().to_string(), &CancelToken::default())
-				.unwrap();
+			core.export_actual_zip(
+				&base.display().to_string(),
+				ActualExportOptions::default(),
+				&CancelToken::default(),
+			)
+			.unwrap();
 			core.close().unwrap();
 			(scratch, base, checking)
 		}
@@ -4977,8 +5257,12 @@ pub(crate) mod tests {
 			name: &str,
 		) -> PathBuf {
 			let zip = scratch.0.join(name);
-			core.export_actual_zip(&zip.display().to_string(), &CancelToken::default())
-				.unwrap();
+			core.export_actual_zip(
+				&zip.display().to_string(),
+				ActualExportOptions::default(),
+				&CancelToken::default(),
+			)
+			.unwrap();
 			zip
 		}
 
@@ -5062,6 +5346,7 @@ pub(crate) mod tests {
 				},
 				Command::SkipBill {
 					bill_id: "bill-1".to_owned(),
+					occurrence: None,
 				},
 			] {
 				core.perform(command).unwrap();
@@ -5148,9 +5433,9 @@ pub(crate) mod tests {
 			// Veritas opens first, then Actual, which also forces a second run.
 			let core = imported_from(&scratch, &base, "veritas-first");
 			let posted = core.maintain(TODAY).unwrap();
-			assert!(!posted.entities.is_empty());
+			assert!(!posted.change.entities.is_empty());
 			assert!(
-				core.maintain(TODAY).unwrap().entities.is_empty(),
+				core.maintain(TODAY).unwrap().change.entities.is_empty(),
 				"once a day"
 			);
 			assert_eq!(
@@ -5364,9 +5649,15 @@ pub(crate) mod tests {
 			let core = imported_from(&scratch, &base, "veritas");
 			core.goals(TODAY).unwrap();
 			for dated_today in [false, true] {
+				let occurrence = data(&core).schedules[&veritas_domain::ScheduleId::new("bill-1")]
+					.next_date
+					.unwrap()
+					.to_string();
 				core.perform(Command::PostBillNow {
 					bill_id: "bill-1".to_owned(),
+					occurrence,
 					dated_today,
+					showed: None,
 				})
 				.unwrap();
 			}
@@ -5432,7 +5723,7 @@ pub(crate) mod tests {
 				monthly("2026-11-20"),
 				false,
 			);
-			assert_eq!(refused(range), "A range needs two different amounts");
+			assert_eq!(refused(range), "A range needs two different amounts.");
 			let mut weekly = rent(
 				&checking,
 				BillAmount::Exact { amount: -100 },
@@ -5445,7 +5736,7 @@ pub(crate) mod tests {
 			}
 			assert_eq!(
 				refused(weekly),
-				"Only monthly bills can repeat on chosen days"
+				"Only monthly bills can repeat on chosen days."
 			);
 
 			let mut paycheck = rent(
@@ -5483,13 +5774,22 @@ pub(crate) mod tests {
 			assert!(matches!(
 				core.perform(Command::SkipBill {
 					bill_id: "pay".to_owned(),
+					occurrence: None
 				}),
 				Err(FfiError::Invalid { .. })
 			));
 			core.perform(Command::PayBill {
-				bill_id: "pay".to_owned(),
-				amount: 251_000,
-				date: "2026-11-29".to_owned(),
+				payment: crate::BillPayment {
+					bill_id: "pay".to_owned(),
+					occurrence: "2026-11-30".to_owned(),
+					amount: 251_000,
+					date: "2026-11-29".to_owned(),
+					showed: None,
+					rest: crate::BillRest::ThatsAll,
+					lines: None,
+					sides: Vec::new(),
+					budget_principal: false,
+				},
 			})
 			.unwrap();
 			let paid = data(&core);

@@ -459,7 +459,8 @@ pub fn balance_on(
 
 /// VAL-2.1: whether an account may take a valuation at all, by ST-9.1's
 /// placement: off budget, and kind Asset, or kind unset with no loan details
-/// and a balance of 0 or more today. `data` must hold the derived rows.
+/// and a balance of 0 or more today. One whose interest is kept track of
+/// takes none (INT-6.11). `data` must hold the derived rows.
 pub fn eligible(
 	data: &BudgetData,
 	account: &AccountId,
@@ -468,19 +469,14 @@ pub fn eligible(
 	let Some(row) = data.accounts.get(account) else {
 		return Ok(false);
 	};
-	if !row.off_budget {
+	if !row.off_budget || data.tracked_interest(account).is_some() {
 		return Ok(false);
 	}
 	let meta = data.account_meta.get(account);
 	Ok(match meta.and_then(|meta| meta.kind) {
 		Some(AccountKind::Asset) => true,
 		Some(AccountKind::Liability) => false,
-		None => {
-			let loan = meta.is_some_and(|meta| {
-				meta.loan_rate_bps.is_some() || meta.loan_payment.is_some() || meta.lender.is_some()
-			});
-			!loan && !balance_on(data, account, today)?.is_negative()
-		}
+		None => !data.has_loan_details(account) && !balance_on(data, account, today)?.is_negative(),
 	})
 }
 

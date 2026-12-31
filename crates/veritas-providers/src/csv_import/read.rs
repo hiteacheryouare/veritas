@@ -242,7 +242,7 @@ fn unclosed_quote(text: &str, delimiter: Delimiter) -> Option<usize> {
 pub fn read(text: &str, options: ReadOptions) -> Result<CsvFile, ImportError> {
 	if let Some(record) = unclosed_quote(text, options.delimiter) {
 		return Err(ImportError::Malformed(format!(
-			"A quote opens in record {record} and never closes, so the rest of the file would become one cell. Nothing was read."
+			"A quotation mark in row {record} never closes, so we couldn't read the file."
 		)));
 	}
 	let mut reader = csv::ReaderBuilder::new()
@@ -254,7 +254,7 @@ pub fn read(text: &str, options: ReadOptions) -> Result<CsvFile, ImportError> {
 	let mut all: Vec<Vec<String>> = Vec::new();
 	for result in reader.records() {
 		let record = result.map_err(|_| {
-			ImportError::Malformed("Veritas couldn't read this file as CSV.".to_owned())
+			ImportError::Malformed("We couldn't read this file as a CSV.".to_owned())
 		})?;
 		if record.len() > MAX_COLUMNS {
 			return Err(ImportError::Malformed(format!(
@@ -267,7 +267,7 @@ pub fn read(text: &str, options: ReadOptions) -> Result<CsvFile, ImportError> {
 		}
 		if all.len() >= MAX_RECORDS {
 			return Err(ImportError::Malformed(format!(
-				"The file has more than {MAX_RECORDS} records."
+				"The file has more than {MAX_RECORDS} rows."
 			)));
 		}
 		all.push(cells);
@@ -352,7 +352,7 @@ mod tests {
 	#[test]
 	fn an_unclosed_quote_at_the_end_refuses_the_file_and_names_the_record() {
 		let error = read("a,b\n1,2\n3,\"oops\n4,5\n", options(Delimiter::Comma)).unwrap_err();
-		assert!(error.to_string().contains("record 3"), "{error}");
+		assert!(error.to_string().contains("row 3"), "{error}");
 		assert!(read("a,b\n\"1", options(Delimiter::Comma)).is_err());
 		assert!(read("a,b\n\"1\"\"", options(Delimiter::Comma)).is_err());
 		assert!(read("a,b\n\"1\"\"\"", options(Delimiter::Comma)).is_ok());

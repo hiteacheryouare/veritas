@@ -4,14 +4,14 @@ description: Where your budget lives, how Veritas saves it, the snapshots and ba
 section: guide
 group: keep
 order: 1
-updated: 2026-12-20
+updated: 2026-12-28
 faq:
   - q: Do I need to save?
     a: No. Veritas saves your budget file on its own after every change. There's no Save command to remember.
   - q: Can I keep my budget in iCloud Drive, Dropbox or OneDrive?
     a: Yes. The budget is one ordinary file, and Veritas replaces it in a single step on each save, so a sync service always sees a complete file. Those services then upload it under their own terms.
   - q: What's the difference between a snapshot and a backup?
-    a: Snapshots are kept on this Mac, taken automatically and often, and restored from Settings in one click. Backups go to a folder you choose, once a day by default, in a format Actual Budget can also open, so they survive losing this Mac.
+    a: Snapshots are taken automatically and often and kept on this Mac, and File › Restore from Snapshot… brings one back once you confirm. Backups go to a folder you choose, once a day by default, in a format Actual Budget can also open, so they survive losing this Mac.
   - q: What happens if I restore a snapshot by mistake?
     a: Veritas takes a snapshot of your budget just before it restores, so you can restore that one to get back to where you were.
 related:
@@ -21,13 +21,15 @@ related:
   - guide/working-with-actual
 ---
 
-Your budget is a record of real money, and losing it would mean months of work. Veritas keeps three layers of protection without you having to think about them: it saves every change, it keeps snapshots on your Mac, and it writes backups to a folder you choose. This article explains each one, and how to go back to an earlier version when you need to.
+Your budget is a record of real money, and losing it would mean months of work. Veritas protects it in three ways: it saves every change, it keeps snapshots on your Mac, and it writes backups to a folder you choose. Each one below comes with how to go back to an earlier version.
 
 ## Your budget is one file
 
 A budget is a single file ending in `.veritas`, saved wherever you chose when you made it. You can move it, copy it, put it in a synced folder, or back it up with Time Machine like any other document. **Open Budget…** (<kbd>⌘</kbd><kbd>O</kbd>) and **Open Recent** in the File menu list the budgets this Mac has opened.
 
 While a budget is open, Veritas works on a private **working copy** of it inside the app's own storage. Every change you make is written to the working copy at once, and Veritas then saves the `.veritas` file from it, a moment later, in one step. The file is never half-written, so a crash or a sync service can't catch it in the middle of a save. If your Mac shuts down unexpectedly, the next launch finds any change the file didn't get yet and saves it first.
+
+Close a budget before you move it to another drive. Finder moves a file between drives by copying it and then deleting the original, so a change Veritas saves in those few seconds goes into the original just before it's deleted, and the file on the new drive never gets it. The change is still in this Mac's working copy, and if you keep working in that window, Veritas saves the file again in its old folder with every change and tells you so.
 
 Settings › Backups › **Budgets on this Mac** lists the working copies on this Mac with Show in Finder and **Remove from This Mac**. Removing one deletes the Mac's copy and its snapshots, and leaves the `.veritas` file where it is. If the copy has changes the file never got, which only happens when the file can't be found, Veritas says so before you remove it.
 
@@ -41,7 +43,7 @@ A **snapshot** is a full copy of your budget at a moment in time, kept on this M
 
 - when you open a budget,
 - every hour while you're making changes,
-- and just before anything big: an import, an export, applying a rule to existing transactions, a bulk edit, or restoring another snapshot.
+- and just before anything big: an import, an export to Actual, applying a rule to existing transactions, a bulk edit, or restoring another snapshot.
 
 By default Veritas keeps 48 hourly, 30 daily and 12 monthly snapshots, plus the ones taken before changes for 30 days. Change any of those in Settings › **Backups**, under Snapshots.
 
@@ -49,15 +51,15 @@ By default Veritas keeps 48 hourly, 30 daily and 12 monthly snapshots, plus the 
 
 Choose File › **Restore from Snapshot…**, or open Settings › Backups, to find the list of snapshots, newest first. Press **Restore…** on the one you want, and confirm "Restore the budget to" that moment. The budget goes back to exactly how it was, and the file is saved.
 
-Restoring is safe to try. Veritas takes a snapshot right before it restores, so if you picked the wrong one, restore the newest snapshot to come back.
-
-<Screenshot name="settings-backups" alt="Settings open on Backups, with the backup folder, the schedule set to Daily, Last backup reading Never, and Snapshots empty until the first backup." />
+Veritas takes a snapshot right before it restores, so if you picked the wrong one, restore the snapshot labeled "Before a restore" to come back.
 
 ## Backups
 
 Snapshots live on this Mac, so they don't help if the Mac is lost or the drive fails. **Backups** do. Each backup is a zip in Actual Budget's own format, with a copy of your `.veritas` file next to it, written to a folder you choose. A backup can be opened by Veritas or imported by Actual, so it's useful even if you stop using Veritas.
 
-Setup asks for a backup folder and suggests one called **Veritas Backups** in your Documents folder. If you skipped that, a line at the top of the window says "Backups are off until you choose a folder" with a **Choose Folder** button.
+Each backup includes any suggestions from your AI app, pictures you uploaded, saved CSV mappings, statement packets and the cards in your Wallet, but not the settings kept on this Mac. The numbers, PINs and pictures on gift and transit cards go only into the `.veritas` copy, where the numbers and PINs stay encrypted under your [card password](../wallet/#numbers-pins-and-the-card-password). The Actual zip beside it never has them.
+
+Setup asks for a backup folder and suggests one called **Veritas Backups** in your Documents folder. If you skipped that, a line at the top of the window says "Backups can't run until you choose a folder for them." with a **Choose Folder** button. If you close the line, it stays closed in that budget, and you can still choose a folder in Settings › Backups.
 
 In Settings › Backups you can set:
 
@@ -76,10 +78,10 @@ A backup folder on the same drive as your budget protects you from mistakes, but
 
 ### Restore from a backup
 
-To go back to a backup, open its `.veritas` copy with Open Budget…. Veritas sees that it's a copy of a budget you already have and asks whether to open it as a separate budget, so your current budget stays untouched until you decide which to keep.
+To go back to a backup, open its `.veritas` copy with Open Budget…. Veritas sees that it's a copy of a budget you already have and opens it as a separate budget when you choose **Open as a Separate Budget**, so your current budget stays as it is until you decide which to keep. Open the `.veritas` copy rather than importing the zip, because only the `.veritas` copy has your gift and transit card numbers and PINs.
 
 ## Using more than one Mac
 
 You can keep a budget in a synced folder and open it on two Macs, one at a time. While a budget is open on one Mac, the other sees "Open on" with that Mac's name and offers **Open Read-Only** or **Open Anyway**.
 
-If both Macs did make changes, Veritas notices when it next saves and asks "Which version of" the budget "do you want to keep?" Each version shows when it was saved and how many transactions it has, and you press **Keep This One** on the one you want. The version you don't keep is saved alongside as a separate file, named with "not kept" and the date, so both versions stay on disk. For this to work with sync services that make their own "conflicted copy" files, let Veritas watch the budget's folder when it asks, or choose File › **Watch Folder for Copies…**.
+If both Macs did make changes, Veritas notices when it next saves and asks "Which version of" the budget "do you want to keep?" Each version shows when it was saved and how many transactions it has, and you press **Keep This One** on the one you want. The version you don't keep is saved alongside as a separate file, named with "not kept" and the date, so both versions stay on disk. For this to work with sync services that make their own "conflicted copy" files, Veritas needs to watch the budget's folder. In Settings, under Backups › **Budgets on this Mac**, press **Choose Folder…** on the **Watch the budget's folder** row and pick the folder the budget is in, or choose File › **Watch Budget Folder…**.

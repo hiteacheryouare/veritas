@@ -2,16 +2,18 @@ import Foundation
 import Testing
 import VeritasCore
 import VeritasKit
+import VeritasTestSupport
 
 /// D85 section 5: onboarding asks for the backup folder, and the step can be skipped.
 @MainActor
 struct OnboardingBackupStepTests {
 	let library = OnboardingLibrary()
+	let folder = TestFolder("onboarding")
 	let settings = InMemoryBudgetSettings()
-	let defaults = UserDefaults(suiteName: "veritas-onboarding-backups-\(UUID().uuidString)")!
+	let defaults = UserDefaults(suiteName: TestDefaults.suite("veritas-onboarding-backups"))!
 
 	private func flow(settings: InMemoryBudgetSettings? = nil) async throws -> OnboardingFlow {
-		let workspace = WorkspaceModel(library: library, localSettings: settings ?? self.settings, format: MoneyFormat(), hints: FirstTimeHints(defaults: defaults))
+		let workspace = WorkspaceModel(library: library, localSettings: settings ?? self.settings, format: MoneyFormat(), hints: FirstTimeHints(defaults: defaults, preferences: defaults), panels: folder.panels)
 		workspace.startNewBudgetAtHello()
 		let flow = try #require(workspace.onboarding)
 		await flow.loadCurrencies()
@@ -28,9 +30,9 @@ struct OnboardingBackupStepTests {
 
 	@Test func theStepComesBeforeTheLastOneWhenTheMacHasNoBackupFolder() async throws {
 		let fresh = try await flow()
-		#expect(fresh.path == [.hello, .source, .experience, .lesson, .basics, .income, .paycheckSavings, .accounts, .envelopes, .backups, .assign])
+		#expect(fresh.path == [.hello, .source, .experience, .lesson, .basics, .income, .paycheckSavings, .accounts, .save, .envelopes, .backups, .assign])
 		fresh.choose(source: .actual)
-		#expect(fresh.path == [.hello, .source, .importFile, .backups, .ready])
+		#expect(fresh.path == [.hello, .source, .importFile, .save, .backups])
 	}
 
 	@Test func theStepIsLeftOutWhenTheMacAlreadyHasAFolder() async throws {
@@ -58,7 +60,7 @@ struct OnboardingBackupStepTests {
 		let flow = try await flow()
 		await walk(flow, to: .backups)
 
-		flow.skipBackupFolder()
+		await flow.skipBackupFolder()
 
 		#expect(flow.step == .assign)
 		#expect(flow.backupFolder == nil)

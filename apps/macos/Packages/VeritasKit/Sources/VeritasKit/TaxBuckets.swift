@@ -3,7 +3,10 @@ import VeritasCore
 /// Tax bucket names as docs/finance/tax-buckets.md TAX-2 shows them.
 public enum TaxBuckets {
 	/// TAX-4: a negative bucket total stays negative, with this neutral note.
-	public static let negativeNote = "Refunds or reversals exceed what was counted."
+	public static let negativeNote = "Refunds and reversals add up to more than what was counted."
+
+	/// TAX-8: under every W-2 income total.
+	public static let takeHomeNote = "This total is what was recorded. A paycheck kept as one deposit counts at take-home pay, which is usually less than the wages on your W-2."
 
 	/// The note under a bucket's total, when the core says it's due (contract v16's `negative`).
 	public static func note(for total: TaxBucketTotal) -> String? {
@@ -50,7 +53,8 @@ public enum TaxBuckets {
 
 	public static let noBucket = "None"
 	public static let noBucketDescription = "Not counted in the tax summary."
-	public static let notMapped = "Not mapped"
+	public static let notMapped = "No effect"
+	public static let notMappedDescription = "Transactions with this tag count in their envelope's tax bucket, if the envelope has one."
 	public static let leaveOut = "Leave out"
 	public static let unknownBucket = "Unknown bucket"
 	public static let submenuTitle = "Tax Bucket"
@@ -97,7 +101,10 @@ public enum TaxBuckets {
 	/// it never blocks the move.
 	public static func mergeWarning(source: String, sourceBucket: String?, target: String, targetBucket: String?) -> String? {
 		guard let sourceBucket, sourceBucket != targetBucket else { return nil }
-		let targetHas = targetBucket.map(name) ?? "none"
-		return "\(source) is in tax bucket \(name(sourceBucket)) and \(target) has \(targetHas), so its rows will count under \(target)."
+		let tagged = "Transactions tagged for a tax bucket don't change."
+		guard let targetBucket else {
+			return "\(source) is in the \(name(sourceBucket)) tax bucket and \(target) isn't in one, so its history will stop counting in \(name(sourceBucket)), past years included. \(tagged)"
+		}
+		return "\(source) is in the \(name(sourceBucket)) tax bucket and \(target) is in \(name(targetBucket)), so its history will count in \(name(targetBucket)), past years included. \(tagged)"
 	}
 }

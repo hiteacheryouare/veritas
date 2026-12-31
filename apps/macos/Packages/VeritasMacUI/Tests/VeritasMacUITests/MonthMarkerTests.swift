@@ -9,7 +9,7 @@ import VeritasKit
 /// The month stepper marks the calendar month with a dot and offers Today from
 /// any other month. Pictures go to target/screenshots/month.
 @MainActor
-@Suite(.serialized)
+@Suite(.serialized, .processGlobals)
 struct MonthMarkerScreenshotTests {
 	static let output = URL(filePath: #filePath)
 		.deletingLastPathComponent()

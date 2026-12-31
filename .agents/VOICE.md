@@ -16,8 +16,6 @@ Our material is the household's money as people live it: the paycheck landing, r
 
 **"We" is Veritas, "you" is the reader.** Talk to one person. Veritas never says "I". Onboarding, settings, notices and the website all speak as "we" when Veritas has to refer to itself, and most of the time it doesn't need to: "We'll copy it to a folder you choose" is fine, but "Choose a folder for backups" is usually better.
 
-The one exception is Mo Nee, the on-device assistant inside Magic Money. Mo Nee's chat answers are a conversation, so Mo Nee may say "I" there. Nothing else in the app does.
-
 ## Loose to Formal
 
 Copy sits somewhere between loose and formal. Use this as a feel for the room, never a score: don't cite it, justify a line by it, or debate where exactly a line belongs.
@@ -45,6 +43,7 @@ When in doubt, go plainer. A dry line that works beats a joke that doesn't.
 - **Specific over sweeping.** "Moves $120 from Dining Out to Groceries" beats "rebalances your budget". "Backs up every day at 9 PM" beats "keeps your data safe".
 - **Say what the reader can do.** Never narrate how Veritas works under the hood, how a number is stored, or why we built it this way. If deleting a line loses the reader nothing they need, delete it.
 - **No reassurance nobody asked for.** "Nothing is lost.", "You can always change this later.", "Your data stays on this Mac." answer worries the reader didn't have. Cut them. When a real risk exists, state the fact plainly instead ("This removes 14 transactions. Undo brings them back.").
+- **No caption for what's already on screen.** A heading, a row or a button says what it is, so a line under it that explains it again gets cut, with any heading or gap that only served that line. A caption earns its place when someone would misread a figure or choose wrongly without it.
 - **Active voice, natural sentences.** Veritas does things; nothing "has been enabled". Sentences vary in length and join with "and", "because" and "so", the way a person talks someone through it. A run of short blunt statements that each give one order or describe one behavior reads as generated, even when every sentence is fine alone. Fold the reason into the sentence instead of clipping it onto a second one.
 - **The fact sits next to the joke.** A line that is only a joke must be skippable without losing anything.
 - **One joke per line, at most.** Most lines have none.
@@ -59,12 +58,13 @@ Use the glossary in PLAN.md §5.4 exactly. The ones agents get wrong:
 | Move money (between accounts) | transfer, in the move-money flow |
 | Move budget (between envelopes) | transfer, reallocate |
 | Envelope | category, in the budget UI |
-| Bill | schedule, recurring rule |
+| Bill (money leaving your accounts) | schedule, recurring rule, or income |
+| Paycheck (income you expect) | income bill |
+| Automation (a rule or a scheduled transaction) | bill, unless the person filed it as one |
 | Archive | delete, for anything with history |
 | Debt paydown | spending, for principal |
 | Magic Money | AI features, Proposals, AI integration |
 | Suggestions (what an AI app sends back) | proposals, recommendations |
-| Mo Nee (the on-device assistant) | the AI, the bot, the chatbot |
 
 Call every feature by its shipped name, spelled the way the app spells it. Internal nouns (bridge, snapshot schema, working copy, read model, core, FFI) never reach the reader.
 
@@ -89,12 +89,27 @@ Emoji: never more than one in a line, never in place of a word, never in a headi
 
 | Instead of | Write |
 |---|---|
-| Hi, I'm Veritas. I'll help you set up a budget. It takes about five minutes. | Let's set up your budget. It takes about five minutes. |
+| Hi, I'm Veritas. I'll help you set up a budget. It takes about five minutes. | Let's set up your budget. |
 | What should I call this budget? | Name your budget |
 | I picked the usual ones. Click to add or remove. | We started you with the usual envelopes. Click any to add or remove it. |
 | No proposals | Nothing from your AI app yet. Ask it something about your budget, and anything it wants to change shows up here for you to approve. |
 | Another Veritas window is sharing this budget with AI apps. | AI apps can't reach this budget right now because macOS blocked the shared folder. |
 | Backup failed. | We couldn't back up "Household" to Backups on Samsung T7, because the drive isn't connected. Connect it, or choose another folder. |
+
+## How Much to Say
+
+The same page serves someone opening their first budget and someone who has kept books for ten years. Every page keeps one layout, and the experience setting changes only what starts open and whether explanations show.
+
+- Lead with the one thing most people came for. Detail sits one click away, under a plain label.
+- A term a newcomer wouldn't know gets explained where it first appears, for people who told us they're new. Everyone else doesn't see the explanation.
+- Three facts at one text size is a list nobody reads. Pick the one that matters and make the rest quieter or move them.
+- Say what a thing is. Never define it by what it isn't, or by which other report it doesn't match.
+
+## The Website
+
+- Sell the app and what it lets someone do with their own money. Financial empowerment is the theme, never the vocabulary. Budgeting method belongs in Learn.
+- Never name or allude to another budgeting app on a marketing page. Import guides may name the app they import from.
+- Actual is one of the formats we import and export. It is never a selling point.
 
 ## Before You Ship a Line
 

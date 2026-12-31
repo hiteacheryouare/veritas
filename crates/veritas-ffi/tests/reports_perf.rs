@@ -11,7 +11,9 @@
 //! the whole budget again (a category rename, as after opening or a category,
 //! account, payee or mapping edit), and right after a transaction edit, which
 //! updates the classification in place. Neither a transaction edit nor a
-//! budget edit may cost classifying the whole budget again.
+//! budget edit may cost classifying the whole budget again. The dashboards
+//! are timed twice: perf-100k has no bills, goals or loans, so a second case
+//! adds some and reads a month that has transactions.
 
 use std::future::Future;
 use std::path::{Path, PathBuf};
@@ -21,7 +23,11 @@ use std::task::{Context, Poll, Wake, Waker};
 use std::thread::Thread;
 use std::time::{Duration, Instant};
 
-use veritas_ffi::{CancelToken, Command, Month, Session, TransactionDraft};
+use veritas_ffi::{
+	BillAmount, BillDate, BillDraft, BillFrequency, BillRepeat, BillRepeatEnd, CancelToken,
+	CategoryKind, Command, EntityKind, Month, NewAccount, NewAccountKind, Session,
+	TransactionDraft,
+};
 
 struct Unpark(Thread);
 
@@ -71,6 +77,205 @@ fn fastest(mut before: impl FnMut(), mut report: impl FnMut()) -> Duration {
 		.unwrap()
 }
 
+/// Two loans paid every month to `latest`, 12 monthly bills with this month's
+/// payment, a bill for each loan, four scheduled transactions and three goals,
+/// all from `account`.
+fn add_loans_bills_and_goals(session: &Session, account: &str, latest: &str) {
+	let this_month = month(latest[..4].parse().unwrap(), latest[5..7].parse().unwrap());
+	let sheet = session.budget_month(this_month, latest.to_owned()).unwrap();
+	let envelopes: Vec<String> = sheet
+		.groups
+		.into_iter()
+		.filter(|group| !group.is_income)
+		.flat_map(|group| group.envelopes)
+		.map(|envelope| envelope.id)
+		.collect();
+	let day = |months_back: u32, day: u32| {
+		let months = u32::try_from(this_month.year).unwrap() * 12 + this_month.month - 1;
+		let then = months - months_back;
+		format!("{}-{:02}-{day:02}", then / 12, then % 12 + 1)
+	};
+	let add =
+		|account: &str, date: String, amount: i64, payee: Option<&str>, category: Option<&str>| {
+			let transaction = TransactionDraft {
+				id: None,
+				account_id: account.to_owned(),
+				date,
+				amount,
+				payee_id: payee.map(str::to_owned),
+				payee_name: None,
+				category_id: category.map(str::to_owned),
+				notes: None,
+				cleared: false,
+				splits: Vec::new(),
+			};
+			session
+				.perform(Command::AddTransaction { transaction })
+				.unwrap();
+		};
+
+	let principal = session
+		.perform(Command::CreateKindCategory {
+			kind: CategoryKind::DebtPrincipal,
+			name: "Loan principal".to_owned(),
+			unhide_group: true,
+		})
+		.unwrap()
+		.entities
+		.into_iter()
+		.find(|entity| entity.kind == EntityKind::Category)
+		.unwrap()
+		.id
+		.unwrap();
+	let mut loans = Vec::new();
+	for (name, category) in [("Car loan", &principal), ("Boat loan", &envelopes[0])] {
+		session
+			.perform(Command::CreateAccount {
+				account: NewAccount {
+					name: name.to_owned(),
+					kind: NewAccountKind::Loan,
+					starting_balance: 0,
+					loan: None,
+					savings_rate: None,
+				},
+			})
+			.unwrap();
+		let loan = session
+			.accounts()
+			.unwrap()
+			.accounts
+			.into_iter()
+			.find(|account| account.name == name)
+			.unwrap()
+			.id;
+		let payee = session
+			.payees()
+			.unwrap()
+			.into_iter()
+			.find(|payee| payee.transfer_account_id.as_ref() == Some(&loan))
+			.unwrap()
+			.id;
+		add(&loan, day(7, 1), -900_000, None, None);
+		for back in 0..6 {
+			add(account, day(back, 5), -20_000, Some(&payee), Some(category));
+		}
+		loans.push(payee);
+	}
+
+	let payees: Vec<String> = session
+		.payees()
+		.unwrap()
+		.into_iter()
+		.filter(|payee| payee.transfer_account_id.is_none())
+		.map(|payee| payee.id)
+		.collect();
+	let add_bill = |id: String, payee: &str, amount: i64, date: BillDate, envelope: &str| {
+		session
+			.perform(Command::CreateBill {
+				bill_id: Some(id.clone()),
+				bill: BillDraft {
+					name: Some(id),
+					payee_id: Some(payee.to_owned()),
+					account_id: Some(account.to_owned()),
+					amount: BillAmount::Exact { amount },
+					date,
+					category_id: Some(envelope.to_owned()),
+					auto_post: false,
+					extras: None,
+					filed_as: None,
+					icon: None,
+					lines: None,
+					parties: None,
+				},
+			})
+			.unwrap();
+	};
+	let monthly = || BillDate::Repeat {
+		repeat: BillRepeat {
+			start: day(0, 8),
+			interval: 1,
+			frequency: BillFrequency::Monthly,
+			patterns: Vec::new(),
+			weekend: None,
+			end: BillRepeatEnd::Never,
+		},
+	};
+	for (index, (payee, envelope)) in payees
+		.iter()
+		.zip(envelopes.iter().cycle())
+		.take(12)
+		.enumerate()
+	{
+		let amount = -1_000 * (i64::try_from(index).unwrap() + 1);
+		let bill_id = format!("bill-{index}");
+		add_bill(bill_id.clone(), payee, amount, monthly(), envelope);
+		let occurrence = session
+			.bill(bill_id.clone(), latest.to_owned())
+			.unwrap()
+			.bill
+			.next_date
+			.unwrap();
+		session
+			.perform(Command::PayBill {
+				payment: veritas_ffi::BillPayment {
+					bill_id,
+					occurrence,
+					amount,
+					date: day(0, 8),
+					showed: None,
+					rest: veritas_ffi::BillRest::ThatsAll,
+					lines: None,
+					sides: Vec::new(),
+					budget_principal: false,
+				},
+			})
+			.unwrap();
+	}
+	for (index, payee) in loans.iter().enumerate() {
+		add_bill(
+			format!("loan-{index}"),
+			payee,
+			-20_000,
+			monthly(),
+			&principal,
+		);
+	}
+	for (index, payee) in payees.iter().take(4).enumerate() {
+		add_bill(
+			format!("scheduled-{index}"),
+			payee,
+			-5_000,
+			BillDate::Once {
+				date: latest.to_owned(),
+			},
+			&envelopes[0],
+		);
+	}
+
+	for name in ["New roof", "Holiday", "Piano"] {
+		session
+			.perform(Command::CreateGoal {
+				name: name.to_owned(),
+				target: 500_000,
+				target_date: None,
+				icon: None,
+				color: None,
+			})
+			.unwrap();
+	}
+	assert_eq!(
+		session
+			.bills_overview(latest.to_owned())
+			.unwrap()
+			.paid_cards
+			.len(),
+		12
+	);
+	assert_eq!(session.goals(latest.to_owned()).unwrap().goals.len(), 3);
+	let scheduled = session.automations_overview(latest.to_owned()).unwrap();
+	assert_eq!(scheduled.needs_you.len() + scheduled.coming_up.len(), 4);
+}
+
 #[test]
 #[cfg_attr(
 	debug_assertions,
@@ -87,6 +292,7 @@ fn reports_on_perf_100k_meet_r_perf_4_right_after_an_edit() {
 	let session = block_on(Session::import_actual_zip(
 		zip.display().to_string(),
 		scratch.0.join("budget").display().to_string(),
+		"2026-11-18".to_owned(),
 		CancelToken::new(),
 	))
 	.unwrap();
@@ -195,7 +401,7 @@ fn reports_on_perf_100k_meet_r_perf_4_right_after_an_edit() {
 			block_on(session.tax_summary(year, token())).unwrap();
 		});
 		time("dashboards", TYPICAL, &|| {
-			block_on(session.dashboards(today.clone(), token())).unwrap();
+			block_on(session.dashboards(today.clone(), 1, token())).unwrap();
 		});
 		time("Sankey, a year", YEAR_SANKEY, &|| {
 			block_on(session.sankey(first.clone(), last.clone(), token())).unwrap();
@@ -227,6 +433,23 @@ fn reports_on_perf_100k_meet_r_perf_4_right_after_an_edit() {
 	eprintln!(
 		"one month after an edit: {after_edit:?}, after a budget edit: {after_budget_edit:?}, after a category rename (classifying again): {after_reclassifying:?}"
 	);
+
+	add_loans_bills_and_goals(&session, &account, &latest);
+	let dashboards = || {
+		block_on(session.dashboards(latest.clone(), 1, token())).unwrap();
+	};
+	let name = "dashboards with loans, bills and goals";
+	let full_after_reclassifying = fastest(&mut reclassify, dashboards);
+	let full_after_edit = fastest(&mut edit, dashboards);
+	eprintln!(
+		"{name}: {full_after_reclassifying:?} after classifying again, {full_after_edit:?} after a transaction edit"
+	);
+	timings.push((
+		name.to_owned(),
+		TYPICAL,
+		full_after_reclassifying,
+		full_after_edit,
+	));
 	for (name, budget, after_reclassifying, after_edit) in &timings {
 		assert!(
 			after_reclassifying <= budget,

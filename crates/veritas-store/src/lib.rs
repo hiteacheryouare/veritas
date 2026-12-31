@@ -7,11 +7,14 @@ mod codec;
 mod document;
 mod rows;
 mod schema;
+mod secrets;
 mod working_copy;
 
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use rusqlite::ErrorCode;
+use rusqlite::config::DbConfig;
+use rusqlite::{Connection, ErrorCode, OpenFlags};
+use std::path::Path;
 use veritas_domain::{CoreError, ReadOnlyReason};
 
 pub use document::{
@@ -29,6 +32,15 @@ pub use working_copy::{NativeTransaction, OriginFile, WorkingCopy};
 pub enum Access {
 	ReadWrite,
 	ReadOnly(ReadOnlyReason),
+}
+
+/// Opens a database file with its triggers switched off. Neither Veritas nor
+/// Actual writes any, so one in a file was planted there, and it would run
+/// inside our own writes.
+pub fn open_database(path: impl AsRef<Path>, flags: OpenFlags) -> rusqlite::Result<Connection> {
+	let conn = Connection::open_with_flags(path, flags)?;
+	conn.set_db_config(DbConfig::SQLITE_DBCONFIG_ENABLE_TRIGGER, false)?;
+	Ok(conn)
 }
 
 /// An id in the shape Actual generates: a lowercase UUIDv4.
@@ -54,6 +66,29 @@ pub(crate) fn storage(error: rusqlite::Error) -> CoreError {
 
 #[cfg(test)]
 mod tests {
+	#![allow(clippy::unwrap_used)]
+
+	#[test]
+	fn a_trigger_planted_in_a_file_never_runs() {
+		let path = std::env::temp_dir().join(format!("planted-{}", std::process::id()));
+		let _ = std::fs::remove_file(&path);
+		rusqlite::Connection::open(&path)
+			.unwrap()
+			.execute_batch(
+				"CREATE TABLE kept (x); INSERT INTO kept VALUES (1); CREATE TABLE t (x);
+				 CREATE TRIGGER planted AFTER INSERT ON t BEGIN DELETE FROM kept; END;",
+			)
+			.unwrap();
+		let conn = super::open_database(&path, rusqlite::OpenFlags::default()).unwrap();
+		conn.execute("INSERT INTO t VALUES (1)", []).unwrap();
+		let kept: i64 = conn
+			.query_row("SELECT count(*) FROM kept", [], |row| row.get(0))
+			.unwrap();
+		assert_eq!(kept, 1);
+		drop(conn);
+		std::fs::remove_file(&path).unwrap();
+	}
+
 	/// docs/native-format.md documents every table with every column.
 	#[test]
 	fn the_format_doc_names_every_table_and_column() {

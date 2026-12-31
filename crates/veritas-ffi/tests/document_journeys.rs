@@ -85,6 +85,7 @@ fn add_account(session: &Session, name: &str) {
 				kind: NewAccountKind::Checking,
 				starting_balance: 12_500,
 				loan: None,
+				savings_rate: None,
 			},
 		})
 		.unwrap();
@@ -165,6 +166,7 @@ fn a_budget_saved_on_one_mac_and_edited_on_another_exports_a_zip_actual_imports(
 	let first = block_on(Session::import_actual_zip(
 		text(&zip),
 		text(&scratch.join("first-mac")),
+		"2026-11-18".to_owned(),
 		CancelToken::new(),
 	))
 	.unwrap();
@@ -177,7 +179,12 @@ fn a_budget_saved_on_one_mac_and_edited_on_another_exports_a_zip_actual_imports(
 	let saved = save(&second, &document, "Second Mac");
 	assert_eq!(second.document_header().unwrap(), saved);
 	let exported = scratch.join("export.zip");
-	block_on(second.export_actual_zip(text(&exported), CancelToken::new())).unwrap();
+	block_on(second.export_actual_zip(
+		text(&exported),
+		veritas_ffi::ActualExportOptions::default(),
+		CancelToken::new(),
+	))
+	.unwrap();
 	second.close().unwrap();
 
 	let Some(oracle) = oracle() else {
@@ -202,6 +209,7 @@ fn a_copy_that_became_a_separate_budget_exports_a_zip_actual_imports() {
 	let session = block_on(Session::import_actual_zip(
 		text(&zip),
 		text(&scratch.join("original")),
+		"2026-11-18".to_owned(),
 		CancelToken::new(),
 	))
 	.unwrap();
@@ -216,7 +224,12 @@ fn a_copy_that_became_a_separate_budget_exports_a_zip_actual_imports() {
 	add_account(&separate, "Only in the copy");
 	assert_eq!(save(&separate, &copy, "Test Mac").budget_id, minted);
 	let exported = scratch.join("copy.zip");
-	block_on(separate.export_actual_zip(text(&exported), CancelToken::new())).unwrap();
+	block_on(separate.export_actual_zip(
+		text(&exported),
+		veritas_ffi::ActualExportOptions::default(),
+		CancelToken::new(),
+	))
+	.unwrap();
 	separate.close().unwrap();
 
 	let Some(oracle) = oracle() else {
@@ -232,6 +245,7 @@ fn saved_household(scratch: &Scratch) -> (PathBuf, DocumentHeader) {
 	let session = block_on(Session::import_actual_zip(
 		text(&zip),
 		text(&scratch.join("source")),
+		"2026-11-18".to_owned(),
 		CancelToken::new(),
 	))
 	.unwrap();
@@ -262,6 +276,7 @@ fn a_version_looked_at_while_open_on_another_mac_cannot_be_changed() {
 			kind: NewAccountKind::Checking,
 			starting_balance: 0,
 			loan: None,
+			savings_rate: None,
 		},
 	});
 	assert!(matches!(

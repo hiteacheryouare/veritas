@@ -10,6 +10,7 @@ use veritas_domain::{
 };
 use zip::write::SimpleFileOptions;
 
+use crate::contents::{interest_left_out, left_out_of_ynab};
 use crate::export_common::{
 	AccountRows, Collected, collect, file_stems, guard, magnitude_text, shared_losses, signed_text,
 };
@@ -263,7 +264,7 @@ impl ExportProvider for YnabCsvExport {
 		&self,
 		data: &BudgetData,
 		scope: &ExportScope,
-		_options: &ExportOptions,
+		options: &ExportOptions,
 	) -> Result<ExportArtifact, CoreError> {
 		let Collected { accounts, counts } = collect(data, scope)?;
 		let names: Vec<&str> = accounts.iter().map(|a| a.name.as_str()).collect();
@@ -287,8 +288,10 @@ impl ExportProvider for YnabCsvExport {
 		let fixed = |kind, text: &str| Loss::new(kind, 1, text);
 		let mut losses: Vec<Loss> = vec![fixed(
 			LossKind::ExportCannotCarry,
-			"Categories, splits, budgets, flags and cleared state can't go into YNAB by file. Only date, payee, memo and amount do.",
+			"Only each transaction's date, payee, memo and amount can go into YNAB by file, so envelopes, splits, budgets, flags and cleared marks stay out.",
 		)];
+		losses.extend(left_out_of_ynab(data, &options.filings));
+		losses.extend(interest_left_out(data, options.waiting_interest));
 		losses.extend(xl2);
 		losses.extend(xl3.clone());
 		losses.extend(xl4);
@@ -308,7 +311,7 @@ impl ExportProvider for YnabCsvExport {
 		if self.plan.is_some() {
 			losses.push(fixed(
 				LossKind::PlanFileScope,
-				"The plan file has the categories of expense groups only, which means every group that isn't an income group. Income and To Budget aren't in it, and YNAB can't import it.",
+				"The plan file holds only the envelopes outside your income groups, so income and To Budget aren't in it. YNAB can't import a plan file.",
 			));
 		}
 		losses.extend(xl10);

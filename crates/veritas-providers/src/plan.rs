@@ -154,6 +154,8 @@ pub struct StagedTransaction {
 	pub type_mismatch: bool,
 	/// The row's type is something other than debit or credit, and the plan doesn't keep it (L14).
 	pub other_type: bool,
+	/// The row's type is interest (an OFX `INT`).
+	pub interest: bool,
 	/// A merchant code or payee address the plan doesn't keep.
 	pub extra_fields: bool,
 	/// The row names a currency of its own (IMP-8.3, L13).
@@ -212,7 +214,20 @@ pub enum LossKind {
 	ShortPositions,
 	MemorizedTransactions,
 	ActualOnlyData,
-	Rules,
+	/// Things the budget has that the format has no place for (docs/export-audit.md 6.2).
+	LeftOut,
+	/// EXA-13: in an Actual file, but only Veritas shows it.
+	NotShownInActual,
+	/// EXA-13: written into the notes of an Actual file for a person to read there.
+	AddedForActual,
+	/// EXA-13: in an Actual file, where it reads differently than in Veritas.
+	ReadsDifferentlyInActual,
+	/// EXA-13: in an Actual or JSON file, and worth knowing before sharing it.
+	GoesAlong,
+	/// EXA-13: kept by the app on this Mac, never in a file.
+	StaysOnThisMac,
+	/// The Veritas JSON file, until Veritas can open one.
+	CannotComeBack,
 	/// XL1 and XL8: what the format can't carry at all.
 	ExportCannotCarry,
 	/// XL2: a split written as its total.

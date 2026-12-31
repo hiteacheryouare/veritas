@@ -128,6 +128,7 @@ pub struct RegisterRow {
 	/// An About or Between bill's posted row that still holds the estimate
 	/// Actual's schedule service posts: not cleared, not reconciled, and its
 	/// amount unchanged. Derived, never stored, so rows Actual posted count.
+	/// Interest we added is one too, on the same terms (INT-3.3).
 	pub is_unconfirmed_estimate: bool,
 	/// VAL-3.9: a row derived from a stated value, shown as "Value update"
 	/// and never edited as a row. The value it comes from.
@@ -237,14 +238,14 @@ fn line(data: &BudgetData, row: &Transaction) -> Line {
 }
 
 fn unconfirmed_estimate(data: &BudgetData, row: &Transaction) -> bool {
-	!row.cleared
-		&& !row.reconciled
-		&& row
-			.schedule
+	let bill = || {
+		row.schedule
 			.as_ref()
 			.and_then(|id| data.schedules.get(id))
 			.and_then(|schedule| veritas_rules::estimated_amount(schedule, data))
 			== Some(row.amount)
+	};
+	!row.cleared && !row.reconciled && (bill() || data.is_estimated_interest(row))
 }
 
 fn row_model(
@@ -654,6 +655,17 @@ pub struct BalanceHistory {
 	pub points: Vec<BalancePoint>,
 	/// `(last - first) / |first|`, or `None` when the first balance is 0.
 	pub change: Option<f64>,
+}
+
+/// The earliest date, `today` or before, among the rows `totals` sums
+/// (ST-9.7), where the graph of the scope's whole history starts.
+pub fn first_date(data: &BudgetData, scope: &Scope, today: CivilDate) -> Option<CivilDate> {
+	data.transactions
+		.values()
+		.filter(|row| row.split != SplitRole::Parent && row.date <= today)
+		.filter(|row| in_scope(data, scope, row) && alive(data, row))
+		.map(|row| row.date)
+		.min()
 }
 
 /// An account's balance over `from..=to`, over live rows with split parents

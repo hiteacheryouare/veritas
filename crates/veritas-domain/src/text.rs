@@ -12,6 +12,40 @@ pub fn is_js_whitespace(c: char) -> bool {
 	)
 }
 
+/// `text` at the end of a sentence: with a closing period, unless it already ends in its own mark,
+/// as "Acme Inc." or "Why not?" does.
+pub fn end_with_period(text: &str) -> String {
+	if text.ends_with(['.', '?', '!', '…']) {
+		text.to_owned()
+	} else {
+		format!("{text}.")
+	}
+}
+
+/// Unicode 17 General Category Sc, the set Node 26 (ICU 78) uses.
+pub fn is_currency_symbol(c: char) -> bool {
+	matches!(
+		c,
+		'$' | '\u{A2}'..='\u{A5}'
+			| '\u{58F}'
+			| '\u{60B}'
+			| '\u{7FE}'..='\u{7FF}'
+			| '\u{9F2}'..='\u{9F3}'
+			| '\u{9FB}'
+			| '\u{AF1}'
+			| '\u{BF9}'
+			| '\u{E3F}'
+			| '\u{17DB}'
+			| '\u{20A0}'..='\u{20C1}'
+			| '\u{A838}'
+			| '\u{FDFC}'
+			| '\u{FE69}'
+			| '\u{FF04}'
+			| '\u{FFE0}'..='\u{FFE1}'
+			| '\u{FFE5}'..='\u{FFE6}'
+	)
+}
+
 /// The longest emoji a goal icon may be, in UTF-8 bytes: room for every
 /// RGI emoji, the longest being a kiss with two skin tones (35).
 pub const MAX_EMOJI_BYTES: usize = 35;
@@ -102,11 +136,75 @@ fn is_pictographic(c: char) -> bool {
 	)
 }
 
+/// How many characters a person sees in `text`: a letter with its accents, a
+/// flag, a keycap, or an emoji with its skin tone and joined parts is one. A
+/// mark from a block not listed here counts on its own.
+pub fn count_characters(text: &str) -> usize {
+	let mut count = 0;
+	let mut before = None;
+	let mut half_a_flag = false;
+	for c in text.chars() {
+		let joins = before.is_some()
+			&& (is_attached_mark(c)
+				|| (before == Some('\u{200D}') && is_pictographic(c))
+				|| (half_a_flag && is_regional_indicator(c)));
+		if !joins {
+			count += 1;
+		}
+		half_a_flag = is_regional_indicator(c) && !joins;
+		before = Some(c);
+	}
+	count
+}
+
+fn is_attached_mark(c: char) -> bool {
+	is_emoji_extend(c)
+		|| matches!(
+			c,
+			'\u{0300}'..='\u{036F}'
+				| '\u{0483}'..='\u{0489}'
+				| '\u{0591}'..='\u{05BD}'
+				| '\u{064B}'..='\u{065F}'
+				| '\u{1AB0}'..='\u{1AFF}'
+				| '\u{1DC0}'..='\u{1DFF}'
+				| '\u{200D}' | '\u{20D0}'..='\u{20FF}'
+				| '\u{3099}'..='\u{309A}'
+				| '\u{FE00}'..='\u{FE0F}'
+				| '\u{FE20}'..='\u{FE2F}'
+				| '\u{E0100}'..='\u{E01EF}'
+		)
+}
+
 #[cfg(test)]
 mod tests {
-	use super::{is_goal_icon, is_js_whitespace, is_single_emoji, is_symbol_name};
+	use super::{
+		count_characters, end_with_period, is_goal_icon, is_js_whitespace, is_single_emoji,
+		is_symbol_name,
+	};
 
 	const FAMILY_OF_THREE: &str = "👨‍👩‍👧";
+	#[test]
+	fn characters_are_counted_as_a_person_sees_them() {
+		for (text, count) in [
+			("", 0),
+			("two owls", 8),
+			("caf\u{E9}", 4),
+			("cafe\u{301}", 4),
+			("n\u{303}\u{323}", 1),
+			("\u{301}", 1),
+			("東京タワー", 5),
+			("か\u{3099}", 1),
+			(FAMILY_OF_THREE, 1),
+			("👩🏽\u{200D}🚀👍🏿", 2),
+			("🇨🇦🇫🇷🇯", 3),
+			("1\u{FE0F}\u{20E3}2", 2),
+			(ENGLAND, 1),
+			("a\u{200D}b", 2),
+		] {
+			assert_eq!(count_characters(text), count, "{text:?}");
+		}
+	}
+
 	const ENGLAND: &str = "🏴\u{E0067}\u{E0062}\u{E0065}\u{E006E}\u{E0067}\u{E007F}";
 	const KISS_WITH_SKIN_TONES: &str = "👩🏻‍❤️‍💋‍👨🏼";
 
@@ -211,5 +309,16 @@ mod tests {
 			.collect();
 		assert_eq!(differing, ['\u{85}', '\u{FEFF}']);
 		assert!(is_js_whitespace('\u{FEFF}') && !is_js_whitespace('\u{85}'));
+	}
+
+	#[test]
+	fn a_name_that_ends_a_sentence_keeps_its_own_mark() {
+		assert_eq!(end_with_period("Rent"), "Rent.");
+		assert_eq!(end_with_period("Acme Inc."), "Acme Inc.");
+		assert_eq!(end_with_period("Why not?"), "Why not?");
+		assert_eq!(end_with_period("Go!"), "Go!");
+		assert_eq!(end_with_period("And so on…"), "And so on…");
+		assert_eq!(end_with_period("Rent (May)"), "Rent (May).");
+		assert_eq!(end_with_period(""), ".");
 	}
 }

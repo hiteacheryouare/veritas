@@ -81,8 +81,33 @@ struct BalanceGraphTimeAxisTests {
 		#expect(abs(twentySecond - expected(600)) < 6, "Dec 22 shows 600.00 after the payment: line at \(twentySecond), 600.00 is at \(expected(600))")
 	}
 
-	private static func draw(_ history: BalanceHistory, width: CGFloat, height: CGFloat) throws -> NSBitmapImageRep {
-		let host = NSHostingView(rootView: BalanceGraph(history: history, format: MoneyFormat())
+	/// ST-9.10: paying a loan down draws a falling line. The same balances on any other account rise.
+	@Test func aLoansLineFallsAsItsDebtIsPaid() throws {
+		let history = BalanceHistory(points: [
+			BalancePoint(date: "2026-12-01", balance: -100_000),
+			BalancePoint(date: "2026-12-15", balance: -60_000),
+			BalancePoint(date: "2026-12-31", balance: -60_000)
+		], change: 0.4)
+		let plot = try #require(BalanceGraph.Plot(history, reversed: true))
+		#expect(plot.days.map(\.y) == [1000, 600, 600])
+		#expect(plot.days.map(\.point.balance) == [-100_000, -60_000, -60_000], "what hover reads keeps its sign")
+
+		let (width, height): (CGFloat, CGFloat) = (760, 120)
+		/// The strongest ink in the column is the line; the area under or over it is faint.
+		func line(onDay day: Double, isLoan: Bool) throws -> Int {
+			let bitmap = try Self.draw(history, width: width, height: height, isLiability: true, isLoan: isLoan)
+			let x = Int((width - 140) * CGFloat((day - 1) / 30) * CGFloat(bitmap.pixelsWide) / width)
+			let shades = (0..<bitmap.pixelsHigh).map { bitmap.colorAt(x: x, y: $0)?.usingColorSpace(.sRGB)?.greenComponent ?? 1 }
+			return try #require(shades.indices.min { shades[$0] < shades[$1] })
+		}
+		let (early, late) = (try line(onDay: 8, isLoan: true), try line(onDay: 22, isLoan: true))
+		#expect(early < late, "the line is \(early) px down before the payment and \(late) after it")
+		let (cardEarly, cardLate) = (try line(onDay: 8, isLoan: false), try line(onDay: 22, isLoan: false))
+		#expect(cardEarly > cardLate, "a card's still rises toward zero")
+	}
+
+	private static func draw(_ history: BalanceHistory, width: CGFloat, height: CGFloat, isLiability: Bool = false, isLoan: Bool = false) throws -> NSBitmapImageRep {
+		let host = NSHostingView(rootView: BalanceGraph(history: history, format: MoneyFormat(), isLiability: isLiability, isLoan: isLoan)
 			.frame(width: width, height: height)
 			.background(Color.white))
 		host.frame.size = CGSize(width: width, height: height)
@@ -135,6 +160,42 @@ struct BalanceGraphTimeAxisTests {
 		let right = try #require(columns.last)
 		#expect(CGFloat(left) / scale <= 4, "the line starts at the plot's left edge, not \(CGFloat(left) / scale) pt in")
 		#expect(CGFloat(right) / scale >= plotWidth - 4, "and runs to its right edge, not \(CGFloat(right) / scale) of \(plotWidth) pt")
+	}
+
+	/// A pointer at rest sends no hover event, so an edit or another range under it has to take the old balance away.
+	@Test func aNewHistoryTakesTheHoveredBalanceAway() async throws {
+		let hover = BalanceGraph.Hover()
+		let spot = BalanceGraph.Hover.Spot(point: Self.december.points[1], position: CGPoint(x: 280, y: 40))
+		func graph(_ history: BalanceHistory?, isLiability: Bool = false) -> BalanceGraph {
+			BalanceGraph(history: history, format: MoneyFormat(), isLiability: isLiability, hover: hover)
+		}
+		let host = NSHostingView(rootView: graph(Self.december))
+		host.frame.size = CGSize(width: 760, height: 120)
+		let window = NSWindow(contentRect: host.frame, styleMask: [.borderless], backing: .buffered, defer: false)
+		window.isReleasedWhenClosed = false
+		window.contentView = host
+		defer { window.close() }
+		func settle() async throws {
+			for _ in 0..<20 {
+				host.layoutSubtreeIfNeeded()
+				try await Task.sleep(for: .milliseconds(10))
+			}
+		}
+		try await settle()
+
+		hover.spot = spot
+		host.rootView = graph(Self.december, isLiability: true)
+		try await settle()
+		#expect(hover.spot == spot, "the same balances leave it alone")
+
+		var edited = Self.december
+		edited.points[1].balance = 50_000
+		for next in [edited, BalanceHistory(points: Array(edited.points.dropFirst()), change: nil), nil] {
+			hover.spot = spot
+			host.rootView = graph(next)
+			try await settle()
+			#expect(hover.spot == nil)
+		}
 	}
 
 	/// The callout stays inside the graph, under the balances above it, and beside

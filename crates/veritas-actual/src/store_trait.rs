@@ -42,6 +42,41 @@ impl StoreTransaction for Writer<'_> {
 				delta.before.as_ref().map(|row| &row.paths),
 				delta.after.as_ref().map(|row| &row.paths),
 			),
+			Change::BillOccurrence(delta) => self.put_bill_occurrence(
+				&delta.key,
+				delta.before.as_ref().and_then(|row| row.value.as_ref()),
+				delta.after.as_ref().and_then(|row| row.value.as_ref()),
+			),
+			Change::BillPayment(delta) => self.put_bill_payment(
+				&delta.key,
+				delta.before.as_ref().and_then(|row| row.value.as_ref()),
+				delta.after.as_ref().and_then(|row| row.value.as_ref()),
+			),
+			Change::AccountInterest(delta) => self.put_account_interest(
+				&delta.key,
+				delta.before.as_ref().and_then(|row| row.value.as_ref()),
+				delta.after.as_ref().and_then(|row| row.value.as_ref()),
+			),
+			Change::AccountRate(delta) => self.put_account_rate(
+				&delta.key,
+				delta.before.as_ref().and_then(|row| row.value.as_ref()),
+				delta.after.as_ref().and_then(|row| row.value.as_ref()),
+			),
+			Change::InterestSpan(delta) => self.put_interest_span(
+				&delta.key,
+				delta.before.as_ref().and_then(|row| row.value.as_ref()),
+				delta.after.as_ref().and_then(|row| row.value.as_ref()),
+			),
+			Change::InterestPeriod(delta) => self.put_interest_period(
+				&delta.key,
+				delta.before.as_ref().and_then(|row| row.value.as_ref()),
+				delta.after.as_ref().and_then(|row| row.value.as_ref()),
+			),
+			Change::UnpaidFigure(delta) => self.put_unpaid_figure(
+				&delta.key.1,
+				delta.before.as_ref().and_then(|row| row.value.as_ref()),
+				delta.after.as_ref().and_then(|row| row.value.as_ref()),
+			),
 			Change::LoanPaymentPart(delta) => {
 				self.put_loan_payment_part(delta.before.as_ref(), delta.after.as_ref())
 			}
@@ -109,6 +144,16 @@ impl StoreTransaction for Writer<'_> {
 				delta.before.as_ref().and_then(|row| row.value.as_ref()),
 				delta.after.as_ref().and_then(|row| row.value.as_ref()),
 			),
+			Change::Card(delta) => self.put_card(
+				&delta.key,
+				delta.before.as_ref().and_then(|row| row.value.as_ref()),
+				delta.after.as_ref().and_then(|row| row.value.as_ref()),
+			),
+			Change::CardMove(delta) => self.put_card_move(
+				&delta.key,
+				delta.before.as_ref().and_then(|row| row.value.as_ref()),
+				delta.after.as_ref().and_then(|row| row.value.as_ref()),
+			),
 			Change::AccountMeta(delta) => self.put_account_meta(
 				&delta.key,
 				delta.before.as_ref().map(|row| &row.meta),
@@ -150,6 +195,21 @@ impl StoreTransaction for Writer<'_> {
 			Change::WidgetOverride(delta) => self.put_widget_override(
 				delta.before.as_ref().and_then(|row| row.value.as_ref()),
 				delta.after.as_ref().and_then(|row| row.value.as_ref()),
+			),
+			Change::ReportCard(delta) => self.put_report_card(
+				&delta.key,
+				delta.before.as_ref().and_then(|row| row.value.as_ref()),
+				delta.after.as_ref().and_then(|row| row.value.as_ref()),
+			),
+			Change::StatementPacket(delta) => self.put_statement_packet(
+				delta.key,
+				delta.before.as_ref().and_then(|row| row.content.as_ref()),
+				delta.after.as_ref().and_then(|row| row.content.as_ref()),
+			),
+			Change::Pin(delta) => self.put_pin(
+				&delta.key,
+				delta.before.as_ref().and_then(|row| row.position.as_ref()),
+				delta.after.as_ref().and_then(|row| row.position.as_ref()),
 			),
 			Change::MigrationApplied(delta) => self.put_migration_applied(
 				delta.before.as_ref().and_then(|row| row.value.as_ref()),

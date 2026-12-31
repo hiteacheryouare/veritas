@@ -32,6 +32,8 @@ public final class LaunchSplash {
 	/// Test-only: how long the logo stays up after its animation unless skipped.
 	public let hold: Duration?
 	public private(set) var stage = Stage.playing
+	/// Where the logo went as it handed off. `nil` until then, and when it had nowhere to land.
+	public private(set) var landing: CGRect?
 	private var hasPlayed = false
 	private var hasOpened = false
 	private var wasSkipped = false
@@ -86,6 +88,10 @@ public final class LaunchSplash {
 		} else {
 			advance()
 		}
+	}
+
+	public func handoffStarted(toward landing: CGRect?) {
+		self.landing = landing
 	}
 
 	public func handoffFinished() {

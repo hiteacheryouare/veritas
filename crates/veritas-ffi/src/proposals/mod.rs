@@ -4,7 +4,9 @@
 
 mod card;
 mod commands;
+mod group;
 mod inbox;
+mod summary;
 mod vocabulary;
 pub(crate) use vocabulary::vocabulary;
 
@@ -13,9 +15,10 @@ mod tests;
 
 use veritas_domain::{CivilDate, CoreError, ProposalChangeKey, ProposalId};
 
+pub(crate) use group::KeptGroups;
 pub(crate) use inbox::pending_from_bridge;
 
-use crate::budget::civil_date;
+use crate::budget::{MoneyTone, civil_date, year_month};
 use crate::records::Change;
 use crate::rules::RuleDraft;
 use crate::session::Session;
@@ -97,7 +100,7 @@ pub struct ProposalUnresolved {
 	pub asked: String,
 	/// Every item with that exact name. Empty when none has it.
 	pub choices: Vec<ProposalChoice>,
-	/// Up to 3 close names when none matched (AI-3.7).
+	/// Up to 3 close names when none matched (CLS-13.2).
 	pub closest: Vec<String>,
 }
 
@@ -127,6 +130,8 @@ pub struct ProposalFigure {
 	pub label: String,
 	pub before: ProposalValue,
 	pub after: ProposalValue,
+	/// v77. How `after` reads on screen, for an envelope's Available.
+	pub after_tone: Option<MoneyTone>,
 }
 
 /// v62. To Budget for one month, before and after (PROP-2.6).
@@ -135,15 +140,18 @@ pub struct ProposalToBudget {
 	pub month: Month,
 	pub before: i64,
 	pub after: i64,
+	/// v77.
+	pub after_tone: MoneyTone,
 }
 
 /// v62. The transaction a categorize card is about (PROP-3).
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct ProposalTransaction {
 	pub id: String,
-	pub date: String,
-	/// For a split line, its parent's date.
-	pub parent_date: Option<String>,
+	/// v77. "February 10", with the year when it isn't today's.
+	pub day: String,
+	/// As the register shows it: a transfer's is the other account, and a
+	/// split line with none has its parent's.
 	pub payee: Option<String>,
 	pub account: String,
 	pub amount: i64,
@@ -155,32 +163,72 @@ pub struct ProposalCard {
 	pub change_id: String,
 	/// The change's `op`, such as `budget.move`.
 	pub op: String,
+	/// v77. What approving does, in one sentence (PROP-9.1). A refused,
+	/// unsettled or decided change is restated as it was asked.
+	pub summary: String,
+	/// The AI's own words, word for word (PROP-9.7).
 	pub reason: String,
 	/// The month the change is in, when it has one (PROP-0).
 	pub month: Option<Month>,
 	pub state: ProposalChangeState,
 	pub status: ProposalCardStatus,
 	pub figures: Vec<ProposalFigure>,
-	/// Empty when no To Budget figure changes; `notes` then says so.
+	/// Only the months whose To Budget changes; `notes` says when none does.
 	pub to_budget: Vec<ProposalToBudget>,
-	/// Fixed lines from docs/finance/proposals.md, in order.
+	/// Fixed lines from docs/finance/proposals.md, in order, for Details
+	/// (PROP-9.5).
 	pub notes: Vec<String>,
 	/// Warnings that do not block (PROP-3.4).
 	pub warnings: Vec<String>,
-	/// `Changed since the AI looked: it saw {x}, now {y}.` lines. When any
-	/// is present, approving needs `applyAnyway` (PROP-4.3).
+	/// `{what} was {x} when the AI app looked, and it's {y} now.` lines. When
+	/// any is present, approving needs `applyAnyway` (PROP-4.3).
 	pub stale: Vec<String>,
-	/// Why this is a large change. Empty when it isn't (PROP-5).
+	/// Why this is a large change, for Details. Empty when it isn't (PROP-5).
 	pub large: Vec<String>,
 	/// False when the card shows figures but the change must not be applied.
 	pub approvable: bool,
 	pub rule: Option<RuleDraft>,
-	/// `Matches {n} existing transactions. They are not changed.`
+	/// How many transactions the rule matches today, and that adding it won't
+	/// change them.
 	pub rule_matches: Option<String>,
 	pub transaction: Option<ProposalTransaction>,
+	/// v77. How the transaction counted before, when the change alters it
+	/// (PROP-9.6). `summary` has how it counts after.
+	pub counted_before: Option<String>,
 	/// Pass back to `approveProposalChange`: a different value at the click
 	/// means a figure moved since the card was shown (PROP-2.5).
 	pub fingerprint: String,
+}
+
+/// v91, PROP-11. Two or more clean budget changes for one month that share a
+/// card. Each one's row shows its own [`ProposalCard`]'s figures and reason.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct ProposalGroup {
+	/// One group a month, so it names the group.
+	pub month: Month,
+	/// "7 budget changes for December".
+	pub title: String,
+	/// Its changes, in the AI's order.
+	pub change_ids: Vec<String>,
+	/// To Budget with the checked changes applied, for each month where it
+	/// changes. Empty when none does.
+	pub to_budget: Vec<ProposalToBudget>,
+	/// What the checked changes do together. They don't block.
+	pub warnings: Vec<String>,
+	/// Every line under Details, in order.
+	pub details: Vec<String>,
+	/// Pass back to `approveProposalGroup` with the same checked changes.
+	pub fingerprint: String,
+}
+
+/// v91. What approving a group did.
+#[derive(Debug, Clone, PartialEq, uniffi::Enum)]
+pub enum ProposalGroupApproval {
+	/// Every checked change was applied, as one undo step.
+	Applied { change: Change },
+	/// Something in the group moved since it was shown. Nothing was applied,
+	/// and `message` says so.
+	Changed { message: String },
 }
 
 /// v62. A proposal with a card for each change, in the AI's order.
@@ -192,6 +240,8 @@ pub struct ProposalDetail {
 	pub received_at: String,
 	pub as_of: String,
 	pub cards: Vec<ProposalCard>,
+	/// v91. The changes that share a card, with every one of them checked.
+	pub groups: Vec<ProposalGroup>,
 }
 
 /// v62. What one approve click did.
@@ -274,12 +324,13 @@ impl Session {
 	) -> Result<ProposalDetail, FfiError> {
 		self.core.call(|session| {
 			let today = day(&today)?;
-			card::detail(session, &proposal_id, today, &picks)
+			let mut kept = self.core.kept_groups();
+			card::detail(session, &proposal_id, today, &picks, &mut kept)
 		})
 	}
 
 	/// v62. Applies one change through the normal command path as one undo
-	/// step, "Approve Change", after a snapshot when it is the first change
+	/// step, "Approve Suggestion", after a snapshot when it is the first change
 	/// applied from this proposal. The card is rebuilt first: when
 	/// `fingerprint` no longer matches, or the AI saw other figures and
 	/// `applyAnyway` is false, nothing is applied.
@@ -305,7 +356,64 @@ impl Session {
 		})
 	}
 
-	/// v62. Marks one change rejected. One undo step, "Dismiss Change".
+	/// v91, PROP-11.5. `month`'s group with only `checked` applied to its To
+	/// Budget. `nil` when there is no group for it now.
+	pub fn proposal_group(
+		&self,
+		proposal_id: String,
+		month: Month,
+		checked: Vec<String>,
+		picks: Vec<ProposalPick>,
+		today: String,
+	) -> Result<Option<ProposalGroup>, FfiError> {
+		self.core.call(|session| {
+			let (today, id, month) = (day(&today)?, pid(&proposal_id), year_month(month)?);
+			let mut kept = self.core.kept_groups();
+			kept.members(session, &id, month, today, &picks)?
+				.map(|members| group::group(session, &id, members, month, Some(&checked), today))
+				.transpose()
+		})
+	}
+
+	/// v91, PROP-11.10 to 11.12. Applies the checked changes of `month`'s
+	/// group, all or none, as one undo step, "Approve Suggestions". The group
+	/// is rebuilt first, and nothing is applied when anything on it moved.
+	pub fn approve_proposal_group(
+		&self,
+		proposal_id: String,
+		month: Month,
+		checked: Vec<String>,
+		picks: Vec<ProposalPick>,
+		fingerprint: String,
+		today: String,
+	) -> Result<ProposalGroupApproval, FfiError> {
+		self.core.call(|session| {
+			let (today, month) = (day(&today)?, year_month(month)?);
+			commands::approve_group(
+				session,
+				&pid(&proposal_id),
+				month,
+				&checked,
+				&picks,
+				&fingerprint,
+				today,
+			)
+		})
+	}
+
+	/// v91, PROP-11.14. Marks these changes rejected, in one undo step,
+	/// "Dismiss Suggestions".
+	pub fn reject_proposal_changes(
+		&self,
+		proposal_id: String,
+		change_ids: Vec<String>,
+	) -> Result<Change, FfiError> {
+		self.core
+			.call(|session| commands::reject_several(session, &pid(&proposal_id), &change_ids))
+			.map(|changed| Change::from(&changed))
+	}
+
+	/// v62. Marks one change rejected. One undo step, "Dismiss Suggestion".
 	pub fn reject_proposal_change(
 		&self,
 		proposal_id: String,
@@ -313,6 +421,14 @@ impl Session {
 	) -> Result<Change, FfiError> {
 		self.core
 			.call(|session| commands::reject(session, &key(&proposal_id, &change_id)))
+			.map(|changed| Change::from(&changed))
+	}
+
+	/// v77. Marks every change still waiting in a proposal rejected. One undo
+	/// step, "Dismiss Suggestions". With none waiting it writes nothing.
+	pub fn reject_waiting_changes(&self, proposal_id: String) -> Result<Change, FfiError> {
+		self.core
+			.call(|session| commands::reject_waiting(session, &pid(&proposal_id)))
 			.map(|changed| Change::from(&changed))
 	}
 

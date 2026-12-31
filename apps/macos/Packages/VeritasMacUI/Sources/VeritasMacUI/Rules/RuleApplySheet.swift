@@ -7,6 +7,7 @@ import VeritasKit
 /// would change. Reconciled rows start unticked and stay pickable.
 struct RuleApplySheet: View {
 	@Bindable var model: RulesModel
+	@State private var press = OpeningPress()
 
 	var body: some View {
 		let applying = model.applying
@@ -38,7 +39,12 @@ struct RuleApplySheet: View {
 				.buttonStyle(.secondary)
 				.accessibilityIdentifier("applyRule.cancel")
 			Button("Apply to \(count)") {
-				Task { await model.apply() }
+				guard !press.isStillArriving() else { return }
+				Task {
+					guard await !model.apply() else { return }
+					press.shownAgain()
+					if let problem = model.applying?.problem { AccessibilityNotification.Announcement(problem).post() }
+				}
 			}
 			.buttonStyle(.primary)
 			.keyboardShortcut(.defaultAction)
@@ -46,6 +52,7 @@ struct RuleApplySheet: View {
 			.accessibilityIdentifier("applyRule.apply")
 		}
 		.tracksUnsavedEdits([applying?.selected], isReady: applying != nil)
+		.onAppear { press.shown() }
 		.containerIdentifier("sheet.applyRule")
 	}
 }
@@ -65,7 +72,8 @@ private struct ApplyRow: View {
 			VStack(alignment: .leading, spacing: Spacing.s1) {
 				HStack(alignment: .firstTextBaseline, spacing: Spacing.s2) {
 					Text(BillWords.day(match.date))
-						.frame(width: 96, alignment: .leading)
+						.lineLimit(1)
+						.frame(minWidth: 96, alignment: .leading)
 					Text(model.names.payee(match.payeeId) ?? "")
 						.font(.text(.body, weight: .medium))
 						.lineLimit(1)
@@ -80,6 +88,8 @@ private struct ApplyRow: View {
 							.accessibilityIdentifier("applyRule.row.\(row.id).locked")
 					}
 					Text(model.format.amount(match.amount))
+						.lineLimit(1)
+						.layoutPriority(1)
 						.font(.figures(.body))
 				}
 				ForEach(Array(match.changes.enumerated()), id: \.offset) { _, change in
@@ -100,8 +110,7 @@ private struct ApplyRow: View {
 		.padding(.horizontal, Spacing.s4)
 		.padding(.vertical, Spacing.s2)
 		.background(row.movesReconciledBalance ? AnyShapeStyle(Color.moneyLow.opacity(0.08)) : AnyShapeStyle(.clear))
-		.accessibilityElement(children: .contain)
-		.accessibilityIdentifier("applyRule.row.\(row.id)")
+		.containerIdentifier("applyRule.row.\(row.id)")
 	}
 
 	private func changeLine(_ change: RuleFieldChange) -> some View {
@@ -109,7 +118,8 @@ private struct ApplyRow: View {
 		return HStack(alignment: .firstTextBaseline, spacing: Spacing.s2) {
 			Text(RuleWords.changed(change.field))
 				.foregroundStyle(.textSecondary)
-				.frame(width: 96, alignment: .leading)
+				.lineLimit(1)
+				.frame(minWidth: 96, alignment: .leading)
 			Text(shown(change.before, on: change.field))
 				.foregroundStyle(.textSecondary)
 			Text("→").foregroundStyle(.textTertiary).accessibilityHidden(true)
@@ -129,7 +139,8 @@ private struct ApplyRow: View {
 		return HStack(alignment: .firstTextBaseline, spacing: Spacing.s2) {
 			Text("Split \(number)")
 				.foregroundStyle(.textSecondary)
-				.frame(width: 96, alignment: .leading)
+				.lineLimit(1)
+				.frame(minWidth: 96, alignment: .leading)
 			Text(model.format.amount(line.amount))
 				.font(.figures(.body))
 				.frame(minWidth: 70, alignment: .trailing)
@@ -138,6 +149,6 @@ private struct ApplyRow: View {
 	}
 
 	private func shown(_ value: RuleValue, on field: RuleChangedField) -> String {
-		RuleWords.change(value, on: field, names: model.names, format: model.format)
+		RuleWords.change(value, on: field, names: model.names, schedules: model.scheduleNames, format: model.format)
 	}
 }

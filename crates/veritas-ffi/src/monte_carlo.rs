@@ -65,8 +65,8 @@ pub enum MonteCarloSeriesKind {
 	LumpSum,
 }
 
-/// v37. A step of the qualitative chart scale (0 to 8), or the reports'
-/// negative colour, which tax takes.
+/// v37. A series slot, never wrapped and graphite past the sixth, or the
+/// reports' negative colour, which tax takes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
 pub enum MonteCarloSeriesColor {
 	Palette { index: u32 },

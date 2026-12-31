@@ -6,7 +6,15 @@ import VeritasCore
 public struct RuleEditing: Hashable, Sendable {
 	/// Nil for a new rule.
 	public let id: String?
-	public var draft: RuleDraft
+	public var draft: RuleDraft {
+		didSet {
+			conditionRows.match(count: draft.conditions.count)
+			actionRows.match(count: draft.actions.count)
+		}
+	}
+	/// Which row is which while rows come and go, so what's typed in one stays with it.
+	public private(set) var conditionRows: RowIdentities
+	public private(set) var actionRows: RowIdentities
 	/// The core's `Invalid` message, shown beside the sentence.
 	public var problem: String?
 
@@ -14,6 +22,55 @@ public struct RuleEditing: Hashable, Sendable {
 		self.id = id
 		self.draft = draft
 		self.problem = problem
+		conditionRows = RowIdentities(count: draft.conditions.count)
+		actionRows = RowIdentities(count: draft.actions.count)
+	}
+
+	public static func == (one: RuleEditing, other: RuleEditing) -> Bool {
+		one.id == other.id && one.draft == other.draft && one.problem == other.problem
+	}
+
+	public func hash(into hasher: inout Hasher) {
+		hasher.combine(id)
+		hasher.combine(draft)
+		hasher.combine(problem)
+	}
+
+	/// Line `line`'s actions, its allocation first.
+	public func actionRows(line: UInt32) -> [RowIdentities.Row] {
+		actionIndices(line: line).map { actionRows.rows[$0] }
+	}
+
+	/// Each split line, by its first action.
+	public var splitRows: [SplitRow] {
+		splitLines.compactMap { line in actionRows(line: line).first.map { SplitRow(id: $0.id, line: line) } }
+	}
+
+	public struct SplitRow: Identifiable, Hashable, Sendable {
+		public let id: UUID
+		public let line: UInt32
+	}
+
+	public mutating func removeCondition(at index: Int) {
+		guard draft.conditions.indices.contains(index) else { return }
+		conditionRows.remove(at: index)
+		draft.conditions.remove(at: index)
+	}
+
+	mutating func insertAction(_ action: RuleAction, at index: Int) {
+		actionRows.insert(at: index)
+		draft.actions.insert(action, at: index)
+	}
+
+	mutating func removeActions(where isRemoved: (RuleAction) -> Bool) {
+		for index in draft.actions.indices.reversed() where isRemoved(draft.actions[index]) { actionRows.remove(at: index) }
+		draft.actions.removeAll(where: isRemoved)
+	}
+
+	public mutating func removeAction(at index: Int) {
+		guard draft.actions.indices.contains(index), draft.actions[index].op != .setSplitAmount else { return }
+		actionRows.remove(at: index)
+		draft.actions.remove(at: index)
 	}
 
 	public var isNew: Bool { id == nil }
@@ -43,7 +100,9 @@ public struct RulePreviewRow: Hashable, Identifiable, Sendable {
 }
 
 /// "Apply to existing": the preview, the rows ticked, and the result.
-public struct RuleApplying: Hashable, Sendable {
+public struct RuleApplying: Hashable, Identifiable, Sendable {
+	/// The same for as long as it's open, whatever it lists.
+	public var id = UUID()
 	public let source: RuleSource
 	public let rows: [RulePreviewRow]
 	public var selected: Set<String>
@@ -60,11 +119,21 @@ public final class RulesModel {
 	public private(set) var rules: [RuleSentence] = []
 	/// Each bill's date from the core, by schedule id, so a bill's rule says its schedule in words.
 	public private(set) var schedules: [String: BillDate] = [:]
+	/// Where each bill is filed, so its rule names what it opens.
+	public private(set) var filings: [String: BillFiling] = [:]
+	/// What each schedule is called, for a change that links to it.
+	public private(set) var scheduleNames: [String: String] = [:]
 	/// False until the first load has finished, so the screen can show it's loading.
 	public private(set) var hasLoaded = false
+	/// Why the figures on this page couldn't be read, until a read works.
+	public private(set) var failure: LoadFailure?
 	public private(set) var names = BudgetNames.empty
+	public var query = ""
 	public var editing: RuleEditing?
 	public var applying: RuleApplying?
+	/// The budget's `changeCount` when `applying` was read.
+	@ObservationIgnored private var previewedAt = 0
+	@ObservationIgnored private var isApplying = false
 	/// Set while a preview is being found.
 	public private(set) var isPreviewing = false
 
@@ -79,16 +148,41 @@ public final class RulesModel {
 	public var reader: any AmountReader { CoreAmountReader() }
 	public var isReadOnly: Bool { workspace.readOnly != nil }
 
+	/// A search is offered once there are more rules than a glance takes in.
+	public var isSearchable: Bool { rules.count > 10 }
+
+	/// The rules whose sentence has every word typed.
+	public var shown: [RuleSentence] {
+		let typed = query.split(separator: " ")
+		guard isSearchable, !typed.isEmpty else { return rules }
+		return rules.filter { rule in
+			var schedule: BillDate?
+			var filing: BillFiling?
+			if case .bill(let id) = rule.access { (schedule, filing) = (schedules[id], filings[id]) }
+			let words = RuleWords.sentence(rule, names: names, format: format, schedule: schedule, filing: filing)
+			let text = (words.conditions + words.actions).joined(separator: " ")
+			return typed.allSatisfy { text.localizedStandardContains($0) }
+		}
+	}
+
 	public func load() async {
 		defer { hasLoaded = true }
 		async let names = workspace.budgetNames()
 		let today = WorkspaceModel.today()
-		let loaded = await workspace.report { try await $0.rules() }
+		let loaded = await workspace.attempt { try await $0.rules() }
 		let bills = await workspace.report { try await $0.bills(today: today) }
 		self.names = await names
-		if let loaded { rules = loaded }
+		switch loaded {
+		case .success(let loaded):
+			rules = loaded
+			failure = nil
+		case .failure(let error): failure = LoadFailure(error, loading: .rules, after: failure)
+		case nil: break
+		}
 		if let bills {
 			schedules = Dictionary(bills.compactMap { bill in bill.draft.map { (bill.id, $0.date) } }, uniquingKeysWith: { first, _ in first })
+			scheduleNames = Dictionary(bills.map { ($0.id, $0.shownName) }, uniquingKeysWith: { first, _ in first })
+			filings = Dictionary(bills.map { ($0.id, $0.filing) }, uniquingKeysWith: { first, _ in first })
 		}
 	}
 
@@ -144,11 +238,13 @@ public final class RulesModel {
 	public func preview(_ source: RuleSource) async {
 		isPreviewing = true
 		defer { isPreviewing = false }
+		let change = workspace.changeCount
 		guard let result = await workspace.attempt({ session in
 			try await session.rulePreview(source).map(RulePreviewRow.init)
 		}) else { return }
 		switch result {
 		case .success(let rows):
+			previewedAt = change
 			applying = RuleApplying(source: source, rows: rows, selected: Set(rows.filter { !$0.reconciled }.map(\.id)))
 		case .failure(let error):
 			if case .draft = source {
@@ -167,17 +263,45 @@ public final class RulesModel {
 
 	@discardableResult
 	public func apply() async -> Bool {
-		guard let applying, !applying.selected.isEmpty else { return false }
-		let ids = applying.rows.map(\.id).filter(applying.selected.contains)
+		guard let applying, !applying.selected.isEmpty, !isApplying else { return false }
+		isApplying = true
+		defer { isApplying = false }
 		self.applying?.problem = nil
-		let applied = await workspace.perform(.applyRule(source: applying.source, transactionIds: ids)) { self.applying?.problem = $0 }
-		if applied { self.applying = nil }
+		let command = await workspace.checked({ self.applying?.id == applying.id ? applyCommand : nil }, by: rereadIfChanged)
+		guard let command, self.applying?.problem == nil else { return false }
+		let applied = await workspace.perform(command) { self.applying?.problem = $0 }
+		if applied, self.applying?.id == applying.id { self.applying = nil }
 		return applied
 	}
 
+	private var applyCommand: Command? {
+		applying.map { applying in .applyRule(source: applying.source, transactionIds: applying.rows.map(\.id).filter(applying.selected.contains)) }
+	}
+
+	/// The rule changes the rows as they are when it's applied, so a list that isn't the one on screen is shown instead.
+	private func rereadIfChanged() async {
+		let change = workspace.changeCount
+		guard change != previewedAt, let shown = applying else { return }
+		let read = await workspace.attempt { try await $0.rulePreview(shown.source).map(RulePreviewRow.init) }
+		// Closed meanwhile, or open on something else.
+		guard applying?.id == shown.id else { return }
+		switch read {
+		case .success(let rows)?:
+			previewedAt = change
+			guard rows != shown.rows else { return }
+			let known = Dictionary(uniqueKeysWithValues: shown.rows.map { ($0.id, $0) })
+			let ticked = rows.filter { row in
+				guard let before = known[row.id], before.reconciled == row.reconciled else { return !row.reconciled }
+				return applying?.selected.contains(row.id) == true
+			}
+			applying = RuleApplying(id: shown.id, source: shown.source, rows: rows, selected: Set(ticked.map(\.id)), problem: RuleWords.changedWhileOpen(isEmpty: rows.isEmpty))
+		case .failure(let error)?: applying?.problem = ErrorPresentation.coreMessage(error)
+		case nil: break
+		}
+	}
+
 	/// A bill's rule is edited through its bill.
-	public func openBill(_ scheduleId: String) {
-		workspace.pendingBillID = scheduleId
-		workspace.go(to: .screen(.bills))
+	public func openBill(_ scheduleId: String) async {
+		await workspace.openBill(scheduleId)
 	}
 }

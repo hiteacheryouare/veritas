@@ -6,7 +6,7 @@ extension StubAccounts {
 	/// ST-11.10.1, as the core's picker offers it.
 	static let labelTable: [(code: String, title: String, type: AccountType, sentence: String)] = [
 		("checking", "Checking", .cash, "A bank account for everyday deposits and payments."),
-		("savings", "Savings", .cash, "A bank account inside your budget for money you keep apart from checking. Moving money into it from another budget account is moving money, not the Savings line of reports."),
+		("savings", "Savings", .cash, "A bank account inside your budget for money you keep apart from checking. Money you move into it from another budget account doesn't count as Savings in reports."),
 		("cash", "Cash", .cash, "Cash you hold, such as a wallet or a cash box."),
 		("credit_card", "Credit card", .credit, "A card whose balance you owe and pay down from another budget account."),
 		("line_of_credit", "Line of credit", .credit, "A credit line you borrow from and pay back, kept inside your budget."),
@@ -18,7 +18,7 @@ extension StubAccounts {
 		("student_loan", "Student loan", .loan, "Money you borrowed to pay for school."),
 		("mortgage", "Mortgage", .loan, "A loan you took to buy a home."),
 		("auto_loan", "Auto loan", .loan, "A loan you took to buy a vehicle."),
-		("personal_loan", "Personal loan", .loan, "A loan from a bank or lender that was not for one specific purchase."),
+		("personal_loan", "Personal loan", .loan, "A loan from a bank or lender that wasn't for one specific purchase."),
 		("other_loan", "Other loan", .loan, "Any other debt you keep outside your budget.")
 	]
 
@@ -32,7 +32,7 @@ extension StubAccounts {
 		try lock.withLock {
 			guard let account = accounts.first(where: { $0.id == id }) else { throw FfiError.NotFound(entity: "account", id: id) }
 			let pinned = (pending ?? pinnedLabels[id]).flatMap { code in Self.labelTable.first { $0.code == code } }
-			let isLoan = pinned.map { $0.type == .loan || $0.type == .credit } ?? (loans[id] != nil)
+			let isLoan = pinned.map { $0.type == .loan || $0.type == .credit } ?? (loans[id] != nil || account.total < 0)
 			let type: AccountType = switch (account.offBudget, isLoan) {
 			case (false, false): .cash
 			case (false, true): .credit
@@ -51,7 +51,7 @@ extension StubAccounts {
 				title: type.title,
 				groupTitle: type.groupTitle,
 				sentence: Self.sentence(type),
-				reason: pinned != nil ? "Set by you." : (loans[id] != nil ? "It has loan details." : "Nothing marks it as a debt."),
+				reason: pinned != nil ? "Set by you." : (loans[id] != nil ? "It has loan details." : account.total < 0 ? "Its balance is below zero." : "Nothing marks it as a debt."),
 				onBudgetLoanLine: !account.offBudget && loans[id] != nil ? "Payments into it are moving money, not Debt paydown. Move it off budget to count them as Debt paydown." : nil,
 				actualType: nil,
 				choices: Self.labelTable
@@ -67,14 +67,7 @@ extension StubAccounts {
 		return try open.map { account in
 			let detected = try typeInfo(account.id)
 			let chosen = try typeInfo(account.id, pending: pending.first { $0.accountId == account.id }?.label)
-			let line: String? = if chosen.accountType != detected.accountType {
-				"\(account.name) changes from \(detected.title) to \(chosen.title) and is listed under \(chosen.groupTitle)."
-			} else if chosen.label != detected.label, !pending.filter({ $0.accountId == account.id }).isEmpty {
-				"\(account.name) is labeled \(chosen.headline) and stays under \(chosen.groupTitle)."
-			} else {
-				nil
-			}
-			return MigrationAccount(detected: detected, chosen: chosen, changeLine: line)
+			return MigrationAccount(detected: detected, chosen: chosen)
 		}
 	}
 

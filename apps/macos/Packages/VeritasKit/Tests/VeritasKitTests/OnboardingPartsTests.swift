@@ -2,54 +2,7 @@ import Foundation
 import Testing
 import VeritasCore
 import VeritasKit
-
-@MainActor
-struct PaycheckLessonTests {
-	@Test func fillingEveryEnvelopeBringsToBudgetToZero() {
-		let lesson = PaycheckLesson()
-		#expect(lesson.toBudget == 240_000)
-		for id in ["rent", "groceries", "student-loan", "fun", "vacation"] {
-			#expect(lesson.place(into: id))
-		}
-		#expect(lesson.toBudget == 0)
-		#expect(lesson.isComplete)
-		#expect(lesson.completions == 1)
-		#expect(lesson.envelopes.first { $0.id == "vacation" }?.filled == 37_000)
-	}
-
-	@Test func theOpenEnvelopeWaitsForTheOthers() {
-		let lesson = PaycheckLesson()
-		#expect(lesson.holdsOpenEnvelope)
-		#expect(!lesson.place(into: "vacation"))
-		#expect(!lesson.isAccepting("vacation"))
-		for id in ["rent", "groceries", "student-loan", "fun"] { lesson.place(into: id) }
-		#expect(!lesson.holdsOpenEnvelope)
-		#expect(lesson.isAccepting("vacation"))
-	}
-
-	@Test func anEnvelopeTakesItsAmountOnlyOnce() {
-		let lesson = PaycheckLesson()
-		#expect(lesson.place(into: "rent"))
-		#expect(!lesson.place(into: "rent"))
-		#expect(lesson.toBudget == 120_000)
-	}
-
-	@Test func nothingIsAcceptedOnceItIsComplete() {
-		let lesson = PaycheckLesson()
-		for id in ["rent", "groceries", "student-loan", "fun", "vacation"] { lesson.place(into: id) }
-		#expect(!lesson.isAccepting("rent"))
-		#expect(!lesson.place(into: "nope"))
-	}
-
-	@Test func resettingStartsOverButKeepsTheCompletionCount() {
-		let lesson = PaycheckLesson()
-		for id in ["rent", "groceries", "student-loan", "fun", "vacation"] { lesson.place(into: id) }
-		lesson.reset()
-		#expect(lesson.toBudget == 240_000)
-		#expect(lesson.envelopesLeft == 5)
-		#expect(lesson.lastPlaced == nil)
-	}
-}
+import VeritasTestSupport
 
 @MainActor
 struct EnvelopePicksTests {
@@ -100,7 +53,7 @@ struct EnvelopePicksTests {
 
 struct FirstTimeHintsTests {
 	@Test func resettingBringsBackTheTourButNotOnboarding() {
-		let suite = "veritas-hints-tests-\(UUID().uuidString)"
+		let suite = TestDefaults.suite("veritas-hints-tests")
 		let defaults = UserDefaults(suiteName: suite)!
 		defer { defaults.removePersistentDomain(forName: suite) }
 		let hints = FirstTimeHints(defaults: defaults)
@@ -121,19 +74,34 @@ struct LearnArticleTests {
 	}
 }
 
+struct ProblemReportTests {
+	@Test func aReportOpensTheProjectsIssuesPage() {
+		#expect(ProblemReport.title == "Report a Problem…")
+		#expect(ProblemReport.page?.absoluteString == "https://github.com/hiteacheryouare/veritas/issues")
+	}
+}
+
 struct OnboardingCopyTests {
 	private static let lines: [String] = [
 		OnboardingWords.Hello.title, OnboardingWords.Hello.line, OnboardingWords.Hello.start,
-		OnboardingWords.Source.title, OnboardingWords.Source.line, OnboardingWords.Source.freshTitle,
-		OnboardingWords.Import.title, OnboardingWords.Import.foundTitle,
+		OnboardingWords.Source.title, OnboardingWords.Source.title(.fresh), OnboardingWords.Experience.importLine,
+		OnboardingWords.Import.title, OnboardingWords.Save.title,
 		OnboardingWords.Experience.title, OnboardingWords.Experience.line,
-		OnboardingWords.Lesson.title, OnboardingWords.Lesson.line, OnboardingWords.Lesson.doneTitle, OnboardingWords.Lesson.doneLine,
 		OnboardingWords.Basics.title, OnboardingWords.Income.title, OnboardingWords.Income.line,
 		OnboardingWords.PaycheckSavings.title, OnboardingWords.Accounts.title, OnboardingWords.Accounts.line,
 		OnboardingWords.Envelopes.title, OnboardingWords.Envelopes.line, OnboardingWords.Backups.title, OnboardingWords.Backups.line,
-		OnboardingWords.Assign.title, OnboardingWords.Assign.line(zero: "$0.00"), OnboardingWords.Assign.overLine, OnboardingWords.Assign.nextPaycheck, OnboardingWords.Lesson.overspendLine, OnboardingWords.BankFile.line,
-		OnboardingWords.Ready.title, OnboardingWords.Nudge.line
+		OnboardingWords.Assign.title, OnboardingWords.Assign.line(zero: "$0.00"), OnboardingWords.Assign.overLine, OnboardingWords.Assign.nextPaycheck, OnboardingWords.BankFile.line,
+		OnboardingWords.Save.line(.actual), OnboardingWords.Save.line(.ynab), OnboardingWords.Save.line(.fresh), OnboardingWords.Nudge.line
 	]
+
+	@Test func whatWasFoundLeavesOutThePartsWithNone() {
+		#expect(OnboardingWords.Save.found(accounts: 5, envelopes: 13, bills: 9, paychecks: 4) == "5 accounts, 13 envelopes, 9 bills and 4 paychecks")
+		#expect(OnboardingWords.Save.found(accounts: 4, envelopes: 22, bills: 9) == "4 accounts, 22 envelopes and 9 bills")
+		#expect(OnboardingWords.Save.found(accounts: 2, paychecks: 1) == "2 accounts and 1 paycheck")
+		#expect(OnboardingWords.Save.found(accounts: 1, envelopes: 1) == "1 account and 1 envelope")
+		#expect(OnboardingWords.Save.found(accounts: 0, envelopes: 0, bills: 1) == "1 bill")
+		#expect(OnboardingWords.Save.found(accounts: 0) == nil)
+	}
 
 	@Test func noReassuranceOrFillerPhrases() {
 		let banned = ["don't worry", "no worries", "nothing is uploaded", "exactly as", "kept as it is", "rest assured", "seamless", "effortless", "journey", "unlock", "powerful", "welcome to"]
@@ -145,14 +113,14 @@ struct OnboardingCopyTests {
 	}
 
 	@Test func everyScreenTitleIsOneShortSentence() {
-		for line in [OnboardingWords.Hello.title, OnboardingWords.Source.title, OnboardingWords.Experience.title, OnboardingWords.Lesson.title, OnboardingWords.Basics.title, OnboardingWords.Income.title, OnboardingWords.PaycheckSavings.title, OnboardingWords.Accounts.title, OnboardingWords.Envelopes.title, OnboardingWords.Backups.title, OnboardingWords.Assign.title] {
+		for line in [OnboardingWords.Hello.title, OnboardingWords.Source.title, OnboardingWords.Experience.title, OnboardingWords.Basics.title, OnboardingWords.Income.title, OnboardingWords.PaycheckSavings.title, OnboardingWords.Accounts.title, OnboardingWords.Envelopes.title, OnboardingWords.Save.title, OnboardingWords.Backups.title, OnboardingWords.Assign.title] {
 			#expect(line.count <= 70, "\(line)")
 		}
 	}
 
 	@Test func onlyScreensThatAskForADecisionHaveAQuestionForATitle() {
-		let decisions = [OnboardingWords.Source.title, OnboardingWords.Experience.title, OnboardingWords.Lesson.title, OnboardingWords.PaycheckSavings.title]
-		let names = [OnboardingWords.Hello.title, OnboardingWords.Basics.title, OnboardingWords.Income.title, OnboardingWords.Accounts.title, OnboardingWords.Envelopes.title, OnboardingWords.Backups.title, OnboardingWords.Assign.title, OnboardingWords.Ready.title]
+		let decisions = [OnboardingWords.Source.title, OnboardingWords.Experience.title, OnboardingWords.PaycheckSavings.title]
+		let names = [OnboardingWords.Hello.title, OnboardingWords.Basics.title, OnboardingWords.Income.title, OnboardingWords.Accounts.title, OnboardingWords.Envelopes.title, OnboardingWords.Backups.title, OnboardingWords.Assign.title, OnboardingWords.Save.title]
 		for title in decisions {
 			#expect(title.hasSuffix("?"), "\(title)")
 		}
@@ -162,11 +130,6 @@ struct OnboardingCopyTests {
 		#expect(OnboardingWords.Backups.title == "A folder for backups")
 		#expect(OnboardingWords.Accounts.title == "Your accounts")
 		#expect(OnboardingWords.Envelopes.title == "Your envelopes")
-	}
-
-	@Test func theReadyLineSaysWhenTheMonthIsOverbudgeted() {
-		#expect(OnboardingWords.Ready.line(toBudget: "$120.00", month: "December", isAssigned: false, isOver: true) == "December is overbudgeted by $120.00.")
-		#expect(OnboardingWords.Ready.line(toBudget: "$0.00", month: "December", isAssigned: true) == "December is assigned.")
 	}
 
 	@Test func theAssignLineNamesZeroInTheBudgetsOwnFormat() {
@@ -180,13 +143,13 @@ struct OnboardingCopyTests {
 	}
 
 	@Test func theTwoLessonAnswersPromiseTheSameLessonAndTheirOwnHelp() {
-		for line in [OnboardingWords.Experience.someLine, OnboardingWords.Experience.newLine] {
-			#expect(line.hasPrefix("A one-minute lesson"))
+		for line in [OnboardingWords.Experience.line(.some, isImport: false), OnboardingWords.Experience.line(.new, isImport: false)] {
+			#expect(line.contains("lesson"))
 		}
-		#expect(OnboardingWords.Experience.someLine != OnboardingWords.Experience.newLine, "the two answers turn on different help (HelpLevel.detail)")
+		#expect(OnboardingWords.Experience.line(.some, isImport: false) != OnboardingWords.Experience.line(.new, isImport: false), "the two answers turn on different help (HelpLevel.detail)")
 	}
 
-	@Test func theWelcomeSaysHowLongItTakes() {
-		#expect(OnboardingWords.Hello.line.contains("about five minutes"))
+	@Test func theWelcomeOffersBothWaysToStart() {
+		#expect(OnboardingWords.Hello.line.contains("from Actual or YNAB") && OnboardingWords.Hello.line.contains("what's in your accounts today"))
 	}
 }

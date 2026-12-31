@@ -3,25 +3,29 @@
 //! reads the file again, checks the user's choices against the budget as it
 //! stands, and writes the rows through the normal command path so undo works.
 
+use std::collections::BTreeSet;
+
 use veritas_domain::{
 	AccountId, BudgetData, CategoryId, Change, CivilDate, CoreError, ImportSource, ImportSourceRow,
-	Money, NewAccountKind, Row, Transaction, TransactionId,
+	Money, NewAccountKind, PayeeId, Row, Transaction, TransactionId,
 };
 use veritas_providers::{
 	ImportInput, ImportOptions, ImportPlan, PlanContent, ProviderId, Review, ReviewContext,
 	RowAction, RowStatus, StagedAccountKind, StagedTransaction, StagedTransactions,
 	budget_currency_check, provider_for, review,
 };
-use veritas_rules::RuleBook;
+use veritas_rules::{InterestBook, LinkedRows, RuleBook};
 
+use crate::bill_offers::{self, BillOffer, TowardBill};
 use crate::bus::Command;
+use crate::interest;
 use crate::snapshot::SnapshotReason;
-use crate::transactions::{self, Draft, Line};
+use crate::transactions::{self, Draft, Line, Planned};
 use crate::undo_name::UndoName;
 use crate::valuations::{StatementReview, set_statement_value, statement_review};
 
 pub const OFF_BUDGET_WARNING: &str = "Rows imported into an off-budget account count as changes in its value, not as income or spending.";
-pub const LOAN_WARNING: &str = "This account is a loan. Payments you made from another account already show here as principal. Importing the lender's rows can count a payment twice, and the loan's interest is not recorded in this account.";
+pub const LOAN_WARNING: &str = "This account is a loan, and payments you made from another account already show here as principal. Importing the lender's rows can count a payment or its interest twice.";
 
 #[derive(Clone, Copy, Debug)]
 pub struct Source<'a> {
@@ -38,6 +42,8 @@ pub struct Preview {
 	pub warnings: Vec<String>,
 	/// What an investment statement says the account is worth (VAL-10).
 	pub value: Option<StatementReview>,
+	/// The rows that could go toward a bill's date (LN-5.8).
+	pub offers: Vec<BillOffer>,
 }
 
 impl Preview {
@@ -101,8 +107,7 @@ impl Preview {
 	}
 }
 
-pub const CSV_FILE: &str =
-	"This is a CSV file. Import it with File, Import Transactions…, which maps its columns first.";
+pub const CSV_FILE: &str = "This is a CSV file, so import it with File › Import Transactions…, which matches its columns first.";
 
 fn is_csv_name(name: &str) -> bool {
 	name.rsplit_once('.')
@@ -118,7 +123,7 @@ fn parse(source: Source<'_>, options: &ImportOptions) -> Result<ImportPlan, Core
 		CoreError::Invalid(if is_csv_name(source.file_name) {
 			CSV_FILE.to_owned()
 		} else {
-			"Veritas doesn't recognize this file. It reads OFX, QFX and QIF.".to_owned()
+			"We don't recognize this file. We can import OFX, QFX and QIF files here.".to_owned()
 		})
 	})?;
 	Ok(provider.parse(&input, options)?)
@@ -198,7 +203,7 @@ pub fn preview(
 			"That statement isn't in the file.".to_owned(),
 		));
 	}
-	let reviewed = review(
+	let mut reviewed = review(
 		&ReviewContext {
 			data,
 			target: account,
@@ -208,12 +213,19 @@ pub fn preview(
 		staged,
 		statement,
 	);
+	let linked = LinkedRows::new(data);
+	if data.tracked_interest(account).is_some() {
+		let book = InterestBook::new(&linked, today)?;
+		interest::match_interest(&book, account, staged, &mut reviewed, today, |_| None)?;
+	}
 	let value = staged_review(data, staged, statement, account, today)?;
+	let offers = bill_offers::offers(&linked, staged, &reviewed, account, today)?;
 	Ok(Preview {
 		review: reviewed,
 		statement,
 		warnings: warnings(data, account, today)?,
 		value,
+		offers,
 		plan,
 	})
 }
@@ -265,9 +277,11 @@ pub(crate) fn staged_review(
 pub struct Choice {
 	pub row: usize,
 	pub action: RowAction,
-	/// For `Attach`: the entered row the user saw. A different match now means
+	/// For `Attach`: the matching row the user saw. A different match now means
 	/// the budget changed under the review.
 	pub existing: Option<TransactionId>,
+	/// For `Add`: the bill date to put the row toward, one the review offered.
+	pub toward: Option<TowardBill>,
 }
 
 #[derive(Clone, Debug)]
@@ -291,7 +305,7 @@ pub struct TransactionImport {
 }
 
 pub(crate) const CHANGED: &str =
-	"The file or your transactions changed since the review. Review the import again.";
+	"The file or your transactions changed since you reviewed the import, so review it again.";
 
 fn clean(text: Option<&str>) -> Option<&str> {
 	text.map(str::trim).filter(|text| !text.is_empty())
@@ -341,9 +355,13 @@ pub(crate) fn pick_actions(
 		if !row.status.allows(choice.action) {
 			return Err(CoreError::Invalid(CHANGED.to_owned()));
 		}
-		if choice.action == RowAction::Attach
-			&& let (Some(seen), RowStatus::Matched { existing, .. }) =
-				(&choice.existing, &row.status)
+		let existing = match &row.status {
+			RowStatus::Matched { existing, .. } => Some(existing),
+			RowStatus::Interest(interest) => interest.now.row(),
+			_ => None,
+		};
+		if matches!(choice.action, RowAction::Attach | RowAction::AsInterest)
+			&& let (Some(seen), Some(existing)) = (&choice.existing, existing)
 			&& seen != existing
 		{
 			return Err(CoreError::Invalid(CHANGED.to_owned()));
@@ -351,6 +369,16 @@ pub(crate) fn pick_actions(
 		actions[which][at] = choice.action;
 	}
 	Ok(actions)
+}
+
+/// An import waits while a row that may be the interest has no answer.
+pub(crate) fn check_answers(reviews: &[&Review], choices: &[Choice]) -> Result<(), CoreError> {
+	let answered: BTreeSet<usize> = choices.iter().map(|choice| choice.row).collect();
+	let mut rows = reviews.iter().flat_map(|reviewed| &reviewed.rows);
+	match rows.any(|row| row.status.asks() && !answered.contains(&row.index)) {
+		true => Err(CoreError::Invalid(interest::words::ANSWER_FIRST.to_owned())),
+		false => Ok(()),
+	}
 }
 
 /// Writes one reviewed row, whichever file it came from.
@@ -417,35 +445,30 @@ impl Writer {
 				}
 			}
 		}
-		rows.push(Row::ImportSource(ImportSourceRow {
-			transaction: existing.clone(),
-			value: Some(source),
-		}));
+		let linked = match work.import_sources.get(existing) {
+			Some(before) => before.linked_to(source),
+			None => Some(source),
+		};
+		if let Some(linked) = linked {
+			rows.push(Row::ImportSource(ImportSourceRow {
+				transaction: existing.clone(),
+				value: Some(linked),
+			}));
+		}
 		Ok(())
 	}
 
 	#[allow(clippy::too_many_arguments)]
-	pub(crate) fn add(
+	fn planned(
 		&self,
-		work: &mut BudgetData,
+		work: &BudgetData,
 		book: &RuleBook,
 		account: &AccountId,
 		category: Option<CategoryId>,
 		staged: &StagedTransaction,
-		source: ImportSource,
+		payee: Option<PayeeId>,
 		n: usize,
-		rows: &mut Vec<Row>,
-	) -> Result<(), CoreError> {
-		let name = clean(staged.payee.as_deref());
-		let payee = match name {
-			Some(name) => {
-				let (made, id) = transactions::payee_named(work, name)?;
-				apply_rows(work, &made);
-				rows.extend(made);
-				Some(id)
-			}
-			None => None,
-		};
+	) -> Result<Planned, CoreError> {
 		let draft = Draft {
 			id: None,
 			account: account.clone(),
@@ -467,26 +490,79 @@ impl Writer {
 				})
 				.collect(),
 		};
-		let planned = transactions::add_imported(
+		transactions::add_imported(
 			work,
 			&draft,
 			staged
 				.csv
 				.as_ref()
 				.and_then(|csv| csv.imported_payee.clone())
-				.or_else(|| name.map(str::to_owned)),
+				.or_else(|| clean(staged.payee.as_deref()).map(str::to_owned)),
 			book,
 			self.now_ms + n as f64,
-		)?;
+		)
+	}
+
+	/// The row as the rules would leave it. `work` gains the payee it names.
+	pub(crate) fn after_rules(
+		&self,
+		work: &mut BudgetData,
+		book: &RuleBook,
+		account: &AccountId,
+		staged: &StagedTransaction,
+	) -> Result<Option<Transaction>, CoreError> {
+		let payee = match clean(staged.payee.as_deref()) {
+			Some(name) => {
+				let (made, id) = transactions::payee_named(work, name)?;
+				apply_rows(work, &made);
+				Some(id)
+			}
+			None => None,
+		};
+		let planned = self.planned(work, book, account, None, staged, payee, 0)?;
+		Ok(planned.rows.into_iter().find_map(|row| match row {
+			Row::Transaction(row) if row.id == planned.id => Some(row),
+			_ => None,
+		}))
+	}
+
+	/// Adds the row, and puts it toward a bill's date when asked.
+	#[allow(clippy::too_many_arguments)]
+	pub(crate) fn add(
+		&self,
+		work: &mut BudgetData,
+		book: &RuleBook,
+		account: &AccountId,
+		category: Option<CategoryId>,
+		staged: &StagedTransaction,
+		source: ImportSource,
+		n: usize,
+		toward: Option<(&TowardBill, CivilDate)>,
+		rows: &mut Vec<Row>,
+	) -> Result<TransactionId, CoreError> {
+		let name = clean(staged.payee.as_deref());
+		let payee = match name {
+			Some(name) => {
+				let (made, id) = transactions::payee_named(work, name)?;
+				apply_rows(work, &made);
+				rows.extend(made);
+				Some(id)
+			}
+			None => None,
+		};
+		let mut planned = self.planned(work, book, account, category, staged, payee, n)?;
+		if let Some((toward, today)) = toward {
+			bill_offers::put_toward(work, toward, &mut planned, today)?;
+		}
 		apply_rows(work, &planned.rows);
 		rows.extend(planned.rows);
 		let link = Row::ImportSource(ImportSourceRow {
-			transaction: planned.id,
+			transaction: planned.id.clone(),
 			value: Some(source),
 		});
 		apply_rows(work, std::slice::from_ref(&link));
 		rows.push(link);
-		Ok(())
+		Ok(planned.id)
 	}
 }
 
@@ -516,6 +592,7 @@ impl Command for TransactionImport {
 			.into_iter()
 			.next()
 			.unwrap_or_default();
+		check_answers(&[&shown.review], &self.choices)?;
 		let writer = Writer {
 			mark_cleared: self.mark_cleared,
 			now_ms: self.now_ms,
@@ -533,13 +610,32 @@ impl Command for TransactionImport {
 		let mut work = data.clone();
 		let mut rows = Vec::new();
 		let mut added = 0usize;
+		let toward = bill_offers::chosen(&shown.offers, &self.choices)?;
+		let mut closing = bill_offers::Closing::new(&toward);
+		let mut picked = Vec::new();
 		for (reviewed, action) in shown.review.rows.iter().zip(&actions) {
+			picked.push((reviewed, action, added));
+			added += usize::from(reviewed.status.adds(*action));
+		}
+		// What the person put toward a bill goes ahead of the rows its rule
+		// links, oldest first, so each loan payment sees the ones before it.
+		picked.sort_by_key(|(reviewed, ..)| {
+			let row = staged.transactions.get(reviewed.index);
+			match toward.contains_key(&reviewed.index) {
+				true => (false, row.map(|row| row.date)),
+				false => (true, None),
+			}
+		});
+		for (reviewed, action, at) in picked {
 			let Some(row) = staged.transactions.get(reviewed.index) else {
 				return Err(CoreError::Invalid(CHANGED.to_owned()));
 			};
 			let source = source_of(row, &reviewed.fingerprint);
 			match (action, &reviewed.status) {
 				(RowAction::Add, _) => {
+					let paying = toward
+						.get(&reviewed.index)
+						.map(|chosen| closing.next(chosen));
 					writer.add(
 						&mut work,
 						&book,
@@ -547,13 +643,30 @@ impl Command for TransactionImport {
 						None,
 						row,
 						source,
-						added,
+						at,
+						paying.as_ref().map(|chosen| (chosen, self.today)),
 						&mut rows,
 					)?;
-					added += 1;
 				}
 				(RowAction::Attach, RowStatus::Matched { existing, .. }) => {
 					writer.attach(&mut work, existing, row, source, &mut rows)?;
+				}
+				(RowAction::AsInterest, RowStatus::Interest(found)) => {
+					let place = (&self.account, None, at);
+					interest::as_interest(
+						&writer, &mut work, &book, place, found, row, source, &mut rows,
+					)?;
+				}
+				(RowAction::Attach, RowStatus::Interest(found)) => {
+					interest::link(
+						&writer,
+						&mut work,
+						&self.account,
+						found,
+						row,
+						source,
+						&mut rows,
+					)?;
 				}
 				_ => {}
 			}

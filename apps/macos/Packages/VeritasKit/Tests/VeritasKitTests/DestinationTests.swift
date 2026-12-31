@@ -27,8 +27,8 @@ struct DestinationTests {
 	}
 
 	@Test func commandDigitsFollowTheSidebarOrder() {
-		#expect(Screen.sections.map(\.shortcutNumber) == [1, 2, 3, 4, 5, 6, 7])
-		#expect(Screen.sections.map(\.title) == ["Budget", "Accounts", "Bills", "Goals", "Reports", "Forecast", "Magic Money"])
+		#expect(Screen.sections.map(\.shortcutNumber) == [1, 2, 3, 4, 5, 6, 7, 8, 9])
+		#expect(Screen.sections.map(\.title) == ["Budget", "Wallet", "Accounts", "Bills", "Automations", "Goals", "Reports", "Forecast", "Magic Money"])
 		#expect(Screen.settings.shortcutNumber == nil)
 		#expect(Screen.netProfit.shortcutNumber == nil)
 	}
@@ -36,9 +36,10 @@ struct DestinationTests {
 	@Test func commandDigitsFollowAReorderedSidebarAndSkipHiddenSections() {
 		let layout = SidebarLayout(order: [.goals, .budget, .accounts, .bills, .reports, .forecast], hidden: [.budget, .reports])
 		#expect(layout.shortcutNumber(of: .goals) == 1)
-		#expect(layout.shortcutNumber(of: .accounts) == 2)
-		#expect(layout.shortcutNumber(of: .bills) == 3)
-		#expect(layout.shortcutNumber(of: .forecast) == 4)
+		#expect(layout.shortcutNumber(of: .wallet) == 2)
+		#expect(layout.shortcutNumber(of: .accounts) == 3)
+		#expect(layout.shortcutNumber(of: .bills) == 4)
+		#expect(layout.shortcutNumber(of: .forecast) == 5)
 		#expect(layout.shortcutNumber(of: .budget) == nil)
 		#expect(layout.shortcutNumber(of: .reports) == nil)
 	}
@@ -59,7 +60,7 @@ struct DestinationTests {
 	}
 
 	@Test func pagesBelongToTheirSection() {
-		#expect(Screen.reports.pages.map(\.title) == ["Net Profit", "Sankey", "Custom reports", "Statements", "Tax", "Wrapped"])
+		#expect(Screen.reports.pages.map(\.title) == ["Net profit", "Money flow", "Statements", "Tax", "Wrapped"])
 		#expect(Screen.forecast.pages.map(\.title) == ["What-ifs"])
 		#expect(Destination.screen(.sankey).section == .reports)
 		#expect(Destination.screen(.tax).section == .reports, "Statements, Tax and Wrapped look back, so they sit under Reports")
@@ -72,13 +73,36 @@ struct DestinationTests {
 		#expect(Destination.screen(.settings).section == .settings)
 	}
 
+	@MainActor @Test func reportsOpensOnTheTabLastUsed() {
+		let defaults = InMemoryDefaults()
+		let model = WorkspaceModel(library: MappingsFakeLibrary(session: MappingsFakeSession()), format: MoneyFormat(), preferences: defaults)
+		model.open(section: .reports)
+		#expect(model.destination == .screen(.reports), "nothing used yet")
+		model.go(to: .screen(.tax))
+		model.open(section: .budget)
+		model.open(section: .reports)
+		#expect(model.destination == .screen(.tax))
+		model.go(to: .screen(.netProfit))
+		model.open(section: .reports)
+		#expect(model.destination == .screen(.tax), "a report opened full size isn't a tab")
+		model.go(to: .screen(.reports))
+		#expect(model.destination == .screen(.reports), "the Dashboard tab and Back to Reports go to the dashboard itself")
+	}
+
+	@Test func aWindowLeftOnCustomReportsReopensOnReports() {
+		#expect(Destination(rawValue: "customReports") == .screen(.reports))
+	}
+
 	@Test func theSidebarIsAShortFixedList() {
-		#expect(Screen.sections.map(\.title) == ["Budget", "Accounts", "Bills", "Goals", "Reports", "Forecast", "Magic Money"])
-		#expect(Screen.bills.siblings == [.bills, .rules])
-		#expect(Screen.rules.siblings == [.bills, .rules])
+		#expect(Screen.sections.map(\.title) == ["Budget", "Wallet", "Accounts", "Bills", "Automations", "Goals", "Reports", "Forecast", "Magic Money"])
+		#expect(Screen.bills.siblings.isEmpty)
+		#expect(Screen.automations.siblings == [.automations, .rules])
+		#expect(Screen.rules.siblings == [.automations, .rules])
 		#expect(Screen.forecast.siblings == [.forecast, .whatIfs])
 		#expect(Screen.whatIfs.siblings == [.forecast, .whatIfs])
-		#expect(Screen.tax.siblings.isEmpty, "Tax opens from Reports' tiles, like Net Profit")
+		#expect(Screen.reports.siblings.map(\.siblingTitle) == ["Dashboard", "Statements", "Tax", "Wrapped"])
+		#expect(Screen.tax.siblings == Screen.reports.siblings)
+		#expect(Screen.netProfit.siblings.isEmpty, "a report opened from the dashboard shows Back in place of the tabs")
 		#expect(Screen.budget.siblings.isEmpty)
 	}
 }

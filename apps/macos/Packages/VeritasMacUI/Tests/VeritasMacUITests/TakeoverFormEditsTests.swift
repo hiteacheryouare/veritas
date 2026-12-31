@@ -96,7 +96,7 @@ struct TakeoverFormEditsTests {
 			let bills = BillsModel(workspace: workspace)
 			await bills.load()
 			let count = bills.bills.count
-			bills.startNew()
+			await bills.startNew(.bill)
 			let editing = try #require(bills.editing)
 			let window = TakeoverWindow { PresentedOnce(size: .medium) { BillEditor(model: bills, editing: editing) } }
 			defer { window.close() }
@@ -118,7 +118,7 @@ struct TakeoverFormEditsTests {
 		try await withAllFeaturesBudget { workspace in
 			let bills = BillsModel(workspace: workspace)
 			await bills.load()
-			bills.startNew()
+			await bills.startNew(.bill)
 			let editing = try #require(bills.editing)
 			let window = TakeoverWindow { PresentedOnce(size: .medium) { BillEditor(model: bills, editing: editing) } }
 			defer { window.close() }
@@ -263,6 +263,26 @@ struct TakeoverFormEditsTests {
 			await window.press(.escape)
 			#expect(await window.until { workspace.sheet == nil })
 		}
+	}
+
+	// MARK: Two windows
+
+	@Test func typingLandsAfterAnotherWindowTakesTheTextEditor() async throws {
+		let first = TakeoverWindow { TypedField() }
+		defer { first.close() }
+		let second = TakeoverWindow { TypedField() }
+		defer { second.close() }
+		try await first.focusFirstPlainField()
+		try await second.focusFirstPlainField()
+		try await first.type("Corner Cafe")
+		#expect(Self.fieldShowing("Corner Cafe", in: first))
+		#expect(!Self.fieldShowing("Corner Cafe", in: second))
+	}
+
+	private struct TypedField: View {
+		@State private var text = ""
+
+		var body: some View { TextField("Name", text: $text) }
 	}
 
 	// MARK: Helpers

@@ -12,7 +12,14 @@ use veritas_domain::{
 	ScenarioChange, Schedule, ScheduleId, ScheduleJsonPaths, ScheduleMeta, SplitRole, Tag,
 	Transaction, TransactionId, TransactionMeta, Widget, WidgetOverride, YearMonth,
 };
-use veritas_domain::{AssetValuation, FormatPrefs, SettingKey, ValuationCadence, ValuationId};
+use veritas_domain::{
+	AccountInterest, AccountRate, InterestColumns, InterestPeriod, InterestSpan, UnpaidFigure,
+	UnpaidFigureId,
+};
+use veritas_domain::{
+	AssetValuation, BillOccurrence, BillPayment, Card, CardExpiry, CardId, CardMove, Filing,
+	FormatPrefs, ReportCard, ReportCardId, SettingKey, ValuationCadence, ValuationId,
+};
 
 use crate::connection::storage;
 use crate::load::{BUDGET_CELL_PICK, NEXT_DATE_PICK};
@@ -234,10 +241,6 @@ fn account_meta_columns(row: &AccountMeta) -> Columns {
 				AccountKind::Liability => "liability",
 			})),
 		),
-		(
-			"loan_rate_bps",
-			row.loan_rate_bps.map_or(Value::Null, Value::Integer),
-		),
 		("loan_payment", money(row.loan_payment)),
 		(
 			"loan_payment_day",
@@ -274,10 +277,74 @@ fn asset_valuation_columns(row: &AssetValuation) -> Columns {
 	]
 }
 
+fn card_columns(card: &Card) -> Columns {
+	vec![
+		("kind", owned(card.kind.stored())),
+		(
+			"account_id",
+			text(card.account.as_ref().map(AccountId::as_str)),
+		),
+		("name", opt_text(card.name.as_deref())),
+		("design", owned(&card.design)),
+		("colorway", Value::Integer(i64::from(card.colorway))),
+		(
+			"picture",
+			card.picture.clone().map_or(Value::Null, Value::Blob),
+		),
+		(
+			"expiry",
+			text(card.expiry.map(CardExpiry::stored).as_deref()),
+		),
+		("sort_order", Value::Real(card.sort_order)),
+		(
+			"category_id",
+			text(card.envelope.as_ref().map(CategoryId::as_str)),
+		),
+		("follows_purchases", flag(card.follows_purchases)),
+		("last_four", text(card.last_four.as_deref())),
+		("name_on_card", opt_text(card.name_on_card.as_deref())),
+		("put_away_on", date(card.put_away_on)),
+	]
+}
+
+fn card_move_columns(row: &CardMove) -> Columns {
+	vec![
+		("account_id", owned(row.account.as_str())),
+		(
+			"other_account_id",
+			text(row.other_account.as_ref().map(AccountId::as_str)),
+		),
+		("category_id", owned(row.envelope.as_str())),
+		(
+			"other_category_id",
+			text(row.other.as_ref().map(CategoryId::as_str)),
+		),
+		("month", owned(&row.month.to_string())),
+		("amount", Value::Integer(row.amount.minor())),
+		("owed", Value::Integer(row.owed.minor())),
+	]
+}
+
 fn transaction_meta_columns(row: &TransactionMeta) -> Columns {
 	vec![
 		("adjustment", flag(row.adjustment)),
 		("needs_actual", text(row.needs_actual.as_deref())),
+	]
+}
+
+fn bill_occurrence_columns(row: &BillOccurrence) -> Columns {
+	vec![
+		("amount", Value::Integer(row.amount.minor())),
+		("paid_from", Value::Integer(row.paid_from.minor())),
+	]
+}
+
+fn bill_payment_columns(row: &BillPayment) -> Columns {
+	vec![
+		("schedule_id", owned(row.bill.as_str())),
+		("date", date(Some(row.date))),
+		("through", date(row.through)),
+		("undivided", flag(row.undivided)),
 	]
 }
 
@@ -286,7 +353,88 @@ fn loan_payment_part_columns(row: &LoanPaymentPart) -> Columns {
 		("payment", owned(row.payment.as_str())),
 		("line", owned(row.line.as_str())),
 		("part", owned(row.part.stored())),
+		("loan_id", text(row.loan.as_ref().map(AccountId::as_str))),
+		("computed", money(row.computed)),
 		("tombstone", flag(row.tombstone)),
+	]
+}
+
+fn account_interest_columns(row: &AccountInterest) -> Columns {
+	let kind = InterestColumns::of(&row.kind);
+	let (known, known_on) = row.known_balance.map(|(on, amount)| (amount, on)).unzip();
+	let (earlier, earlier_on) = row.earlier_balance.map(|(on, amount)| (amount, on)).unzip();
+	vec![
+		("active", flag(row.active)),
+		("posting", owned(kind.posting)),
+		("interest_day", Value::Integer(i64::from(row.interest_day))),
+		("paid_every", owned(kind.paid_every)),
+		("compounding", owned(kind.compounding)),
+		("loan_method", text(kind.loan_method)),
+		("category_id", text(kind.category)),
+		("accrue_from", date(Some(row.accrue_from))),
+		("periods_from", date(Some(row.periods_from))),
+		("unpaid_asked_on", date(row.unpaid_asked_on)),
+		(
+			"rate_check_months",
+			row.rate_check_months
+				.map_or(Value::Null, |months| Value::Integer(i64::from(months))),
+		),
+		("rate_confirmed_on", date(row.rate_confirmed_on)),
+		("remind_on", date(row.remind_on)),
+		("known_balance", money(known)),
+		("known_balance_on", date(known_on)),
+		("earlier_balance", money(earlier)),
+		("earlier_balance_on", date(earlier_on)),
+		("last_paid_on", date(row.last_paid)),
+		("first_due_on", date(row.first_due)),
+		("interest_included_through", date(row.included_through)),
+		("set_up_paid_on", date(row.set_up_paid)),
+	]
+}
+
+fn account_rate_columns(row: &AccountRate) -> Columns {
+	vec![
+		("rate_e8", Value::Integer(row.rate_e8)),
+		("basis", owned(row.basis.stored())),
+		("waives_unpaid", flag(row.waives_unpaid)),
+	]
+}
+
+fn interest_span_columns(row: &InterestSpan) -> Columns {
+	vec![
+		("until", date(row.until)),
+		("capitalizes_on", date(row.capitalizes_on)),
+		("reason", owned(row.reason.stored())),
+		("asked_paying", flag(row.asked_paying)),
+	]
+}
+
+fn interest_period_columns(row: &InterestPeriod) -> Columns {
+	vec![
+		("period_start", date(Some(row.start))),
+		("status", owned(row.status.stored())),
+		(
+			"transaction_id",
+			text(row.transaction.as_ref().map(TransactionId::as_str)),
+		),
+		("computed", money(row.computed)),
+		("holds_from", date(row.holds.map(|days| days.from))),
+		("holds_through", date(row.holds.map(|days| days.through))),
+	]
+}
+
+fn unpaid_figure_columns(row: &UnpaidFigure) -> Columns {
+	vec![
+		("account_id", owned(row.account.as_str())),
+		("never_paid", flag(row.never_paid)),
+		("day", date(Some(row.day))),
+		("figure", money(Some(row.figure))),
+		("status", owned(row.status.stored())),
+		("computed", money(row.computed)),
+		(
+			"transaction_id",
+			text(row.transaction.as_ref().map(TransactionId::as_str)),
+		),
 	]
 }
 
@@ -325,6 +473,8 @@ fn schedule_meta_columns(row: &ScheduleMeta) -> Columns {
 		("paused", flag(row.paused)),
 		("display_name", opt_text(row.display_name.as_deref())),
 		("icon", opt_text(row.icon.as_deref())),
+		("image", row.image.clone().map_or(Value::Null, Value::Blob)),
+		("filed_as", opt_text(row.filed_as.map(Filing::stored))),
 	]
 }
 
@@ -337,6 +487,20 @@ fn widget_override_columns(row: &WidgetOverride) -> Columns {
 		("native_type", owned(&row.native_type)),
 		("native_meta", owned(&row.native_meta)),
 		("fingerprint", owned(&row.fingerprint)),
+	]
+}
+
+fn report_card_columns(row: &ReportCard) -> Columns {
+	vec![
+		("page_id", owned(row.page.as_str())),
+		("kind", owned(row.kind.stored())),
+		("x", Value::Integer(row.x)),
+		("y", Value::Integer(row.y)),
+		("width", Value::Integer(row.width)),
+		("height", Value::Integer(row.height)),
+		("name", opt_text(row.name.as_deref())),
+		("period", opt_text(row.period.as_deref())),
+		("removed", Value::Integer(i64::from(row.tombstone))),
 	]
 }
 
@@ -696,24 +860,36 @@ impl<'conn> Writer<'conn> {
 		after: Option<&T>,
 		columns: fn(&T) -> Columns,
 	) -> Result<(), CoreError> {
-		let key = [(key_column, owned(id))];
+		self.put_keyed(table, &[(key_column, owned(id))], before, after, columns)
+	}
+
+	fn put_keyed<T: ?Sized>(
+		&self,
+		table: &str,
+		key: &[(&'static str, Value)],
+		before: Option<&T>,
+		after: Option<&T>,
+		columns: fn(&T) -> Columns,
+	) -> Result<(), CoreError> {
 		match (before, after) {
 			(None, None) => Ok(()),
-			(Some(_), None) => self
-				.tx
-				.execute(
-					&format!(
-						"DELETE FROM {} WHERE {} = ?1",
-						quote(table),
-						quote(key_column)
-					),
-					[id],
-				)
-				.map(|_| ())
-				.map_err(storage),
-			(None, Some(after)) => self.insert(table, &key, &columns(after), Nulls::Write),
+			(Some(_), None) => {
+				let wheres = key
+					.iter()
+					.map(|(name, _)| format!("{} = ?", quote(name)))
+					.collect::<Vec<_>>()
+					.join(" AND ");
+				self.tx
+					.execute(
+						&format!("DELETE FROM {} WHERE {wheres}", quote(table)),
+						params_from_iter(key.iter().map(|(_, value)| value)),
+					)
+					.map(|_| ())
+					.map_err(storage)
+			}
+			(None, Some(after)) => self.insert(table, key, &columns(after), Nulls::Write),
 			(Some(before), Some(after)) => {
-				self.update(table, &key, &columns(before), &columns(after))
+				self.update(table, key, &columns(before), &columns(after))
 			}
 		}
 	}
@@ -935,7 +1111,9 @@ impl<'conn> Writer<'conn> {
 	}
 
 	/// `setNextDate({reset: true})` (`schedules/app.ts:266-279`): the base pair
-	/// takes the date and a new timestamp, so `v_schedules` reads the base.
+	/// takes the date and a new timestamp, so `v_schedules` reads the base. It
+	/// reads the local one while the two timestamps are equal, so this one is
+	/// always later, even within one millisecond.
 	pub fn put_next_date_reset(
 		&mut self,
 		schedule: &ScheduleId,
@@ -953,7 +1131,9 @@ impl<'conn> Writer<'conn> {
 			Some((row_id, _)) => self
 				.tx
 				.execute(
-					"UPDATE schedules_next_date SET base_next_date = ?1, base_next_date_ts = ?2 WHERE id = ?3",
+					"UPDATE schedules_next_date SET base_next_date = ?1, base_next_date_ts = \
+					 max(?2, coalesce(local_next_date_ts, 0) + 1, coalesce(base_next_date_ts, 0) + 1) \
+					 WHERE id = ?3",
 					params_from_iter([&next, &Value::Integer(now_ms()), &owned(&row_id)]),
 				)
 				.map(|_| ())
@@ -992,6 +1172,129 @@ impl<'conn> Writer<'conn> {
 			)
 			.map(|_| ())
 			.map_err(storage)
+	}
+
+	pub fn put_bill_occurrence(
+		&mut self,
+		(bill, day): &(ScheduleId, CivilDate),
+		before: Option<&BillOccurrence>,
+		after: Option<&BillOccurrence>,
+	) -> Result<(), CoreError> {
+		self.put_keyed(
+			"veritas_bill_occurrence",
+			&[
+				("schedule_id", owned(bill.as_str())),
+				("date", date(Some(*day))),
+			],
+			before,
+			after,
+			bill_occurrence_columns,
+		)
+	}
+
+	pub fn put_bill_payment(
+		&mut self,
+		transaction: &TransactionId,
+		before: Option<&BillPayment>,
+		after: Option<&BillPayment>,
+	) -> Result<(), CoreError> {
+		self.put_veritas(
+			"veritas_bill_payment",
+			"transaction_id",
+			transaction.as_str(),
+			before,
+			after,
+			bill_payment_columns,
+		)
+	}
+
+	pub fn put_account_interest(
+		&mut self,
+		account: &AccountId,
+		before: Option<&AccountInterest>,
+		after: Option<&AccountInterest>,
+	) -> Result<(), CoreError> {
+		self.put_veritas(
+			"veritas_account_interest",
+			"account_id",
+			account.as_str(),
+			before,
+			after,
+			account_interest_columns,
+		)
+	}
+
+	pub fn put_account_rate(
+		&mut self,
+		(account, from): &(AccountId, Option<CivilDate>),
+		before: Option<&AccountRate>,
+		after: Option<&AccountRate>,
+	) -> Result<(), CoreError> {
+		let start = match from {
+			None => Value::Integer(0),
+			from => date(*from),
+		};
+		self.put_keyed(
+			"veritas_account_rate",
+			&[
+				("account_id", owned(account.as_str())),
+				("effective_from", start),
+			],
+			before,
+			after,
+			account_rate_columns,
+		)
+	}
+
+	pub fn put_interest_span(
+		&mut self,
+		(account, from): &(AccountId, CivilDate),
+		before: Option<&InterestSpan>,
+		after: Option<&InterestSpan>,
+	) -> Result<(), CoreError> {
+		self.put_keyed(
+			"veritas_interest_span",
+			&[
+				("account_id", owned(account.as_str())),
+				("starts", date(Some(*from))),
+			],
+			before,
+			after,
+			interest_span_columns,
+		)
+	}
+
+	pub fn put_interest_period(
+		&mut self,
+		(account, end): &(AccountId, CivilDate),
+		before: Option<&InterestPeriod>,
+		after: Option<&InterestPeriod>,
+	) -> Result<(), CoreError> {
+		self.put_keyed(
+			"veritas_interest_period",
+			&[
+				("account_id", owned(account.as_str())),
+				("period_end", date(Some(*end))),
+			],
+			before,
+			after,
+			interest_period_columns,
+		)
+	}
+
+	pub fn put_unpaid_figure(
+		&mut self,
+		id: &UnpaidFigureId,
+		before: Option<&UnpaidFigure>,
+		after: Option<&UnpaidFigure>,
+	) -> Result<(), CoreError> {
+		self.put_keyed(
+			"veritas_unpaid_figure",
+			&[("id", owned(id.as_str()))],
+			before,
+			after,
+			unpaid_figure_columns,
+		)
 	}
 
 	pub fn put_loan_payment_part(
@@ -1331,6 +1634,38 @@ impl<'conn> Writer<'conn> {
 		)
 	}
 
+	pub fn put_card(
+		&mut self,
+		id: &CardId,
+		before: Option<&Card>,
+		after: Option<&Card>,
+	) -> Result<(), CoreError> {
+		self.put_veritas(
+			"veritas_card",
+			"id",
+			id.as_str(),
+			before,
+			after,
+			card_columns,
+		)
+	}
+
+	pub fn put_card_move(
+		&mut self,
+		transaction: &TransactionId,
+		before: Option<&CardMove>,
+		after: Option<&CardMove>,
+	) -> Result<(), CoreError> {
+		self.put_veritas(
+			"veritas_card_move",
+			"transaction_id",
+			transaction.as_str(),
+			before,
+			after,
+			card_move_columns,
+		)
+	}
+
 	pub fn put_transaction_meta(
 		&mut self,
 		transaction: &TransactionId,
@@ -1541,6 +1876,49 @@ impl<'conn> Writer<'conn> {
 			after,
 			widget_override_columns,
 		)
+	}
+
+	pub fn put_report_card(
+		&mut self,
+		id: &ReportCardId,
+		before: Option<&ReportCard>,
+		after: Option<&ReportCard>,
+	) -> Result<(), CoreError> {
+		self.put_veritas(
+			"veritas_report_card",
+			"id",
+			id.as_str(),
+			before,
+			after,
+			report_card_columns,
+		)
+	}
+
+	pub fn put_statement_packet(
+		&mut self,
+		year: i32,
+		before: Option<&String>,
+		after: Option<&String>,
+	) -> Result<(), CoreError> {
+		self.put_veritas(
+			"veritas_statement_packet",
+			"year",
+			&year.to_string(),
+			before,
+			after,
+			|content| vec![("content", owned(content))],
+		)
+	}
+
+	pub fn put_pin(
+		&mut self,
+		pin: &str,
+		before: Option<&i64>,
+		after: Option<&i64>,
+	) -> Result<(), CoreError> {
+		self.put_veritas("veritas_pin", "pin", pin, before, after, |position| {
+			vec![("position", Value::Integer(*position))]
+		})
 	}
 
 	/// MIG-7.1. `applied_at` is written once, when the row is made.

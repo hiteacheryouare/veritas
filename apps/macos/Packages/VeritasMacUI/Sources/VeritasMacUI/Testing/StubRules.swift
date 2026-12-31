@@ -17,14 +17,14 @@ final class StubRules: @unchecked Sendable {
 		all = [
 			RuleSentence(
 				id: "amazon", stage: .pre, conditionsOp: .and,
-				conditions: [RuleCondition(field: .importedPayee, op: .contains, value: .text(text: "AMZN"))],
-				actions: [set(.payee, .id(id: "amazon")), set(.category, .id(id: "household"))],
+				conditions: [RuleCondition(field: .importedPayee, op: .contains, value: .text(text: "GREENLEAF"))],
+				actions: [set(.payee, .id(id: "amazon")), set(.category, .id(id: "groceries"))],
 				access: .editable, runsInVeritas: true
 			),
 			RuleSentence(
 				id: "coffee", stage: .default, conditionsOp: .or,
 				conditions: [
-					RuleCondition(field: .importedPayee, op: .oneOf, value: .texts(texts: ["BLUE BOTTLE", "SIGHTGLASS"])),
+					RuleCondition(field: .importedPayee, op: .oneOf, value: .texts(texts: ["LANTERN COFFEE", "MORNING CUP"])),
 					RuleCondition(field: .amountOutflow, op: .lt, value: .amount(amount: 1_500))
 				],
 				actions: [set(.category, .id(id: "dining")), RuleAction(op: .appendNotes, field: nil, value: .text(text: "#coffee"), splitIndex: 0)],
@@ -89,9 +89,9 @@ final class StubRules: @unchecked Sendable {
 			)
 		}
 		return [
-			row("tx-1", "2026-11-09", -3_412, from: nil, notes: "AMZN Mktp US"),
+			row("tx-1", "2026-11-09", -3_412, from: nil, notes: "GREENLEAF MKT #204"),
 			row("tx-2", "2026-10-28", -1_899, from: "gifts", notes: nil),
-			row(Self.reconciledRow, "2026-09-14", -2_999, from: "hobbies", notes: "AMZN Digital")
+			row(Self.reconciledRow, "2026-09-14", -2_999, from: "hobbies", notes: "GREENLEAF MKT ONLINE")
 		]
 	}
 

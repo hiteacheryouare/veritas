@@ -140,7 +140,7 @@ fn scan(text: &str) -> Result<Scanned, ImportError> {
 				let code = code.trim();
 				if code.starts_with("invst") {
 					return Err(ImportError::Unsupported(
-						"This file holds an investment account (!Type:Invst). Veritas imports bank, cash, credit-card, asset and liability accounts from QIF."
+						"This file holds an investment account, and from QIF we import bank, cash, credit card, asset and liability accounts."
 							.to_owned(),
 					));
 				}
@@ -494,6 +494,7 @@ fn resolve(scanned: Scanned, options: &ImportOptions) -> Result<ImportPlan, Impo
 			split_mismatch,
 			type_mismatch: false,
 			other_type: false,
+			interest: false,
 			extra_fields: false,
 			original_currency: false,
 			correction: None,

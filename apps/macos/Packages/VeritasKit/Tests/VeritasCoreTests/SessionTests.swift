@@ -29,7 +29,7 @@ private final class Scratch {
 private func importSmall(into scratch: Scratch) async throws -> Session {
 	let zip = repoRoot.appending(path: "fixtures/synthetic/small.zip").path
 	return try await Session.importActualZip(
-		zip: zip, intoDirectory: scratch.budget, cancel: CancelToken())
+		zip: zip, intoDirectory: scratch.budget, today: "2026-11-18", cancel: CancelToken())
 }
 
 /// The full integrity check runs in the background after opening.
@@ -74,7 +74,7 @@ private final class Recorder: ChangeListener, @unchecked Sendable {
 @Test func aSecondWindowShowsTheOpenElsewhereBanner() async throws {
 	let scratch = try Scratch()
 	let first = try await importSmall(into: scratch)
-	let second = try await Session.open(directory: scratch.budget, cancel: CancelToken())
+	let second = try await Session.open(directory: scratch.budget, today: "2026-11-18", cancel: CancelToken())
 
 	#expect(try second.state().readOnly == .openElsewhere)
 	#expect {
@@ -93,7 +93,7 @@ private final class Recorder: ChangeListener, @unchecked Sendable {
 
 	try first.close()
 
-	#expect(try await Session.open(directory: scratch.budget, cancel: CancelToken()).state().readOnly == nil)
+	#expect(try await Session.open(directory: scratch.budget, today: "2026-11-18", cancel: CancelToken()).state().readOnly == nil)
 	#expect(throws: FfiError.self) { try first.state() }
 }
 
@@ -127,12 +127,12 @@ private final class Recorder: ChangeListener, @unchecked Sendable {
 	let scratch = try Scratch()
 	let session = try await importSmall(into: scratch)
 
-	let overview = try session.overview()
+	let overview = try session.overview(today: "2026-11-18")
 	#expect(overview.budgetName != nil)
 	#expect(overview.groups.map(\.group) == [.cash, .credit, .investments, .loans])
 
 	let zip = scratch.url.appending(path: "export.zip").path
-	_ = try await session.exportActualZip(to: zip, cancel: CancelToken())
+	_ = try await session.exportActualZip(to: zip, options: ActualExportOptions(noteLines: true), cancel: CancelToken())
 	#expect(FileManager.default.fileExists(atPath: zip))
 
 	let folder = scratch.url.appending(path: "Backups")
@@ -156,10 +156,10 @@ private final class Recorder: ChangeListener, @unchecked Sendable {
 
 	let session = try await Session.createBudget(
 		name: "Household", directory: scratch.budget, format: format, options: options,
-		cancel: CancelToken())
+		today: "2026-11-18", cancel: CancelToken())
 
 	#expect(try session.state().readOnly == nil)
-	let overview = try session.overview()
+	let overview = try session.overview(today: "2026-11-18")
 	#expect(overview.budgetName == "Household")
 	let credit = try #require(overview.groups.first { $0.group == .credit })
 	#expect(credit.accounts.map(\.balance) == [-45_000])
@@ -215,11 +215,13 @@ private final class Recorder: ChangeListener, @unchecked Sendable {
 	let month = try session.budgetMonth(month: november, today: today)
 	#expect(month.oldScaleNotice == nil)
 
-	let preview = try session.goalClosePreview(
-		goalId: goalId, releaseToCategoryId: nil, today: today)
-	#expect(preview.leftover == 100_000)
+	let toBudget = BudgetPlace(categoryId: nil)
+	let preview = try session.closePreview(
+		categoryId: goal.categoryId, rows: [SplitDraft(place: toBudget, amount: nil)], moveLaterTo: nil, today: today)
+	#expect(preview.split.balance == 100_000)
+	#expect(preview.split.ready)
 	_ = try session.perform(
-		command: .closeGoal(goalId: goalId, releaseToCategoryId: nil, alsoMoveLater: false))
+		command: .closeGoal(goalId: goalId, balance: 100_000, rows: [SplitRow(place: toBudget, amount: 100_000)], moveLaterTo: nil))
 	#expect(try session.goals(today: today).goals.first { $0.id == goalId }?.state == .closed)
 
 	#expect(throws: FfiError.self) {
@@ -292,7 +294,7 @@ private final class Recorder: ChangeListener, @unchecked Sendable {
 private func importCancellably(zip: String, into directory: String) async throws -> Session {
 	let token = CancelToken()
 	return try await withTaskCancellationHandler {
-		try await Session.importActualZip(zip: zip, intoDirectory: directory, cancel: token)
+		try await Session.importActualZip(zip: zip, intoDirectory: directory, today: "2026-11-18", cancel: token)
 	} onCancel: {
 		token.cancel()
 	}

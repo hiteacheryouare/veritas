@@ -4,14 +4,13 @@
 //! existing" with its preview (`rule-apply-actions`, transaction-rules.ts:755-834).
 
 use veritas_domain::{
-	BudgetData, CoreError, PayeeId, PayeeMapping, Row, Rule, RuleId, SplitRole, Transaction,
-	TransactionId,
+	BudgetData, CoreError, PayeeId, Row, Rule, RuleId, SplitRole, Transaction, TransactionId,
 };
 use veritas_rules::{
 	BudgetPayees, Draft, RuleActions, RuleBook, RuleTransaction, Value, matching, written,
 };
 
-use crate::transactions::{alive, new_payee, sync_transfer};
+use crate::transactions::{alive, sync_transfer};
 use crate::writes::applied;
 
 /// A saved rule, or the editor's unsaved draft.
@@ -100,9 +99,11 @@ fn as_ruled(data: &BudgetData, row: &Transaction) -> RuleTransaction {
 }
 
 fn cannot_run(reason: &str) -> CoreError {
-	CoreError::Invalid(format!(
-		"Veritas can't run this rule's actions here because of {reason}. Apply it in Actual."
-	))
+	CoreError::Invalid(if reason.is_empty() {
+		"We can't run this rule's actions, so apply it in Actual.".to_owned()
+	} else {
+		format!("We can't run this rule's actions because of {reason}, so apply it in Actual.")
+	})
 }
 
 /// `applyActions` on the chosen rows: only the rule's actions, overwriting
@@ -219,13 +220,7 @@ fn apply_rule(
 		updated.extend(children);
 	}
 	let mut rows = Vec::new();
-	for (id, name) in &payees.created {
-		rows.push(Row::Payee(new_payee(id, name)));
-		rows.push(Row::PayeeMapping(PayeeMapping {
-			from: id.clone(),
-			to: id.clone(),
-		}));
-	}
+	rows.extend(crate::transactions::made_payees(&payees));
 	rows.extend(updated.iter().cloned().map(Row::Transaction));
 	let mut state = applied(data, &rows);
 	let book = RuleBook::new(&state);
@@ -365,9 +360,13 @@ fn changes(
 pub fn preview(data: &BudgetData, source: Source) -> Result<Vec<Match>, CoreError> {
 	let rule = rule_of(data, source)?;
 	let ids = matching(data, &rule).map_err(|reason| {
-		CoreError::Invalid(format!(
-			"Veritas can't search for this rule's matches because of {reason}. Use Actual for this one."
-		))
+		CoreError::Invalid(if reason.is_empty() {
+			"We can't find this rule's matches, so use Actual for this one.".to_owned()
+		} else {
+			format!(
+				"We can't find this rule's matches because of {reason}, so use Actual for this one."
+			)
+		})
 	})?;
 	let planned = apply_rule(data, &rule, &ids, 0.0)?;
 	let made: Vec<(PayeeId, String)> = planned
@@ -402,4 +401,63 @@ pub fn preview(data: &BudgetData, source: Source) -> Result<Vec<Match>, CoreErro
 			})
 		})
 		.collect())
+}
+
+#[cfg(test)]
+mod tests {
+	use veritas_domain::{BudgetType, ConditionsOp, RuleStage};
+
+	use super::*;
+
+	fn refusals(conditions: &str, actions: &str) -> (String, Result<Vec<Row>, CoreError>) {
+		let mut data = BudgetData::empty(BudgetType::Envelope);
+		let id = RuleId::new("rule");
+		data.rules.insert(
+			id.clone(),
+			Rule {
+				id: id.clone(),
+				stage: RuleStage::Default,
+				conditions_op: ConditionsOp::And,
+				conditions_json: conditions.to_owned(),
+				actions_json: actions.to_owned(),
+				tombstone: false,
+			},
+		);
+		(
+			match preview(&data, Source::Saved(&id)) {
+				Err(CoreError::Invalid(message)) => message,
+				other => panic!("{other:?}"),
+			},
+			apply(&data, Source::Saved(&id), &[], 0.0),
+		)
+	}
+
+	#[test]
+	fn apply_to_existing_names_a_reason_only_when_it_has_one() {
+		let set_notes = r#"[{"op":"set","field":"notes","value":"x","type":"string"}]"#;
+		let (matches, _) = refusals(
+			r#"[{"op":"is","field":"category","value":5,"type":"id"}]"#,
+			set_notes,
+		);
+		assert_eq!(
+			matches,
+			"We can't find this rule's matches, so use Actual for this one."
+		);
+		let (matches, _) = refusals(
+			r#"[{"op":"matches","field":"notes","value":"\ud83d\ude00+","type":"string"}]"#,
+			set_notes,
+		);
+		assert_eq!(
+			matches,
+			"We can't find this rule's matches because of a regex we can't be sure we read the way Actual does, so use Actual for this one."
+		);
+		let (matches, actions) = refusals("not json", "not json");
+		assert_eq!(
+			matches,
+			"We can't find this rule's matches, so use Actual for this one."
+		);
+		assert!(
+			matches!(actions, Err(CoreError::Invalid(message)) if message == "We can't run this rule's actions, so apply it in Actual.")
+		);
+	}
 }

@@ -100,17 +100,26 @@ public struct ReportPeriod: Hashable, Sendable {
 		}
 	}
 
-	/// One report's interval headings, with the year added to each when a
-	/// heading would otherwise repeat, as November does across 13 months.
+	/// One report's interval headings, with the year on each when they span more than one.
 	public static func intervals(_ texts: [String], unit: ReportIntervalUnit? = nil) -> [String] {
 		let headings = texts.map { interval($0, unit: unit) }
-		guard Set(headings).count < headings.count else { return headings }
+		guard Set(texts.map { $0.prefix(4) }).count > 1, texts.contains(where: { $0.contains("-") }) else { return headings }
 		return zip(texts, headings).map { text, heading in
 			text.split(separator: "-").count == 3 ? DatePreferences.text(civil: text) : "\(heading) \(text.prefix(4))"
 		}
 	}
 
-	/// "Jun", for table headings and chart axes.
+	/// "Jun", or "Jun 2026" in a range that spans years, for table headings and chart axes.
+	public func heading(_ month: Month) -> String {
+		first.year == last.year ? Self.shortMonth(month) : "\(Self.shortMonth(month)) \(month.year)"
+	}
+
+	public static func headings(_ months: [Month]) -> [String] {
+		guard let first = months.min(), let last = months.max() else { return [] }
+		return months.map(ReportPeriod(first: first, last: last).heading)
+	}
+
+	/// "Jun".
 	public static func shortMonth(_ month: Month) -> String {
 		month.date()?.formatted(.dateTime.month(.abbreviated)) ?? ""
 	}
@@ -172,7 +181,7 @@ public enum SankeySpan: String, CaseIterable, Hashable, Sendable {
 	/// fiscal year, named for the year it ends in.
 	public func title(of period: ReportPeriod, fiscalStart: Int = DatePreferences.fiscalYearStart) -> String {
 		let year = DatePreferences.fiscalYear(containing: period.first, startMonth: fiscalStart)
-		let name = fiscalStart == 1 ? "\(year.last.year)" : "FY \(year.last.year)"
+		let name = DatePreferences.yearName(year.last.year, startMonth: fiscalStart)
 		return switch self {
 		case .quarter: "Q\(year.first.months(through: period.first) / 3 + 1) \(name)"
 		case .year: name

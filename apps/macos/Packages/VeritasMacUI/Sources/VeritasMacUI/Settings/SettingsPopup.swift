@@ -8,13 +8,11 @@ import VeritasKit
 struct SettingsPopup: View {
 	@Bindable var model: WorkspaceModel
 	private let firstGroup: SettingsGroup
-	@Environment(AssistantSettings.self) private var assistant: AssistantSettings?
 	@State private var group = SettingsGroup.appearance
 	@State private var query = ""
 	@State private var pendingTarget: String?
 	@State private var highlight: String?
 	@FocusState private var isSearchFocused: Bool
-	@FocusState private var isCardFocused: Bool
 
 	init(model: WorkspaceModel, group: SettingsGroup = .appearance) {
 		self.model = model
@@ -24,12 +22,6 @@ struct SettingsPopup: View {
 
 	private var groups: [SettingsGroup] {
 		SettingsGroup.allCases
-	}
-
-	private var hasAssistant: Bool {
-		guard let assistant else { return false }
-		if case .unavailable = assistant.availability { return false }
-		return true
 	}
 
 	private var isSearching: Bool { !query.trimmingCharacters(in: .whitespaces).isEmpty }
@@ -55,9 +47,6 @@ struct SettingsPopup: View {
 			}
 		}
 		.environment(\.settingsHighlight, highlight)
-		.focusable()
-		.focusEffectDisabled()
-		.focused($isCardFocused)
 		.defaultFocus($isSearchFocused, true)
 		.onAppear {
 			isSearchFocused = true
@@ -105,28 +94,8 @@ struct SettingsPopup: View {
 	}
 
 	private var searchField: some View {
-		HStack(spacing: Spacing.s2) {
-			Image(systemName: "magnifyingglass")
-				.foregroundStyle(.textTertiary)
-				.accessibilityHidden(true)
-			TextField("Search settings", text: $query)
-				.textFieldStyle(.plain)
-				.focused($isSearchFocused)
-				.accessibilityIdentifier("settings.search")
-			if !query.isEmpty {
-				Button {
-					query = ""
-				} label: {
-					Image(systemName: "xmark.circle.fill").foregroundStyle(.textTertiary)
-				}
-				.buttonStyle(.plain)
-				.accessibilityLabel("Clear Search")
-			}
-		}
-		.padding(.horizontal, Spacing.s3)
-		.frame(height: 30)
-		.background(.surfaceControl, in: .rect(cornerRadius: Radius.control))
-		.overlay { RoundedRectangle(cornerRadius: Radius.control).strokeBorder(Color.edgeControl) }
+		SearchField("Search settings", text: $query, identifier: "settings.search", isFocused: $isSearchFocused)
+			.controlSize(.large)
 	}
 
 	@ViewBuilder private var pane: some View {
@@ -140,19 +109,18 @@ struct SettingsPopup: View {
 	}
 
 	private var results: some View {
-		let hits = SettingsCatalog.search(query, groups: groups, format: model.format, hasCurrency: model.overview?.currencyCode != nil)
-			.filter { assistant != nil || $0.target != "assistant.toggle" }
+		let hits = SettingsCatalog.search(query, groups: groups, format: model.format, hasCurrency: model.overview?.currencyCode != nil, hasFolder: model.canWatchFolder || model.watchedFolderName != nil)
 		return ScrollView {
 			VStack(spacing: Spacing.s2) {
 				if hits.isEmpty {
-					Text("No settings match \"\(query)\"")
+					Text("No settings match “\(query)”")
 						.foregroundStyle(.textSecondary)
 						.frame(maxWidth: .infinity)
 						.padding(.top, Spacing.s6)
 						.accessibilityIdentifier("settings.noResults")
 				} else {
 					ForEach(hits) { result in
-						SettingsResultRow(group: result.group, title: result.title, detail: result.target == nil ? result.group.summary(hasAssistant: hasAssistant) : result.group.title) {
+						SettingsResultRow(group: result.group, title: result.title, detail: result.target == nil ? result.group.summary : result.group.title) {
 							show(result.group, target: result.target)
 						}
 						.accessibilityIdentifier("settings.result.\(result.id)")
@@ -168,6 +136,7 @@ struct SettingsPopup: View {
 			ScrollView {
 				content(for: group)
 			}
+			.environment(\.settingsReveal) { proxy.scrollTo($0) }
 			.task(id: pendingTarget) {
 				guard let target = pendingTarget else { return }
 				try? await Task.sleep(for: .seconds(Motion.Duration.fast * Motion.timeScale))
@@ -203,30 +172,22 @@ struct SettingsPopup: View {
 			.settingsPage()
 		case .importExport:
 			ImportExportSettingsView(model: model)
-		case .assistant:
-			VStack(spacing: 0) {
-				if let assistant {
-					AssistantSettingsView(settings: assistant)
-				}
-				OtherAIAppsSettingsView(model: model)
-			}
+		case .magicMoney:
+			MagicMoneySettingsView(model: model)
 		}
 	}
 
 	private func show(_ next: SettingsGroup, target: String? = nil) {
 		query = ""
-		Task { @MainActor in
-			pendingTarget = target
-			group = next
-			isCardFocused = true
-		}
+		pendingTarget = target
+		group = next
 	}
 
 	private func close() {
 		model.isSettingsShown = false
 	}
 
-	/// A menu item such as Magic Money › AI Settings… opens Settings on its row.
+	/// A menu item such as Magic Money › Magic Money Settings… opens Settings on its row.
 	private func openRequestedTarget() {
 		guard model.isSettingsShown, let target = model.settingsTarget else { return }
 		model.settingsTarget = nil
@@ -329,7 +290,7 @@ private struct AppearanceSettingsView: View {
 			.frame(maxWidth: .infinity, alignment: .leading)
 			.settingsTarget("appearance.accent")
 			Divider().padding(.leading, Spacing.s4)
-			VStack(alignment: .leading, spacing: Spacing.s3) {
+			VStack(alignment: .leading, spacing: Spacing.s1) {
 				Text(AppIconWords.title)
 					.font(.text(.body))
 				AppIconPicker()

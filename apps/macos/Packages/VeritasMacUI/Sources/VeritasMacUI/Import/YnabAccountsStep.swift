@@ -59,13 +59,11 @@ private struct AccountLine: View {
 					}
 				}
 			}
-			.labelsHidden()
-			.frame(width: 240)
+			.formPicker()
 			.accessibilityIdentifier("ynab.account.\(index).type")
 		}
 		.padding(Spacing.s4)
 		.cardSurface()
-		.accessibilityElement(children: .contain)
-		.accessibilityIdentifier("ynab.account.line.\(index)")
+		.containerIdentifier("ynab.account.line.\(index)")
 	}
 }

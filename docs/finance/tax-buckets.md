@@ -61,7 +61,7 @@ Scope (D13): a summary export that helps hand clean numbers to tax software or a
 | inflow | `amount` |
 | outflow | `-amount` |
 
-Positive counted means "adds to this bucket". A refund in an outflow bucket is negative counted and reduces the total. Bucket total = sum of `counted_cents` for the tax year. A total may be negative. It is shown as negative with a note, never clamped to 0. The note sits under the bucket's total, in a neutral tone (never the overspent tone, ST-10.4), and reads "Refunds or reversals exceed what was counted." It is the same for inflow and outflow buckets. The CSV is unchanged: `total_cents` stays negative. Example, in cents: purchases of -5000 tagged `#medical` count +5000, and a refund of +6500 tagged `#medical` counts -6500, so `medical` reads -1500, shown as `-15.00` with the note.
+Positive counted means "adds to this bucket". A refund in an outflow bucket is negative counted and reduces the total. Bucket total = sum of `counted_cents` for the tax year. A total may be negative. It is shown as negative with a note, never clamped to 0. The note sits under the bucket's total, in a neutral tone (never the overspent tone, ST-10.4), and reads "Refunds and reversals add up to more than what was counted." It is the same for inflow and outflow buckets. The CSV is unchanged: `total_cents` stays negative. Example, in cents: purchases of -5000 tagged `#medical` count +5000, and a refund of +6500 tagged `#medical` counts -6500, so `medical` reads -1500, shown as `-15.00` with the note.
 
 ## TAX-5 CSV (UTF-8, no BOM, LF line endings, RFC 4180 quoting, header row)
 
@@ -96,7 +96,7 @@ Positive counted means "adds to this bucket". A refund in an outflow bucket is n
 
 For text columns only, a cell that begins with `=`, `+`, `-` or `@` is written with a leading single quote so spreadsheets do not run it as a formula. Numeric columns are never altered.
 
-PDF copy: the title is "Tax summary". The PDF opens on a Veritas cover with the title, the tax year and the entity, and closes on a back page that reads "Organized from your own envelopes and tags. Not tax advice." once, in place of a footer on every page. No line uses "deductible", "taxable" or "owed".
+PDF copy: the title is "Tax summary". The PDF opens on a Veritas cover with the title, the tax year and the entity, and closes on a back page that reads "This isn't tax advice." once, in place of a footer on every page. No line uses "deductible", "taxable" or "owed".
 
 ## TAX-6 Invariants
 
@@ -127,9 +127,12 @@ PDF copy: the title is "Tax summary". The PDF opens on a Veritas cover with the 
 ## TAX-8 Known limits, shown to the user
 
 - Totals are only what was recorded. `w2_income` is the sum of the rows in that bucket. If a paycheck is not split into gross and withholding rows (CLS-10), the deposit is counted as recorded.
-- Interest earned inside an off-budget account is an `adjustment` (CLS-4 row 11) and is not counted unless it is recorded in an on-budget income category.
+- The `w2_income` total always carries a note under it, on the Tax page and in the PDF, in TAX-4's neutral tone: it counts what was recorded, a paycheck recorded as one deposit counts at take-home pay, and that is usually less than the wages on a W-2. The CSVs are unchanged.
+- Interest earned inside an off-budget account is an `adjustment` (CLS-4 rows 11 and 11b) and is not counted unless it is recorded in an on-budget income category. Interest Veritas records there is listed below the totals, outside them, and is in no bucket (interest.md INT-10.7).
+- **Interest income** counts rows recorded in an income envelope with that bucket, in the calendar year of the row's date. Interest still waiting to be added is not counted, and the summary gives how many entries dated in the year are waiting. When counted rows are still our estimate, the summary gives their total.
+- **Loan interest** reaches a bucket only when it was paid, as a payment's part whose envelope or tag has one. Interest added to a loan never does, although it is in Expenses (CLS-4 row 11a). A later payment that covers added interest is principal in these books, so in such a year the summary points to the lender's year-end statement for the interest paid.
 - A refund counts where it is recorded. A refund of a tagged purchase that carries no tag of its own lands in its category's bucket (or in none), not in the bucket of the purchase. Example: a pharmacy purchase of -3000 tagged `#medical` counts +3000 in `medical`. Its refund of +1000, recorded in Groceries with no tag, counts nothing in `medical`, so `medical` reads 3000 and not 2000. Tag the refund `#medical` to net it (TAX-3.3, TAX-4).
-- A merged category's rows follow the target (CLS-1). When a category with a `tax_bucket` is merged into a category with a different bucket or none, the merged rows count under the target's bucket from then on, in every tax year. The source's bucket is not copied (TAX-3.7). Veritas warns when the user confirms the merge: "{Source} is in tax bucket {bucket}. {Target} has {none or its bucket}. Its rows will count under {Target}." The warning is informational and never blocks the merge or an export. The user may set the target's bucket before confirming.
+- A merged category's rows follow the target (CLS-1). When a category with a `tax_bucket` is merged into a category with a different bucket or none, the merged rows count under the target's bucket from then on, in every tax year. The source's bucket is not copied (TAX-3.7). Veritas warns when the user confirms the merge: "{Source} is in the {A} tax bucket and {Target} is in {B}, so its history will count in {B}, past years included. Transactions tagged for a tax bucket don't change." When the target has no bucket: "{Source} is in the {A} tax bucket and {Target} isn't in one, so its history will stop counting in {A}, past years included. Transactions tagged for a tax bucket don't change." The last sentence is there because a tag beats an envelope's bucket (TAX-3.3). The warning is informational and never blocks the merge or an export. The user may set the target's bucket before confirming.
 - A bucket is a label the user chose. Whether an amount affects a tax return is for the user's tax software or accountant.
 
 ## TAX-9 Setting buckets and tags
@@ -166,7 +169,7 @@ Strings the app shows where a person assigns a bucket to an envelope. They follo
 | Taxes withheld from pay | Income tax and payroll tax taken out of your paycheck. |
 | None | Not counted in the tax summary. |
 
-**Tag pickers.** A tag has three states (TAX-1, TAX-9). The picker offers "Not mapped" (the tag is ignored), then the ten TAX-2 labels, then "Leave out" (the tag maps to `none` and excludes the row, TAX-3.3.1). "None" is used only on envelopes, where it means no bucket. A stored meaning Veritas does not know shows as "Unknown bucket", checks nothing, and can be replaced (TAX-3.6). Each tag shows how many transactions carry it, "1 transaction" or "{n} transactions". A mapped tag that no note uses any more stays listed with "0 transactions", so the mapping can be seen and removed. Tags are case-sensitive (TAX-1, TAX-9).
+**Tag pickers.** A tag has three states (TAX-1, TAX-9). The picker offers "No effect" (the tag is ignored, and the row counts in its envelope's bucket, TAX-3.3), then the ten TAX-2 labels, then "Leave out" (the tag maps to `none` and excludes the row, TAX-3.3.1). "None" is used only on envelopes, where it means no bucket. A stored meaning Veritas does not know shows as "Unknown bucket", checks nothing, and can be replaced (TAX-3.6). Each tag shows how many transactions carry it, "1 transaction" or "{n} transactions". A mapped tag that no note uses any more stays listed with "0 transactions", so the mapping can be seen and removed. Tags are case-sensitive (TAX-1, TAX-9).
 
 **Dialog.** Button on the Tax screen: "Choose Envelopes and Tags…". Dialog title: "Tax buckets for envelopes and tags". One Save writes the envelope and tag changes as one undo step.
 
@@ -177,3 +180,7 @@ Strings the app shows where a person assigns a bucket to an envelope. They follo
 **Opposite direction** (shown when set, never a refusal, TAX-9): "{Bucket} counts money {in|out}. This envelope is {kind}, so its transactions count as negative." {Bucket} is the TAX-2 label. Inflow buckets say "in", outflow buckets say "out". {kind} is "income", "spending", "savings" or "debt paydown". Example: "Charitable giving counts money out. This envelope is income, so its transactions count as negative."
 
 **Tax screen empty state.** Title "Nothing in a tax bucket in {year}", message "Put an envelope or a tag in a bucket and its transactions total here." It is true because both mappings feed the totals once set (TAX-3.3).
+
+## TAX-11 No total across buckets
+
+The Tax page, the PDF and the CSV never add buckets together. The buckets mix money in and money out (`w2_income` and `taxes_withheld` can come from one paycheck), so a sum means nothing. The page has no summary figures: the list of buckets, each with its TAX-2 label, its total for the named tax year and TAX-4's note when negative, is the totals. No bucket is picked out as a headline. Example: `w2_income` 500000, `taxes_withheld` 80000 and `charitable` 13000 are three rows, and neither 593000 nor 407000 appears anywhere.

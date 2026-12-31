@@ -1,11 +1,11 @@
 use veritas_domain::{
-	Account, AccountId, AccountMeta, AccountMetaRow, BudgetData, Category, CategoryGroup,
-	CategoryGroupId, CategoryId, CategoryKind, CategoryMapping, CategoryMeta, CategoryMetaRow,
-	CivilDate, CoreError, Money, NewAccount, NewAccountKind, Payee, PayeeId, PayeeMapping, Row,
-	SplitRole, Transaction, TransactionId, ValuationCadence, Widget, WidgetId,
+	Account, AccountId, AccountMeta, AccountMetaRow, AccountRate, BudgetData, Category,
+	CategoryGroup, CategoryGroupId, CategoryId, CategoryKind, CategoryMapping, CategoryMeta,
+	CategoryMetaRow, CivilDate, CoreError, Money, NewAccount, NewAccountKind, Payee, PayeeId,
+	PayeeMapping, Row, SplitRole, Transaction, TransactionId, ValuationCadence, Widget, WidgetId,
+	tax_bucket_name,
 };
 
-use crate::audit::TAX_BUCKETS;
 use crate::starter::StarterGroup;
 use veritas_store::new_id;
 
@@ -70,7 +70,7 @@ pub fn plan_starter_categories(
 				)));
 			}
 			if let Some(bucket) = &category.tax_bucket
-				&& !TAX_BUCKETS.contains(&bucket.as_str())
+				&& tax_bucket_name(bucket).is_none()
 			{
 				return Err(invalid(format!("{bucket} isn't a tax bucket")));
 			}
@@ -209,7 +209,6 @@ pub fn plan_new_account(
 				let terms = account.loan.clone().unwrap_or_default();
 				AccountMeta {
 					kind: Some(account.kind.account_kind()),
-					loan_rate_bps: terms.rate_bps,
 					loan_payment: terms.payment,
 					loan_payment_day: terms.payment_day,
 					lender: terms.lender,
@@ -219,6 +218,10 @@ pub fn plan_new_account(
 			},
 		}),
 	];
+	if let Some(rate_e8) = account.loan.as_ref().and_then(|terms| terms.rate_e8) {
+		let rate = AccountRate::first(id.clone(), rate_e8);
+		rows.push(Row::AccountRate(rate.into()));
+	}
 	let opening = account.opening_balance()?;
 	if opening != Money::ZERO {
 		let existing = data

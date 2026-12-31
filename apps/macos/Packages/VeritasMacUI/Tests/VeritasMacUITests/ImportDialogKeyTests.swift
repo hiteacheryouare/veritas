@@ -10,7 +10,7 @@ import VeritasKit
 /// real core: Esc leaves the budget as it was at any step, and Return walks the
 /// steps and imports, so the rows land in the account.
 @MainActor
-@Suite(.serialized)
+@Suite(.serialized, .processGlobals)
 struct ImportDialogKeyTests {
 	typealias J = TakeoverJourneyTests
 
@@ -100,8 +100,8 @@ struct ImportDialogKeyTests {
 
 	// MARK: YNAB
 
-	@Test func returnWalksTheYNABStepsAndCreatesTheBudget() async throws {
-		try await withYnab { workspace, model in
+	@Test func returnWalksTheYNABStepsAndSavesTheBudget() async throws {
+		try await withYnab { workspace, panels, model in
 			let window = presentYnab(workspace)
 			defer { window.close() }
 			try #require(await window.until { !model.currencies.isEmpty })
@@ -126,15 +126,24 @@ struct ImportDialogKeyTests {
 			try #require(await window.until { model.canCreate })
 			await window.press(.return)
 
-			#expect(await window.until { workspace.phase == .open && workspace.ynabImport == nil }, "Return creates the budget: \(String(describing: model.problem))")
-			#expect(window.center.entries.isEmpty)
+			try #require(await window.until { workspace.ynabImport == nil && workspace.onboarding?.canContinue == true }, "Return goes on to the save step: \(String(describing: model.problem))")
+			let flow = try #require(workspace.onboarding)
+			#expect(window.center.entries.isEmpty && flow.step == .save && workspace.phase == .empty && panels.asked.isEmpty)
+
+			let page = TakeoverWindow(size: CGSize(width: 1280, height: 800)) { OnboardingView(flow: flow, chooseZip: {}) }
+			defer { page.close() }
+			_ = try await ConfirmButtonPressTests.enabled("onboarding.save", in: page)
+			await page.settle(0.6)
+			await page.press(.return)
+			#expect(await page.until { workspace.phase == .open }, "Return is Save…: \(String(describing: flow.saveFailure))")
+			#expect(panels.asked == ["From YNAB by keys.veritas"] && workspace.overview?.document.lastPathComponent == "From YNAB by keys.veritas")
 			let accounts = try #require(await workspace.report { try await $0.accounts() }).accounts.map(\.name)
 			#expect(Set(accounts) == ["Checking", "Savings"], "\(accounts)")
 		}
 	}
 
 	@Test func escAfterTheFirstStepOfYNABCreatesNothing() async throws {
-		try await withYnab { workspace, model in
+		try await withYnab { workspace, _, model in
 			let window = presentYnab(workspace)
 			defer { window.close() }
 			try #require(await window.until { !model.currencies.isEmpty })
@@ -151,6 +160,87 @@ struct ImportDialogKeyTests {
 			#expect(await window.until { workspace.ynabImport == nil && window.center.entries.isEmpty })
 			await window.settle(0.5)
 			#expect(workspace.phase != .open, "no budget was created or opened")
+		}
+	}
+
+	// MARK: A second Return
+
+	/// The Return that opened it, still arriving.
+	@Test func aSecondReturnNeverImportsTheBankFileItOpened() async throws {
+		try await withAllFeaturesBudget { workspace in
+			try await PinnedClock.hold { clock in
+				let before = try await rowIDs(workspace)
+				let model = try bankFileModel(workspace)
+				let window = TakeoverWindow(size: CGSize(width: 1100, height: 760)) { PresentedOnce(size: ImportTransactionsSheet.size) { ImportTransactionsSheet(model: model) } }
+				defer { window.close() }
+				_ = try await ConfirmButtonPressTests.enabled("import.apply", in: window)
+				await clock.pressAgain(.return, in: window)
+				await window.settle(0.6)
+				#expect(window.center.entries.count == 1)
+				#expect(try await rowIDs(workspace) == before, "nobody has read the rows yet")
+
+				clock.moveOn()
+				await clock.press(.return, in: window)
+				#expect(await window.until { window.center.entries.isEmpty }, "a Return of its own imports")
+				#expect(try await rowIDs(workspace).count == before.count + model.addCount)
+			}
+		}
+	}
+
+	@Test func aSecondReturnNeverImportsTheCSVItsFirstBroughtUp() async throws {
+		try await withAllFeaturesBudget { workspace in
+			try await PinnedClock.hold { clock in
+				let before = try await rowIDs(workspace)
+				let model = csvModel(workspace)
+				let window = TakeoverWindow(size: CGSize(width: 1100, height: 760)) { PresentedOnce(size: .large) { CsvImportSheet(model: model) } }
+				defer { window.close() }
+				try await map(model, in: window)
+				clock.moveOn()
+				await clock.press(.return, in: window)
+				try #require(await window.until { model.step == .review && model.canApply })
+				await clock.pressAgain(.return, in: window)
+				await window.settle(0.6)
+				#expect(model.step == .review && window.center.entries.count == 1)
+				#expect(try await rowIDs(workspace) == before, "nobody has read the review yet")
+
+				clock.moveOn()
+				await clock.press(.return, in: window)
+				#expect(await window.until { window.center.entries.isEmpty }, "a Return of its own imports")
+				#expect(try await rowIDs(workspace).count == before.count + 3)
+			}
+		}
+	}
+
+	@Test func aSecondReturnNeverAnswersTheNextYNABStep() async throws {
+		try await withYnab { workspace, _, model in
+			try await PinnedClock.hold { clock in
+				let window = presentYnab(workspace)
+				defer { window.close() }
+				try #require(await window.until { !model.currencies.isEmpty })
+				model.choose(currency: "USD")
+				await model.settle()
+				try #require(await window.until { model.canContinue })
+				await window.settle(0.3)
+				clock.moveOn()
+				await clock.press(.return, in: window)
+				try #require(await window.until { model.step == .accounts })
+				model.setKind(.checking, for: "Checking")
+				model.setKind(.savings, for: "Savings")
+				await model.settle()
+				try #require(await window.until { model.canContinue })
+				for next in [YnabImportModel.Step.categories, .review] {
+					let step = model.step
+					await clock.pressAgain(.return, in: window)
+					#expect(model.step == step, "nobody has read \(step) yet")
+					clock.moveOn()
+					await clock.press(.return, in: window)
+					try #require(await window.until { model.step == next })
+					try #require(await window.until { next == .review ? model.canCreate : model.canContinue })
+				}
+				await clock.pressAgain(.return, in: window)
+				await window.settle(0.6)
+				#expect(workspace.phase != .open && workspace.ynabImport != nil, "nobody has read the review yet")
+			}
 		}
 	}
 
@@ -188,7 +278,7 @@ struct ImportDialogKeyTests {
 		}
 	}
 
-	private func withYnab(_ body: (WorkspaceModel, YnabImportModel) async throws -> Void) async throws {
+	private func withYnab(_ body: (WorkspaceModel, ScratchPanels, YnabImportModel) async throws -> Void) async throws {
 		let budgets = URL.temporaryDirectory.appending(path: "veritas-takeover-ynab-\(UUID().uuidString)", directoryHint: .isDirectory)
 		defer { try? FileManager.default.removeItem(at: budgets) }
 		let (library, panels) = RealBudgets.library(in: budgets)
@@ -196,7 +286,7 @@ struct ImportDialogKeyTests {
 		let model = YnabImportModel(workspace: workspace, library: library, files: try TakeoverFormEditsTests.ynabFiles(), today: "2026-12-01")
 		workspace.ynabImport = model
 		do {
-			try await body(workspace, model)
+			try await body(workspace, panels, model)
 		} catch {
 			await workspace.closeBudget()
 			throw error

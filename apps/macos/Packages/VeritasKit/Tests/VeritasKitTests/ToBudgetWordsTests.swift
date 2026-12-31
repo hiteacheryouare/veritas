@@ -36,10 +36,10 @@ struct ToBudgetWordsTests {
 	@Test func tb_1_3_aRowThatCantActSaysWhy() {
 		let words = { (block: ToBudgetBlock) in ToBudgetWords.subtitle(self.plan([], envelopes: 0, total: 0, block: block), counting: .envelopes, format: self.format) }
 		#expect(words(.zero) == "To Budget is $0.00")
-		#expect(words(.overbudgeted(amount: 5_000)) == "Overbudgeted by $50.00 until you move budget from an envelope to cover it.")
+		#expect(words(.overbudgeted(amount: 5_000)) == "Overbudgeted by $50.00 until you move budget to cover it")
 		#expect(words(.nothingUnderfunded) == "Nothing is underfunded")
 		#expect(words(.noGoalNeedsFunding) == "No active goal needs funding")
-		#expect(words(.notCurrentMonth) == "You can fund goals in the current month only.", "TB-1.4, TB-8 example 8")
+		#expect(words(.notCurrentMonth) == "Goals can be funded in the current month only", "TB-1.4, TB-8 example 8")
 	}
 
 	@Test func tb_2_3_aRowWithOnlyHiddenEnvelopesStillCountsThem() {

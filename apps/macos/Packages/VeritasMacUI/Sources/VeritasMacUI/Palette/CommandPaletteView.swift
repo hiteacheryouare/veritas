@@ -3,7 +3,8 @@ import VeritasDesign
 import VeritasKit
 
 /// ⌘K. Type to narrow, ↑ and ↓ to pick, Return to go, Esc to close. A glass
-/// shell floating over the window with no scrim: it is navigation, so it floats.
+/// shell floating over the window with no scrim; the field and the list sit on
+/// solid `surface-raised` inside it.
 struct CommandPaletteView: View {
 	let index: PaletteIndex
 	let format: MoneyFormat
@@ -22,9 +23,9 @@ struct CommandPaletteView: View {
 			field
 			Divider()
 			PaletteResults(results: results, format: format, highlighted: $highlighted, activate: choose)
-				.background(.surfaceRaised)
 		}
 		.frame(width: Size.palette)
+		.background(.surfaceRaised)
 		.glassEffect(.regular, in: .rect(cornerRadius: Radius.dialog))
 		.clipShape(.rect(cornerRadius: Radius.dialog))
 		.onAppear {
@@ -40,8 +41,7 @@ struct CommandPaletteView: View {
 				.accessibilityHidden(true)
 		}
 		.onChange(of: query) { highlighted = results.first?.id }
-		.accessibilityElement(children: .contain)
-		.accessibilityIdentifier("palette")
+		.containerIdentifier("palette")
 	}
 
 	private var field: some View {
@@ -141,6 +141,7 @@ private struct PaletteRow: View {
 		.padding(.horizontal, Spacing.s2)
 		.frame(height: PaletteResults.row)
 		.background(isHighlighted ? AnyShapeStyle(.accentSoft) : AnyShapeStyle(.clear), in: .rect(cornerRadius: Radius.control))
+		.selectionOutline(isHighlighted, cornerRadius: Radius.control)
 		.contentShape(.rect)
 		.accessibilityElement(children: .combine)
 		.accessibilityAddTraits(isHighlighted ? [.isButton, .isSelected] : .isButton)
@@ -155,14 +156,16 @@ private struct PaletteRow: View {
 	private var symbol: String? {
 		switch item.target {
 		case .go(.screen(let screen)): screen.symbol
+		case .go(.account) where item.isCard: Screen.wallet.symbol
 		case .go(.account), .go(.combined): Screen.accounts.symbol
+		case .card, .cardAction, .perform(.addCard): Screen.wallet.symbol
 		case .go(.goal): Screen.goals.symbol
 		case .go(.report): Screen.reports.symbol
 		case .perform(.addTransaction): "plus"
 		case .perform(.moveMoney): "arrow.left.arrow.right"
-		case .perform(.newBill): "calendar.badge.plus"
+		case .perform(.newBill), .perform(.newPaycheck): "calendar.badge.plus"
+		case .perform(.newScheduledTransaction): Screen.automations.symbol
 		case .perform(.manageTags): "tag"
-		case .perform(.askMoNee): "text.bubble"
 		case .perform(.connectAIApp): "app.connected.to.app.below.fill"
 		case .perform(.copySnapshot): "doc.on.doc"
 		case .perform(.pasteAIReply): "doc.on.clipboard"

@@ -24,6 +24,7 @@ final class ShareWithAIJourneyTests: XCTestCase {
 		XCTAssertTrue(previewShows("Corner Cafe").waitForExistence(timeout: 5))
 		attachScreenshot(of: app, named: "share-with-ai")
 
+		app.descendants(matching: .any)["shareWithAI.options"].firstMatch.click()
 		app.checkBoxes["shareWithAI.hidePayees"].click()
 		XCTAssertTrue(previewShows("Payee 1").waitForExistence(timeout: 5))
 		XCTAssertFalse(previewShows("Corner Cafe").exists)
@@ -47,9 +48,10 @@ final class ShareWithAIJourneyTests: XCTestCase {
 
 		let caption = app.staticTexts["shareWithAI.freeTextNote"]
 		XCTAssertFalse(caption.exists, "exact amounts show no caption")
-		let hideNotes = app.checkBoxes["shareWithAI.hideNotes"]
-		XCTAssertEqual(hideNotes.value as? Int, 1, "Hide notes is on by default")
 		app.descendants(matching: .any)["shareWithAI.options"].firstMatch.click()
+		let hideNotes = app.checkBoxes["shareWithAI.hideNotes"]
+		XCTAssertTrue(hideNotes.waitForExistence(timeout: 5))
+		XCTAssertEqual(hideNotes.value as? Int, 1, "Hide notes is on by default")
 		let amounts = app.popUpButtons["shareWithAI.amounts"]
 		XCTAssertTrue(amounts.waitForExistence(timeout: 5))
 		amounts.click()
@@ -57,7 +59,7 @@ final class ShareWithAIJourneyTests: XCTestCase {
 		func captionSays(_ text: String) -> XCUIElement {
 			app.staticTexts.matching(NSPredicate(format: "identifier == 'shareWithAI.freeTextNote' AND (label == %@ OR value == %@)", text, text)).firstMatch
 		}
-		let notesAndNames = "Names and notes go in as you wrote them, including any amounts in them. Hide notes leaves the notes out."
+		let notesAndNames = "Names and notes go in as you wrote them, including any amounts in them."
 		XCTAssertTrue(captionSays("Names go in as you wrote them, including any amounts in them.").waitForExistence(timeout: 5), "with notes hidden only names are left to warn about")
 
 		hideNotes.click()

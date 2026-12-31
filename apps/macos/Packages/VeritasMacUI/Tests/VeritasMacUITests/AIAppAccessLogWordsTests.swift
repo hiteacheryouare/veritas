@@ -27,7 +27,7 @@ struct AIAppAccessLogWordsTests {
 		#expect(tools.count >= 9, "found the tool list")
 		#expect(!others.isEmpty, "found the non-tool log lines")
 		for name in tools + others {
-			let words = AIAppAccessDetails.toolWords(name)
+			let words = AIAppAccessLog.words(name)
 			#expect(words != name, "\(name) reaches the access log but shows as its raw name")
 			#expect(!words.contains("_"), "\(name): \(words)")
 			#expect(words.first?.isUppercase == true, "\(name): \(words)")
@@ -35,6 +35,6 @@ struct AIAppAccessLogWordsTests {
 	}
 
 	@Test func aNameWeDontKnowIsShownAsLogged() {
-		#expect(AIAppAccessDetails.toolWords("budget_year") == "budget_year")
+		#expect(AIAppAccessLog.words("budget_year") == "budget_year")
 	}
 }

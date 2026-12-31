@@ -19,13 +19,30 @@ pub struct OldScaleCounts {
 }
 
 impl OldScaleCounts {
-	/// The audit finding's words: "{n} budget amounts, {n} holds, {n} stored
-	/// goals, {n} Veritas goals".
+	/// The audit finding's words, only the counts above 0: "3 budget
+	/// amounts, 1 hold and 2 goal targets".
 	pub fn summary(&self) -> String {
-		format!(
-			"{} budget amounts, {} holds, {} stored goals, {} Veritas goals",
-			self.budget_amounts, self.holds, self.stored_goals, self.veritas_goals
-		)
+		let parts: Vec<String> = [
+			(self.budget_amounts, "budget amount", "budget amounts"),
+			(self.holds, "hold", "holds"),
+			(
+				self.stored_goals,
+				"goal figure from Actual",
+				"goal figures from Actual",
+			),
+			(self.veritas_goals, "goal target", "goal targets"),
+		]
+		.into_iter()
+		.filter(|(count, ..)| *count > 0)
+		.map(|(count, one, many)| match count {
+			1 => format!("1 {one}"),
+			_ => format!("{count} {many}"),
+		})
+		.collect();
+		match parts.as_slice() {
+			[rest @ .., last] if !rest.is_empty() => format!("{} and {last}", rest.join(", ")),
+			_ => parts.concat(),
+		}
 	}
 }
 
@@ -80,7 +97,7 @@ pub fn old_scale_notice(data: &BudgetData) -> Option<String> {
 	old_scale_counts(data)?;
 	let currency = data.format.currency_code.as_deref().unwrap_or_default();
 	Some(format!(
-		"Amounts in this budget are read at 2 decimals in every currency, as Actual 26.12 reads them. Amounts that Actual 26.11 or an older Veritas saved at {currency}'s own scale can read 100 times too small. Enter them again to correct them. Dismiss this if the amounts are right."
+		"Some budget amounts, holds or goals in this budget may show 100 times too small, because Actual 26.11 or an older Veritas saved them at {currency}'s own scale. If any look wrong, enter them again. If they're right, dismiss this."
 	))
 }
 
@@ -142,12 +159,19 @@ mod tests {
 		let counts = old_scale_counts(&data).unwrap();
 		assert_eq!(
 			counts.summary(),
-			"1 budget amounts, 1 holds, 1 stored goals, 0 Veritas goals"
+			"1 budget amount, 1 hold and 1 goal figure from Actual"
 		);
+		let many = OldScaleCounts {
+			budget_amounts: 3,
+			holds: 0,
+			stored_goals: 0,
+			veritas_goals: 2,
+		};
+		assert_eq!(many.summary(), "3 budget amounts and 2 goal targets");
 		assert!(
 			old_scale_notice(&data)
 				.unwrap()
-				.contains("saved at JPY's own scale")
+				.contains("saved them at JPY's own scale")
 		);
 	}
 
@@ -158,7 +182,7 @@ mod tests {
 		assert!(
 			old_scale_notice(&data)
 				.unwrap()
-				.ends_with("Dismiss this if the amounts are right.")
+				.ends_with("If they're right, dismiss this.")
 		);
 		let rows = dismiss_notice_rows(&data);
 		assert_eq!(

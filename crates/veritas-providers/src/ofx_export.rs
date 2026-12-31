@@ -6,6 +6,7 @@ use std::io::Write;
 use veritas_domain::{BudgetData, CivilDate, CoreError, sha256_hex};
 use zip::write::SimpleFileOptions;
 
+use crate::contents::{interest_left_out, left_out_of_ofx};
 use crate::export_common::{
 	AccountRows, Collected, UtcInstant, collect, file_stems, shared_losses, signed_text,
 };
@@ -17,11 +18,12 @@ const EXTDNAME_LIMIT: usize = 100;
 const MEMO_LIMIT: usize = 255;
 const FITID_LIMIT: usize = 255;
 
-/// `now` is the clock input of XPR-1.1. It writes `DTSERVER`, and bounds the
-/// statement when the scope has no end date.
+/// `now` is the clock input of XPR-1.1 and writes `DTSERVER`. `today`, the
+/// local date, bounds the statement when the scope has no end date.
 #[derive(Clone, Copy, Debug)]
 pub struct OfxExport {
 	pub now: UtcInstant,
+	pub today: CivilDate,
 }
 
 #[derive(Default)]
@@ -109,17 +111,14 @@ fn statement(
 	account: &AccountRows,
 	currency: &str,
 	scope: &ExportScope,
-	now: UtcInstant,
+	OfxExport { now, today }: OfxExport,
 	tally: &mut Tally,
 ) -> Result<String, CoreError> {
 	let end = match scope.to {
 		Some(to) => to,
-		None => {
-			let today = now.date()?;
-			account
-				.latest_row()
-				.map_or(today, |latest| latest.max(today))
-		}
+		None => account
+			.latest_row()
+			.map_or(today, |latest| latest.max(today)),
 	};
 	let ledger = signed_text(account.balance_upto(Some(end))?);
 	let end_text = date_text(end)?;
@@ -164,6 +163,7 @@ fn statement(
 		));
 		for row in &account.rows {
 			let kind = match row.amount.minor() {
+				_ if row.interest => "INT",
 				..0 => "DEBIT",
 				0 => "OTHER",
 				_ => "CREDIT",
@@ -237,7 +237,7 @@ impl ExportProvider for OfxExport {
 		&self,
 		data: &BudgetData,
 		scope: &ExportScope,
-		_options: &ExportOptions,
+		options: &ExportOptions,
 	) -> Result<ExportArtifact, CoreError> {
 		let currency = valid_currency(data.format.currency_code.as_deref()).ok_or_else(|| {
 			CoreError::Invalid(
@@ -257,7 +257,7 @@ impl ExportProvider for OfxExport {
 		for (account, stem) in accounts.iter().zip(&stems) {
 			files.push((
 				format!("{stem}.ofx"),
-				statement(account, &currency, scope, self.now, &mut tally)?.into_bytes(),
+				statement(account, &currency, scope, *self, &mut tally)?.into_bytes(),
 			));
 		}
 
@@ -281,8 +281,10 @@ impl ExportProvider for OfxExport {
 		losses.push(Loss::new(
 			LossKind::ExportCannotCarry,
 			1,
-			"Categories, splits and budgets can't go into an OFX file. Reconciled and cleared state and transfer links can't either.",
+			"Envelopes, splits, budgets, cleared and reconciled marks and transfer links can't go into an OFX file.",
 		));
+		losses.extend(left_out_of_ofx(data, &options.filings));
+		losses.extend(interest_left_out(data, options.waiting_interest));
 		losses.extend(xl10);
 		losses.extend(xl11);
 

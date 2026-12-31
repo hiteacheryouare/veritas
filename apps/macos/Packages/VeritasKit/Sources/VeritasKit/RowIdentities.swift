@@ -5,7 +5,14 @@ import Foundation
 /// It never reaches the core. Keying rows by place instead would let a row
 /// that takes a removed row's place keep that row's field state.
 public struct RowIdentities: Equatable, Sendable {
+	public struct Row: Identifiable, Hashable, Sendable {
+		public let id: UUID
+		public let index: Int
+	}
+
 	public private(set) var ids: [UUID]
+	/// Each row by its own identity, with the place it's in now.
+	public var rows: [Row] { ids.enumerated().map { Row(id: $1, index: $0) } }
 
 	public init(count: Int) {
 		ids = (0..<max(0, count)).map { _ in UUID() }
@@ -13,6 +20,10 @@ public struct RowIdentities: Equatable, Sendable {
 
 	public mutating func append() {
 		ids.append(UUID())
+	}
+
+	public mutating func insert(at index: Int) {
+		ids.insert(UUID(), at: min(max(0, index), ids.count))
 	}
 
 	public mutating func remove(at index: Int) {
@@ -29,6 +40,8 @@ public struct RowIdentities: Equatable, Sendable {
 			ids.removeLast(ids.count - max(0, count))
 		}
 	}
+
+	public func index(of id: UUID) -> Int? { ids.firstIndex(of: id) }
 
 	public func id(at index: Int) -> UUID? {
 		ids.indices.contains(index) ? ids[index] : nil

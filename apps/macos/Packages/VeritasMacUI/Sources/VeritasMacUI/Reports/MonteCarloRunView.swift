@@ -41,7 +41,7 @@ struct MonteCarloReportSection: View {
 				switch model.view {
 				case .chart:
 					if model.fanView == .all {
-						Explainer("Each run is one possible future, built from your savings, spending and market returns. The shading shows where most runs end up, and the line is the middle one.")
+						Explainer("Each run is one possible future for the plan you set, with its own market returns. The shading shows where most runs end up, and the line is the middle one.")
 					}
 					if let report = model.report {
 						if case .line(let view) = model.fanView {
@@ -257,7 +257,21 @@ private struct YearRow: View {
 			if words.hasIncome { amount(year.netIncome) }
 			amount(year.withdrawal)
 			if words.hasLumpSums { amount(year.lumpSumWithdrawal) }
-			amount(year.spent, color: year.isShortOfPlan ? .moneyOverspent : nil)
+			if year.isShortOfPlan {
+				Label {
+					Text(words.money(year.spent))
+				} icon: {
+					Image(systemName: MoneyTone.overspent.symbol ?? "exclamationmark.triangle").imageScale(.small)
+				}
+				.labelStyle(.titleAndIcon)
+				.font(.figures(.body))
+				.foregroundStyle(Color.moneyOverspent)
+				.frame(width: Column.amount, alignment: .trailing)
+				.accessibilityElement(children: .ignore)
+				.accessibilityLabel(words.spentWorking(year))
+			} else {
+				amount(year.spent)
+			}
 			Text(words.isFailure(year) ? "" : words.money(year.growth))
 				.font(.figures(.body))
 				.foregroundStyle(year.growth >= 0 ? Color.moneyAvailable : Color.moneyOverspent)
@@ -278,10 +292,10 @@ private struct YearRow: View {
 		.onTapGesture(perform: toggle)
 	}
 
-	private func amount(_ value: Double, color: Color? = nil) -> some View {
+	private func amount(_ value: Double) -> some View {
 		Text(words.money(value))
 			.font(.figures(.body))
-			.foregroundStyle(color ?? .textPrimary)
+			.foregroundStyle(.textPrimary)
 			.frame(width: Column.amount, alignment: .trailing)
 	}
 }
@@ -296,7 +310,7 @@ private struct YearBreakdown: View {
 		VStack(alignment: .leading, spacing: Spacing.s2) {
 			Text(words.story(year).joined(separator: " "))
 				.fixedSize(horizontal: false, vertical: true)
-			Button(showsWorking ? "Hide the Working" : "Show the Working", action: toggleWorking)
+			Button(showsWorking ? "Hide Calculation" : "Show Calculation", action: toggleWorking)
 				.buttonStyle(.accentLink)
 			if showsWorking {
 				VStack(alignment: .leading, spacing: Spacing.s1) {
@@ -324,7 +338,7 @@ private struct PotTable: View {
 			GridRow {
 				Text("Pot").gridColumnAlignment(.leading)
 				if words.showsAllocation { Text("Allocation").gridColumnAlignment(.leading) }
-				Text("Start balance")
+				Text("Starting balance")
 				if words.run.hasContributions { Text("Contributed") }
 				Text("Withdrawn")
 				if words.hasLumpSums { Text("One-off") }
@@ -332,7 +346,7 @@ private struct PotTable: View {
 				Text("Tax paid")
 				Text("Fees")
 				Text("Return (%)")
-				Text("End balance")
+				Text("Ending balance")
 			}
 			.font(.text(.caption, weight: .semibold))
 			ForEach(words.run.pots.indices, id: \.self) { index in

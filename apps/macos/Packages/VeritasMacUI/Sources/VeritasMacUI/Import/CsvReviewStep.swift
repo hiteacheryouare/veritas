@@ -4,7 +4,7 @@ import VeritasDesign
 import VeritasKit
 
 /// The plan before anything is written: what the file adds, what it leaves
-/// out and why, the rows that look like ones the user entered, and whether to
+/// out and why, the rows that look like ones already here, and whether to
 /// remember the mapping (CSV-6.4).
 struct CsvReviewStep: View {
 	@Bindable var model: CsvImportModel
@@ -15,7 +15,19 @@ struct CsvReviewStep: View {
 	}
 
 	private var heldBack: [CsvPreviewRow] {
-		model.needsChoice.filter { if case .heldBack = $0.row.status { true } else { false } }
+		model.needsChoice.filter { entry in
+			switch entry.row.status {
+			case .heldBack, .interestInPayments: true
+			default: false
+			}
+		}
+	}
+
+	private var interest: [CsvPreviewRow] { model.needsChoice.filter(\.row.asksAboutInterest) }
+	private var moreInterest: [CsvPreviewRow] { model.needsChoice.filter { $0.row.interest?.figure == .banks } }
+
+	private var payingBills: [CsvPreviewRow] {
+		model.needsChoice.filter { if case .new = $0.row.status { $0.row.billOffer != nil } else { false } }
 	}
 
 	var body: some View {
@@ -41,7 +53,10 @@ struct CsvReviewStep: View {
 					.accessibilityIdentifier("csv.losses")
 				}
 				ForEach(preview.warnings, id: \.self) { Text($0).foregroundStyle(.textSecondary) }
-				rows(CsvWords.needsChoiceHeading, matched, id: "matched", preview: preview)
+				rows(InterestWords.isThisTheInterest, interest, id: "interest", preview: preview)
+				rows(CsvWords.payingBillsHeading, payingBills, id: "bills", preview: preview)
+				rows(ImportWords.matchedHeading(matched.compactMap(\.row.match)), matched, id: "matched", preview: preview)
+				rows(CsvWords.interestHeading, moreInterest, id: "moreInterest", preview: preview)
 				rows(CsvWords.heldBackHeading, heldBack, id: "heldBack", preview: preview)
 				if let balance = preview.ledgerBalance {
 					Text(CsvWords.balanceOffered(balance, format: model.format)).font(.text(.caption)).foregroundStyle(.textSecondary)
@@ -109,7 +124,7 @@ private struct ChoiceRow: View {
 	private var row: ImportPreviewRow { entry.row }
 
 	private var isMatch: Bool {
-		if case .matched = row.status { true } else { false }
+		if case .matched = row.status { true } else { row.asksAboutInterest }
 	}
 
 	private var summary: String {
@@ -125,7 +140,7 @@ private struct ChoiceRow: View {
 				if isMatch {
 					Text(summary)
 				} else {
-					Toggle(isOn: Binding(get: { model.action(for: row) == .add }, set: { on in model.choose(on ? .add : .skip, for: row) })) {
+					Toggle(isOn: Binding(get: { model.isIncluded(row) }, set: { model.include(row, $0) })) {
 						Text(summary)
 					}
 					.toggleStyle(.checkbox).veritasToggle()
@@ -134,9 +149,16 @@ private struct ChoiceRow: View {
 				Text(row.date).foregroundStyle(.textSecondary)
 				Text(model.format.currency(row.amount)).font(.figures(.body))
 			}
-			if case .matched(let existing, _) = row.status {
+			InterestChoiceRows(
+				row: row, title: summary, words: model.interestWords, waiting: model.waitingInterest(for: row), chosen: model.interestChoice(for: row),
+				choose: { model.choose($0, for: row) }, identifier: "csv.interest.\(row.index)"
+			)
+			if model.action(for: row) == .add {
+				BillOfferRows(row: row, answers: Binding(get: { model.bills }, set: { model.answer($0) }), format: model.format)
+			}
+			if case .matched(let existing, let others) = row.status {
 				VStack(alignment: .leading, spacing: Spacing.s2) {
-					Text("Yours: \(existing.date), \(model.format.currency(existing.amount))" + (existing.payee.map { ", \($0)" } ?? ""))
+					Text(ImportWords.already(existing, others: others, format: model.format))
 						.font(.text(.caption)).foregroundStyle(.textSecondary)
 					Picker(ImportWords.choiceLabel(for: summary), selection: Binding(get: { model.action(for: row) }, set: { model.choose($0, for: row) })) {
 						ForEach(row.allowedActions, id: \.self) { Text(label($0)).tag($0) }
@@ -159,9 +181,10 @@ private struct ChoiceRow: View {
 
 	private func label(_ action: ImportRowAction) -> String {
 		switch action {
-		case .attach: ImportWords.link
+		case .attach: ImportWords.link(to: row.match)
 		case .add: ImportWords.addAsNew
 		case .skip: ImportWords.leaveOut
+		case .asInterest: ImportWords.useAmount(model.format.currency(row.amount))
 		}
 	}
 }

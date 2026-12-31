@@ -123,7 +123,11 @@ fn check(
 	let error = theirs["error"].as_str();
 	match expect {
 		Expect::Refused => match card {
-			Err(CoreError::Invalid(reason)) if reason.contains("Veritas can't evaluate") => Ok(()),
+			Err(CoreError::Invalid(reason))
+				if reason.starts_with("We can't show this report yet: ") =>
+			{
+				Ok(())
+			}
 			other => Err(format!("expected Veritas to refuse, got {other:?}")),
 		},
 		Expect::OutOfScope => match card {

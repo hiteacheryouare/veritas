@@ -1046,7 +1046,7 @@ Jan 2026,Usual,Dining,1.00,0.00
 	let prepared = world.prepared(&files, &spec);
 	assert_eq!(
 		message(&prepared, LossKind::YnabPlanRefused),
-		"The plan file was refused: a required column is missing (available). No assigned amounts were imported."
+		"We couldn't use the plan file because it's missing a column it needs (available), so no assigned amounts were imported."
 	);
 	assert!(has(&prepared.losses, LossKind::YnabNoPlanFile).is_none());
 	assert!(has(&prepared.losses, LossKind::YnabPlanRecordsUnreadable).is_none());
@@ -1410,7 +1410,7 @@ fn totals_across_accounts_are_checked_too() {
 	);
 	match refused {
 		Err(CoreError::Invalid(text)) => {
-			assert!(text.contains("more than Veritas can hold"), "{text}")
+			assert!(text.contains("more than we can hold"), "{text}")
 		}
 		other => panic!("{:?}", other.map(|prepared| prepared.summary)),
 	}
@@ -1493,7 +1493,7 @@ fn legs_one_day_apart_are_offered_as_transfers_after_the_import() {
 	])];
 	let spec = types(&[("CHK", Checking), ("SAV", Savings)]);
 	world.import(&files, &spec).unwrap();
-	let pairs = veritas_session::ynab_import::transfer_pairs(world.data());
+	let pairs = veritas_session::ynab_import::transfer_pairs(world.data(), today()).unwrap();
 	assert_eq!(pairs.len(), 1);
 	let chk = world.rows("CHK");
 	let out = chk
@@ -1513,7 +1513,12 @@ fn rows_that_came_from_a_bank_file_are_never_offered_as_transfer_legs() {
 	let spec = types(&[("CHK", Checking), ("SAV", Savings)]);
 	world.import(&files, &spec).unwrap();
 	let mut data = world.data().clone();
-	assert_eq!(veritas_session::ynab_import::transfer_pairs(&data).len(), 1);
+	assert_eq!(
+		veritas_session::ynab_import::transfer_pairs(&data, today())
+			.unwrap()
+			.len(),
+		1
+	);
 	let leg = world.rows("CHK")[0].id.clone();
 	data.import_sources.insert(
 		leg,
@@ -1525,7 +1530,11 @@ fn rows_that_came_from_a_bank_file_are_never_offered_as_transfer_legs() {
 			batch: "b1".to_owned(),
 		},
 	);
-	assert!(veritas_session::ynab_import::transfer_pairs(&data).is_empty());
+	assert!(
+		veritas_session::ynab_import::transfer_pairs(&data, today())
+			.unwrap()
+			.is_empty()
+	);
 }
 
 #[test]
@@ -1663,7 +1672,7 @@ fn amounts_that_add_past_what_an_integer_holds_are_refused() {
 	);
 	match refused {
 		Err(CoreError::Invalid(text)) => {
-			assert!(text.contains("more than Veritas can hold"), "{text}")
+			assert!(text.contains("more than we can hold"), "{text}")
 		}
 		other => panic!("{:?}", other.map(|prepared| prepared.summary)),
 	}

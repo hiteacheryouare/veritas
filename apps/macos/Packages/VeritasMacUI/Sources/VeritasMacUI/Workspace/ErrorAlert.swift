@@ -14,16 +14,16 @@ private struct ErrorAlertModifier: ViewModifier {
 
 	func body(content: Content) -> some View {
 		content.takeoverConfirm(
-			item: $model.alert,
+			item: Binding(get: { model.showsAlertOnFirstScreen ? nil : model.alert }, set: { model.alert = $0 }),
 			title: \.title,
 			message: \.message,
 			cancelTitle: nil
 		) { alert in
 			if alert.offersRetry {
 				ConfirmButton("Cancel", role: .cancel) {}
-				ConfirmButton("Try Again") { Task { await model.retryFailedAction() } }
+				ConfirmButton(ErrorAlertWords.retry) { Task { await model.retryFailedAction() } }
 			} else if let details = alert.details {
-				ConfirmButton("Copy Details") { copy(details) }
+				ConfirmButton(ErrorAlertWords.copyDetails) { ErrorAlertWords.copy(details) }
 					.confirmSecondary()
 				ConfirmButton("Close", role: .cancel) {}
 			} else {
@@ -32,8 +32,14 @@ private struct ErrorAlertModifier: ViewModifier {
 			}
 		}
 	}
+}
 
-	private func copy(_ details: String) {
+/// What the error alert and the first screen's notice both offer.
+enum ErrorAlertWords {
+	static let retry = "Try Again"
+	static let copyDetails = "Copy Details"
+
+	@MainActor static func copy(_ details: String) {
 		NSPasteboard.general.clearContents()
 		NSPasteboard.general.setString(details, forType: .string)
 	}

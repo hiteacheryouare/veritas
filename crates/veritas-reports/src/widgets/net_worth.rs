@@ -3,13 +3,12 @@
 //! rows, per day, week, month or year, with the earlier leg of a transfer
 //! pair moved to the later leg's date so the pair never shows a dip.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 use chrono::{Datelike, Days, Months, NaiveDate};
-use veritas_domain::{AccountId, BudgetData, CoreError, Money, Transaction, TransactionId};
+use veritas_domain::{AccountId, CoreError, IdMap, LiveRow, LiveRows, Money, TransactionId};
 
-use super::summary::{earliest_transaction, latest_transaction};
-use super::{TimeRange, calculate_time_range, filtered_rows, meta_filter};
+use super::{TimeRange, calculate_time_range, meta_filter, passing};
 use crate::json::Json;
 use crate::report_query::{parse_date, week_start};
 
@@ -40,7 +39,9 @@ pub struct NetWorthStack {
 	pub name: String,
 	/// The account's balance at each period.
 	pub balances: Vec<Money>,
-	/// `chartQual1` to `chartQual9`, as 0 to 8.
+	/// The account's slot: its place in the stack. Actual wraps it at its nine
+	/// colours (`chartQual1` to `chartQual9`); Veritas never wraps, so no two
+	/// accounts share a slot, and every slot past the sixth draws graphite.
 	pub color: u8,
 }
 
@@ -65,9 +66,6 @@ pub struct NetWorthCard {
 	/// summed over the periods, smallest first, ties in account order.
 	pub stacked: Vec<NetWorthStack>,
 }
-
-/// `getColorScale('qualitative')`'s length.
-const PALETTE: u8 = 9;
 
 struct AccountBalances {
 	starting: Money,
@@ -115,20 +113,19 @@ impl Alignment {
 	fn move_leg(
 		&self,
 		account: &mut AccountBalances,
-		leg: &Transaction,
+		leg: &LiveRow,
 		later: NaiveDate,
 	) -> Result<(), CoreError> {
-		let date = leg.date.naive();
 		if later < self.start {
 			return Ok(());
 		}
-		if date < self.start {
+		if leg.date < self.start {
 			account.starting = account.starting.checked_sub(leg.amount)?;
 		} else {
-			if date > self.end {
+			if leg.date > self.end {
 				return Ok(());
 			}
-			let key = period_of(date, self.interval, self.first_day_of_week);
+			let key = period_of(leg.date, self.interval, self.first_day_of_week);
 			let Some(balance) = account.by_period.get_mut(&key) else {
 				return Ok(());
 			};
@@ -143,39 +140,34 @@ impl Alignment {
 		Ok(())
 	}
 
+	/// `transfers` holds the card's transfer legs with their account's place
+	/// in `accounts`. A pair is met at its earlier leg, so it moves once.
 	fn align(
 		&self,
-		accounts: &mut BTreeMap<&AccountId, AccountBalances>,
-		legs: &BTreeMap<&TransactionId, &Transaction>,
+		accounts: &mut [AccountBalances],
+		transfers: &[(usize, &LiveRow)],
 	) -> Result<(), CoreError> {
-		let mut processed: BTreeSet<&TransactionId> = BTreeSet::new();
-		for (id, leg) in legs {
-			if processed.contains(id) {
-				continue;
-			}
-			let Some(other) = leg.transfer.as_ref().and_then(|other| legs.get(other)) else {
+		let by_id: IdMap<&TransactionId, &LiveRow> = transfers
+			.iter()
+			.map(|(_, leg)| (&leg.transaction.id, *leg))
+			.collect();
+		for (account, leg) in transfers.iter().filter(|(_, leg)| leg.date <= self.end) {
+			let transaction = leg.transaction;
+			let Some(other) = transaction
+				.transfer
+				.as_ref()
+				.and_then(|other| by_id.get(other))
+			else {
 				continue;
 			};
-			let paired = other.transfer.as_ref() == Some(&leg.id)
+			let paired = other.transaction.transfer.as_ref() == Some(&transaction.id)
 				&& other.account != leg.account
-				&& other.amount.checked_add(leg.amount)? == Money::ZERO
-				&& accounts.contains_key(&leg.account)
-				&& accounts.contains_key(&other.account);
-			if !paired {
+				&& other.amount.checked_add(leg.amount)? == Money::ZERO;
+			if !paired || leg.date >= other.date {
 				continue;
 			}
-			processed.insert(&leg.id);
-			processed.insert(&other.id);
-			if leg.date == other.date {
-				continue;
-			}
-			let (earlier, later) = if leg.date < other.date {
-				(*leg, *other)
-			} else {
-				(*other, *leg)
-			};
-			if let Some(account) = accounts.get_mut(&earlier.account) {
-				self.move_leg(account, earlier, later.date.naive())?;
+			if let Some(account) = accounts.get_mut(*account) {
+				self.move_leg(account, leg, other.date)?;
 			}
 		}
 		Ok(())
@@ -183,7 +175,7 @@ impl Alignment {
 }
 
 pub fn net_worth_card(
-	budget: &BudgetData,
+	rows: &LiveRows,
 	meta: Option<&Json>,
 	today: NaiveDate,
 	first_day_of_week: u32,
@@ -191,7 +183,7 @@ pub fn net_worth_card(
 	let range = calculate_time_range(
 		meta.and_then(|meta| meta.get("timeFrame")),
 		None,
-		Some(latest_transaction(budget).unwrap_or(today)),
+		Some(rows.bounds().map_or(today, |(_, latest)| latest)),
 		today,
 	);
 	let interval = match meta
@@ -215,7 +207,10 @@ pub fn net_worth_card(
 			.checked_sub_months(Months::new(1))
 			.ok_or(CoreError::Overflow)?,
 	};
-	if let Some(earliest) = earliest_transaction(budget).filter(|date| *date >= range_start) {
+	if let Some((earliest, _)) = rows
+		.bounds()
+		.filter(|(earliest, _)| *earliest >= range_start)
+	{
 		start = match interval {
 			NetWorthInterval::Daily => earliest,
 			NetWorthInterval::Weekly => week_start(earliest, first_day_of_week),
@@ -227,69 +222,48 @@ pub fn net_worth_card(
 		end = end.min(today);
 	}
 
-	let mut listed: Vec<_> = budget
-		.accounts
-		.values()
-		.filter(|account| !account.tombstone)
+	let mut listed: Vec<_> = rows
+		.accounts()
+		.iter()
+		.copied()
+		.enumerate()
+		.filter(|(_, account)| !account.tombstone)
 		.collect();
-	listed.sort_by(|a, b| {
+	listed.sort_by(|(_, a), (_, b)| {
 		a.sort_order
 			.total_cmp(&b.sort_order)
 			.then_with(|| a.name.cmp(&b.name))
 	});
-	let mut accounts: BTreeMap<&AccountId, AccountBalances> = listed
+	let mut places = vec![None; rows.accounts().len()];
+	for (place, (position, _)) in listed.iter().enumerate() {
+		places[*position] = Some(place);
+	}
+	let listed: Vec<_> = listed.into_iter().map(|(_, account)| account).collect();
+	let mut accounts: Vec<AccountBalances> = listed
 		.iter()
-		.map(|account| {
-			(
-				&account.id,
-				AccountBalances {
-					starting: Money::ZERO,
-					by_period: BTreeMap::new(),
-				},
-			)
+		.map(|_| AccountBalances {
+			starting: Money::ZERO,
+			by_period: BTreeMap::new(),
 		})
 		.collect();
 
 	let filter = meta_filter(meta)?;
-	let mut rows = Vec::new();
-	for row in filtered_rows(budget, &filter) {
+	let mut transfers = Vec::new();
+	for row in passing(rows, &filter) {
 		let row = row?;
-		if accounts.contains_key(&row.account) {
-			rows.push(row);
-		}
-	}
-	for row in &rows {
-		let date = row.date.naive();
-		let Some(account) = accounts.get_mut(&row.account) else {
+		let Some(place) = row.account.and_then(|position| places[position as usize]) else {
 			continue;
 		};
-		if date < start {
+		if row.transaction.transfer.is_some() {
+			transfers.push((place, row));
+		}
+		let account = &mut accounts[place];
+		if row.date < start {
 			account.starting = account.starting.checked_add(row.amount)?;
-		} else if date <= end {
-			let key = period_of(date, interval, first_day_of_week);
+		} else if row.date <= end {
+			let key = period_of(row.date, interval, first_day_of_week);
 			let balance = account.by_period.entry(key).or_insert(Money::ZERO);
 			*balance = balance.checked_add(row.amount)?;
-		}
-	}
-
-	let transfers: BTreeMap<&TransactionId, &Transaction> = rows
-		.iter()
-		.filter(|row| row.transfer.is_some())
-		.map(|row| (&row.id, *row))
-		.collect();
-	let mut legs: BTreeMap<&TransactionId, &Transaction> = transfers
-		.iter()
-		.filter(|(_, row)| row.date.naive() <= end)
-		.map(|(id, row)| (*id, *row))
-		.collect();
-	let counterparts: Vec<&TransactionId> = legs
-		.values()
-		.filter_map(|leg| leg.transfer.as_ref())
-		.filter(|other| !legs.contains_key(other))
-		.collect();
-	for other in counterparts {
-		if let Some((id, row)) = transfers.get_key_value(other) {
-			legs.insert(id, row);
 		}
 	}
 	Alignment {
@@ -298,7 +272,7 @@ pub fn net_worth_card(
 		interval,
 		first_day_of_week,
 	}
-	.align(&mut accounts, &legs)?;
+	.align(&mut accounts, &transfers)?;
 
 	// Actual's inclusive ranges (`months.ts` `_dayRange`, `_weekRange`,
 	// `_range`) always yield the first period, even when today's clamp puts
@@ -312,10 +286,7 @@ pub fn net_worth_card(
 	}
 	periods_list.push(period);
 
-	let mut running: Vec<Money> = listed
-		.iter()
-		.map(|account| accounts[&account.id].starting)
-		.collect();
+	let mut running: Vec<Money> = accounts.iter().map(|account| account.starting).collect();
 	let mut previous = Money::checked_sum(running.iter().copied())?;
 	let mut has_balance = vec![false; listed.len()];
 	let mut balances: Vec<Vec<Money>> = vec![Vec::with_capacity(periods_list.len()); listed.len()];
@@ -324,8 +295,8 @@ pub fn net_worth_card(
 		let mut total = Money::ZERO;
 		let mut assets = Money::ZERO;
 		let mut debt = Money::ZERO;
-		for (index, account) in listed.iter().enumerate() {
-			if let Some(amount) = accounts[&account.id].by_period.get(&period) {
+		for (index, account) in accounts.iter().enumerate() {
+			if let Some(amount) = account.by_period.get(&period) {
 				running[index] = running[index].checked_add(*amount)?;
 			}
 			let balance = running[index];
@@ -363,12 +334,12 @@ pub fn net_worth_card(
 	stacked.sort_by_key(|(sum, ..)| *sum);
 	let stacked = stacked
 		.into_iter()
-		.zip((0..PALETTE).cycle())
-		.map(|((_, account, name, balances), color)| NetWorthStack {
+		.enumerate()
+		.map(|(place, (_, account, name, balances))| NetWorthStack {
 			account,
 			name,
 			balances,
-			color,
+			color: u8::try_from(place).unwrap_or(u8::MAX),
 		})
 		.collect();
 	let first = periods

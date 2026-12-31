@@ -166,6 +166,18 @@ final class CsvImportJourneyTests: XCTestCase {
 		XCTAssertTrue(app.buttons["csv.next"].waitForEnabled())
 	}
 
+	/// With no budget open nothing is made until the save step, so Cancel goes back to the first screen.
+	@MainActor
+	func testCancellingACsvFromTheFirstScreenMakesNoBudget() {
+		let app = XCUIApplication.veritas(stub: "empty")
+		app.startBudget(from: "importAppCsv")
+		XCTAssertTrue(element(app, "sheet.csvImport").waitForExistence(timeout: 5))
+		app.buttons["csv.cancel"].click()
+		XCTAssertTrue(element(app, "sheet.csvImport").waitForDisappearance())
+		XCTAssertTrue(app.screen("importFrom").waitForExistence(timeout: 5))
+		XCTAssertFalse(app.buttons["onboarding.save"].exists)
+	}
+
 	@MainActor
 	private func openCsvSheet() -> XCUIApplication {
 		let app = XCUIApplication.veritas(stub: "open")

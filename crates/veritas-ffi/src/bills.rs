@@ -2,17 +2,26 @@
 //! upcoming tray and timeline. Bills are Actual schedules with the rule they
 //! own; rules never show in the bill flow (R-BILL-4).
 
+use std::collections::BTreeSet;
+
 use chrono::{Days, Weekday};
 use veritas_domain::{
-	AccountId, BudgetData, CategoryId, CivilDate, CoreError, Money, PayeeId, ScheduleId,
+	AccountId, BudgetData, CategoryId, CivilDate, CoreError, Filing, LiveRows, Money, PayeeId,
+	ScheduleId,
 };
 use veritas_rules::{
-	AmountKind, Bill, BillAmount as CoreAmount, BillDate as CoreDate, Frequency, NotABill, Repeat,
-	RepeatEnd, RepeatPattern, ScheduleStatus, WeekendMove, bill_dates, bill_status,
+	AmountKind, Bill, BillAmount as CoreAmount, BillDate as CoreDate, Frequency, LinkedRows,
+	NotABill, Repeat, RepeatEnd, RepeatPattern, ScheduleStatus, WeekendMove, bill_dates,
+	bill_status,
 };
 
+use veritas_session::bill_editor::Saved;
+use veritas_session::filing::{self, BillIconChoice};
+
 use crate::FfiError;
-use crate::bills_page::BillFlow;
+use crate::bill_editor::BillParties;
+use crate::bill_tools::BillLine;
+use crate::bills_page::{BillFlow, posts_amount};
 use crate::budget::civil_date;
 use crate::rules::{RuleAction, RuleCondition, RuleConditionsOp, rule_action, rule_condition};
 use crate::session::Session;
@@ -117,12 +126,105 @@ pub struct BillDraft {
 	/// R-BILL-2: posts on its date, or waits in Upcoming for Paid.
 	pub auto_post: bool,
 	/// v64. The rule's other conditions and actions, as the bill editor
-	/// leaves them. `nil` keeps the stored ones. Refused with "Has settings
-	/// Veritas can't edit. Kept in the export." when the stored ones aren't
+	/// leaves them. `nil` keeps the stored ones. Refused with "Some of its
+	/// settings can only be changed in Actual, and the export keeps them."
+	/// when the stored ones aren't
 	/// `BillSummary.extrasEditable`, and when a condition or action would
 	/// read as the bill's own payee, account, amount, date or category.
 	#[uniffi(default = None)]
 	pub extras: Option<BillExtras>,
+	/// v78, BL-7 rule 7: where the editor files it, saved in the same undo
+	/// step. `nil` keeps what is stored. Refused with `Invalid` when the
+	/// bill's direction doesn't allow it.
+	#[uniffi(default = None)]
+	pub filed_as: Option<BillFiling>,
+	/// v78: the tile the editor picked, saved in the same undo step. `nil`
+	/// keeps what is stored.
+	#[uniffi(default = None)]
+	pub icon: Option<BillIconPick>,
+	/// v86, LN-16. The bill's lines, exactly one of which takes the rest.
+	/// Empty makes it an ordinary bill again, `nil` keeps what is stored. A
+	/// saved bill's draft has them unless only Actual can edit them.
+	#[uniffi(default = None)]
+	pub lines: Option<Vec<BillLine>>,
+	/// v91, BL-9. Who the money goes between, as the editor shows it. With
+	/// them the core works out the account, the payee, the sign and the next
+	/// date. `nil` saves `payeeId`, `accountId` and the signed amount as
+	/// they are.
+	#[uniffi(default = None)]
+	pub parties: Option<BillParties>,
+}
+
+/// v78, docs/finance/bills.md BL-7: where a schedule is listed and what it
+/// is called. It never changes a figure.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, uniffi::Enum)]
+pub enum BillFiling {
+	Bill,
+	Paycheck,
+	Scheduled,
+}
+
+impl From<Filing> for BillFiling {
+	fn from(filing: Filing) -> Self {
+		match filing {
+			Filing::Bill => BillFiling::Bill,
+			Filing::Paycheck => BillFiling::Paycheck,
+			Filing::Scheduled => BillFiling::Scheduled,
+		}
+	}
+}
+
+impl From<BillFiling> for Filing {
+	fn from(filing: BillFiling) -> Self {
+		match filing {
+			BillFiling::Bill => Filing::Bill,
+			BillFiling::Paycheck => Filing::Paycheck,
+			BillFiling::Scheduled => Filing::Scheduled,
+		}
+	}
+}
+
+/// v78. What the person picked for a schedule's tile. `letter` clears it,
+/// so the tile shows the name's first letter.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
+pub enum BillIconPick {
+	Letter,
+	/// An SF Symbol name or exactly one emoji.
+	Icon {
+		icon: String,
+	},
+	/// A PNG of at most 128 by 128 pixels and 128 KB, checked as an
+	/// account's image is.
+	Image {
+		png: Vec<u8>,
+	},
+}
+
+impl From<&BillIconPick> for BillIconChoice {
+	fn from(pick: &BillIconPick) -> Self {
+		match pick {
+			BillIconPick::Letter => BillIconChoice::Letter,
+			BillIconPick::Icon { icon } => BillIconChoice::Icon(icon.clone()),
+			BillIconPick::Image { png } => BillIconChoice::Image(png.clone()),
+		}
+	}
+}
+
+/// v78. One schedule's uploaded picture.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct BillPicture {
+	pub bill_id: String,
+	pub png: Vec<u8>,
+}
+
+/// v78, BL-7 rule 15: how a finished item finished.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum BillFinish {
+	/// A one-time item with its payment in, or a scheduled transaction that
+	/// has run out after its last one.
+	Done,
+	/// Ended by the person, or a bill or paycheck whose repeat has run out.
+	Ended,
 }
 
 /// v64. What a bill's rule holds besides the bill's own fields: conditions
@@ -144,6 +246,33 @@ pub enum BillAmountKind {
 	Exact,
 	About,
 	Between,
+}
+
+/// v78, BL-5 rule 13 and BL-6 rule 11: why nothing can be posted for a bill.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum BillAccountProblem {
+	/// The forecast leaves the bill out.
+	NotChosen,
+	/// Deleted, or missing from the budget. The forecast still expects the bill.
+	Deleted,
+	/// The forecast still expects the bill.
+	Closed,
+	/// The other account of a transfer is deleted, or missing from the budget.
+	OtherDeleted,
+	/// The other account of a transfer is closed.
+	OtherClosed,
+}
+
+impl From<veritas_rules::AccountProblem> for BillAccountProblem {
+	fn from(problem: veritas_rules::AccountProblem) -> Self {
+		match problem {
+			veritas_rules::AccountProblem::NotChosen => Self::NotChosen,
+			veritas_rules::AccountProblem::Deleted => Self::Deleted,
+			veritas_rules::AccountProblem::Closed => Self::Closed,
+			veritas_rules::AccountProblem::OtherDeleted => Self::OtherDeleted,
+			veritas_rules::AccountProblem::OtherClosed => Self::OtherClosed,
+		}
+	}
 }
 
 /// Why a bill is read-only ("Edit in Actual").
@@ -202,6 +331,10 @@ pub struct BillSummary {
 	pub account_id: Option<String>,
 	pub account_name: Option<String>,
 	pub category_id: Option<String>,
+	/// v91, BL-9 rule 4. False when this side of the money has no envelope,
+	/// so `category_id` is only kept.
+	#[uniffi(default = true)]
+	pub uses_envelope: bool,
 	/// What a post writes, minor units; negative for a bill, positive for income.
 	pub scheduled_amount: Option<i64>,
 	/// v75: `flow == .in` (BL-6 rule 3), so a move between accounts is never income.
@@ -209,6 +342,12 @@ pub struct BillSummary {
 	/// v75, BL-6 rule 3.
 	pub flow: BillFlow,
 	pub auto_post: bool,
+	/// v78, BL-5 rule 13. `auto_post` with a problem never adds a transaction.
+	#[uniffi(default = None)]
+	pub account_problem: Option<BillAccountProblem>,
+	/// v78. `account_problem` in the words a refused `payBill` answers with.
+	#[uniffi(default = None)]
+	pub account_refusal: Option<String>,
 	/// `YYYY-MM-DD`.
 	pub next_date: Option<String>,
 	pub state: BillState,
@@ -241,8 +380,9 @@ pub struct BillSummary {
 	#[uniffi(default = None)]
 	pub extras: Option<BillExtras>,
 	/// v64. The bill editor can change every one of `extras`. When false the
-	/// bill editor shows them read-only, "Has settings Veritas can't edit.
-	/// Kept in the export.", and saving keeps them as stored.
+	/// bill editor shows them read-only, "Some of its settings can only be
+	/// changed in Actual, and the export keeps them.", and saving keeps them
+	/// as stored.
 	#[uniffi(default = false)]
 	pub extras_editable: bool,
 	/// v13. The amount of the most recent live transaction linked to the
@@ -262,6 +402,28 @@ pub struct BillSummary {
 	/// v26: an SF Symbol name or one emoji, Veritas only (MIG-6.3).
 	#[uniffi(default = None)]
 	pub icon: Option<String>,
+	/// v78, BL-7.
+	pub filing: BillFiling,
+	/// v78, BL-7 rule 4: the places it can be filed, `scheduled` last. Only
+	/// `filing` for a schedule whose rule can't be read.
+	pub allowed_filings: Vec<BillFiling>,
+	/// v78, BL-7 rule 6: the person's own choice as stored, kept while the
+	/// direction doesn't allow it. `nil` when they never made one.
+	#[uniffi(default = None)]
+	pub stored_filing: Option<BillFiling>,
+	/// v78, BL-7 rule 15. Set exactly when `is_ended` is.
+	#[uniffi(default = None)]
+	pub finish: Option<BillFinish>,
+	/// v78. Whether any payment or deposit was ever linked to it.
+	#[uniffi(default = false)]
+	pub has_posted: bool,
+	/// v78, BL-6 rule 9. The latest payment or deposit that went its own way,
+	/// as a magnitude. `nil` when there is none: a refund on a bill isn't one.
+	#[uniffi(default = None)]
+	pub last_amount: Option<i64>,
+	/// v78. That payment's date, `YYYY-MM-DD`.
+	#[uniffi(default = None)]
+	pub last_date: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]
@@ -305,16 +467,11 @@ pub struct UpcomingBill {
 	pub is_income: bool,
 	/// v75, BL-6 rule 3.
 	pub flow: BillFlow,
+	/// v78, BL-7.
+	pub filing: BillFiling,
 	pub auto_post: bool,
 	/// Due, Missed or Upcoming.
 	pub status: BillStatus,
-	/// v14. Whether "Post today" pays this occurrence. Only the bill's next
-	/// occurrence can be: a post always pays the next one. Lets the tray
-	/// confirm "Post today" on a later occurrence. v30: Actual 26.12 moves a
-	/// bill posted before its next date past that date, so the next
-	/// occurrence of a bill with an account is always paid by it.
-	#[uniffi(default = false)]
-	pub paid_today_counts: bool,
 }
 
 const UPCOMING_DAYS: i64 = 7;
@@ -349,8 +506,33 @@ fn some_id<T>(id: &Option<String>, make: impl Fn(&str) -> T) -> Option<T> {
 	id.as_deref().filter(|id| !id.is_empty()).map(make)
 }
 
+/// A bill's rows with everything else its editor saves in the same step:
+/// the rule's extras, where it is filed and its icon.
+pub(crate) fn with_editor_rows(
+	data: &BudgetData,
+	id: &ScheduleId,
+	saved: Saved,
+	draft: &BillDraft,
+	today: CivilDate,
+) -> Result<Vec<veritas_domain::Row>, CoreError> {
+	let mut rows = with_extras(data, id, saved.rows, draft)?;
+	if let Some(lines) = &draft.lines {
+		let lines: Vec<_> = lines.iter().map(Into::into).collect();
+		rows = veritas_session::bills::with_lines(data, id, rows, &saved.bill, &lines)?;
+	}
+	rows.extend(filing::editor_rows(
+		data,
+		id,
+		&saved.bill,
+		saved.filed_as,
+		draft.icon.as_ref().map(Into::into).as_ref(),
+		today,
+	)?);
+	Ok(rows)
+}
+
 /// A bill's rows with the draft's extras in its rule, when it has any.
-pub(crate) fn with_extras(
+fn with_extras(
 	data: &BudgetData,
 	id: &ScheduleId,
 	rows: Vec<veritas_domain::Row>,
@@ -360,7 +542,15 @@ pub(crate) fn with_extras(
 		return Ok(rows);
 	};
 	let conditions = crate::rules::core_conditions(&extras.conditions)?;
-	let actions = crate::rules::core_actions(&extras.actions)?;
+	let mut actions = crate::rules::core_actions(&extras.actions)?;
+	if veritas_rules::bill_lines(data, id).is_some() {
+		let stored = rows.iter().find_map(|row| match row {
+			veritas_domain::Row::Rule(rule) => veritas_rules::bill_extras(data, rule),
+			_ => None,
+		});
+		let stored = stored.map(|stored| stored.actions).unwrap_or_default();
+		actions.extend(stored.into_iter().filter(|action| action.split > 0));
+	}
 	veritas_session::bills::with_extras(data, id, rows, (&conditions, &actions))
 }
 
@@ -481,6 +671,10 @@ fn draft(bill: &Bill) -> BillDraft {
 		category_id: bill.category.as_ref().map(ToString::to_string),
 		auto_post: bill.posts_transaction,
 		extras: None,
+		filed_as: None,
+		icon: None,
+		lines: None,
+		parties: None,
 	}
 }
 
@@ -514,8 +708,14 @@ fn read_only_reason(reason: NotABill) -> BillReadOnlyReason {
 	}
 }
 
+pub(crate) fn schedule_payee_name(data: &BudgetData, id: &ScheduleId) -> Option<String> {
+	let (payee, ..) = veritas_rules::schedule_parts(data, id)?;
+	payee_name(data, &payee?)
+}
+
 pub(crate) fn summary(
 	data: &BudgetData,
+	linked: &LinkedRows,
 	id: &ScheduleId,
 	today: CivilDate,
 ) -> Result<BillSummary, CoreError> {
@@ -527,11 +727,20 @@ pub(crate) fn summary(
 			entity: "bill",
 			id: id.to_string(),
 		})?;
+	let account_problem = veritas_rules::account_problem(data, id);
 	let read = veritas_rules::read_bill(schedule, data.rules.get(&schedule.rule), data);
 	let read_only = read.as_ref().err().copied().map(read_only_reason);
 	let view = read.ok();
 	let bill_rule = view.as_ref().and_then(|_| data.rules.get(&schedule.rule));
-	let extras = bill_rule.and_then(|rule| veritas_rules::bill_extras(data, rule));
+	let mut extras = bill_rule.and_then(|rule| veritas_rules::bill_extras(data, rule));
+	let lines = view
+		.as_ref()
+		.and_then(|_| veritas_rules::bill_lines(data, id));
+	let mut extra_actions = view.as_ref().is_some_and(|view| view.extra_actions);
+	if let (Some(_), Some(extras)) = (&lines, &mut extras) {
+		extras.actions.retain(|action| action.split == 0);
+		extra_actions = !extras.actions.is_empty();
+	}
 	let conditions_op = match bill_rule.map(|rule| rule.conditions_op) {
 		Some(veritas_domain::ConditionsOp::Or) => RuleConditionsOp::Or,
 		_ => RuleConditionsOp::And,
@@ -543,12 +752,12 @@ pub(crate) fn summary(
 		Some(BillReadOnlyReason::MissingRule | BillReadOnlyReason::UnreadableRule)
 	);
 	let last_paid = if readable {
-		veritas_rules::last_paid(data, id)?
+		veritas_rules::last_paid(data, linked, id)?
 	} else {
 		None
 	};
 	let status = if readable {
-		bill_status(data, id, UPCOMING_DAYS, today)?
+		bill_status(data, linked, id, UPCOMING_DAYS, today)?
 	} else {
 		veritas_rules::status(
 			schedule.next_date,
@@ -576,7 +785,34 @@ pub(crate) fn summary(
 					|| veritas_rules::has_run_out(data, id) == Some(true))
 		}
 	};
+	let one_time = veritas_rules::is_one_time(data, id) == Some(true);
+	let run_out = veritas_rules::has_run_out(data, id) == Some(true);
+	let filing = filing::filing(data, linked, id, today)?;
+	let last_linked = veritas_rules::last_linked(data, linked, id);
+	let has_posted = veritas_rules::has_linked(data, linked, id);
+	let finish = is_ended.then(|| {
+		let done = one_time || (run_out && filing == Filing::Scheduled);
+		if done && has_posted {
+			BillFinish::Done
+		} else {
+			BillFinish::Ended
+		}
+	});
 	Ok(BillSummary {
+		filing: filing.into(),
+		allowed_filings: match veritas_rules::schedule_route(data, id) {
+			Some(route) => filing::allowed(route.direction).map(Into::into).to_vec(),
+			None => vec![filing.into()],
+		},
+		stored_filing: data
+			.schedule_meta
+			.get(id)
+			.and_then(|meta| meta.filed_as)
+			.map(Into::into),
+		finish,
+		has_posted,
+		last_amount: last_linked.map(|(_, amount)| amount.minor()),
+		last_date: last_linked.map(|(date, _)| date.to_string()),
 		id: id.to_string(),
 		name: schedule.name.clone(),
 		payee_name: payee.as_ref().and_then(|p| payee_name(data, p)),
@@ -590,19 +826,26 @@ pub(crate) fn summary(
 			.as_ref()
 			.and_then(|view| view.bill.category.as_ref())
 			.map(ToString::to_string),
+		uses_envelope: view
+			.as_ref()
+			.is_none_or(|view| view.bill.uses_envelope(data)),
 		scheduled_amount: amount,
 		is_income: flow == BillFlow::In,
 		flow,
 		auto_post: schedule.posts_transaction,
+		account_problem: account_problem.map(Into::into),
+		account_refusal: account_problem.map(|problem| problem.refusal().to_owned()),
 		next_date: schedule.next_date.map(|date| date.to_string()),
 		state,
 		status,
 		is_ended,
-		custom_rule: view.as_ref().is_some_and(|view| view.custom_rule),
+		custom_rule: view.as_ref().is_some_and(|view| {
+			view.custom_rule && (view.extra_conditions || extra_actions || !view.extra_actions)
+		}),
 		custom_parts: view.as_ref().map_or_else(Vec::new, |view| {
 			[
 				(view.extra_conditions, BillCustomPart::ExtraConditions),
-				(view.extra_actions, BillCustomPart::ExtraActions),
+				(extra_actions, BillCustomPart::ExtraActions),
 			]
 			.into_iter()
 			.filter_map(|(on, part)| on.then_some(part))
@@ -614,7 +857,10 @@ pub(crate) fn summary(
 			actions: extras.actions.into_iter().map(rule_action).collect(),
 			conditions_op,
 		}),
-		draft: view.map(|view| draft(&view.bill)),
+		draft: view.map(|view| BillDraft {
+			lines: lines.map(|lines| lines.iter().map(Into::into).collect()),
+			..draft(&view.bill)
+		}),
 		amount_kind: veritas_rules::amount_kind(schedule, data).map(|kind| match kind {
 			AmountKind::Exact => BillAmountKind::Exact,
 			AmountKind::About => BillAmountKind::About,
@@ -648,9 +894,27 @@ fn sorted(mut bills: Vec<BillSummary>) -> Vec<BillSummary> {
 }
 
 pub(crate) fn bills(data: &BudgetData, today: CivilDate) -> Result<Vec<BillSummary>, CoreError> {
+	bills_except(
+		data,
+		&LinkedRows::among(&LiveRows::new(data)),
+		&BTreeSet::new(),
+		today,
+	)
+}
+
+pub(crate) fn bills_except(
+	data: &BudgetData,
+	linked: &LinkedRows,
+	left_out: &BTreeSet<ScheduleId>,
+	today: CivilDate,
+) -> Result<Vec<BillSummary>, CoreError> {
 	let mut out = Vec::new();
-	for schedule in data.schedules.values().filter(|s| !s.tombstone) {
-		out.push(summary(data, &schedule.id, today)?);
+	for schedule in data
+		.schedules
+		.values()
+		.filter(|schedule| !schedule.tombstone && !left_out.contains(&schedule.id))
+	{
+		out.push(summary(data, linked, &schedule.id, today)?);
 	}
 	Ok(sorted(out))
 }
@@ -661,7 +925,7 @@ pub(crate) fn bill_detail(
 	today: CivilDate,
 ) -> Result<BillDetail, CoreError> {
 	let id = ScheduleId::new(id);
-	let bill = summary(data, &id, today)?;
+	let bill = summary(data, &LinkedRows::new(data), &id, today)?;
 	let far = today
 		.naive()
 		.checked_add_days(Days::new(366 * 5))
@@ -702,23 +966,22 @@ pub(crate) fn upcoming(
 		.checked_add_days(Days::new(u64::from(days)))
 		.map(CivilDate::from)
 		.ok_or(CoreError::Overflow)?;
+	let linked = LinkedRows::new(data);
 	let mut out = Vec::new();
 	for schedule in data
 		.schedules
 		.values()
-		.filter(|s| !s.tombstone && !s.completed)
+		.filter(|schedule| !schedule.tombstone)
 	{
-		let dates = veritas_rules::unpaid_dates(data, &schedule.id, end, today)?;
-		if !dates.iter().any(|date| *date <= end) {
+		let dates = veritas_rules::due_dates(data, &linked, &schedule.id, end, today)?;
+		if !dates.iter().any(|due| due.date <= end) {
 			continue;
 		}
-		let bill = summary(data, &schedule.id, today)?;
-		let next_counts = match bill.read_only_reason {
-			Some(BillReadOnlyReason::MissingRule | BillReadOnlyReason::UnreadableRule) => false,
-			_ => veritas_rules::post_today_pays(data, &schedule.id, today)?,
-		};
+		let bill = summary(data, &linked, &schedule.id, today)?;
 		let amount = stated_amount(data, &schedule.id, &bill);
-		for date in dates.into_iter().filter(|date| *date <= end) {
+		for due in dates.into_iter().filter(|due| due.date <= end) {
+			let date = due.date;
+			let own = due.own.and(posts_amount(&due, bill.scheduled_amount));
 			let status = match date.cmp(&today) {
 				std::cmp::Ordering::Less => BillStatus::Missed,
 				std::cmp::Ordering::Equal => BillStatus::Due,
@@ -733,18 +996,25 @@ pub(crate) fn upcoming(
 				category_name: bill
 					.category_id
 					.as_ref()
+					.filter(|_| bill.uses_envelope)
 					.and_then(|id| data.categories.get(&CategoryId::new(id.as_str())))
 					.filter(|category| !category.tombstone)
 					.map(|category| category.name.clone()),
 				amount_kind: bill.amount_kind,
 				date: date.to_string(),
-				scheduled_amount: bill.scheduled_amount,
-				amount,
+				scheduled_amount: own.or(bill.scheduled_amount),
+				amount: match own {
+					Some(amount) if due.left.is_some_and(|left| left.about) => {
+						Some(BillAmount::About { amount })
+					}
+					Some(amount) => Some(BillAmount::Exact { amount }),
+					None => amount,
+				},
 				is_income: bill.is_income,
 				flow: bill.flow,
+				filing: bill.filing,
 				auto_post: veritas_rules::auto_posting(data, &schedule.id),
 				status,
-				paid_today_counts: Some(date) == schedule.next_date && next_counts,
 			});
 		}
 	}
@@ -775,6 +1045,18 @@ fn stated_amount(data: &BudgetData, id: &ScheduleId, bill: &BillSummary) -> Opti
 		BillAmountKind::About => BillAmount::About { amount: low },
 		BillAmountKind::Between => BillAmount::Between { low, high },
 	})
+}
+
+fn pictures(data: &BudgetData) -> Vec<BillPicture> {
+	data.schedule_meta
+		.iter()
+		.filter_map(|(id, meta)| {
+			Some(BillPicture {
+				bill_id: id.to_string(),
+				png: meta.shown_image()?.to_vec(),
+			})
+		})
+		.collect()
 }
 
 /// The dates the schedule editor previews for a draft's date, up to
@@ -844,6 +1126,13 @@ impl Session {
 			session.set_today(today);
 			bills(session.data()?, today)
 		})
+	}
+
+	/// v78. Every schedule's uploaded picture, a deleted schedule's
+	/// included, since its payments still show. A schedule with a symbol or
+	/// an emoji has none.
+	pub fn bill_pictures(&self) -> Result<Vec<BillPicture>, FfiError> {
+		self.core.call(|session| Ok(pictures(session.data()?)))
 	}
 
 	/// One bill for the editor, with its next few dates.

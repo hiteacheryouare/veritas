@@ -117,14 +117,15 @@ impl FromStr for Slot {
 }
 
 /// PROP-3.7.
-pub const INCOME_SET: &str = "Income categories have no budget to set.";
+pub const INCOME_SET: &str = "Income envelopes don't have a budget, so there's nothing to set.";
 /// PROP-3.8.
-pub const INCOME_MOVE: &str = "Income categories have no budget to move.";
+pub const INCOME_MOVE: &str = "Income envelopes don't have a budget, so there's nothing to move.";
 /// PROP-3.5.
-pub const SPLIT_PARENT: &str = "Categorize the lines, not the total.";
+pub const SPLIT_PARENT: &str =
+	"This transaction is split, so the envelope has to go on one of its lines.";
 /// PROP-3.9.
 pub const OUTSIDE_BUDGET: &str =
-	"This row is in an account outside the budget. Its rows take no category.";
+	"This transaction is in an off-budget account, so it can't have an envelope.";
 
 /// PROP-3.9, in the spec's order: why a categorize aimed at a row is
 /// refused. The app's card and the AI helper both ask this.
@@ -143,11 +144,11 @@ pub fn category_refusal(
 		None
 	}
 }
-/// PROP-4.1.1.
-pub const FROM_TO_BUDGET_EXPECT: &str =
-	"fromAvailable can't be checked when the money comes from To Budget. Use toBudget.";
+/// PROP-4.1.1: the card's line, then the AI app's for each end.
+pub const TO_BUDGET_EXPECT_CARD: &str = "To Budget isn't an envelope, so the AI app has to send this change again with the To Budget figure it saw.";
+pub const FROM_TO_BUDGET_EXPECT: &str = "To Budget isn't an envelope, so send this change again with toBudget instead of fromAvailable.";
 pub const TO_TO_BUDGET_EXPECT: &str =
-	"toAvailable can't be checked when the money goes to To Budget. Use toBudget.";
+	"To Budget isn't an envelope, so send this change again with toBudget instead of toAvailable.";
 
 /// What a reference names.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -174,7 +175,7 @@ pub struct Unresolved {
 	pub asked: String,
 	/// Several exact name matches, as (id, label).
 	pub candidates: Vec<(String, String)>,
-	/// No exact match: up to 3 close names (AI-3.7).
+	/// No exact match: up to 3 close names (CLS-13.2).
 	pub closest: Vec<String>,
 }
 
@@ -267,6 +268,12 @@ pub enum Check {
 	Unresolved(Vec<Unresolved>),
 	/// Something the change needs is gone or can't take it.
 	Invalid(String),
+	/// A refusal worded plainly for the card and with field names for the
+	/// AI app.
+	Worded {
+		card: &'static str,
+		ai: &'static str,
+	},
 }
 
 /// How `expect` amounts compare with the budget now.
@@ -326,7 +333,7 @@ impl Resolver<'_> {
 		self.entries(kind).iter().any(|(known, _, _)| known == id)
 	}
 
-	/// The id wins; a missing or unknown id falls back to the name (AI-3.6).
+	/// The id wins; a missing or unknown id falls back to the name (CLS-13.1).
 	/// A pick settles what neither could.
 	fn reference(&mut self, slot: Slot, kind: Kind, reference: &Ref) -> Option<String> {
 		if let Some(id) = reference.id.as_deref()
@@ -503,7 +510,8 @@ pub fn resolve(
 			match (from, to) {
 				(Some(from), Some(to)) if from.is_some() && from == to => {
 					return Check::Invalid(
-						"This moves money from an envelope to itself.".to_owned(),
+						"This moves budget from an envelope to itself, so nothing would change."
+							.to_owned(),
 					);
 				}
 				(from, to) if is_income(&from) || is_income(&to) => {
@@ -513,10 +521,16 @@ pub fn resolve(
 					None
 				}
 				(Some(None), Some(_)) if expect.from_available.is_some() => {
-					return Check::Invalid(FROM_TO_BUDGET_EXPECT.to_owned());
+					return Check::Worded {
+						card: TO_BUDGET_EXPECT_CARD,
+						ai: FROM_TO_BUDGET_EXPECT,
+					};
 				}
 				(Some(_), Some(None)) if expect.to_available.is_some() => {
-					return Check::Invalid(TO_TO_BUDGET_EXPECT.to_owned());
+					return Check::Worded {
+						card: TO_BUDGET_EXPECT_CARD,
+						ai: TO_TO_BUDGET_EXPECT,
+					};
 				}
 				(Some(from), Some(to)) => Some(ResolvedOp::BudgetMove {
 					month: *month,
@@ -544,7 +558,7 @@ pub fn resolve(
 		} => match resolver.reference(Slot::Goal, Kind::Goal, goal) {
 			Some(goal_id) => {
 				let Some(current) = vocabulary.goals.iter().find(|g| g.id == goal_id) else {
-					return Check::Invalid("That goal is gone.".to_owned());
+					return Check::Invalid("That goal isn't in this budget anymore.".to_owned());
 				};
 				Some(ResolvedOp::GoalUpdate {
 					goal_id,
@@ -613,7 +627,8 @@ pub fn resolve(
 		} => {
 			let Some(entry) = vocabulary.transactions.get(transaction) else {
 				return Check::Invalid(
-					"That transaction isn't in the budget, or was deleted.".to_owned(),
+					"We couldn't find that transaction in this budget, so it may have been deleted."
+						.to_owned(),
 				);
 			};
 			let resolved = resolver

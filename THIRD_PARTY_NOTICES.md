@@ -148,6 +148,436 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
+## argon2, chacha20poly1305 and zeroize
+
+`crates/veritas-vault` uses these to encrypt a gift or transit card's number and PIN, and to wipe them from memory (D94):
+
+- argon2 0.6.0: https://github.com/RustCrypto/password-hashes
+- chacha20poly1305 0.11.0: https://github.com/RustCrypto/AEADs
+- zeroize 1.9.1: https://github.com/RustCrypto/utils
+
+They bring these crates with them:
+
+- aead 0.6.1: https://github.com/RustCrypto/traits
+- base64ct 1.8.3: https://github.com/RustCrypto/formats
+- blake2 0.11.0: https://github.com/RustCrypto/hashes
+- block-buffer 0.12.2: https://github.com/RustCrypto/utils
+- cfg-if 1.0.5: https://github.com/rust-lang/cfg-if
+- chacha20 0.10.2: https://github.com/RustCrypto/stream-ciphers
+- cipher 0.5.3: https://github.com/RustCrypto/traits
+- cmov 0.5.4: https://github.com/RustCrypto/utils
+- cpufeatures 0.3.1: https://github.com/RustCrypto/utils
+- crypto-common 0.2.2: https://github.com/RustCrypto/traits
+- ctutils 0.4.9: https://github.com/RustCrypto/utils
+- digest 0.11.3: https://github.com/RustCrypto/traits
+- getrandom 0.4.3: https://github.com/rust-random/getrandom
+- hybrid-array 0.4.16: https://github.com/RustCrypto/hybrid-array
+- inout 0.2.6: https://github.com/RustCrypto/utils
+- libc 0.2.191: https://github.com/rust-lang/libc
+- poly1305 0.9.1: https://github.com/RustCrypto/universal-hashes
+- rand_core 0.10.1: https://github.com/rust-random/rand_core
+- typenum 1.20.1: https://github.com/paholg/typenum
+- universal-hash 0.6.1: https://github.com/RustCrypto/traits
+
+Each is offered under MIT or Apache-2.0 and is used under the MIT license:
+
+```
+Copyright (c) 2021-2026 The RustCrypto Project Developers (argon2)
+Copyright (c) 2019-2026 The RustCrypto Project Developers (chacha20poly1305)
+Copyright (c) 2018-2026 The RustCrypto Project Developers (zeroize)
+Copyright (c) 2019-2026 The RustCrypto Project Developers (aead)
+Copyright (c) 2019 MobileCoin, LLC (aead)
+Copyright (c) 2014 Steve "Sc00bz" Thomas (steve at tobtu dot com) (base64ct)
+Copyright (c) 2021-2025 The RustCrypto Project Developers (base64ct)
+Copyright (c) 2017-2026 The RustCrypto Project Developers (blake2)
+Copyright (c) 2017 Artyom Pavlov (blake2)
+Copyright (c) 2015-2016 The blake2-rfc Developers, Cesar Barros (blake2)
+Copyright (c) 2018-2025 The RustCrypto Project Developers (block-buffer)
+Copyright (c) 2014 Alex Crichton (cfg-if)
+Copyright (c) 2019-2026 The RustCrypto Project Developers (chacha20)
+Copyright (c) 2016-2025 RustCrypto Developers (cipher)
+Copyright (c) 2022-2026 The RustCrypto Project Developers (cmov)
+Copyright (c) 2020-2026 The RustCrypto Project Developers (cpufeatures)
+Copyright (c) 2021-2026 RustCrypto Developers (crypto-common)
+Copyright (c) 2025-2026 The RustCrypto Project Developers (ctutils)
+Copyright (c) 2017-2025 RustCrypto Developers (digest)
+Copyright (c) 2017 Artyom Pavlov (digest)
+Copyright (c) 2018-2026 The rust-random Project Developers (getrandom)
+Copyright (c) 2014 The Rust Project Developers (getrandom)
+Copyright (c) 2022-2026 The RustCrypto Project Developers (hybrid-array)
+Copyright (c) 2022-2025 The RustCrypto Project Developers (inout)
+Copyright (c) 2022 Artyom Pavlov (inout)
+Copyright (c) The Rust Project Developers (libc)
+Copyright (c) 2015-2026 The RustCrypto Project Developers (poly1305)
+Copyright (c) 2018-2026 The Rand Project Developers (rand_core)
+Copyright (c) 2014 Paho Lurie-Gregg (typenum)
+Copyright (c) 2019-2025 RustCrypto Developers (universal-hash)
+
+Permission is hereby granted, free of charge, to any
+person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the
+Software without restriction, including without
+limitation the rights to use, copy, modify, merge,
+publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software
+is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice
+shall be included in all copies or substantial portions
+of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
+ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
+SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
+```
+
+## rusqlite, zip, chrono and serde
+
+The core is built on these crates:
+
+- rusqlite 0.41.1, with libsqlite3-sys 0.39.1: https://github.com/rusqlite/rusqlite, which reads and writes the budget's SQLite database. It builds SQLite itself into the core, and SQLite is in the public domain (https://sqlite.org/copyright.html).
+- zip 9.5.0: https://github.com/zip-rs/zip2, which reads and writes Actual's export files and Veritas's backups.
+- chrono 0.4.45: https://github.com/chronotope/chrono, for dates.
+- serde 1.0.229: https://github.com/serde-rs/serde, for the data the core reads and writes.
+
+chrono and serde are offered under MIT or Apache-2.0 and are used under the MIT license. rusqlite, libsqlite3-sys and zip are offered under MIT. serde's license file has no copyright line.
+
+```
+Copyright (c) 2014 The rusqlite developers (rusqlite, libsqlite3-sys)
+Copyright (c) 2014 Mathijs van de Nes (zip)
+Copyright (c) 2014, Kang Seonghoon (chrono)
+
+Permission is hereby granted, free of charge, to any
+person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the
+Software without restriction, including without
+limitation the rights to use, copy, modify, merge,
+publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software
+is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice
+shall be included in all copies or substantial portions
+of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
+ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
+SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
+```
+
+## Other Rust crates
+
+The core and the `veritas-mcp` helper are also built with these crates:
+
+- aho-corasick 1.1.5: https://github.com/BurntSushi/aho-corasick
+- anyhow 1.0.104: https://github.com/dtolnay/anyhow
+- bitflags 2.13.2: https://github.com/bitflags/bitflags
+- bytes 1.12.1: https://github.com/tokio-rs/bytes
+- camino 1.2.6: https://github.com/camino-rs/camino
+- cargo-platform 0.3.3: https://github.com/rust-lang/cargo
+- cargo_metadata 0.23.1: https://github.com/oli-obk/cargo_metadata
+- constant_time_eq 0.6.1: https://codeberg.org/cesarb/constant_time_eq
+- crc32fast 1.5.5: https://github.com/srijs/rust-crc32fast
+- csv 1.4.0: https://github.com/BurntSushi/rust-csv
+- csv-core 0.1.13: https://github.com/BurntSushi/rust-csv
+- equivalent 1.0.3: https://github.com/indexmap-rs/equivalent
+- errno 0.3.14: https://github.com/lambda-fairy/rust-errno
+- fallible-iterator 0.3.0: https://github.com/sfackler/rust-fallible-iterator
+- fallible-streaming-iterator 0.1.9: https://github.com/sfackler/fallible-streaming-iterator
+- fastrand 2.5.0: https://github.com/smol-rs/fastrand
+- flate2 1.1.11: https://github.com/rust-lang/flate2-rs
+- foldhash 0.2.0: https://github.com/orlp/foldhash
+- hashbrown 0.17.1: https://github.com/rust-lang/hashbrown
+- hashlink 0.12.2: https://github.com/djc/hashlink
+- heck 0.5.0: https://github.com/withoutboats/heck
+- indexmap 2.14.2: https://github.com/indexmap-rs/indexmap
+- itoa 1.0.19: https://github.com/dtolnay/itoa
+- memchr 2.8.3: https://github.com/BurntSushi/memchr
+- nix 0.31.3: https://github.com/nix-rust/nix
+- num-traits 0.2.19: https://github.com/rust-num/num-traits
+- once_cell 1.21.4: https://github.com/matklad/once_cell
+- regex 1.13.1: https://github.com/rust-lang/regex
+- regex-automata 0.4.18: https://github.com/rust-lang/regex
+- regex-syntax 0.8.11: https://github.com/rust-lang/regex
+- rustix 1.1.6: https://github.com/bytecodealliance/rustix
+- ryu 1.0.23: https://github.com/dtolnay/ryu
+- semver 1.0.28: https://github.com/dtolnay/semver
+- serde_core 1.0.229: https://github.com/serde-rs/serde
+- serde_json 1.0.154: https://github.com/serde-rs/json
+- smallvec 1.16.5: https://github.com/servo/rust-smallvec
+- static_assertions 1.1.0: https://github.com/nvzqz/static-assertions-rs
+- tempfile 3.27.0: https://github.com/Stebalien/tempfile
+- thiserror 2.0.21: https://github.com/dtolnay/thiserror
+- typed-path 0.13.0: https://github.com/chipsenkbeil/typed-path
+- uuid 1.29.2: https://github.com/uuid-rs/uuid
+- zlib-rs 0.6.8: https://github.com/trifectatechfoundation/zlib-rs
+- zmij 1.0.23: https://github.com/dtolnay/zmij
+
+These are linked into the `veritas-mcp` helper only:
+
+- const-oid 0.10.3: https://github.com/RustCrypto/formats
+- dyn-clone 1.0.20: https://github.com/dtolnay/dyn-clone
+- futures 0.3.34: https://github.com/rust-lang/futures-rs
+- futures-channel 0.3.34: https://github.com/rust-lang/futures-rs
+- futures-core 0.3.34: https://github.com/rust-lang/futures-rs
+- futures-executor 0.3.34: https://github.com/rust-lang/futures-rs
+- futures-io 0.3.34: https://github.com/rust-lang/futures-rs
+- futures-sink 0.3.34: https://github.com/rust-lang/futures-rs
+- futures-task 0.3.34: https://github.com/rust-lang/futures-rs
+- futures-util 0.3.34: https://github.com/rust-lang/futures-rs
+- jiff 1.1.1: https://github.com/BurntSushi/jiff
+- jiff-core 1.1.1: https://github.com/BurntSushi/jiff
+- mio 1.2.6: https://github.com/tokio-rs/mio
+- percent-encoding 2.3.2: https://github.com/servo/rust-url
+- pin-project-lite 0.2.17: https://github.com/taiki-e/pin-project-lite
+- ref-cast 1.0.27: https://github.com/dtolnay/ref-cast
+- schemars 1.2.3: https://github.com/GREsau/schemars
+- sha2 0.11.3: https://github.com/RustCrypto/hashes
+- slab 0.4.12: https://github.com/tokio-rs/slab
+- socket2 0.6.7: https://github.com/rust-lang/socket2
+- tinyvec 1.13.3: https://github.com/Lokathor/tinyvec
+- tokio 1.54.2: https://github.com/tokio-rs/tokio
+- tokio-util 0.7.20: https://github.com/tokio-rs/tokio
+- tracing 0.1.45: https://github.com/tokio-rs/tracing
+- tracing-core 0.1.37: https://github.com/tokio-rs/tracing
+- unicode-general-category 1.1.0: https://github.com/yeslogic/unicode-general-category
+- unicode-normalization 0.1.26: https://github.com/unicode-rs/unicode-normalization
+
+All of them except foldhash, zlib-rs, constant_time_eq, ryu and unicode-general-category are offered under MIT, alone or beside another license, and are used under the MIT license. The license files of anyhow, camino, cargo-platform, cargo_metadata, dyn-clone, fastrand, itoa, once_cell, pin-project-lite, ref-cast, rustix, semver, serde_core, serde_json, thiserror, tinyvec, typed-path and zmij have no copyright line.
+
+```
+Copyright (c) 2015 Andrew Gallant (aho-corasick, csv, csv-core, jiff, jiff-core, memchr)
+Copyright (c) 2014 The Rust Project Developers (bitflags, num-traits, regex, regex-automata, regex-syntax, uuid)
+Copyright (c) 2018 Carl Lerche (bytes)
+Copyright (c) 2020-2026 The RustCrypto Project Developers (const-oid)
+Copyright (c) 2018 Sam Rijs, Alex Crichton and contributors (crc32fast)
+Copyright (c) 2016--2023 (equivalent)
+Copyright (c) 2014 Chris Wong (errno)
+Copyright (c) 2015 The rust-openssl-verify Developers (fallible-iterator)
+Copyright (c) 2016 The fallible-streaming-iterator Developers (fallible-streaming-iterator)
+Copyright (c) 2014-2026 Alex Crichton (flate2)
+Copyright (c) 2016 Alex Crichton (futures, futures-channel, futures-core, futures-executor, futures-io, futures-sink, futures-task, futures-util)
+Copyright (c) 2017 The Tokio Authors (futures, futures-channel, futures-core, futures-executor, futures-io, futures-sink, futures-task, futures-util)
+Copyright (c) 2016 Amanieu d'Antras (hashbrown)
+This work is derived in part from the `linked-hash-map` crate, Copyright (c) 2015 The Rust Project Developers (hashlink)
+Copyright (c) 2015 The Rust Project Developers (heck, unicode-normalization)
+Copyright (c) 2016--2017 (indexmap)
+Copyright (c) 2014 Carl Lerche and other MIO contributors (mio)
+Copyright (c) 2015 Carl Lerche + nix-rust Authors (nix)
+Copyright (c) 2013-2025 The rust-url developers (percent-encoding)
+Copyright (c) 2019 Graham Esau (schemars)
+Copyright (c) 2016-2026 The RustCrypto Project Developers (sha2)
+Copyright (c) 2016 Artyom Pavlov (sha2)
+Copyright (c) 2009-2013 Mozilla Foundation (sha2)
+Copyright (c) 2006-2009 Graydon Hoare (sha2)
+Copyright (c) 2019 Carl Lerche (slab)
+Copyright (c) 2018 The Servo Project Developers (smallvec)
+Copyright (c) 2014 Alex Crichton (socket2)
+Copyright (c) 2017 Nikolai Vazquez (static_assertions)
+Copyright (c) 2015 Steven Allen (tempfile)
+Copyright (c) Tokio Contributors (tokio, tokio-util)
+Copyright (c) 2019 Tokio Contributors (tracing, tracing-core)
+Copyright (c) 2018 Ashley Mannix, Christopher Armstrong, Dylan DPC, Hunar Roop Kahlon (uuid)
+
+Permission is hereby granted, free of charge, to any
+person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the
+Software without restriction, including without
+limitation the rights to use, copy, modify, merge,
+publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software
+is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice
+shall be included in all copies or substantial portions
+of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
+ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
+SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
+```
+
+foldhash is distributed under the Zlib license:
+
+```
+Copyright (c) 2024 Orson Peters
+
+This software is provided 'as-is', without any express or implied warranty. In
+no event will the authors be held liable for any damages arising from the use of
+this software.
+
+Permission is granted to anyone to use this software for any purpose, including
+commercial applications, and to alter it and redistribute it freely, subject to
+the following restrictions:
+
+1. The origin of this software must not be misrepresented; you must not claim
+    that you wrote the original software. If you use this software in a product,
+    an acknowledgment in the product documentation would be appreciated but is
+    not required.
+
+2. Altered source versions must be plainly marked as such, and must not be
+    misrepresented as being the original software.
+
+3. This notice may not be removed or altered from any source distribution.
+```
+
+zlib-rs is distributed under the Zlib license:
+
+```
+(C) 2024 Trifecta Tech Foundation
+
+This software is provided 'as-is', without any express or implied
+warranty. In no event will the authors be held liable for any damages
+arising from the use of this software.
+
+Permission is granted to anyone to use this software for any purpose,
+including commercial applications, and to alter it and redistribute it
+freely, subject to the following restrictions:
+
+1. The origin of this software must not be misrepresented; you must not
+   claim that you wrote the original software. If you use this software
+   in a product, an acknowledgment in the product documentation would be
+   appreciated but is not required.
+
+2. Altered source versions must be plainly marked as such, and must not be
+   misrepresented as being the original software.
+
+3. This notice may not be removed or altered from any source distribution.
+```
+
+unicode-normalization also contains data from Unicode, under the following license:
+
+```
+UNICODE LICENSE V3
+
+COPYRIGHT AND PERMISSION NOTICE
+
+Copyright © 1991-2023 Unicode, Inc.
+
+NOTICE TO USER: Carefully read the following legal agreement. BY
+DOWNLOADING, INSTALLING, COPYING OR OTHERWISE USING DATA FILES, AND/OR
+SOFTWARE, YOU UNEQUIVOCALLY ACCEPT, AND AGREE TO BE BOUND BY, ALL OF THE
+TERMS AND CONDITIONS OF THIS AGREEMENT. IF YOU DO NOT AGREE, DO NOT
+DOWNLOAD, INSTALL, COPY, DISTRIBUTE OR USE THE DATA FILES OR SOFTWARE.
+
+Permission is hereby granted, free of charge, to any person obtaining a
+copy of data files and any associated documentation (the "Data Files") or
+software and any associated documentation (the "Software") to deal in the
+Data Files or Software without restriction, including without limitation
+the rights to use, copy, modify, merge, publish, distribute, and/or sell
+copies of the Data Files or Software, and to permit persons to whom the
+Data Files or Software are furnished to do so, provided that either (a)
+this copyright and permission notice appear with all copies of the Data
+Files or Software, or (b) this copyright and permission notice appear in
+associated Documentation.
+
+THE DATA FILES AND SOFTWARE ARE PROVIDED "AS IS", WITHOUT WARRANTY OF ANY
+KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT OF
+THIRD PARTY RIGHTS.
+
+IN NO EVENT SHALL THE COPYRIGHT HOLDER OR HOLDERS INCLUDED IN THIS NOTICE
+BE LIABLE FOR ANY CLAIM, OR ANY SPECIAL INDIRECT OR CONSEQUENTIAL DAMAGES,
+OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS,
+WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION,
+ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THE DATA
+FILES OR SOFTWARE.
+
+Except as contained in this notice, the name of a copyright holder shall
+not be used in advertising or otherwise to promote the sale, use or other
+dealings in these Data Files or Software without prior written
+authorization of the copyright holder.
+```
+
+regex-syntax also contains data from Unicode, under an older license:
+
+```
+UNICODE, INC. LICENSE AGREEMENT - DATA FILES AND SOFTWARE
+
+Unicode Data Files include all data files under the directories
+http://www.unicode.org/Public/, http://www.unicode.org/reports/,
+http://www.unicode.org/cldr/data/, http://source.icu-project.org/repos/icu/, and
+http://www.unicode.org/utility/trac/browser/.
+
+Unicode Data Files do not include PDF online code charts under the
+directory http://www.unicode.org/Public/.
+
+Software includes any source code published in the Unicode Standard
+or under the directories
+http://www.unicode.org/Public/, http://www.unicode.org/reports/,
+http://www.unicode.org/cldr/data/, http://source.icu-project.org/repos/icu/, and
+http://www.unicode.org/utility/trac/browser/.
+
+NOTICE TO USER: Carefully read the following legal agreement.
+BY DOWNLOADING, INSTALLING, COPYING OR OTHERWISE USING UNICODE INC.'S
+DATA FILES ("DATA FILES"), AND/OR SOFTWARE ("SOFTWARE"),
+YOU UNEQUIVOCALLY ACCEPT, AND AGREE TO BE BOUND BY, ALL OF THE
+TERMS AND CONDITIONS OF THIS AGREEMENT.
+IF YOU DO NOT AGREE, DO NOT DOWNLOAD, INSTALL, COPY, DISTRIBUTE OR USE
+THE DATA FILES OR SOFTWARE.
+
+COPYRIGHT AND PERMISSION NOTICE
+
+Copyright © 1991-2018 Unicode, Inc. All rights reserved.
+Distributed under the Terms of Use in http://www.unicode.org/copyright.html.
+
+Permission is hereby granted, free of charge, to any person obtaining
+a copy of the Unicode data files and any associated documentation
+(the "Data Files") or Unicode software and any associated documentation
+(the "Software") to deal in the Data Files or Software
+without restriction, including without limitation the rights to use,
+copy, modify, merge, publish, distribute, and/or sell copies of
+the Data Files or Software, and to permit persons to whom the Data Files
+or Software are furnished to do so, provided that either
+(a) this copyright and permission notice appear with all copies
+of the Data Files or Software, or
+(b) this copyright and permission notice appear in associated
+Documentation.
+
+THE DATA FILES AND SOFTWARE ARE PROVIDED "AS IS", WITHOUT WARRANTY OF
+ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE
+WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+NONINFRINGEMENT OF THIRD PARTY RIGHTS.
+IN NO EVENT SHALL THE COPYRIGHT HOLDER OR HOLDERS INCLUDED IN THIS
+NOTICE BE LIABLE FOR ANY CLAIM, OR ANY SPECIAL INDIRECT OR CONSEQUENTIAL
+DAMAGES, OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS OF USE,
+DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER
+TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR
+PERFORMANCE OF THE DATA FILES OR SOFTWARE.
+
+Except as contained in this notice, the name of a copyright holder
+shall not be used in advertising or otherwise to promote the sale,
+use or other dealings in these Data Files or Software without prior
+written authorization of the copyright holder.
+```
+
+constant_time_eq is offered under CC0-1.0, MIT-0 or Apache-2.0 and is used under MIT-0, which asks for no notice. ryu and unicode-general-category are used under the Apache License, Version 2.0, whose text is under rmcp below.
+
+## UniFFI
+
+Source: https://github.com/mozilla/uniffi-rs, version 0.32.2 (`uniffi` and the `uniffi_*` crates). It connects the Rust core to the Swift app, and the Swift file it generates (`VeritasCore.swift`) is built into the app. Veritas uses it unmodified. UniFFI is distributed under the Mozilla Public License, version 2.0, whose text is at https://mozilla.org/MPL/2.0/, and its source is available at the address above.
+
 ## rmcp
 
 Source: https://github.com/modelcontextprotocol/rust-sdk, version 3.12.1, linked into the `veritas-mcp` helper only (`Veritas.app/Contents/MacOS/veritas-mcp`, D87). It brings `tokio`, `futures`, `schemars`, `tracing`, `jiff` and smaller crates into that binary, each under MIT, Apache-2.0, Zlib or the Unlicense, all permissive (`cargo tree -p rmcp -e normal -f '{p} {l}'` lists them). rmcp is distributed under the following license.

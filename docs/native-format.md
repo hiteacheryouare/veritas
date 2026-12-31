@@ -1,6 +1,6 @@
 # The Veritas native format
 
-A Veritas budget is one file, `<name>.veritas` (D85). It is a plain SQLite 3 database: any SQLite tool opens it read-only, and nothing in it needs Veritas to read. This page documents schema version 7: `crates/veritas-store/src/schema/v1.sql` creates a file and `v2.sql` to `v7.sql` bring it up to date.
+A Veritas budget is one file, `<name>.veritas` (D85). It is a plain SQLite 3 database: any SQLite tool opens it read-only, and nothing in it needs Veritas to read. This page documents schema version 10: `crates/veritas-store/src/schema/v1.sql` creates a file and the later `v*.sql` files bring it up to date.
 
 Open it without changing it:
 
@@ -25,7 +25,7 @@ sqlite3 'file:Household.veritas?mode=ro&immutable=1'
 | `version` | INTEGER, key | A migration the file has, from 1 |
 | `applied_at` | INTEGER | Unix milliseconds |
 
-Migrations are forward-only and compiled into Veritas. Opening an older document for editing first takes a snapshot of it (reason `version_change`), then migrates it. Opening one read-only migrates only the private working copy it is loaded into, takes no snapshot, and writes nothing to the document. A working copy from an earlier Veritas is refused read-only until it has been opened for editing once. A document whose highest version is newer than the running Veritas knows opens read-only, and is never written.
+Migrations are forward-only and compiled into Veritas. Opening an older document for editing first takes a snapshot of it (reason `version_change`), then migrates it. Opening one read-only migrates only the private working copy it is loaded into, takes no snapshot, and writes nothing to the document. A working copy from an earlier Veritas is refused read-only until it has been opened for editing once. A document whose highest version is newer than the running Veritas knows opens read-only, and is never written. A document that has SQLite triggers or views is refused, because Veritas writes neither, and every connection has triggers switched off.
 
 | Version | What it does |
 |---|---|
@@ -36,6 +36,11 @@ Migrations are forward-only and compiled into Veritas. Opening an older document
 | 5 | No two tags share a name, as in Actual |
 | 6 | Renames `schedule_meta` to `bills` |
 | 7 | Adds `asset_valuations` |
+| 8 | Adds `image` and `filed_as` to `bills` (D93) |
+| 9 | Adds `report_cards` (D93) |
+| 10 | Adds the Wallet: `cards`, `card_moves`, `card_secrets` and `card_vault` (D94) |
+| 11 | Adds `statement_packets` and `budget_pins`, which each Mac used to keep for itself |
+| 12 | Adds `bill_occurrences` and `bill_payments`, `loan_id` and `computed` to `loan_payment_parts`, and `account_interest`, `account_rates`, `interest_spans`, `interest_periods` and `account_unpaid_figures`. A loan's `rate_bps` moves from `loan_terms` to its first `account_rates` row (D95) |
 
 ## The document record
 
@@ -172,7 +177,7 @@ Where each schedule condition sits in its rule. `schedule_id` (TEXT, key), and t
 
 ### `bills`
 
-How Veritas labels a bill. `schedule_id` (TEXT, key), `paused`, `display_name`, `icon`.
+What Veritas alone knows about a schedule. `schedule_id` (TEXT, key), `paused`, `display_name`, `icon` (an SF Symbol name or one emoji), `image` (BLOB: a PNG of at most 128 by 128 pixels and 128 KB, shown when there is no `icon`), `filed_as` (`bill`, `paycheck` or `scheduled`; NULL is the default filing, docs/finance/bills.md BL-7).
 
 ### `tags`
 
@@ -196,7 +201,7 @@ How Veritas treats an account. `account_id` (TEXT, key), `kind` (`asset`, `liabi
 
 ### `loan_terms`
 
-A loan's terms, one row per account that has any. `account_id` (TEXT, key), `rate_bps` (INTEGER), `payment` (INTEGER), `payment_day` (INTEGER 0 to 255), `lender`.
+A loan's terms, one row per account that has any. `account_id` (TEXT, key), `payment` (INTEGER), `payment_day` (INTEGER 0 to 255), `lender`.
 
 ### `asset_valuations`
 
@@ -215,13 +220,118 @@ The values a person states for an asset (D88, `docs/finance/valuations.md`). The
 | `release` | INTEGER | How many times its exported row id was released (VAL-11.5) |
 | `created_at` | INTEGER | Unix milliseconds; the exported row's sort order |
 
+### `cards`
+
+One row per card in the Wallet (docs/finance/wallet.md WAL-5.1). A row whose account is off budget, deleted or missing is kept and not applied.
+
+| Column | Type | Meaning |
+|---|---|---|
+| `id` | TEXT, key | |
+| `kind` | TEXT | `gift`, `transit`, `credit` or `debit` |
+| `account_id` | TEXT | NULL only for a transit card counted when it's loaded |
+| `name` | TEXT | Credit, debit and counted transit cards. A gift or tracked transit card goes by its account's name |
+| `design` | TEXT | A design's id. One this version doesn't know is kept and drawn as `rosette` |
+| `colorway` | INTEGER | The colorway's place in the design's list, from 0 |
+| `picture` | BLOB | A JPEG that replaces the design, with its metadata taken out. A gift or transit card's is never exported (WAL-6.3a) |
+| `expiry` | TEXT | `YYYY-MM` or `YYYY-MM-DD`, as printed on the card |
+| `sort_order` | REAL | |
+| `category_id` | TEXT | The card envelope, or a counted card's usual envelope |
+| `follows_purchases` | INTEGER | Whether budget follows a purchase (GC-2.1) |
+| `last_four` | TEXT | Credit and debit only: exactly four digits |
+| `name_on_card` | TEXT | Credit and debit only |
+| `put_away_on` | INTEGER | The day it was put away here |
+
+### `card_moves`
+
+The budget that moved with one card row, 0 included, so an edit can take back exactly that (GC-2.6).
+
+| Column | Type | Meaning |
+|---|---|---|
+| `transaction_id` | TEXT, key | |
+| `account_id` | TEXT | The card account the row is on |
+| `other_account_id` | TEXT | The other card's account, for a transfer between two cards |
+| `category_id` | TEXT | The card envelope used |
+| `other_category_id` | TEXT | The other side, or NULL for To Budget |
+| `month` | INTEGER | |
+| `amount` | INTEGER | Into the card envelope when above 0, out of it when below |
+| `owed` | INTEGER | The part of money arriving that only brought the card back up to 0, so it was never set aside (GC-2.4) |
+
+### `card_secrets`
+
+A gift or transit card's number and PIN, encrypted. This table and `card_vault` exist only in this file. No export, snapshot of the budget for an AI app, report or log is built from them.
+
+| Column | Type | Meaning |
+|---|---|---|
+| `card_id` | TEXT, key | |
+| `field` | TEXT, key | `number` or `pin` |
+| `nonce` | BLOB | 24 bytes, new for every write |
+| `ciphertext` | BLOB | XChaCha20-Poly1305 under the data key. The text is padded, so its length isn't shown. It opens only as this field of this card |
+
+### `card_vault`
+
+At most one row: how to check the budget's card password. The password itself is stored nowhere, and forgetting it loses the numbers and PINs and nothing else.
+
+| Column | Type | Meaning |
+|---|---|---|
+| `id` | INTEGER, key | Always 1 |
+| `version` | INTEGER | 1 |
+| `salt` | BLOB | 16 random bytes |
+| `memory_kib` | INTEGER | argon2id's memory |
+| `passes` | INTEGER | argon2id's passes |
+| `lanes` | INTEGER | argon2id's lanes |
+| `nonce` | BLOB | 24 bytes |
+| `wrapped_key` | BLOB | The random data key, encrypted with the key argon2id makes from the password. A changed password comes with a new data key |
+
 ### `transaction_meta`
 
 `transaction_id` (TEXT, key), `adjustment`, `needs_actual` (why a row may need a look in Actual).
 
+### `account_interest`
+
+How an account's interest is worked out (docs/finance/interest.md INT-11), one row per account it was ever turned on for. `account_id` (TEXT, key), `active` (0 or 1), `posting` (`ask` or `auto`), `interest_day` (1 to 31, a short month uses its last day), `paid_every` (`monthly` or `quarterly`), `compounding` (`daily` or `when_paid` for savings, `simple` or `capitalizing` for a loan), `loan_method` (`monthly`, `daily_365` or `daily_36525`; NULL is a savings account), `category_id` (where on-budget interest is filed), `accrue_from`, `periods_from`, `unpaid_asked_on`, `rate_check_months` (1, 3, 6 or 12; NULL never asks), `rate_confirmed_on`, `remind_on`, `known_balance` with `known_balance_on`, `earlier_balance` with `earlier_balance_on`, `last_paid_on` (a loan's last payment before `accrue_from`; NULL for one never paid), `first_due_on` (the first due date a loan never paid was set up with, or the day it was lent; NULL when it was set up as not being paid), `interest_included_through` (the balance the loan was added with has its interest through this day; NULL when it doesn't) and `set_up_paid_on` (the last payment the loan was set up with, while a stretch has its start at an earlier one; otherwise NULL). Interest that has only built up is stored nowhere.
+
+### `account_rates`
+
+An account's rates by the day they start. `account_id` with `effective_from` is the key, and 0 is from the beginning. `rate_e8` (INTEGER: the yearly rate times 100,000,000, so 4.625% is 4625000), `basis` (`nominal` or `apy`), `waives_unpaid` (0 or 1: interest a payment doesn't cover is forgiven).
+
+### `interest_spans`
+
+The days a loan's interest is added to its balance, both ends included. `account_id` with `starts` is the key. `until` (NULL while it still goes), `capitalizes_on` (from then on the interest added before it is charged interest too), `reason` (`not_paying` or `whole_transfers`), `asked_paying` (0 or 1).
+
+### `interest_periods`
+
+What became of each period's interest. `account_id` with `period_end` is the key. `period_start`, `status` (`booked`, `rejected` or `held`), `transaction_id` (the row, only when booked), `computed` (INTEGER: Veritas's own figure, signed as the row is; NULL once the person entered or kept one), and `holds_from` and `holds_through` (the first and last day a loan's figure holds, both or neither; NULL for savings). A period with no row here is still due.
+
+### `account_unpaid_figures`
+
+All the interest a person says was unpaid on a loan just after a day (docs/finance/interest.md INT-11.1), one row per figure. `id` (TEXT, key), `account_id`, `never_paid` (0 or 1: the loan had no payment when it was typed), `day`, `figure` (INTEGER, 0 or above), `status` (`booked`, `rejected` or `held`), `computed` (INTEGER, 0 or below: Veritas's own amount for its entry; NULL once the person entered or kept one) and `transaction_id` (the entry; NULL while there is none). Two can be about one day.
+
+### `bill_occurrences`
+
+One date of a bill or paycheck with figures of its own (docs/finance/loans.md LN-5). A date with no row follows its bill.
+
+| Column | Type | Meaning |
+|---|---|---|
+| `bill_id` | TEXT, key | |
+| `date` | INTEGER, key | The date the bill is due |
+| `amount` | INTEGER | Signed as the bill's amount is |
+| `paid_from` | INTEGER | The least that pays the date in full, never past `amount` |
+
+### `bill_payments`
+
+Which date of which bill a transaction pays. How much it pays is the transaction's own amount.
+
+| Column | Type | Meaning |
+|---|---|---|
+| `transaction_id` | TEXT, key | |
+| `bill_id` | TEXT | |
+| `date` | INTEGER | The date it pays first |
+| `through` | INTEGER, null | For a payment of several dates, the last one it paid when it was made |
+| `undivided` | INTEGER, 0 or 1 | 1 when it pays a loan and was left whole, though it may hold interest or escrow (docs/finance/loans.md LN-5.10) |
+
 ### `loan_payment_parts`
 
-`id` (TEXT, key), `payment_id` (the split), `line_id` (its expense child), `part` (`interest`, `escrow` or `fees`), `tombstone`.
+`id` (TEXT, key), `payment_id` (the split), `line_id` (its expense child), `part` (`interest`, `escrow` or `fees`), `tombstone`, and from schema 12 `loan_id` (the loan the part belongs to).
 
 ### `tax_tags`
 
@@ -290,6 +400,34 @@ What-if scenarios. `scenarios`: `id` (TEXT, key), `name`, `sort_order` (REAL), `
 ### `widget_overrides`
 
 `widget_id` (TEXT, key), `native_type`, `native_meta`, `fingerprint`.
+
+### `statement_packets`
+
+| Column | Type | What it holds |
+|---|---|---|
+| `year` | INTEGER, key | The statement year |
+| `content` | TEXT | The packet's pages, notes and order, as the app's own JSON. The core never reads it |
+
+### `budget_pins`
+
+| Column | Type | What it holds |
+|---|---|---|
+| `pin` | TEXT, key | `report:<report>`, `account:<id>` or `goal:<id>`. It stays when the thing it points at is deleted, in case that comes back |
+| `position` | INTEGER | Its place in the sidebar's list, from 0 |
+
+### `report_cards`
+
+Veritas's own dashboard cards (docs/finance/report-cards.md). The first dashboard has all five until a row here moves, changes or removes one, so most budgets hold few rows or none. Actual's `dashboard` rows are in `widgets` and never hold one of these.
+
+| Column | Type | Meaning |
+|---|---|---|
+| `id` | TEXT, key | `veritas-<kind>` for the five every budget has, a UUID for one the person added |
+| `page_id` | TEXT | The dashboard page it is on |
+| `kind` | TEXT | `money-went`, `net-profit`, `debt-paydown`, `bills` or `goals` |
+| `x`, `y`, `width`, `height` | INTEGER | Its place on the 12-column grid it shares with `widgets`. `y` is below zero for a card above Actual's first row |
+| `name` | TEXT | The person's name for it, or NULL |
+| `period` | TEXT | `this-month`, `month:YYYY-MM`, `last-months:N`, `this-year` or `year:YYYY`. NULL is `this-month` |
+| `removed` | INTEGER | 1 for a card the person removed |
 
 ### `migration_applied`
 

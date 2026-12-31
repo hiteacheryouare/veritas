@@ -141,7 +141,7 @@ struct SidebarSettingsView: View {
 	var body: some View {
 		VStack(alignment: .leading, spacing: Spacing.s5) {
 			VStack(alignment: .leading, spacing: Spacing.s2) {
-				SectionHeader("Sections", subtitle: "Hidden sections stay in the Go menu and Go to Anything (⌘K).")
+				SectionHeader("Sections")
 				GroupedRows {
 					ForEach(Array(layout.order.enumerated()), id: \.element) { index, screen in
 						if index > 0 { Divider().padding(.leading, Spacing.s4) }
@@ -298,7 +298,7 @@ struct NudgesSettingsView: View {
 					Toggle(celebrateTitle, isOn: $celebrates)
 						.toggleStyle(.switch).veritasToggle()
 						.labelsHidden()
-						.help("Confetti bursts over the To Budget card. With Reduce Motion on, only the card changes.")
+						.help("Confetti bursts over the To Budget card.")
 						.accessibilityIdentifier("settings.celebrate")
 				}
 				.settingsTarget("budget.celebrate")
@@ -307,7 +307,7 @@ struct NudgesSettingsView: View {
 					Toggle(Celebrations.monthCoveredTitle, isOn: $glowsWhenCovered)
 						.toggleStyle(.switch).veritasToggle()
 						.labelsHidden()
-						.help("An envelope's bar glows once when it's no longer overspent. With Reduce Motion on, nothing glows.")
+						.help("An envelope's bar glows once when it's no longer overspent.")
 						.accessibilityIdentifier("settings.monthCovered")
 				}
 				.settingsTarget("nudges.monthCovered")
@@ -316,7 +316,7 @@ struct NudgesSettingsView: View {
 					Toggle(Celebrations.goalReachedTitle, isOn: $celebratesGoals)
 						.toggleStyle(.switch).veritasToggle()
 						.labelsHidden()
-						.help("When a goal reaches its target, its ring closes with a check and a small burst. With Reduce Motion on, only the check appears.")
+						.help("When a goal reaches its target, its ring closes with a check and a small burst.")
 						.accessibilityIdentifier("settings.goalReached")
 				}
 				.settingsTarget("nudges.goalReached")
@@ -336,7 +336,7 @@ struct NudgesSettingsView: View {
 						Toggle("Bill reminders", isOn: $remindsAboutBills)
 							.toggleStyle(.switch).veritasToggle()
 							.labelsHidden()
-							.help("When a budget opens, a banner lists the bills due soon.")
+							.help("When a budget opens, a banner names the bills and other payments due soon, and any that were missed.")
 							.accessibilityIdentifier("settings.billReminders")
 					}
 				}
@@ -351,6 +351,7 @@ struct NudgesSettingsView: View {
 						.labelsHidden()
 						.fixedSize()
 						.accessibilityIdentifier("settings.experience")
+						.onChange(of: experience) { DetailsKind.forgetChoices() }
 					}
 					.settingsTarget("nudges.experience")
 				}
@@ -407,7 +408,7 @@ struct ImportExportSettingsView: View {
 						importing { model.isYnabPickerShown = true }
 					}
 					Divider().padding(.leading, Spacing.s4)
-					row("Bank file", detail: model.importTargetAccount.map { "An OFX, QFX, QIF or CSV file, into \($0.name)." } ?? "An OFX, QFX, QIF or CSV file, into the account you have open. No account is open right now.", action: "Choose File…", id: "settings.import.bankFile", target: "importExport.bankFile", enabled: model.importTargetAccount != nil) {
+					row("Bank file", detail: ImportWords.bankFileDetail(into: model.importTargetAccount?.name), action: "Choose File…", id: "settings.import.bankFile", target: "importExport.bankFile", enabled: model.importTargetAccount != nil) {
 						importing { model.isTransactionFilePickerShown = true }
 					}
 					Divider().padding(.leading, Spacing.s4)
@@ -424,7 +425,7 @@ struct ImportExportSettingsView: View {
 				SectionHeader("Export", subtitle: "A copy of this budget in another format.")
 				GroupedRows {
 					row("Actual", detail: "A .zip that Actual's Import can open.", action: "Export…", id: "settings.export.actual", target: "importExport.exportActual", enabled: model.canExport) {
-						Task { await ExportPanel.run(for: model) }
+						Task { await ExportPanel.saveActual(for: model) }
 					}
 					Divider().padding(.leading, Spacing.s4)
 					row("YNAB CSV", detail: "Plan and register files in YNAB's layout.", action: "Export…", id: "settings.export.ynab", target: "importExport.exportYnab", enabled: model.phase == .open) {

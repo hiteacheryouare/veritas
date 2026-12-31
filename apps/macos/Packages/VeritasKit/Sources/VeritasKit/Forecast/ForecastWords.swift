@@ -109,6 +109,87 @@ public struct ForecastWords: Sendable {
 		DatePreferences.text(civil: text)
 	}
 
+	// MARK: The page
+
+	/// FC-4.3: a range drawn from the budget's lowest and highest months isn't a measure of past misses.
+	public static func explainer(_ method: ForecastBandMethod) -> String? {
+		switch method {
+		case .residuals: "The line is where your net worth heads if your income, bills and spending carry on as they have. One month ahead, 8 in 10 past forecasts of what your envelopes take in and spend would have landed inside the shaded band. Further out, we widen it by estimate."
+		case .noHistory: nil
+		case .range: "The line is where your net worth heads if your income, bills and spending carry on as they have. There aren't enough past months to check it against yet, so the shaded band is only a rough guide, taken from your lowest and highest months, and it widens the further out it goes."
+		}
+	}
+	/// FC-4.3: only a range measured from past misses is a likely one.
+	public static func rangeLabel(_ method: ForecastBandMethod) -> String { method == .residuals ? "Likely range" : "Rough range" }
+	public static let doubleCounts = "May be counted twice"
+	public static let envelopeCountedTwiceCaption = [
+		"Its typical month and a bill, paycheck or scheduled transaction in this envelope are both forecast, and may be the same money.",
+		"If the typical month is other money, there's nothing to change."
+	].joined(separator: " ")
+
+	public static func envelopeCountedTwiceSpoken(_ name: String) -> String {
+		"\(name) may be counted twice. \(envelopeCountedTwiceCaption)"
+	}
+
+	public static func countedTwice(_ twice: LoanCountedTwice) -> String {
+		"\(twice.loanName) and \(billName(twice))"
+	}
+
+	public static func countedTwiceCaption(_ twice: LoanCountedTwice) -> String {
+		let isScheduled = twice.filing == .scheduled
+		let both = "The forecast takes out both the payment in Loan Details and this \(isScheduled ? "scheduled transaction" : "bill")."
+		let cure = if twice.isSplit {
+			"If one of its lines is this loan's payment, open it and set that line to \(twice.loanName)."
+		} else if isScheduled {
+			"If it's this loan's payment, open it, choose Move money and pick \(twice.loanName) under To."
+		} else {
+			"If the bill is this loan's payment, open it and set Pay to \(twice.loanName)."
+		}
+		return "\(both) \(cure)"
+	}
+
+	public static func countedTwiceSpoken(_ twice: LoanCountedTwice) -> String {
+		"\(countedTwice(twice)) may be counted twice. \(countedTwiceCaption(twice))"
+	}
+
+	public static func openBillSpoken(_ twice: LoanCountedTwice) -> String {
+		"\(BillWords.open(twice.filing)), \(billName(twice))"
+	}
+
+	private static func billName(_ twice: LoanCountedTwice) -> String {
+		twice.billName.isEmpty ? BillWords.unnamed(twice.filing) : twice.billName
+	}
+
+	public static let noHistory = "No history yet"
+	public static let noHistoryMessage = "The forecast starts once you have one full month of transactions."
+	public static let addWhatIf = "New What-If"
+	public static let whatIfsExplainer = "A what-if tries out one change, like a raise or a big purchase, against your forecast without touching your budget."
+	public static let compare = "Compare"
+	public static let stopComparing = "Stop Comparing"
+	public static let editEvents = "Edit Events…"
+	public static let addEvent = "Add Event…"
+
+	public static func netWorth(in month: Month) -> String { "Net worth in \(ReportPeriod.monthYear(month))" }
+
+	public func lowest(_ month: ForecastMonth) -> String {
+		"Lowest in \(ReportPeriod.monthYear(month.month)), at \(format.currency(month.netWorth))."
+	}
+
+	public static func belowZero(_ month: ForecastMonth) -> String {
+		"Net worth heads below zero in \(ReportPeriod.monthYear(month.month))."
+	}
+
+	/// "+$1,200.00 to net worth by November 2027": what a what-if does, from the core.
+	public func effect(_ horizon: ForecastHorizon) -> String? {
+		horizon.netWorthDifference.map { "\(signed($0)) to net worth by \(ReportPeriod.monthYear(horizon.month))" }
+	}
+
+	public static func more(_ count: Int) -> String { "and \(count) more" }
+
+	public static func inThePast(_ count: Int) -> String {
+		count == 1 ? "1 event in the past, left out" : "\(count) events in the past, left out"
+	}
+
 	// MARK: Forecast lists
 
 	/// "Checking → Rent": the account, then the category or the other
@@ -116,7 +197,8 @@ public struct ForecastWords: Sendable {
 	public func route(_ flow: ForecastFlow, accounts: [ForecastAccount]) -> String {
 		let other = flow.categoryName ?? flow.counterpartAccountId.flatMap { id in accounts.first { $0.accountId == id }?.name }
 		guard let other else { return flow.accountName }
-		return flow.kind == .income ? "\(other) → \(flow.accountName)" : "\(flow.accountName) → \(other)"
+		let receives = flow.kind == .income || (flow.kind == .transfer && flow.amount > 0)
+		return receives ? "\(other) → \(flow.accountName)" : "\(flow.accountName) → \(other)"
 	}
 
 	/// DEBT-2.2 and DEBT-2.6: the payment covers less than its interest and
@@ -125,44 +207,31 @@ public struct ForecastWords: Sendable {
 		"\(item.loanName), \(Self.day(item.date)): the payment is \(format.currencyMagnitude(item.uncovered)) short of its interest and escrow, and the difference isn't recorded."
 	}
 
-	/// FC-4's method detail and FC-3's non-cash assumption, shown on request
-	/// beside the band label rather than as a caption.
-	/// With a valued account, VAL-7.2's line under the projection is the
-	/// non-cash note, so FC-3's own line is left out (`valuedAccounts`).
-	public static func method(_ band: ForecastBandMethod, valuedAccounts: Bool = false) -> [String] {
-		let range: [String] = switch band {
-		case .residuals: [
-			"We checked how far each past month's forecast missed, and the range runs from the 10th to the 90th percentile of those misses.",
-			"It widens the further out it looks, and faster than it would if each month's miss stood alone, because one month's miss tends to carry into the next."
-		]
-		case .range: [
-			"With fewer than 6 past forecasts to check, the range runs from your lowest month so far to your highest, each measured against your median month.",
-			"It widens the further out it looks, and faster than it would if each month's miss stood alone, because one month's miss tends to carry into the next."
-		]
-		case .noHistory: []
-		}
-		let covers: [String] = band == .noHistory ? [] : [
-			"Only your envelopes' typical months feed the range. Bills, income bills included, count at their expected amounts, and so do About and Between amounts.",
-			"Yearly costs like gifts or insurance can land outside it unless a yearly bill already covers them."
-		]
-		let nonCash = valuedAccounts ? [] : ["Revaluations, adjustments and starting balances count as zero."]
-		return range + covers + nonCash + ["It assumes no market returns or inflation unless a what-if adds them."]
+	/// The last lines of Details: what the band is, then what the forecast leaves out.
+	/// With a valued account, VAL-7.2's note says how value changes count, so they aren't named here.
+	public static func limits(_ band: ForecastBandMethod, valuedAccounts: Bool = false) -> [String] {
+		let estimate = "Past one month, the band is an estimate. Bills and paychecks count at their expected amounts, and a big cost with no bill can fall outside it."
+		let leftOut = valuedAccounts
+			? "Market returns and inflation are left out unless a what-if adds them."
+			: "Market returns, inflation and changes in what things are worth are left out unless a what-if adds them."
+		return band == .noHistory ? [leftOut] : [estimate, leftOut]
 	}
 
-	/// FC-3: the chart's past is the net worth report's, and that includes
-	/// what the projection leaves out.
-	public static let historyNote = "Past months are the Net worth report's month-end figures, revaluations and adjustments included."
-
-	/// "+$1,200" or "−$300": a what-if's difference from the baseline, as the
-	/// core sends it. Less than a whole unit reads "$0", with no sign.
+	/// "+$1,200.00" or "−$300.00": a what-if's difference from the baseline, as the
+	/// core sends it.
 	public func difference(_ amount: Int64) -> String {
-		let text = format.wholeCurrency(amount)
-		return amount > 0 && text != format.wholeCurrency(0) ? "+" + text : text
+		signed(amount)
 	}
 
-	/// "$30,100 to $33,900", the band at a horizon. `nil` with no history.
+	/// The range's two ends, for a summary too narrow for one line.
+	public func bandLines(_ horizon: ForecastHorizon) -> [String] {
+		guard let low = horizon.bandLow, let high = horizon.bandHigh else { return [] }
+		return [format.currency(low), "to \(format.currency(high))"]
+	}
+
+	/// "$30,100.00 to $33,900.00", the band at a horizon. `nil` with no history.
 	public func band(_ horizon: ForecastHorizon) -> String? {
 		guard let low = horizon.bandLow, let high = horizon.bandHigh else { return nil }
-		return "\(format.wholeCurrency(low)) to \(format.wholeCurrency(high))"
+		return "\(format.currency(low)) to \(format.currency(high))"
 	}
 }

@@ -29,11 +29,11 @@ struct ForecastWordsTests {
 	}
 
 	@Test func aWhatIfsDifferenceReadsWithItsSign() {
-		// v18, FC-3: the core's difference, signed; under a whole unit has no sign.
-		#expect(words.difference(120_000) == "+$1,200")
-		#expect(words.difference(-30_000) == "\u{2212}$300")
-		#expect(words.difference(0) == "$0")
-		#expect(words.difference(40) == "$0")
+		// v18, FC-3: the core's difference, signed; and nothing at all has no sign.
+		#expect(words.difference(120_000) == "+$1,200.00")
+		#expect(words.difference(-30_000) == "\u{2212}$300.00")
+		#expect(words.difference(0) == "$0.00")
+		#expect(words.difference(40) == "+$0.40")
 	}
 
 	@Test func eachKindReadsAsOneLine() {
@@ -69,18 +69,19 @@ struct ForecastWordsTests {
 
 	@Test func aFlowReadsFromItsAccountAndIncomeReadsTheOtherWay() {
 		let accounts = [ForecastAccount(accountId: "loan", name: "Car loan", offBudget: true, balance: 0)]
-		func flow(_ kind: ForecastFlowKind, category: String?, counterpart: String? = nil) -> ForecastFlow {
-			ForecastFlow(date: "2026-12-01", dueNow: false, accountId: "checking", accountName: "Checking", amount: 0, kind: kind, counterpartAccountId: counterpart, categoryId: nil, categoryName: category, billId: nil, name: "", certainty: .known)
+		func flow(_ kind: ForecastFlowKind, category: String?, counterpart: String? = nil, amount: Int64 = 0) -> ForecastFlow {
+			ForecastFlow(date: "2026-12-01", dueNow: false, accountId: "checking", accountName: "Checking", amount: amount, kind: kind, counterpartAccountId: counterpart, categoryId: nil, categoryName: category, billId: nil, name: "", certainty: .known)
 		}
 		#expect(words.route(flow(.expense, category: "Rent"), accounts: accounts) == "Checking → Rent")
 		#expect(words.route(flow(.income, category: "Salary"), accounts: accounts) == "Salary → Checking")
 		#expect(words.route(flow(.transfer, category: nil, counterpart: "loan"), accounts: accounts) == "Checking → Car loan")
+		#expect(words.route(flow(.transfer, category: nil, counterpart: "loan", amount: 5_000), accounts: accounts) == "Car loan → Checking")
 		#expect(words.route(flow(.transfer, category: nil), accounts: accounts) == "Checking")
 	}
 
-	@Test func theBandIsWholeUnitsAndAbsentWithNoHistory() {
+	@Test func theBandIsTheCoresToTheCentAndAbsentWithNoHistory() {
 		let banded = ForecastHorizon(months: 3, month: Month(year: 2027, month: 2), netWorth: 3_000_000, bandLow: 2_909_049, bandHigh: 3_048_000, accounts: [])
-		#expect(words.band(banded) == "$29,090 to $30,480")
+		#expect(words.band(banded) == "$29,090.49 to $30,480.00")
 		let none = ForecastHorizon(months: 3, month: Month(year: 2027, month: 2), netWorth: 3_000_000, bandLow: nil, bandHigh: nil, accounts: [])
 		#expect(words.band(none) == nil)
 	}
@@ -90,20 +91,37 @@ struct ForecastWordsTests {
 		#expect(words.shortfall(item) == "Mortgage, January 1, 2027: the payment is $20.00 short of its interest and escrow, and the difference isn't recorded.")
 	}
 
-	@Test func theMethodNotesFollowTheBandMethod() {
-		let residuals = ForecastWords.method(.residuals)
-		#expect(residuals.first?.contains("10th to the 90th percentile") == true)
-		#expect(ForecastWords.method(.range).first?.hasPrefix("With fewer than 6 past forecasts") == true)
-		#expect(ForecastWords.method(.range).first?.contains("from your lowest month so far to your highest, each measured against your median month") == true, "FC-4.3")
-		let assumptions = [
-			"Revaluations, adjustments and starting balances count as zero.",
-			"It assumes no market returns or inflation unless a what-if adds them."
-		]
-		#expect(ForecastWords.method(.noHistory) == assumptions, "no range, so nothing about one")
-		for band in [ForecastBandMethod.residuals, .range] {
-			#expect(ForecastWords.method(band).contains { $0.hasPrefix("Only your envelopes' typical months feed the range") })
-			#expect(Array(ForecastWords.method(band).suffix(2)) == assumptions)
+	@Test func aLoanCountedTwiceNamesItsBillAndWhatToChoose() {
+		let named = LoanCountedTwice(loanAccountId: "car", loanName: "Car Loan", billId: "auto", billName: "Westfield Auto", filing: .bill, isSplit: false)
+		let caption = "The forecast takes out both the payment in Loan Details and this bill. If the bill is this loan's payment, open it and set Pay to Car Loan."
+		#expect(ForecastWords.countedTwice(named) == "Car Loan and Westfield Auto")
+		#expect(ForecastWords.countedTwiceCaption(named) == caption)
+		#expect(ForecastWords.countedTwiceSpoken(named) == "Car Loan and Westfield Auto may be counted twice. \(caption)")
+		#expect(ForecastWords.openBillSpoken(named) == "Open Bill, Westfield Auto")
+		let unnamed = LoanCountedTwice(loanAccountId: "car", loanName: "Car Loan", billId: "auto", billName: "", filing: .bill, isSplit: false)
+		#expect(ForecastWords.countedTwice(unnamed) == "Car Loan and Unnamed bill")
+		let scheduled = LoanCountedTwice(loanAccountId: "car", loanName: "Car Loan", billId: "auto", billName: "Auto", filing: .scheduled, isSplit: false)
+		#expect(ForecastWords.countedTwiceCaption(scheduled) == "The forecast takes out both the payment in Loan Details and this scheduled transaction. If it's this loan's payment, open it, choose Move money and pick Car Loan under To.")
+		#expect(ForecastWords.openBillSpoken(scheduled) == "Open Scheduled Transaction, Auto")
+		for (filing, name) in [(BillFiling.bill, "bill"), (.scheduled, "scheduled transaction")] {
+			let split = LoanCountedTwice(loanAccountId: "car", loanName: "Car Loan", billId: "auto", billName: "Auto", filing: filing, isSplit: true)
+			#expect(ForecastWords.countedTwiceCaption(split) == "The forecast takes out both the payment in Loan Details and this \(name). If one of its lines is this loan's payment, open it and set that line to Car Loan.")
 		}
+	}
+
+	@Test func detailsEndsWithWhatTheBandIsAndWhatIsLeftOut() {
+		let estimate = "Past one month, the band is an estimate. Bills and paychecks count at their expected amounts, and a big cost with no bill can fall outside it."
+		let leftOut = "Market returns, inflation and changes in what things are worth are left out unless a what-if adds them."
+		for band in [ForecastBandMethod.residuals, .range] {
+			#expect(ForecastWords.limits(band) == [estimate, leftOut])
+			#expect(ForecastWords.limits(band, valuedAccounts: true) == [estimate, "Market returns and inflation are left out unless a what-if adds them."], "a valued account has its own note on value changes")
+		}
+		#expect(ForecastWords.limits(.noHistory) == [leftOut], "no band, so nothing about one")
+	}
+
+	@Test func onlyARangeMeasuredFromPastMissesIsCalledLikely() {
+		#expect(ForecastWords.rangeLabel(.residuals) == "Likely range")
+		#expect(ForecastWords.rangeLabel(.range) == "Rough range", "FC-4.3")
 	}
 
 	@Test func aPercentShowsInTheBudgetsDecimalSeparator() {

@@ -4,14 +4,24 @@ import VeritasCore
 import VeritasDesign
 import VeritasKit
 
-/// Where the income went (R-REP-6, ST-8, design/mockups/sankey.html). Each
+/// Money flow (R-REP-6, ST-8, design/mockups/sankey.html). Each
 /// node opens its transactions; Shortfall explains itself instead.
 struct SankeyScreen: View {
 	@Bindable var workspace: WorkspaceModel
 	@State private var model: SankeyModel
 	@State private var drilldown: DrilldownModel?
 	@State private var isChoosingRange = false
+	@State private var pageHeight: CGFloat = 0
 	@FocusState private var hasKeyFocus: Bool
+
+	private var isEmpty: Bool { model.report?.nodes.isEmpty == true }
+
+	/// As tall as the window leaves under the summary, and never shorter than it can be read.
+	private var canvasHeight: CGFloat { max(pageHeight - 200, 420) }
+
+	private func figure(_ line: NetProfitLine, _ section: ReportSection) -> SummaryFigure {
+		SummaryFigure(id: "sankey.\(line)", label: ReportWords.line(line), value: .figure(model.format.amount(section.total)))
+	}
 
 	init(workspace: WorkspaceModel, model: SankeyModel? = nil) {
 		self.workspace = workspace
@@ -19,32 +29,29 @@ struct SankeyScreen: View {
 	}
 
 	var body: some View {
-		ScrollView {
-			VStack(alignment: .leading, spacing: Spacing.s3) {
-				if let report = model.report, !report.nodes.isEmpty {
-					SankeyCanvas(report: report, format: model.format) { node in
-						drilldown = model.drilldown(node)
-					}
-					.frame(height: 600)
-					.padding(.vertical, Spacing.s2)
-					.padding(.horizontal, Spacing.s4)
-					.cardSurface()
-				}
+		PageScaffold(explainer: ReportCardWords.sankeyExplainer) {
+			if let figures = model.figures, !isEmpty {
+				PageSummary(Screen.sankey.title, .even([
+					figure(.income, figures.income), figure(.expenses, figures.expenses),
+					figure(.debtPaydown, figures.debtPaydown), figure(.savings, figures.savings)
+				]))
 			}
-			.padding(.top, Spacing.s2)
-			.padding(.horizontal, Spacing.s5)
-			.padding(.bottom, Spacing.s6)
+		} sections: {
+			if let report = model.report, !isEmpty {
+				SankeyCanvas(report: report, format: model.format) { node in
+					drilldown = model.drilldown(node)
+				}
+				.frame(height: canvasHeight)
+				.padding(.vertical, Spacing.s2)
+				.padding(.horizontal, Spacing.s4)
+				.cardSurface()
+			}
 		}
+		.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { pageHeight = $0 }
 		.overlay {
-			if let report = model.report {
-				if report.nodes.isEmpty {
-					ScreenState(kind: .empty(title: "No income or spending in \(model.title)"))
-				}
-			} else {
-				ScreenState(kind: .loading)
-			}
+			if isEmpty { ScreenState(kind: .empty(title: "No income or spending in \(model.title)")) }
 		}
-		.background(.surfaceWindow)
+		.loads(model.report == nil, failure: model.failure, in: workspace) { await model.load() }
 		.focusable()
 		.focusEffectDisabled()
 		.focused($hasKeyFocus)
@@ -77,7 +84,9 @@ struct SankeyScreen: View {
 					}
 				}
 			}
-			ToolbarItem(placement: .primaryAction) { ReportPinButton(workspace: workspace, report: .sankey) }
+			ToolbarItem(placement: .primaryAction) {
+				MoreMenu(identifier: "report.more") { PinMenuButton(model: workspace, pin: .report(.sankey)) }
+			}
 		}
 		.takeover(item: $drilldown, size: .large) { DrilldownSheet(model: $0) }
 		.task(id: workspace.changeCount) { await model.load() }
@@ -106,10 +115,18 @@ struct SankeyCanvas: View {
 	@State private var hovered: SankeyTarget?
 	@State private var pointer: CGPoint = .zero
 	@State private var explaining: Int?
-	@FocusState private var focused: Int?
+	@FocusState private var focused: SankeyTarget?
+	/// A ribbon of the focused node, chosen with the arrow keys.
+	@State private var along: (node: Int, flow: Int)?
 
-	/// The pointer wins; without it, the node with keyboard focus is lit.
-	private var shown: SankeyTarget? { hovered ?? focused.map(SankeyTarget.node) }
+	/// The ribbon the arrow keys chose from the focused node, if any.
+	private var chosen: SankeyTarget? {
+		guard let along, focused == .node(along.node) else { return nil }
+		return .flow(along.flow)
+	}
+
+	/// The pointer wins once it moves; an arrow key hands the light back to the ribbon it chose.
+	private var shown: SankeyTarget? { hovered ?? chosen ?? focused }
 
 	var body: some View {
 		GeometryReader { proxy in
@@ -137,7 +154,7 @@ struct SankeyCanvas: View {
 					label(report.nodes[placed.node], placed)
 				}
 				ForEach(layout.nodes, id: \.index) { placed in
-					nodeElement(report.nodes[placed.index], placed)
+					nodeElement(report.nodes[placed.index], placed, layout: layout)
 				}
 				ForEach(layout.ribbons, id: \.flow) { ribbon in
 					flowElement(ribbon)
@@ -158,6 +175,11 @@ struct SankeyCanvas: View {
 				}
 			}
 			.contentShape(.rect)
+			.onChange(of: focused) { along = nil }
+			.onChange(of: report) {
+				along = nil
+				hovered = nil
+			}
 			.onContinuousHover { phase in
 				switch phase {
 				case .active(let location):
@@ -172,7 +194,7 @@ struct SankeyCanvas: View {
 			}
 		}
 		.accessibilityElement(children: .contain)
-		.accessibilityLabel("Where the income went")
+		.accessibilityLabel("Where the money that came in ended up")
 		.accessibilityIdentifier("sankey.canvas")
 	}
 
@@ -185,45 +207,122 @@ struct SankeyCanvas: View {
 		}
 	}
 
-	private func focusAnchor(_ layout: SankeyLayout) -> CGPoint {
-		guard let focused, let node = layout.nodes.first(where: { $0.index == focused }) else { return .zero }
-		return CGPoint(x: node.rect.midX, y: node.rect.minY)
+	private static func answersAPress(_ node: SankeyNode) -> Bool {
+		node.key.kind == .shortfall || ReportWords.drillAction(for: node) != nil
 	}
 
-	/// The node's button: Tab reaches it with keyboard navigation on, and
-	/// Space or a click opens it. Hover stays with the canvas underneath.
-	private func nodeElement(_ node: SankeyNode, _ placed: SankeyLayout.Node) -> some View {
+	private func focusAnchor(_ layout: SankeyLayout) -> CGPoint {
+		switch chosen ?? focused {
+		case .node(let index):
+			guard let node = layout.nodes.first(where: { $0.index == index }) else { return .zero }
+			return CGPoint(x: node.rect.midX, y: node.rect.minY)
+		case .flow(let index):
+			guard let ribbon = layout.ribbons.first(where: { $0.flow == index }) else { return .zero }
+			return Self.middle(of: ribbon)
+		case nil:
+			return .zero
+		}
+	}
+
+	/// The node's button: Tab reaches it with keyboard navigation on, the arrow
+	/// keys walk its ribbons, and Space or a click opens what is lit. Hover stays
+	/// with the canvas underneath.
+	private func nodeElement(_ node: SankeyNode, _ placed: SankeyLayout.Node, layout: SankeyLayout) -> some View {
 		let height = max(placed.rect.height, 12)
 		return Button {
-			activate(.node(placed.index))
+			activate(chosen ?? .node(placed.index))
 		} label: {
 			Color.clear
 				.frame(width: placed.rect.width + 10, height: height)
 				.contentShape(.rect)
 		}
 		.buttonStyle(.plain)
-		.focused($focused, equals: placed.index)
+		.focused($focused, equals: .node(placed.index))
+		.pageKeyPress(keys: [.leftArrow, .rightArrow, .upArrow, .downArrow]) { press in
+			guard press.modifiers.isDisjoint(with: BudgetKeys.chordKeys),
+				let flow = Self.ribbon(after: chosen, from: placed.index, key: press.key, in: layout.ribbons.map(Step.init)) else { return .ignored }
+			along = (placed.index, flow)
+			hovered = nil
+			SelectionSpeech.say(layout.ribbons.first { $0.flow == flow }.map(spoken))
+			return .handled
+		}
+		.pageKeyPress(.escape) {
+			guard chosen != nil else { return .ignored }
+			along = nil
+			return .handled
+		}
 		.position(x: placed.rect.midX, y: placed.rect.midY)
-		.help(ReportWords.drillAction(for: node) ?? ReportWords.shortfallCaption)
+		.help(ReportWords.hint(for: node))
 		.accessibilityLabel("\(ReportWords.node(node)), \(format.amount(node.value))")
-		.accessibilityHint(ReportWords.drillAction(for: node) ?? ReportWords.shortfallCaption)
+		.accessibilityHint(ReportWords.hint(for: node))
+		.accessibilityRemoveTraits(Self.answersAPress(node) ? [] : .isButton)
 		.accessibilityIdentifier("sankey.node.\(Self.identifier(node.key))")
 	}
 
-	/// A handle in the middle of a ribbon, where its two curves are furthest from the nodes.
+	private static func middle(of ribbon: SankeyLayout.Ribbon) -> CGPoint {
+		CGPoint(x: (ribbon.sourceX + ribbon.targetX) / 2, y: (ribbon.source.lowerBound + ribbon.source.upperBound + ribbon.target.lowerBound + ribbon.target.upperBound) / 4)
+	}
+
+	/// The ribbon a key moves to from a node: Right walks the ribbons leaving it,
+	/// Left the ribbons coming in, and Up and Down move along the side already chosen.
+	static func ribbon(after chosen: SankeyTarget?, from node: Int, key: KeyEquivalent, in ribbons: [Step]) -> Int? {
+		let leaving = ribbons.filter { $0.from == node }.sorted { $0.leaves < $1.leaves }.map(\.flow)
+		let coming = ribbons.filter { $0.to == node }.sorted { $0.arrives < $1.arrives }.map(\.flow)
+		let current: Int? = if case .flow(let flow) = chosen { flow } else { nil }
+		let side = current.map { coming.contains($0) } == true ? coming : leaving
+		func step(_ list: [Int], by offset: Int) -> Int? {
+			guard let current, let index = list.firstIndex(of: current) else { return list.first }
+			return list[min(max(index + offset, 0), list.count - 1)]
+		}
+		switch key {
+		case .rightArrow: return leaving.contains(current ?? -1) ? step(leaving, by: 1) : leaving.first
+		case .leftArrow: return coming.contains(current ?? -1) ? step(coming, by: 1) : coming.first
+		case .downArrow: return step(side.isEmpty ? coming : side, by: 1)
+		case .upArrow: return step(side.isEmpty ? coming : side, by: -1)
+		default: return nil
+		}
+	}
+
+	/// Where a ribbon leaves and arrives, top to bottom, for the arrow keys.
+	struct Step {
+		let flow: Int
+		let from: Int
+		let to: Int
+		let leaves: CGFloat
+		let arrives: CGFloat
+
+		init(flow: Int, from: Int, to: Int, leaves: CGFloat, arrives: CGFloat) {
+			(self.flow, self.from, self.to, self.leaves, self.arrives) = (flow, from, to, leaves, arrives)
+		}
+
+		init(_ ribbon: SankeyLayout.Ribbon) {
+			self.init(flow: ribbon.flow, from: ribbon.from, to: ribbon.to, leaves: ribbon.source.lowerBound, arrives: ribbon.target.lowerBound)
+		}
+	}
+
+	private func spoken(_ ribbon: SankeyLayout.Ribbon) -> String {
+		"\(ReportWords.node(report.nodes[ribbon.from])) → \(ReportWords.node(report.nodes[ribbon.to])), \(format.amount(report.flows[ribbon.flow].value))"
+	}
+
+	/// A handle in the middle of a ribbon, where its two curves are furthest from the nodes,
+	/// for VoiceOver. The keyboard reaches ribbons with the arrows from a node, so Tab skips it.
 	private func flowElement(_ ribbon: SankeyLayout.Ribbon) -> some View {
 		let thickness = max(ribbon.source.upperBound - ribbon.source.lowerBound, 4)
-		let middle = CGPoint(x: (ribbon.sourceX + ribbon.targetX) / 2, y: (ribbon.source.lowerBound + ribbon.source.upperBound + ribbon.target.lowerBound + ribbon.target.upperBound) / 4)
 		let from = report.nodes[ribbon.from], to = report.nodes[ribbon.to]
-		return Color.clear
-			.frame(width: 12, height: thickness)
-			.position(middle)
-			.allowsHitTesting(false)
-			.accessibilityElement()
-			.accessibilityAddTraits(.isButton)
-			.accessibilityLabel("\(ReportWords.node(from)) → \(ReportWords.node(to)), \(format.amount(report.flows[ribbon.flow].value))")
-			.accessibilityAction { activate(.flow(ribbon.flow)) }
-			.accessibilityIdentifier("sankey.flow.\(Self.identifier(from.key)).\(Self.identifier(to.key))")
+		let opens = report.drillNode(.flow(ribbon.flow))
+		return Button {
+			activate(.flow(ribbon.flow))
+		} label: {
+			Color.clear.frame(width: 12, height: thickness)
+		}
+		.buttonStyle(.plain)
+		.focusable(false)
+		.position(Self.middle(of: ribbon))
+		.allowsHitTesting(false)
+		.accessibilityLabel(spoken(ribbon))
+		.accessibilityHint(opens.map(ReportWords.hint(for:)) ?? "")
+		.accessibilityRemoveTraits(opens.map(Self.answersAPress) == true ? [] : .isButton)
+		.accessibilityIdentifier("sankey.flow.\(Self.identifier(from.key)).\(Self.identifier(to.key))")
 	}
 
 	private func explanation(_ node: SankeyNode) -> some View {
@@ -243,7 +342,7 @@ struct SankeyCanvas: View {
 			if placed.side == .above {
 				VStack(spacing: 0) {
 					Text(name).font(.text(.body, weight: .semibold)).lineLimit(1).truncationMode(.tail)
-					Text(value).font(.figures(.caption)).foregroundStyle(.textSecondary).lineLimit(1)
+					Text(value).font(.figures(.caption)).foregroundStyle(.textSecondary).fixedSize()
 				}
 			} else if single {
 				HStack(spacing: Spacing.s2) {
@@ -253,7 +352,7 @@ struct SankeyCanvas: View {
 			} else {
 				VStack(alignment: leading ? .trailing : .leading, spacing: 0) {
 					Text(name).font(.text(.body, weight: .medium)).lineLimit(1).truncationMode(.tail)
-					Text(value).font(.figures(.caption)).foregroundStyle(.textSecondary).lineLimit(1)
+					Text(value).font(.figures(.caption)).foregroundStyle(.textSecondary).fixedSize()
 				}
 			}
 		}
@@ -264,7 +363,7 @@ struct SankeyCanvas: View {
 	}
 
 	/// Spending groups take the chart series in order, and each category its
-	/// group's. Income and its sources are the secondary blue and debt paydown is brown,
+	/// group's. Total and its sources are the secondary blue and debt paydown is brown,
 	/// so the groups skip sky and copper; savings keeps the good color.
 	static let groupTokens: [ColorToken] = ChartPalette.series.filter { ![ColorToken.chartSeries2, .chartSeries3].contains($0) }
 
@@ -299,9 +398,10 @@ enum SankeyLabelFonts {
 	static let measure: SankeyLabelMeasure = { text, font in
 		let face: NSFont = switch font {
 		case .name: .systemFont(ofSize: 13, weight: .medium)
+		case .nameStrong: .systemFont(ofSize: 13, weight: .semibold)
 		case .nameSmall: .systemFont(ofSize: 11, weight: .medium)
 		case .amount:
-			NSFont.systemFont(ofSize: 11, weight: .medium).fontDescriptor.withDesign(.rounded).flatMap { NSFont(descriptor: $0, size: 11) } ?? .systemFont(ofSize: 11, weight: .medium)
+			NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .medium).fontDescriptor.withDesign(.rounded).flatMap { NSFont(descriptor: $0, size: 11) } ?? .monospacedDigitSystemFont(ofSize: 11, weight: .medium)
 		}
 		return ceil((text as NSString).size(withAttributes: [.font: face]).width) + 2
 	}

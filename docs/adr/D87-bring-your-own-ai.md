@@ -1,6 +1,6 @@
 # D87. Bring your own AI
 
-- **Status:** accepted by Ryan, 2026-12-05 (answers at the end). Narrows D11 and R-AI-1 (see Decision 5).
+- **Status:** accepted by Ryan, 2026-12-05 (answers at the end). Narrows D11 and R-AI-1 (see Decision 5). D93 (2026-12-25) removed the built-in assistant this record keeps mentioning as Mo Nee.
 - **Date:** 2026-12-05
 - **Depends on:** D85 for the proposal inbox and the read model, both native tables. D86 for the shared JSON conventions (`veritas.export/1` types, amounts as decimal strings, ids as UUIDs).
 
@@ -69,12 +69,12 @@ Facts checked 2026-12-05:
 
 - **Ops in version 1:** `budget.set`, `budget.move`, `goal.create`, `goal.update`, `rule.create` (limited to conditions and actions the sentence editor supports, R-RULE-2), `transaction.categorize`. Each maps to an existing session command.
 - **Amounts** are decimal strings, parsed to cents by the D86 amount parser. Floats are refused.
-- **References** carry an id and a name. The id wins. A missing id falls back to AI-3.6's name matching; an ambiguous or missing match leaves the change unresolved until the user picks.
+- **References** carry an id and a name. The id wins. A missing id falls back to CLS-13.1's name matching; an ambiguous or missing match leaves the change unresolved until the user picks.
 - **`expect`** records what the AI saw. At review and again at apply, a mismatch marks the change "changed since the AI looked" and needs a second click.
-- **Versioning.** `version` is a major number. A newer major is refused with "made for a newer Veritas". New ops are added within a major; an op this build doesn't know is shown as unsupported and can't be approved. Unknown fields are refused (`deny_unknown_fields`), so a typo can't silently drop a field.
+- **Versioning.** `version` is a major number. A newer major is refused with "written for a newer version of Veritas". New ops are added within a major; an op this build doesn't know is shown as unsupported and can't be approved. Unknown fields are refused (`deny_unknown_fields`), so a typo can't silently drop a field.
 - **Limits.** 256 KB per proposal, 100 changes, 20 pending proposals from the MCP server at once.
 - **Published artifacts:** `docs/schemas/proposal-1.schema.json` (hand-written; a test checks it against the Rust types and every fixture), `docs/ai/veritas-proposal.md` (the prompt, as plain text) and the same text as an agent skill file. The app's "Copy instructions" button copies the prompt. The prompt tells the AI to use only ids from the snapshot, never invent categories, write amounts as strings, give one reason per change, and put the JSON in one fenced block.
-- **Import.** Paste text or open a file. The core finds the fenced JSON block, parses and validates it, and resolves references. The **inbox** (a native table, D85) lists each change as a before-and-after card with its effect on To Budget. The user approves or rejects each one; there is no "approve all". Each approved change runs as its own action through the normal command path: same validation as a click, one undo step each (R-REL-5). A `BulkEdit` snapshot is taken before the first apply from a proposal.
+- **Import.** Paste text or open a file. The core finds the fenced JSON block, parses and validates it, and resolves references. The **inbox** (a native table, D85) lists each change as a before-and-after card with its effect on To Budget. The user approves or rejects each one; there is no "approve all". (Amended by D96: clean budget changes for one month share a card, and one button approves the checked ones as one undo step.) Each approved change runs as its own action through the normal command path: same validation as a click, one undo step each (R-REL-5). A `BulkEdit` snapshot is taken before the first apply from a proposal.
 
 ### 3. The local MCP server (c)
 
@@ -100,9 +100,9 @@ Facts checked 2026-12-05:
 | Another local process writes to the inbox | Malware drops a proposal file | Only group members (or unsandboxed same-user processes, which can already read everything) can write there, and every change still needs approval |
 | Tool annotations misread by a client | A client trusts `readOnlyHint` | The spec says clients must not rely on them. Our guarantee is structural: no tool applies anything |
 
-### 5. What Mo Nee keeps doing
+### 5. The built-in assistant
 
-Mo Nee is unchanged: on-device (Foundation Models), off by default, read-only, answering under `docs/finance/assistant.md`, narrating Wrapped, explaining forecasts. It doesn't use the bridge and doesn't file proposals. D11's "on-device only" stays true for anything that runs inside Veritas; Veritas itself still makes no network calls. R-AI-1's "nothing leaves the device" becomes "nothing leaves the device unless you export it or connect an AI app" (Ryan, 2026-12-05; PLAN §4.7 updated). Mo Nee does not file proposals; that is revisited after the inbox ships.
+Removed by [D93](decisions.md) (2026-12-25). Mo Nee, its Foundation Models plug-in and its panel are gone, so the bridge and the snapshot are the only AI features. Veritas itself still makes no network calls, and nothing leaves the Mac unless you export it or connect an AI app.
 
 ### The shared folder (amended 2026-12-21)
 
@@ -145,8 +145,8 @@ One thing changed in kind. macOS 15 and later prompted before another app opened
 
 1. **Redaction defaults:** notes hidden, payees shown, exact amounts, for both the snapshot and the bridge.
 2. **Team ID:** the macOS group-container prompt in dev builds is acceptable until a team is picked (D55).
-3. **Approval:** per change only. No "approve all".
+3. **Approval:** per change only. No "approve all". Amended by D96 for a group of clean budget changes.
 4. **Protocol code:** `rmcp`, in the helper binary only.
-5. **Mo Nee proposals:** not now. Revisit after the inbox ships.
+5. **Mo Nee proposals:** not now. Moot since D93 removed Mo Nee.
 6. **R-AI-1:** "nothing leaves the device unless you export it or connect an AI app".
 7. **Setup:** a config snippet only. No `.mcpb` bundle until signing is settled.

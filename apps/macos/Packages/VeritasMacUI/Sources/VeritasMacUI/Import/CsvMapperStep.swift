@@ -98,8 +98,7 @@ struct CsvMapperStep: View {
 							Divider()
 							ForEach(model.roles, id: \.self) { Text(CsvWords.title($0)).tag(Optional($0)) }
 						}
-						.labelsHidden()
-						.frame(width: 190)
+						.formPicker()
 						.accessibilityIdentifier("csv.role.\(index)")
 					}
 					.padding(.horizontal, Spacing.s4)

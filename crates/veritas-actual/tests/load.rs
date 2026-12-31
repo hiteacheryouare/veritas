@@ -213,7 +213,7 @@ fn adopting_adds_the_veritas_tables_and_leaves_migrations_alone() {
 			&raw,
 			"SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name LIKE 'veritas\\_%' ESCAPE '\\'"
 		),
-		18
+		31
 	);
 	assert_eq!(
 		count(
@@ -271,7 +271,7 @@ fn veritas_metadata_loads_when_present() {
 		"INSERT INTO veritas_category_meta VALUES ('{category}', 'savings', 'hsa', 20270115);
 		 INSERT INTO veritas_account_meta VALUES ('{account}', 'liability', 649, 31250, 15, 'Credit union', 'mortgage', NULL);
 		 INSERT INTO veritas_category_meta VALUES ('kindless', NULL, NULL, NULL);
-		 INSERT INTO veritas_tax_tag VALUES ('medical', 'medical'), ('gift', 'none');
+		 INSERT INTO veritas_tax_tag (tag, bucket) VALUES ('medical', 'medical'), ('gift', 'none');
 		 INSERT INTO veritas_transaction_meta VALUES ('t-adjust', 1, 'a rule ran a template'), ('t-plain', 0, NULL);
 		 INSERT INTO veritas_goal (id, category_id, target_cents, target_date, status, reached_month, created_at)
 		   VALUES ('g1', '{category}', 500000, 20271201, 'reached', '2027-06', 0);"

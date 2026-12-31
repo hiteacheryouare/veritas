@@ -9,6 +9,7 @@ import VeritasKit
 /// the narrow one, into target/screenshots/onboarding for design review (§5.3).
 /// Offscreen, so it needs no UI automation permission.
 @MainActor
+@Suite(.processGlobals)
 struct OnboardingScreenshotTests {
 	static let output = URL(filePath: #filePath)
 		.deletingLastPathComponent()
@@ -45,12 +46,25 @@ struct OnboardingScreenshotTests {
 
 	@Test func hello() async throws { try await shot(.hello, named: "1-hello") }
 	@Test func source() async throws { try await shot(.source, named: "2-source") }
+	@Test func sourceWithAnImport() async throws { try await shot(.source, named: "2-source-actual") { $0.choose(source: .actual) } }
 	@Test func experience() async throws { try await shot(.experience, named: "3-experience") }
-	@Test func lesson() async throws { try await shot(.lesson, named: "4-lesson") }
 
-	@Test func lessonDone() async throws {
-		try await shot(.lesson, named: "5-lesson-done") { flow in
-			for envelope in flow.lesson.envelopes { flow.lesson.place(into: envelope.id) }
+	/// The story with a choice made at each step, then its first step before one.
+	@Test func lesson() async throws {
+		let sizes = [CGSize(width: 1440, height: 900), CGSize(width: 1280, height: 800), CGSize(width: 1000, height: 640), CGSize(width: 927, height: 560)]
+		let picks: [BudgetLesson.Choice] = [.untilPayday, .billLeft, .groceriesFromFun, .nextRent, .repairLeft, .keepLeftovers]
+		let flow = try await flow(at: .lesson)
+		await flow.lesson.begin()
+		func shoot(_ name: String) throws {
+			for size in sizes {
+				try render(OnboardingView(flow: flow, chooseZip: {}).frame(width: size.width, height: size.height), named: "\(name)-\(Int(size.width))")
+			}
+		}
+		try shoot("4-lesson-0-start")
+		for (index, pick) in picks.enumerated() {
+			await flow.lesson.pick(pick)
+			try shoot("4-lesson-\(index + 1)-\(pick.rawValue)")
+			await flow.lesson.next()
 		}
 	}
 
@@ -101,6 +115,74 @@ struct OnboardingScreenshotTests {
 	@Test func assign() async throws { try await shot(.assign, named: "13-assign") }
 	@Test func importFile() async throws { try await shot(.importFile, named: "14-import", source: .actual) }
 	@Test func ynab() async throws { try await shot(.importFile, named: "15-import-ynab", source: .ynab) }
+
+	private static let long = "The Winterbourne-Okonkwo family household budget and shared savings"
+	private static let windows = [CGSize(width: 1280, height: 800), CGSize(width: 927, height: 560)]
+
+	private func importing(_ source: OnboardingFlow.Source, _ library: any BudgetLibrary) async throws -> OnboardingFlow {
+		let workspace = WorkspaceModel(library: library, localSettings: InMemoryBudgetSettings(), format: MoneyFormat())
+		workspace.startNewBudgetAtHello()
+		let flow = try #require(workspace.onboarding)
+		flow.choose(source: source)
+		while flow.step != .importFile { await flow.advance() }
+		return flow
+	}
+
+	private func shoot(_ flow: OnboardingFlow, named name: String) throws {
+		for size in Self.windows {
+			try render(OnboardingView(flow: flow, chooseZip: {}).frame(width: size.width, height: size.height), named: "\(name)-\(Int(size.width))")
+		}
+	}
+
+	@Test func importThatCantBeRead() async throws {
+		let flow = try await importing(.actual, StubLibrary(readOnly: nil, importError: .NotAnActualBudget(message: "In Actual, choose Settings › Export data, then import the zip it saves here.")))
+		await flow.importActualZip(StubLaunch.zip)
+		try shoot(flow, named: "16-import-problem")
+	}
+
+	@Test func save() async throws {
+		let flow = try await importing(.actual, StubLibrary(readOnly: nil, importError: nil))
+		await flow.importActualZip(StubLaunch.zip)
+		flow.arrived()
+		try shoot(flow, named: "17-save-actual")
+		try shoot(try await self.flow(at: .save), named: "17-save-new")
+	}
+
+	@Test func saveThatFailed() async throws {
+		let words = "We couldn't save \(Self.long) there. If the drive is full, free up some space, or choose another place."
+		let errors: [(String, any Error)] = [("long", DocumentError.io(words)), ("storage", FfiError.Storage(message: "disk I/O error")), ("bug", FfiError.Internal(message: "a stand-in"))]
+		for (name, error) in errors {
+			let flow = try await importing(.actual, UnsavableLibrary(name: name == "long" ? Self.long : "Household", error: error))
+			await flow.importActualZip(StubLaunch.zip)
+			await flow.advance()
+			try #require(flow.saveFailure != nil)
+			try shoot(flow, named: "18-save-problem-\(name)")
+		}
+	}
+
+	private struct UnsavableLibrary: BudgetLibrary {
+		let name: String
+		let error: any Error
+		private var stub: StubLibrary { StubLibrary(readOnly: nil, importError: nil) }
+
+		private final class Draft: BudgetDraft {
+			let session: any BudgetSession
+			let error: any Error
+			init(_ session: any BudgetSession, _ error: any Error) { (self.session, self.error) = (session, error) }
+			func save(to document: URL) async throws -> any BudgetSession { throw error }
+			func discard() async {}
+		}
+
+		func open(document: URL) async throws -> any BudgetSession { try await stub.open(document: document) }
+		func readActualZip(_ zip: URL) async throws -> any BudgetDraft {
+			let session = StubSession(readOnly: nil)
+			_ = session.rename(to: name)
+			return Draft(session, error)
+		}
+		func createBudget(_ budget: NewBudget, saveAs document: URL) async throws -> any BudgetSession { try await stub.createBudget(budget, saveAs: document) }
+		func currencies() async throws -> [CurrencyOption] { try await stub.currencies() }
+		func evaluateAmount(_ text: String, style: NumberStyle) async throws -> Int64 { try await stub.evaluateAmount(text, style: style) }
+	}
 
 	private func render(_ view: some View, named name: String) throws {
 		try FileManager.default.createDirectory(at: Self.output, withIntermediateDirectories: true)

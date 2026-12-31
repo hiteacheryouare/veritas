@@ -63,7 +63,7 @@ pub fn as_actual(view: &WidgetView) -> Option<Value> {
 			})).collect::<Vec<_>>(),
 			"stacked": series.iter().map(|stack| json!({
 				"id": stack.account_id, "name": stack.name, "points": stack.points,
-				"color": format!("var(--color-chartQual{})", stack.color + 1),
+				"color": format!("var(--color-chartQual{})", stack.color % 9 + 1),
 			})).collect::<Vec<_>>(),
 		}),
 		WidgetView::CashFlow {
@@ -238,6 +238,7 @@ pub fn as_actual(view: &WidgetView) -> Option<Value> {
 			years_to_retire,
 			target_monthly_income,
 			target_nest_egg,
+			..
 		} => json!({
 			"graphData": {
 				"data": points.iter().map(|p| {

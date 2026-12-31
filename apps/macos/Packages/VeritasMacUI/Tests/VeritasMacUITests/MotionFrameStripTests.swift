@@ -11,6 +11,7 @@ import VeritasKit
 /// offset the motion tokens give at that moment, so the strip shows the
 /// timing the app runs, sampled every 40 ms.
 @MainActor
+@Suite(.processGlobals)
 struct MotionFrameStripTests {
 	static let output = URL(filePath: #filePath)
 		.deletingLastPathComponent()

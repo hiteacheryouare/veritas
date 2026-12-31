@@ -26,7 +26,7 @@ public struct PayeeText: Hashable, Sendable {
 		self.init(payee: row.payee, amount: row.amount, isTransfer: row.transferAccountId != nil)
 	}
 
-	init(payee: String?, amount: Int64, isTransfer: Bool) {
+	public init(payee: String?, amount: Int64, isTransfer: Bool) {
 		let name = payee ?? ""
 		if isTransfer {
 			direction = amount < 0 ? "→" : "←"
@@ -37,11 +37,19 @@ public struct PayeeText: Hashable, Sendable {
 		}
 	}
 
-	/// A payee picked for money going out, as bills and rules pick one: a
-	/// transfer payee reads "→ To Car loan".
-	public init(_ payee: PayeeDetail) {
-		direction = payee.transferAccountId == nil ? nil : "→"
-		text = payee.transferAccountId == nil ? payee.name : "To \(payee.name)"
+	/// A payee as a picker lists it. A rule doesn't know which way its money moves, so its transfer
+	/// payees read "To or from Savings", with no arrow.
+	public init(_ payee: PayeeDetail, receives: Bool?) {
+		guard payee.transferAccountId != nil, receives == nil else {
+			self.init(payee: payee.name, amount: receives == true ? 1 : -1, isTransfer: payee.transferAccountId != nil)
+			return
+		}
+		self.init(direction: nil, text: "To or from \(payee.name)")
+	}
+
+	private init(direction: String?, text: String) {
+		self.direction = direction
+		self.text = text
 	}
 
 	public var spoken: String { text }
@@ -51,6 +59,8 @@ public struct PayeeText: Hashable, Sendable {
 public extension RegisterRow {
 	var isTransfer: Bool { transferAccountId != nil }
 	var isSplit: Bool { !lines.isEmpty }
+	/// Whether Mark as Interest is in its menu.
+	var canBeMarkedAsInterest: Bool { amount > 0 && !isTransfer && !isInterest }
 
 	/// The Envelope column: a split names its lines' count.
 	var envelopeText: String {
@@ -66,6 +76,12 @@ public extension RegisterRow {
 	}
 }
 
+/// Which session and edit a register's totals were read at.
+struct RegisterTotalsStamp: Equatable {
+	let session: Int
+	let change: Int
+}
+
 /// A register: one account, the on- or off-budget accounts, or all of them,
 /// fetched a page at a time so scrolling costs only the rows shown (R-PERF-3).
 @MainActor
@@ -77,19 +93,27 @@ public final class RegisterModel {
 	public static let unfiltered = RegisterFilter(search: nil, status: nil, from: nil, to: nil, categoryId: nil, payeeId: nil, uncategorized: false)
 	public var filter = RegisterModel.unfiltered
 	public var sort = RegisterSort(key: .date, ascending: false)
-	/// The chart above one account's register, over the date filter or the last 30 days.
+	/// The graph above the register, over the date filter or from the first row, and never past today (ST-9.8, ST-9.9).
 	public private(set) var history: BalanceHistory?
+	/// False when the range holds no more than a day, so there's nothing to draw.
+	public private(set) var hasGraph = true
 	public private(set) var tags: [TagSummary] = []
 	/// The header's figures over the whole scope, and the filter's sum while one is set (ST-12).
 	public private(set) var totals: RegisterTotals?
 	public private(set) var total = 0
 	/// False until the first load has finished, so the screen can show it's loading.
 	public private(set) var hasLoaded = false
+	/// Why the figures on this page couldn't be read, until a read works.
+	public private(set) var failure: LoadFailure?
+	/// Why a page after the first couldn't be read, by page. The rows around it stay.
+	public private(set) var pageFailures: [Int: LoadFailure] = [:]
 	/// Goes up whenever the rows change, so the table reloads.
 	public private(set) var revision = 0
 	public var selection: Set<String> = []
 	/// Whether the core would make a transfer of the two selected rows.
 	public private(set) var canMakeTransfer = false
+	/// Mark as Move Money, while it asks where the money is from (LN-17).
+	public var linking: LinkMoneyModel?
 	public var isReconciling = false
 
 	@ObservationIgnored private var pages: [Int: [RegisterRow]] = [:]
@@ -98,13 +122,14 @@ public final class RegisterModel {
 	@ObservationIgnored private var stalePages: [Int: [RegisterRow]] = [:]
 	@ObservationIgnored private var loading: Set<Int> = []
 	@ObservationIgnored private var generation = 0
-	/// Called with the row range a late page filled, so the table reloads just those.
+	/// Called with the row range a late page filled or couldn't, so the table reloads just those.
 	@ObservationIgnored public var rowsArrived: ((Range<Int>) -> Void)?
 	@ObservationIgnored let workspace: WorkspaceModel
 
 	public init(workspace: WorkspaceModel, scope: RegisterScope) {
 		self.workspace = workspace
 		self.scope = scope
+		if case .account = scope {} else { totals = workspace.seenRegisterTotals(scope) }
 	}
 
 	public var format: MoneyFormat { workspace.format }
@@ -147,42 +172,45 @@ public final class RegisterModel {
 		generation += 1
 		stalePages = pages.merging(stalePages) { fresh, _ in fresh }
 		pages = [:]
+		pageFailures = [:]
 		loading = []
 		await fetch(page: 0)
 		revision += 1
 		Signposts.pageReady()
+		guard failure == nil else { return }
 		await loadTotals()
 		await loadChart()
 		await refreshMakeTransfer()
 	}
 
 	private func loadTotals() async {
-		let (scope, filter, generation) = (scope, filter, generation)
+		let (scope, filter, generation, stamp) = (scope, filter, generation, workspace.registerTotalsStamp)
 		let read = await workspace.report { try await $0.registerTotals(scope, filter: filter) }
 		guard generation == self.generation, let read else { return }
 		totals = read
+		if isCombined, filter == Self.unfiltered { workspace.rememberRegisterTotals(read, for: scope, readAt: stamp) }
 	}
 
 	private func loadChart() async {
 		tags = await workspace.report { try await $0.tags() } ?? []
 		guard workspace.canPlanTransfers else { return }
-		let today = WorkspaceModel.today()
-		let monthAgo = Calendar.current.date(byAdding: .day, value: -30, to: AppClock.shared.now).map(TransactionEditorModel.civilDate) ?? today
-		let from = filter.from ?? monthAgo
-		let to = filter.to ?? today
-		let scope = scope
-		if let accountID {
-			history = await workspace.report { try await $0.balanceHistory(accountID, from: from, to: to) }
-		} else {
-			history = await workspace.report { try await $0.registerBalanceHistory(scope, from: from, to: to) }
+		let (scope, filter, today, generation) = (scope, filter, WorkspaceModel.today(), generation)
+		let read = await workspace.report { session -> BalanceHistory? in
+			let first = if let from = filter.from { from } else { try await session.registerFirstDate(scope, today: today) }
+			let last = min(filter.to ?? today, today)
+			guard let first, first < last else { return nil }
+			return try await session.registerBalanceHistory(scope, from: first, to: last)
 		}
+		guard generation == self.generation else { return }
+		history = read ?? nil
+		if let read { hasGraph = read != nil }
 	}
 
 	/// The row, fetching its page if it isn't loaded yet.
 	public func row(at index: Int) -> RegisterRow? {
 		if let row = loadedRow(at: index) { return row }
 		let page = index / Self.pageSize
-		if pages[page] == nil, !loading.contains(page) {
+		if pages[page] == nil, pageFailures[page] == nil, !loading.contains(page) {
 			Task { await fetch(page: page) }
 		}
 		return Self.row(at: index, in: stalePages)
@@ -218,16 +246,38 @@ public final class RegisterModel {
 		let generation = generation
 		let (scope, filter, sort) = (scope, filter, sort)
 		let offset = UInt64(page * Self.pageSize)
-		let result = await workspace.report { try await $0.register(scope, filter: filter, sort: sort, offset: offset, limit: UInt64(Self.pageSize)) }
+		let answer = await workspace.attempt { try await $0.register(scope, filter: filter, sort: sort, offset: offset, limit: UInt64(Self.pageSize)) }
 		guard generation == self.generation else { return }
 		loading.remove(page)
-		guard let result else { return }
+		if case .failure(let error)? = answer {
+			if page == 0 {
+				failure = LoadFailure(error, loading: isCombined ? .combinedRegister : .account, after: failure)
+			} else {
+				pageFailures[page] = LoadFailure(error, loading: .combinedRegister, after: pageFailures[page])
+				stalePages[page] = nil
+				rowsArrived?(rows(on: page))
+			}
+		}
+		guard case .success(let result)? = answer else { return }
+		if page == 0 { failure = nil }
+		pageFailures[page] = nil
 		total = Int(result.total)
 		pages[page] = result.rows
 		stalePages[page] = nil
 		stalePages = stalePages.filter { $0.key * Self.pageSize < total }
 		let start = page * Self.pageSize
 		rowsArrived?(start..<(start + result.rows.count))
+	}
+
+	/// The rows a page covers, whether or not they could be read.
+	public func rows(on page: Int) -> Range<Int> {
+		let start = min(page * Self.pageSize, total)
+		return start..<min(start + Self.pageSize, total)
+	}
+
+	/// Reads again every page that failed.
+	public func retryPages() async {
+		for page in pageFailures.keys.sorted() { await fetch(page: page) }
 	}
 
 	public func setSort(_ key: RegisterSortKey, ascending: Bool) async {
@@ -308,10 +358,24 @@ public final class RegisterModel {
 		canMakeTransfer = answer
 	}
 
+	/// Joins the two selected rows, or opens `linking` when the core has something to ask first.
 	@discardableResult
 	public func makeTransfer() async -> Bool {
 		guard canMakeTransfer else { return false }
-		let done = await workspace.perform(.makeTransfer(transactionIds: selection.sorted()))
+		let ids = selection.sorted()
+		guard let asked = await workspace.report({ try await $0.linkingQuestion(ids) }) else { return false }
+		if let question = asked {
+			var rows: [RegisterRow] = []
+			for id in ids {
+				guard let row = await workspace.report({ try await $0.registerRow(id) }) else { return false }
+				rows.append(row)
+			}
+			guard rows.count == 2, selection.sorted() == ids else { return false }
+			let outsideFirst = rows[0].accountId == question.outsideAccountId
+			linking = LinkMoneyModel(workspace: workspace, from: rows[outsideFirst ? 0 : 1], to: rows[outsideFirst ? 1 : 0], question: question)
+			return false
+		}
+		let done = await workspace.perform(.makeTransfer(transactionIds: ids, envelope: nil))
 		await refreshMakeTransfer()
 		return done
 	}

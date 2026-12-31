@@ -3,13 +3,15 @@ use veritas_bridge::proposal::{
 	RuleOp,
 };
 use veritas_domain::{
-	AiDecisionRow, AiProposalRow, BudgetData, CivilDate, CoreError, ProposalChangeKey,
-	ProposalDecision, ProposalId, Row, SplitRole, Transaction, TransactionId,
+	AiDecisionRow, AiProposalRow, BudgetData, CategoryId, CivilDate, CoreError, ProposalChangeKey,
+	ProposalDecision, ProposalId, Row, SplitRole, Transaction, TransactionId, YearMonth,
 };
 use veritas_engine::EnvelopeSheet;
-use veritas_session::{Backend, ChangeSet, PlannedRows, Session as CoreSession, UndoName};
+use veritas_session::{Backend, ChangeSet, PlannedRows, Session as CoreSession, Trial, UndoName};
 
-use super::{ProposalApproval, ProposalCardStatus, ProposalPick, card};
+use super::{
+	ProposalApproval, ProposalCardStatus, ProposalGroupApproval, ProposalPick, card, group,
+};
 use crate::Command;
 use crate::accounts::{SplitLineDraft, TransactionDraft};
 use crate::records::Change;
@@ -21,6 +23,13 @@ use crate::rules::{
 pub(super) use veritas_bridge::proposal::SPLIT_PARENT;
 use veritas_bridge::proposal::category_refusal;
 
+/// The live envelope the register shows for `row`, through Actual's category
+/// mapping. A merged envelope's transactions keep its old id.
+pub(super) fn filed_in<'a>(data: &'a BudgetData, row: &Transaction) -> Option<&'a CategoryId> {
+	data.resolve_category(row.category.as_ref()?)
+		.filter(|id| data.categories.get(*id).is_some_and(|c| !c.tombstone))
+}
+
 pub(super) fn takes_no_category(data: &BudgetData, row: &Transaction) -> Option<&'static str> {
 	category_refusal(
 		row.split == SplitRole::Parent,
@@ -30,7 +39,8 @@ pub(super) fn takes_no_category(data: &BudgetData, row: &Transaction) -> Option<
 			.is_some_and(|account| account.off_budget),
 	)
 }
-pub(super) const FIGURES_CHANGED: &str = "These figures changed since you opened this card.";
+pub(super) const FIGURES_CHANGED: &str = "These figures changed after you opened this card, so we haven't approved it yet. If they still look right, approve it again.";
+pub(super) const GROUP_CHANGED: &str = "These figures changed after you opened this card, so we didn't approve any of them. If they still look right, approve them again.";
 
 fn rule_value(value: &ResolvedRuleValue) -> RuleValue {
 	match value {
@@ -141,7 +151,10 @@ fn categorize(data: &BudgetData, id: &str, category: &str) -> Result<Command, Co
 		.get(&id)
 		.filter(|row| !row.tombstone)
 		.ok_or_else(|| {
-			CoreError::Invalid("That transaction isn't in the budget, or was deleted.".to_owned())
+			CoreError::Invalid(
+				"We couldn't find that transaction in this budget, so it may have been deleted."
+					.to_owned(),
+			)
 		})?;
 	if let Some(refusal) = takes_no_category(data, row) {
 		return Err(CoreError::Invalid(refusal.to_owned()));
@@ -229,30 +242,37 @@ pub(super) fn command(data: &BudgetData, op: &ResolvedOp) -> Result<Command, Cor
 	})
 }
 
-/// One approved change: its command's rows and the decision, as one undo
-/// step, so undoing it puts the change back to pending.
-struct Approve {
-	key: ProposalChangeKey,
-	inner: Command,
+/// Approved changes of one proposal: each one's command, planned on the ones
+/// before it, and its decision. They are one undo step, so undoing it puts
+/// them all back to pending.
+pub(super) struct Approve {
+	pub proposal: ProposalId,
+	pub changes: Vec<(ProposalChangeKey, Command)>,
 }
 
-impl Approve {
-	fn with_decision(&self, mut rows: Vec<Row>) -> Vec<Row> {
-		rows.push(Row::AiDecision(AiDecisionRow {
-			key: self.key.clone(),
-			value: Some(ProposalDecision::Approved),
-		}));
-		rows
-	}
+fn decided(key: &ProposalChangeKey, decision: ProposalDecision) -> Row {
+	Row::AiDecision(AiDecisionRow {
+		key: key.clone(),
+		value: Some(decision),
+	})
 }
 
 impl veritas_session::Command for Approve {
 	fn plan(&self, data: &BudgetData) -> Result<Vec<Row>, CoreError> {
-		veritas_session::Command::plan(&self.inner, data).map(|rows| self.with_decision(rows))
+		let mut rows = Vec::new();
+		for (key, inner) in &self.changes {
+			rows.extend(veritas_session::Command::plan(inner, data)?);
+			rows.push(decided(key, ProposalDecision::Approved));
+		}
+		Ok(rows)
 	}
 
 	fn reads_sheet(&self) -> bool {
-		veritas_session::Command::reads_sheet(&self.inner)
+		self.changes.len() > 1
+			|| self
+				.changes
+				.iter()
+				.any(|(_, inner)| veritas_session::Command::reads_sheet(inner))
 	}
 
 	fn plan_with_sheet(
@@ -260,24 +280,45 @@ impl veritas_session::Command for Approve {
 		data: &BudgetData,
 		sheet: &EnvelopeSheet,
 	) -> Result<Vec<Row>, CoreError> {
-		veritas_session::Command::plan_with_sheet(&self.inner, data, sheet)
-			.map(|rows| self.with_decision(rows))
+		let mut rows: Vec<Row> = Vec::new();
+		let mut trial = (self.changes.len() > 1).then(|| Trial::new(data, sheet));
+		for (key, inner) in &self.changes {
+			let mut next = match &mut trial {
+				Some(trial) => {
+					let (so_far, after) = trial.read(sheet.today())?;
+					veritas_session::Command::plan_with_sheet(inner, so_far, after)?
+				}
+				None => veritas_session::Command::plan_with_sheet(inner, data, sheet)?,
+			};
+			next.push(decided(key, ProposalDecision::Approved));
+			if let Some(trial) = &mut trial {
+				trial.apply(&next);
+			}
+			rows.extend(next);
+		}
+		Ok(rows)
 	}
 
 	/// D87: a snapshot before the first change applied from a proposal.
 	fn snapshot_first_in(&self, data: &BudgetData) -> Option<veritas_session::SnapshotReason> {
 		let first = !data.ai_decisions.values().any(|row| {
-			row.key.proposal == self.key.proposal && row.decision == ProposalDecision::Approved
+			row.key.proposal == self.proposal && row.decision == ProposalDecision::Approved
 		});
 		if first {
 			Some(veritas_session::SnapshotReason::BulkEdit)
 		} else {
-			veritas_session::Command::snapshot_first(&self.inner)
+			self.changes
+				.iter()
+				.find_map(|(_, inner)| veritas_session::Command::snapshot_first(inner))
 		}
 	}
 
 	fn undo_name(&self, _: &BudgetData) -> Option<UndoName> {
-		Some(UndoName::ApproveChange)
+		Some(if self.changes.len() > 1 {
+			UndoName::ApproveChanges
+		} else {
+			UndoName::ApproveChange
+		})
 	}
 }
 
@@ -290,10 +331,10 @@ fn pending(data: &BudgetData, key: &ProposalChangeKey) -> Result<(), CoreError> 
 	}
 	match data.ai_decisions.get(key).map(|row| row.decision) {
 		Some(ProposalDecision::Approved) => Err(CoreError::Invalid(
-			"This change was already approved.".to_owned(),
+			"You already approved this suggestion.".to_owned(),
 		)),
 		Some(ProposalDecision::Rejected) => Err(CoreError::Invalid(
-			"This change was already rejected.".to_owned(),
+			"You already dismissed this suggestion.".to_owned(),
 		)),
 		None => Ok(()),
 	}
@@ -321,9 +362,11 @@ pub(super) fn approve<B: Backend>(
 		return Err(CoreError::Invalid(match &card.status {
 			ProposalCardStatus::Refused { message } => message.clone(),
 			ProposalCardStatus::NeedsPick { .. } => {
-				"Choose what each name means before approving.".to_owned()
+				"Choose what the AI app meant before you approve this.".to_owned()
 			}
-			ProposalCardStatus::Ready => "This change can't be applied.".to_owned(),
+			ProposalCardStatus::Ready => {
+				"We can't approve this change, because its figures don't add up.".to_owned()
+			}
 		}));
 	};
 	if !card.stale.is_empty() && !apply_anyway {
@@ -331,11 +374,40 @@ pub(super) fn approve<B: Backend>(
 	}
 	let inner = command(session.data()?, &op)?;
 	let changed = session.perform(&Approve {
-		key: key.clone(),
-		inner,
+		proposal: key.proposal.clone(),
+		changes: vec![(key.clone(), inner)],
 	})?;
 	Ok(ProposalApproval::Applied {
 		change: Change::from(&changed),
+	})
+}
+
+pub(super) fn approve_group<B: Backend>(
+	session: &mut CoreSession<B>,
+	proposal: &ProposalId,
+	month: YearMonth,
+	checked: &[String],
+	picks: &[ProposalPick],
+	fingerprint: &str,
+	today: CivilDate,
+) -> Result<ProposalGroupApproval, CoreError> {
+	for change in checked {
+		pending(session.data()?, &super::key(proposal.as_str(), change))?;
+	}
+	let changed = ProposalGroupApproval::Changed {
+		message: GROUP_CHANGED.to_owned(),
+	};
+	let Some(members) = group::rebuilt(session, proposal, month, today, picks)? else {
+		return Ok(changed);
+	};
+	let now = group::group(session, proposal, &members, month, Some(checked), today)?;
+	let is_member = |change: &String| now.change_ids.contains(change);
+	if checked.is_empty() || !checked.iter().all(is_member) || now.fingerprint != fingerprint {
+		return Ok(changed);
+	}
+	let approve = group::approval(session, proposal, &members, checked)?;
+	Ok(ProposalGroupApproval::Applied {
+		change: Change::from(&session.perform(&approve)?),
 	})
 }
 
@@ -353,10 +425,54 @@ pub(super) fn reject<B: Backend>(
 	}
 	session.perform(&PlannedRows {
 		name: UndoName::RejectChange,
-		rows: vec![Row::AiDecision(AiDecisionRow {
-			key: key.clone(),
-			value: Some(ProposalDecision::Rejected),
-		})],
+		rows: vec![decided(key, ProposalDecision::Rejected)],
+	})
+}
+
+pub(super) fn reject_several<B: Backend>(
+	session: &mut CoreSession<B>,
+	id: &ProposalId,
+	changes: &[String],
+) -> Result<ChangeSet, CoreError> {
+	let data = session.data()?;
+	let (_, parsed) = super::inbox::load(data, id)?;
+	let mut rows = Vec::new();
+	for change in changes {
+		let key = super::key(id.as_str(), change);
+		pending(data, &key)?;
+		if parsed.change(change).is_none() {
+			return Err(CoreError::NotFound {
+				entity: "change",
+				id: change.clone(),
+			});
+		}
+		rows.push(decided(&key, ProposalDecision::Rejected));
+	}
+	session.perform(&PlannedRows {
+		name: UndoName::RejectChanges,
+		rows,
+	})
+}
+
+pub(super) fn reject_waiting<B: Backend>(
+	session: &mut CoreSession<B>,
+	id: &ProposalId,
+) -> Result<ChangeSet, CoreError> {
+	let data = session.data()?;
+	let (_, parsed) = super::inbox::load(data, id)?;
+	let rows = parsed
+		.changes
+		.iter()
+		.map(|change| ProposalChangeKey {
+			proposal: id.clone(),
+			change: change.id.clone(),
+		})
+		.filter(|key| !data.ai_decisions.contains_key(key))
+		.map(|key| decided(&key, ProposalDecision::Rejected))
+		.collect();
+	session.perform(&PlannedRows {
+		name: UndoName::RejectChanges,
+		rows,
 	})
 }
 

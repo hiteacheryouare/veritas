@@ -30,7 +30,7 @@ final class PinsJourneyTests: XCTestCase {
 		app.sidebar("reports").click()
 		XCTAssertTrue(app.screen("dashboard").waitForExistence(timeout: 5))
 
-		app.reportTile("sankey").rightClick()
+		app.reportRow("sankey").rightClick()
 		app.menuItems["Pin to Sidebar"].click()
 		let pinned = app.sidebar("pinned.report.sankey")
 		XCTAssertTrue(pinned.waitForExistence(timeout: 5))
@@ -39,7 +39,9 @@ final class PinsJourneyTests: XCTestCase {
 		XCTAssertTrue(app.screen("budget").waitForExistence(timeout: 5))
 		pinned.click()
 		XCTAssertTrue(app.screen("sankey").waitForExistence(timeout: 5))
-		XCTAssertTrue(app.buttons["report.pin"].exists, "the report's own toolbar can unpin it")
+		app.menuButtons["report.more"].click()
+		XCTAssertTrue(app.menuItems["Unpin"].waitForExistence(timeout: 5), "the report's own menu can unpin it")
+		app.typeKey(.escape, modifierFlags: [])
 	}
 
 	@MainActor
@@ -75,13 +77,18 @@ final class PinsJourneyTests: XCTestCase {
 		}
 		let first = app.sidebar("pinned.account.checking")
 		let second = app.sidebar("pinned.account.visa")
+		// Pinned is the sidebar's last section, below the fold of an 800 pt window, where rows report no real frame.
+		let list = app.scrollViews.containing(.any, identifier: "sidebar.pinned").firstMatch
+		first.reveal(in: list)
+		second.reveal(in: list)
 		XCTAssertLessThan(first.frame.minY, second.frame.minY)
 		first.rightClick()
 		XCTAssertFalse(app.menuItems["Move Up"].isEnabled, "the first pin can't move up")
 		app.typeKey(.escape, modifierFlags: [])
 		second.rightClick()
 		app.menuItems["Move Up"].click()
-		XCTAssertTrue(waitUntil { app.sidebar("pinned.account.visa").frame.minY < app.sidebar("pinned.account.checking").frame.minY })
+		second.reveal(in: list)
+		XCTAssertTrue(waitUntil { second.frame.minY < first.frame.minY }, "Move Up puts Visa above Checking")
 		attachScreenshot(of: app, named: "pins-reordered")
 	}
 

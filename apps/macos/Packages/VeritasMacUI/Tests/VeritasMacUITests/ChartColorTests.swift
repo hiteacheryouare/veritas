@@ -22,6 +22,55 @@ struct ChartColorTests {
 		#expect(BalanceGraph.aboveArea().token == .moneyAvailableFill)
 	}
 
+	/// ST-9.10: a loan is drawn upside down, so what it owes is above the drawn zero and what it's overpaid is below.
+	@Test func aLoansColorsStayWithTheSignOfItsBalance() {
+		let card = BalanceGraph.tones(isLiability: true, isLoan: false)
+		let loan = BalanceGraph.tones(isLiability: true, isLoan: true)
+		#expect(loan.above == card.below && loan.below == card.above)
+		#expect(loan.above.line == BalanceGraph.belowLine(isLiability: true))
+		#expect(loan.below.line == BalanceGraph.aboveLine())
+		#expect(BalanceGraph.lineStop([0, 0], isLoan: true) == 1, "paid to exactly zero isn't overpaid")
+		#expect(BalanceGraph.lineStop([1000, 0], isLoan: true) == 1 && BalanceGraph.lineStop([-20, -50], isLoan: true) == 0)
+		#expect(BalanceGraph.lineStop([300, -100], isLoan: true) == 0.75)
+		#expect(BalanceGraph.areaStop([300, -100], baseline: 0, isLoan: true) == 0.75)
+		#expect(BalanceGraph.areaStop([1000, 600], baseline: 520, isLoan: true) == 1 && BalanceGraph.areaStop([-600, -1000], baseline: -520, isLoan: true) == 0)
+	}
+
+	/// ST-9.10's worked examples.
+	@MainActor @Test(arguments: [
+		(-3_000_000, -2_500_000, "16.7%", "less owed"),
+		(-2_500_000, -3_000_000, "20.0%", "more owed"),
+		(-3_000_000, 0, "100.0%", "less owed"),
+		(-3_000_000, -1_000, "99.9%", "less owed"),
+		(-3_000_000, -1, "99.9%", "less owed"),
+		(-1_000_000, -2_000_000, "100.0%", "more owed"),
+		(-3_000_000, -3_000_100, "0.0%", nil),
+		(-3_000_000, -3_000_000, "0.0%", nil),
+		(-100_000, 5_000, nil, nil),
+		(100_000, -5_000, nil, nil)
+	] as [(Int64, Int64, String?, String?)])
+	func aLoansChangeSaysWhichWayTheDebtWent(first: Int64, last: Int64, figure: String?, direction: String?) {
+		let format = MoneyFormat(locale: Locale(identifier: "en_US"))
+		let history = BalanceHistory(
+			points: [BalancePoint(date: "2026-03-04", balance: first), BalancePoint(date: "2026-12-26", balance: last)],
+			change: Double(last - first) / Double(abs(first))
+		)
+		let shown = BalanceGraph.shownChange(history, isLoan: true)
+		#expect(shown?.figure == figure && shown?.direction == direction)
+		let clause = [figure, direction].compactMap(\.self).joined(separator: " ")
+		#expect(BalanceGraph.spokenRange(history, format: format, isLoan: true) == InterestWords.spokenOwed(from: ("Mar 4", first), to: ("Dec 26", last), change: clause.isEmpty ? nil : clause, format: format))
+		#expect(BalanceGraph.shownChange(history, isLoan: false)?.direction == nil && BalanceGraph.shownChange(history, isLoan: false) != nil, "every other account keeps its signed figure")
+	}
+
+	/// ST-9.8's graph can start years ago, so "Mar 4" alone would read as this year.
+	@MainActor @Test func theBalanceGraphNamesTheYearsWhenItsEndsAreInDifferentOnes() {
+		let format = MoneyFormat(locale: Locale(identifier: "en_US"))
+		#expect(BalanceGraph.ends(from: "2021-03-04", to: "2026-12-26") == ("Mar 4, 2021", "Dec 26, 2026"))
+		#expect(BalanceGraph.ends(from: "2026-03-04", to: "2026-12-26") == ("Mar 4", "Dec 26"))
+		let history = BalanceHistory(points: [BalancePoint(date: "2021-03-04", balance: 100_000), BalancePoint(date: "2026-12-26", balance: 75_000)], change: -0.25)
+		#expect(BalanceGraph.spokenRange(history, format: format) == "Balance from Mar 4, 2021, \(format.amount(100_000)), to Dec 26, 2026, \(format.amount(75_000)), -25.0%")
+	}
+
 	@Test func theBalanceGraphSpeaksEachDayWithItsBalance() {
 		let format = MoneyFormat(locale: Locale(identifier: "en_US"))
 		let spoken = BalanceGraph.spoken(BalancePoint(date: "2026-11-05", balance: 123_456), format: format)

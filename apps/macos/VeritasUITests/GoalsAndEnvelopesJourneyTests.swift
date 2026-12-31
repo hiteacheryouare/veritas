@@ -69,11 +69,12 @@ final class GoalsAndEnvelopesJourneyTests: XCTestCase {
 		let close = app.buttons["goal.tires.close"]
 		XCTAssertTrue(close.waitForExistence(timeout: 5))
 		close.click()
-		let sheet = app.descendants(matching: .any)["sheet.closeGoal"]
+		let sheet = app.descendants(matching: .any)["sheet.split"]
 		XCTAssertTrue(sheet.waitForExistence(timeout: 5))
-		XCTAssertTrue(sheet.staticTexts["$20.00 is left in this goal."].waitForExistence(timeout: 5))
+		XCTAssertTrue(sheet.staticTexts["split.rest"].waitForExistence(timeout: 5))
+		XCTAssertEqual(app.text(of: sheet.staticTexts["split.rest"]), "20.00", "it opens with all of it in one row")
 		attachScreenshot(of: app, named: "close-goal")
-		sheet.buttons["closeGoal.close"].click()
+		sheet.buttons["split.confirm"].click()
 		XCTAssertTrue(sheet.waitForDisappearance())
 		let archived = app.descendants(matching: .any)["goal.tires"]
 		XCTAssertTrue(archived.waitForExistence(timeout: 5))
@@ -88,19 +89,25 @@ final class GoalsAndEnvelopesJourneyTests: XCTestCase {
 		XCTAssertTrue(japan.waitForExistence(timeout: 5))
 		japan.rightClick()
 		contextItem(app, "Close Goal…")?.click()
-		let later = app.checkBoxes["closeGoal.alsoMoveLater"]
+		let later = app.checkBoxes["split.moveLater"]
 		XCTAssertTrue(later.waitForExistence(timeout: 5))
 		XCTAssertEqual(later.value as? Int, 0, "unchecked by default")
 		later.click()
 		attachScreenshot(of: app, named: "close-goal-later-budget")
-		app.buttons["closeGoal.close"].click()
-		XCTAssertTrue(app.descendants(matching: .any)["sheet.closeGoal"].waitForDisappearance())
+		app.buttons["split.confirm"].click()
+		XCTAssertTrue(app.descendants(matching: .any)["sheet.split"].waitForDisappearance())
 	}
 
 	@MainActor
 	func testReopeningAClosedGoalAndChangingATarget() {
 		let app = openGoals()
 		let vet = app.descendants(matching: .any)["goal.vet"]
+		// c32cb5b89: the archive stays folded until it's opened.
+		let archive = app.descendants(matching: .any)["goals.archive"]
+		XCTAssertTrue(archive.waitForExistence(timeout: 5))
+		XCTAssertEqual(archive.value as? String, "collapsed")
+		XCTAssertFalse(vet.exists, "a folded archive hides its goals")
+		archive.click()
 		XCTAssertTrue(vet.waitForExistence(timeout: 5))
 		vet.rightClick()
 		XCTAssertNil(contextItem(app, "Change Target…"), "a closed goal is reopened first")
@@ -143,9 +150,9 @@ final class GoalsAndEnvelopesJourneyTests: XCTestCase {
 		app.typeKey(.rightArrow, modifierFlags: [])
 		let tires = app.descendants(matching: .any)["goal.tires"]
 		XCTAssertTrue(waitUntil { tires.isSelected })
-		menuSearch(app, "Close Goal…")
-		let close = app.descendants(matching: .any)["sheet.closeGoal"]
-		XCTAssertTrue(close.waitForExistence(timeout: 5))
+		let close = app.descendants(matching: .any)["sheet.split"]
+		menuSearch(app, "Close Goal…") { close.buttons["split.confirm"].waitForExistence(timeout: 5) }
+		XCTAssertTrue(waitUntil { close.buttons["split.confirm"].isEnabled })
 		app.typeKey(.return, modifierFlags: [])
 		XCTAssertTrue(close.waitForDisappearance(), "Return closes the goal")
 		XCTAssertTrue(waitUntil { tires.label.contains("Closed") }, tires.label)
@@ -153,8 +160,7 @@ final class GoalsAndEnvelopesJourneyTests: XCTestCase {
 		let vet = app.descendants(matching: .any)["goal.vet"]
 		app.typeKey(.downArrow, modifierFlags: [])
 		XCTAssertTrue(waitUntil { vet.isSelected }, "↓ moves from Winter tires, now archived, to the next archived goal")
-		menuSearch(app, "Reopen Goal")
-		XCTAssertTrue(waitUntil { !vet.label.contains("Closed") }, vet.label)
+		menuSearch(app, "Reopen Goal") { waitUntil { !vet.label.contains("Closed") } }
 	}
 
 	/// GOAL-3: the over-limit warning shows as soon as the envelope is picked.
@@ -164,13 +170,12 @@ final class GoalsAndEnvelopesJourneyTests: XCTestCase {
 		let close = app.buttons["goal.tires.close"]
 		XCTAssertTrue(close.waitForExistence(timeout: 5))
 		close.click()
-		let sheet = app.descendants(matching: .any)["sheet.closeGoal"]
-		XCTAssertTrue(sheet.waitForExistence(timeout: 5))
-		XCTAssertFalse(sheet.descendants(matching: .any)["closeGoal.warning"].exists, "To Budget has room")
+		let sheet = app.descendants(matching: .any)["sheet.split"]
+		XCTAssertTrue(sheet.staticTexts["split.rest"].waitForExistence(timeout: 5))
+		XCTAssertFalse(sheet.descendants(matching: .any)["split.warning.0"].exists, "To Budget has room")
 		sheet.popUpButtons.firstMatch.click()
 		app.menuItems.matching(NSPredicate(format: "title BEGINSWITH %@", "Dining out")).firstMatch.click()
-		XCTAssertTrue(sheet.descendants(matching: .any)["closeGoal.warning"].waitForExistence(timeout: 5))
-		XCTAssertTrue(sheet.staticTexts["Dining out will be $14.75 over."].exists)
+		XCTAssertTrue(sheet.descendants(matching: .any)["split.warning.0"].waitForExistence(timeout: 5))
 		attachScreenshot(of: app, named: "close-goal-warning")
 		XCTAssertTrue(sheet.exists, "nothing was pressed")
 		sheet.typeKey(.escape, modifierFlags: [])
@@ -179,7 +184,7 @@ final class GoalsAndEnvelopesJourneyTests: XCTestCase {
 
 	/// Shift-⌘-/ searches the menus; Return runs the highlighted item.
 	@MainActor
-	private func menuSearch(_ app: XCUIApplication, _ item: String) {
+	private func menuSearch(_ app: XCUIApplication, _ item: String, hasRun: () -> Bool) {
 		app.typeKey("/", modifierFlags: [.command, .shift])
 		app.typeText(item)
 		// A result reads with its menu's path in front, as "Goal > Close Goal…".
@@ -194,6 +199,8 @@ final class GoalsAndEnvelopesJourneyTests: XCTestCase {
 		}
 		XCTAssertTrue(row.isSelected, "↓ highlights \(item)")
 		app.typeKey(.return, modifierFlags: [])
+		XCTAssertTrue(hasRun(), "Return runs \(item)")
+		_ = results.waitForNonExistence(timeout: 5)
 	}
 
 	@MainActor
@@ -254,13 +261,72 @@ final class GoalsAndEnvelopesJourneyTests: XCTestCase {
 		let groceries = app.descendants(matching: .any)["envelope.groceries"]
 		groceries.rightClick()
 		app.menuItems["Delete…"].click()
-		XCTAssertTrue(app.staticTexts["Archive Groceries?"].waitForExistence(timeout: 5))
-		attachScreenshot(of: app, named: "archive-instead-of-delete", wholeScreen: true)
-		app.buttons["Archive"].click()
-		XCTAssertTrue(groceries.waitForDisappearance(), "archived envelopes are hidden")
+		XCTAssertTrue(app.staticTexts["Close Groceries instead?"].waitForExistence(timeout: 5))
+		attachScreenshot(of: app, named: "close-instead-of-delete", wholeScreen: true)
+		app.takeoverConfirm.buttons["Close Envelope…"].click()
+		let sheet = app.descendants(matching: .any)["sheet.split"]
+		XCTAssertTrue(sheet.staticTexts["split.rest"].waitForExistence(timeout: 5), "it still holds money, so closing asks where it goes")
+		sheet.buttons["split.confirm"].click()
+		XCTAssertTrue(sheet.waitForDisappearance())
+		XCTAssertTrue(groceries.waitForDisappearance(), "closed envelopes are hidden")
 		app.menuBars.menuBarItems["View"].click()
 		app.menuItems["Show Hidden Envelopes"].click()
 		XCTAssertTrue(groceries.waitForExistence(timeout: 5), "its history is still there")
+	}
+
+	/// Budget layouts §14: one envelope's money shared among three places, then undone.
+	@MainActor
+	func testClosingAnEnvelopeSplitsWhatItHolds() {
+		let app = openBudget()
+		let hobbies = app.descendants(matching: .any)["envelope.hobbies"]
+		hobbies.reveal(in: app.screen("budget")).rightClick()
+		app.menuItems["envelope.close"].click()
+		let sheet = app.descendants(matching: .any)["sheet.split"]
+		XCTAssertTrue(sheet.staticTexts["split.rest"].waitForExistence(timeout: 5))
+		XCTAssertEqual(app.text(of: sheet.staticTexts["split.rest"]), "62.01")
+		XCTAssertTrue(sheet.buttons["split.confirm"].isEnabled, "it opens ready to close")
+		sheet.buttons["split.add"].click()
+		sheet.buttons["split.confirm"].click()
+		let stopped = app.descendants(matching: .any)["save.stopped"]
+		XCTAssertTrue(stopped.waitForExistence(timeout: 10), "a new row has no place yet")
+		XCTAssertTrue(app.text(of: stopped).contains("Choose an envelope."))
+		XCTAssertTrue(sheet.exists)
+		sheet.textFields["amountField"].click()
+		sheet.textFields["amountField"].typeText("20")
+		sheet.popUpButtons["split.place.1"].click()
+		app.menuItems["Groceries"].click()
+		XCTAssertTrue(waitUntil { app.text(of: sheet.staticTexts["split.rest"]) == "42.01" }, "the first row takes the rest")
+		attachScreenshot(of: app, named: "close-envelope-split")
+		sheet.buttons["split.confirm"].click()
+		XCTAssertTrue(sheet.waitForDisappearance())
+		XCTAssertTrue(hobbies.waitForDisappearance())
+	}
+
+	@MainActor
+	func testArchivedMoneyIsListedAndCloses() {
+		let app = openBudget()
+		let close = app.buttons["archived.oldgym.close"]
+		close.reveal(in: app.screen("budget")).click()
+		let sheet = app.descendants(matching: .any)["sheet.split"]
+		XCTAssertTrue(sheet.staticTexts["split.rest"].waitForExistence(timeout: 5))
+		sheet.buttons["split.confirm"].click()
+		XCTAssertTrue(close.waitForDisappearance())
+	}
+
+	@MainActor
+	func testOverspendingIsCoveredFromTwoPlaces() {
+		let app = openBudget()
+		app.buttons["envelope.dining.cover"].click()
+		let split = app.buttons["cover.split"]
+		XCTAssertTrue(split.waitForExistence(timeout: 5))
+		split.click()
+		let sheet = app.descendants(matching: .any)["sheet.split"]
+		XCTAssertTrue(sheet.staticTexts["split.rest"].waitForExistence(timeout: 5))
+		XCTAssertEqual(app.text(of: sheet.staticTexts["split.rest"]), "34.75")
+		sheet.buttons["split.confirm"].click()
+		XCTAssertTrue(sheet.waitForDisappearance())
+		XCTAssertTrue(app.buttons["envelope.dining.cover"].waitForNonExistence(timeout: 5))
+		XCTAssertTrue(app.descendants(matching: .any)["envelope.dining"].exists, "covering keeps the envelope")
 	}
 
 	@MainActor
@@ -333,7 +399,7 @@ final class GoalsAndEnvelopesJourneyTests: XCTestCase {
 	@MainActor
 	private func openGoals() -> XCUIApplication {
 		let app = openBudget()
-		app.typeKey("4", modifierFlags: .command)
+		app.sidebar("goals").click()
 		XCTAssertTrue(app.descendants(matching: .any)["screen.goals"].waitForExistence(timeout: 5))
 		return app
 	}

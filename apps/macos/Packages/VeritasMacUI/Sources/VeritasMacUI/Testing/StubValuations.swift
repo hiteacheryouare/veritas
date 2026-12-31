@@ -48,7 +48,7 @@ final class StubValuations: @unchecked Sendable {
 		let latest = history(account).last { $0.date <= date }?.value ?? 0
 		guard latest + amount < 0 else { return nil }
 		let name = names(account) ?? account
-		return ValueBelowZero(accountId: account, date: date, message: "This leaves \(name) below 0. Enter its value after this transfer? (0 if it is gone.)")
+		return ValueBelowZero(accountId: account, date: date, message: "This leaves \(name) below 0. What is it worth after this move? Enter 0 if it's gone.")
 	}
 
 	func overdue(today: String) -> [AssetValueStatus] {
@@ -86,7 +86,7 @@ final class StubValuations: @unchecked Sendable {
 			lock.withLock { values.removeAll { $0.id == id } }
 		case .setAssetValueCadence(let account, let cadence):
 			lock.withLock { cadences[account] = cadence }
-		case .updateAssetValues(let entries, let today):
+		case .updateAssetValues(let entries, let today, _):
 			for entry in entries {
 				try set(entry.accountId, date: today, value: entry.value, note: nil, today: today)
 			}
@@ -98,7 +98,7 @@ final class StubValuations: @unchecked Sendable {
 
 	private func set(_ account: String, date: String, value: Int64, note: String?, today: String) throws {
 		guard Self.eligible.contains(account) else {
-			throw FfiError.Invalid(message: "Budget accounts take their balance from transactions. Use Reconcile.")
+			throw FfiError.Invalid(message: "A budget account's balance comes from its transactions, so use Reconcile to match a statement.")
 		}
 		try check(date: date, value: value, today: today)
 		let before = history(account).filter { $0.date < date }.last?.value ?? 0

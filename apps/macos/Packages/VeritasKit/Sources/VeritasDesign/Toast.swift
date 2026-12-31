@@ -10,7 +10,7 @@ public final class ToastCenter {
 		public let id = UUID()
 		public let message: String
 		public let tag: Int?
-		let undo: () async -> Void
+		let undo: (() async -> Void)?
 	}
 
 	public private(set) var current: Toast?
@@ -30,16 +30,18 @@ public final class ToastCenter {
 
 	/// Shows "Deleted 3 transactions · Undo". `undo` runs from the button or ⌘Z while it shows.
 	/// `tag` names the change the toast can take back, so `clear(unlessTagged:)` can retire it once another change lands.
-	public func show(_ message: String, tag: Int? = nil, undo: @escaping () async -> Void) {
+	/// Without `undo` it only says what happened.
+	/// VoiceOver says `spoken` in place of the message.
+	public func show(_ message: String, tag: Int? = nil, spoken: String? = nil, undo: (() async -> Void)? = nil) {
 		current = Toast(message: message, tag: tag, undo: undo)
-		AccessibilityNotification.Announcement(message).post()
+		AccessibilityNotification.Announcement(spoken ?? message).post()
 		schedule()
 	}
 
 	public func undoCurrent() async {
-		guard let toast = current else { return }
+		guard let undo = current?.undo else { return }
 		current = nil
-		await toast.undo()
+		await undo()
 	}
 
 	public func clear(unlessTagged tag: Int) {
@@ -79,15 +81,17 @@ public struct ToastOverlay: View {
 						.font(.text(.body))
 						.foregroundStyle(.textPrimary)
 						.lineLimit(1)
-					Button("Undo") {
-						Task { await center.undoCurrent() }
+					if toast.undo != nil {
+						Button("Undo") {
+							Task { await center.undoCurrent() }
+						}
+						.buttonStyle(.ghost)
+						.controlSize(.small)
+						.accessibilityIdentifier("toast.undo")
 					}
-					.buttonStyle(.ghost)
-					.controlSize(.small)
-					.accessibilityIdentifier("toast.undo")
 				}
 				.padding(.leading, Spacing.s4)
-				.padding(.trailing, Spacing.s2)
+				.padding(.trailing, toast.undo == nil ? Spacing.s4 : Spacing.s2)
 				.frame(minHeight: Size.controlLarge)
 				.background(.surfaceRaised, in: .rect(cornerRadius: Radius.section))
 				.overlay { RaisedEdge(cornerRadius: Radius.section) }

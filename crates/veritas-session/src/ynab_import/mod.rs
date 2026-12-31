@@ -12,8 +12,8 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::Path;
 
 use veritas_domain::{
-	BudgetData, BudgetType, CivilDate, CoreError, FormatPrefs, NewAccountKind, NewBudget,
-	NumberFormat, NumberStyle, Row, Transaction, YearMonth,
+	BudgetData, BudgetType, CivilDate, CoreError, FormatPrefs, ImportSource, NewAccountKind,
+	NewBudget, NumberFormat, NumberStyle, Row, Transaction, YearMonth, file_reason,
 };
 use veritas_providers::csv_import::DateFormat;
 use veritas_providers::ynab::{self, Block, InputFile, Marks, PlanOutcome, loss};
@@ -195,7 +195,7 @@ impl Blocker {
 				"This file's amounts use {file} and this budget is in {budget}. Amounts are imported as written, without conversion."
 			),
 			Blocker::AccountTypes { .. } => "Choose a type for every account.".to_owned(),
-			Blocker::Income => "Choose which category holds your income.".to_owned(),
+			Blocker::Income => "Choose which of the file's categories holds your income.".to_owned(),
 			Blocker::Names { problems } => problems.join(" "),
 		}
 	}
@@ -294,7 +294,7 @@ fn name_problems(analysis: &Analysis, layout: &Layout) -> Vec<String> {
 		problems.push("Name the income group.".to_owned());
 	}
 	if layout.income_category.as_deref() == Some("") {
-		problems.push("Name the income category.".to_owned());
+		problems.push("Name the income envelope.".to_owned());
 	}
 	let group_names = layout
 		.groups
@@ -413,7 +413,7 @@ pub fn prepare(
 	let analysis = analyze::analyze(read, spec, today, cancel)?;
 	if analysis.counts.overflow {
 		return Err(invalid(
-			"The amounts in these files add up to more than Veritas can hold, so they can't be imported.",
+			"The amounts in these files add up to more than we can hold, so we can't import them.",
 		));
 	}
 	let layout = layout_of(&analysis, spec);
@@ -462,7 +462,7 @@ pub fn prepare(
 		.count();
 	let payment_text = (!analysis.payment_review.is_empty()).then(|| {
 		format!(
-			"You assigned {} to card payment categories. Veritas has no such envelope: card purchases already reduce their own categories, and overspending on a card is taken out of next month's To Budget.",
+			"You assigned {} to card payment categories in YNAB. We don't have an envelope like that: a card purchase already comes out of its own envelope, and overspending on a card comes out of next month's To Budget.",
 			basics.money(payment_total)
 		)
 	});
@@ -637,6 +637,10 @@ impl<B: Backend> Session<B> {
 			hsa: false,
 			accounts: Vec::new(),
 		};
+		let options = SessionOptions {
+			today: Some(import.today),
+			..options
+		};
 		let mut session = Session::create_budget_until(budget_dir, &budget, options, cancel)?;
 		// MIG-1.1: a YNAB import makes the upgrade offer due. A new budget never
 		// carries `migration.offered`, and the write stays outside undo so
@@ -655,8 +659,9 @@ impl<B: Backend> Session<B> {
 			return Err(match std::fs::remove_dir_all(budget_dir) {
 				Ok(()) => error,
 				Err(left) => CoreError::Io(format!(
-					"The import stopped ({error}), and the unfinished budget at {} couldn't be removed ({left}). Move that folder to the Trash.",
-					budget_dir.display()
+					"The import stopped ({}), and we couldn't clear away the part it had already made ({}). You can import the files again.",
+					error.plain(),
+					file_reason(&left)
 				)),
 			});
 		}
@@ -668,7 +673,10 @@ impl<B: Backend> Session<B> {
 /// each other's only partner within the match window, by structure only (YNAB-7.4).
 /// Rows that came from a bank file (they have an import source) are never offered, so a
 /// later OFX or CSV import's "Payment: Thank you" is not mistaken for a leg.
-pub fn transfer_pairs(data: &BudgetData) -> Vec<crate::csv_import::TransferPair> {
+pub fn transfer_pairs(
+	data: &BudgetData,
+	today: CivilDate,
+) -> Result<Vec<crate::csv_import::TransferPair>, CoreError> {
 	let rows: Vec<&Transaction> = data
 		.transactions
 		.values()
@@ -676,12 +684,15 @@ pub fn transfer_pairs(data: &BudgetData) -> Vec<crate::csv_import::TransferPair>
 			crate::transactions::alive(data, row)
 				&& row.transfer.is_none()
 				&& row.split == veritas_domain::SplitRole::None
-				&& !data.import_sources.contains_key(&row.id)
+				&& data
+					.import_sources
+					.get(&row.id)
+					.is_none_or(|source| source.provider == ImportSource::ACTUAL)
 				&& row
 					.imported_payee
 					.as_deref()
 					.is_some_and(analyze::has_marker)
 		})
 		.collect();
-	crate::csv_import::pairs_among(data, &rows, &|_| true)
+	crate::csv_import::pairs_among(data, &rows, &|_| true, today)
 }

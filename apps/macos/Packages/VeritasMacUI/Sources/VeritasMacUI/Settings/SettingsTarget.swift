@@ -13,6 +13,18 @@ extension EnvironmentValues {
 	}
 }
 
+private struct SettingsRevealKey: EnvironmentKey {
+	static let defaultValue: @MainActor @Sendable (String) -> Void = { _ in }
+}
+
+extension EnvironmentValues {
+	/// Scrolls a Settings page just far enough to show the view with this id.
+	var settingsReveal: @MainActor @Sendable (String) -> Void {
+		get { self[SettingsRevealKey.self] }
+		set { self[SettingsRevealKey.self] = newValue }
+	}
+}
+
 private struct SettingsTarget: ViewModifier {
 	let id: String
 	@Environment(\.settingsHighlight) private var highlighted
@@ -20,6 +32,7 @@ private struct SettingsTarget: ViewModifier {
 	func body(content: Content) -> some View {
 		content
 			.background(Color.accentSoft.opacity(highlighted == id ? 1 : 0), in: .rect(cornerRadius: Radius.control))
+			.selectionOutline(highlighted == id, cornerRadius: Radius.control)
 			.motion(.fast, value: highlighted == id)
 			.id(id)
 	}

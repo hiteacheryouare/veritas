@@ -18,6 +18,9 @@ public final class TaxSummaryModel {
 	/// The statements' entity name, which the PDF's header uses too (ST-3).
 	public private(set) var entity: StatementEntity?
 	public var expanded: Set<TaxBucket> = []
+	public private(set) var failure: LoadFailure?
+	/// The year on show has its figures, not the ones from the year before it.
+	public var hasLoaded: Bool { summary?.year == year && entity != nil }
 
 	@ObservationIgnored let workspace: WorkspaceModel
 	@ObservationIgnored public let thisYear: Int32
@@ -36,13 +39,18 @@ public final class TaxSummaryModel {
 	public var canGoForward: Bool { year < thisYear }
 
 	public func load() async {
-		if let entity = await workspace.report({ try await $0.statementEntity() }) {
-			self.entity = entity
-		}
 		let year = year
-		guard let summary = await workspace.report({ try await $0.taxSummary(year: year) }) else { return }
-		guard year == self.year else { return }
-		self.summary = summary
+		let answer = await workspace.attempt { session in
+			(try await session.statementEntity(), try await session.taxSummary(year: year))
+		}
+		guard let answer, year == self.year else { return }
+		switch answer {
+		case .success(let loaded):
+			(entity, summary) = loaded
+			failure = nil
+		case .failure(let error):
+			failure = LoadFailure(error, loading: .tax, after: failure)
+		}
 	}
 
 	public func choose(_ year: Int32) async {
@@ -71,6 +79,27 @@ public final class TaxSummaryModel {
 	public func rows(in bucket: TaxBucket) -> [TaxDetailRow] {
 		summary?.detail.filter { $0.bucket == bucket } ?? []
 	}
+
+	public var words: InterestWords { InterestWords(workspace) }
+
+	/// Interest nobody has answered yet, which no bucket counts (INT-10.7).
+	public var waitingLine: (text: String, link: String, accountID: String?)? {
+		guard let waiting = summary?.waitingInterest, let first = waiting.first else { return nil }
+		guard waiting.count > 1 else {
+			return (InterestWords.waitingInTax(first.date, account: first.accountName), InterestWords.showIt, first.accountId)
+		}
+		let accounts = Set(waiting.map(\.accountId)).count
+		return accounts == 1
+			? (InterestWords.waitingInTax(waiting.count, account: first.accountName), InterestWords.showThem, first.accountId)
+			: (InterestWords.waitingInTax(waiting.count, accounts: accounts), InterestWords.showThem, nil)
+	}
+
+	public func showWaiting() {
+		guard let line = waitingLine else { return }
+		workspace.go(to: line.accountID.map { .account(id: $0) } ?? .screen(.accounts), arrival: .drill)
+	}
+
+	public var hasDetails: Bool { summary.map { !$0.offBudgetInterest.isEmpty || $0.paidAddedInterest } ?? false }
 
 	/// TAX-3.3's "Needs a decision" rows: tags that name two or more buckets.
 	public var conflicts: [TaxDetailRow] {

@@ -1,10 +1,9 @@
-use std::collections::{BTreeMap, BTreeSet, HashMap};
-use std::hash::{BuildHasherDefault, Hasher};
+use std::collections::{BTreeMap, BTreeSet};
 use std::num::NonZero;
 
 use veritas_domain::{
-	AccountId, BudgetData, CategoryId, CategoryKind, CivilDate, Money, Payee, PayeeId, SplitRole,
-	Transaction, TransactionId, TransactionKind,
+	AccountId, BudgetData, CategoryId, CategoryKind, CivilDate, IdMap, Money, Payee, PayeeId,
+	PeriodStatus, SplitRole, Transaction, TransactionId, TransactionKind,
 };
 
 use crate::Period;
@@ -27,6 +26,10 @@ pub enum Decision {
 	CapitalizedExpense,
 	CapitalizedIncome,
 	UncategorizedTransfer,
+	/// Interest added to a loan's balance (INT-3.1): spending that moved no cash.
+	AddedInterest,
+	/// Interest an off-budget account earned (INT-3.1).
+	OffBudgetInterest,
 	OffBudgetRevaluation,
 	Income,
 	Expense,
@@ -46,7 +49,9 @@ impl Decision {
 			Decision::CapitalizedExpense => 8,
 			Decision::CapitalizedIncome => 9,
 			Decision::UncategorizedTransfer => 10,
-			Decision::OffBudgetRevaluation => 11,
+			Decision::AddedInterest
+			| Decision::OffBudgetInterest
+			| Decision::OffBudgetRevaluation => 11,
 			Decision::Income => 12,
 			Decision::Expense => 13,
 			Decision::MisfiledTransferCategory => 14,
@@ -57,9 +62,9 @@ impl Decision {
 	pub fn kind(self) -> TransactionKind {
 		match self {
 			Decision::StartingBalance => TransactionKind::StartingBalance,
-			Decision::Reconciliation | Decision::OffBudgetRevaluation => {
-				TransactionKind::Adjustment
-			}
+			Decision::Reconciliation
+			| Decision::OffBudgetInterest
+			| Decision::OffBudgetRevaluation => TransactionKind::Adjustment,
 			Decision::OnBudgetTransfer
 			| Decision::OffBudgetTransfer
 			| Decision::UncategorizedTransfer => TransactionKind::InternalTransfer,
@@ -67,6 +72,7 @@ impl Decision {
 			Decision::SavingsTransfer => TransactionKind::SavingsContribution,
 			Decision::CapitalizedIncome | Decision::Income => TransactionKind::Income,
 			Decision::CapitalizedExpense
+			| Decision::AddedInterest
 			| Decision::Expense
 			| Decision::MisfiledTransferCategory
 			| Decision::Uncategorized => TransactionKind::Expense,
@@ -76,6 +82,7 @@ impl Decision {
 	pub fn adjustment_source(self) -> Option<AdjustmentSource> {
 		match self {
 			Decision::Reconciliation => Some(AdjustmentSource::Reconciliation),
+			Decision::OffBudgetInterest => Some(AdjustmentSource::OffBudgetInterest),
 			Decision::OffBudgetRevaluation => Some(AdjustmentSource::OffBudgetRevaluation),
 			_ => None,
 		}
@@ -85,6 +92,7 @@ impl Decision {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum AdjustmentSource {
 	Reconciliation,
+	OffBudgetInterest,
 	OffBudgetRevaluation,
 }
 
@@ -189,8 +197,8 @@ impl Classification {
 	/// Brings the classification up to date with `budget` after only the
 	/// transactions in `changed` were written: added, edited or deleted.
 	/// Everything else a classification reads (accounts, categories, payees,
-	/// their mappings and transaction metadata) must be as it was; when it
-	/// isn't, [`classify`] afresh. The result is what [`classify`] gives.
+	/// their mappings, transaction metadata and interest records) must be as
+	/// it was; when it isn't, [`classify`] afresh. The result is what [`classify`] gives.
 	pub fn reclassify(&mut self, budget: &BudgetData, changed: &BTreeSet<TransactionId>) {
 		let affected = affected_rows(budget, changed);
 		if affected.len() > RECLASSIFY_AT_MOST {
@@ -356,24 +364,32 @@ pub fn classify_on(budget: &BudgetData, threads: usize) -> Classification {
 		.filter(|transaction| transaction.split == SplitRole::Parent)
 		.map(|transaction| (&transaction.id, *transaction))
 		.collect();
+	let interest = interest_rows(budget);
 	let mut orphans = Vec::new();
 	let mut candidates = Vec::with_capacity(transactions.len());
-	for (chunk_candidates, chunk_orphans) in in_chunks(&transactions, threads, |_, chunk| {
-		let mut lookups = Lookups::new(budget);
-		let mut candidates = Vec::with_capacity(chunk.len());
-		let mut orphans = Vec::new();
-		for &transaction in chunk {
-			if !is_live_row(budget, &parents, transaction) {
-				continue;
+	let mut rows: Vec<ClassifiedRow> = Vec::with_capacity(transactions.len());
+	for (chunk_candidates, mut chunk_rows, chunk_orphans) in
+		in_chunks(&transactions, threads, |_, chunk| {
+			let mut lookups = Lookups::new(budget, &interest);
+			let mut candidates = Vec::with_capacity(chunk.len());
+			let mut rows = Vec::with_capacity(chunk.len());
+			let mut orphans = Vec::new();
+			for &transaction in chunk {
+				if !is_live_row(budget, &parents, transaction) {
+					continue;
+				}
+				match Candidate::new(budget, &mut lookups, transaction) {
+					Some(candidate) => {
+						rows.push(candidate.row());
+						candidates.push(candidate);
+					}
+					None => orphans.push(transaction.id.clone()),
+				}
 			}
-			match Candidate::new(budget, &mut lookups, transaction) {
-				Some(candidate) => candidates.push(candidate),
-				None => orphans.push(transaction.id.clone()),
-			}
-		}
-		(candidates, orphans)
-	}) {
+			(candidates, rows, orphans)
+		}) {
 		candidates.extend(chunk_candidates);
+		rows.append(&mut chunk_rows);
 		orphans.extend(chunk_orphans);
 	}
 
@@ -422,6 +438,19 @@ pub fn classify_on(budget: &BudgetData, threads: usize) -> Classification {
 			slot.1 = Some(mirror_verdict(primary));
 		}
 	}
+	for (row, (partner, verdict)) in rows.iter_mut().zip(&decided) {
+		row.partner = partner
+			.and_then(|other| candidates.get(other))
+			.map(|other| Partner {
+				id: other.transaction.id.clone(),
+				date: other.transaction.date,
+			});
+		if let Some(verdict) = verdict {
+			row.decision = verdict.decision;
+			row.flags = verdict.flags;
+			row.leg = verdict.leg;
+		}
+	}
 
 	// Rows arrive in id order, so sorting by date then position gives
 	// date-then-id.
@@ -443,38 +472,16 @@ pub fn classify_on(budget: &BudgetData, threads: usize) -> Classification {
 			*slot = sorted;
 		}
 	}
-	let mut chunks = in_chunks(&order, threads, |_, chunk| {
-		let mut rows = Vec::with_capacity(chunk.len());
-		for &position in chunk {
-			let (Some(candidate), Some(&(partner, Some(verdict)))) =
-				(candidates.get(position), decided.get(position))
-			else {
-				continue;
-			};
-			rows.push(ClassifiedRow {
-				partner: partner
-					.and_then(|other| candidates.get(other))
-					.map(|other| Partner {
-						id: other.transaction.id.clone(),
-						date: other.transaction.date,
-					}),
-				decision: verdict.decision,
-				flags: verdict.flags,
-				leg: verdict.leg,
-				..candidate.row()
-			});
+	// Each swap puts one row where it belongs.
+	let mut belongs = by_id.clone();
+	for position in 0..rows.len() {
+		while let Some(&to) = belongs.get(position)
+			&& to != position
+		{
+			rows.swap(position, to);
+			belongs.swap(position, to);
 		}
-		rows
-	});
-	let rows = if chunks.len() == 1 {
-		chunks.pop().unwrap_or_default()
-	} else {
-		let mut rows = Vec::with_capacity(candidates.len());
-		for mut chunk in chunks {
-			rows.append(&mut chunk);
-		}
-		rows
-	};
+	}
 	Classification {
 		rows,
 		by_id,
@@ -517,48 +524,32 @@ fn mirror_verdict(primary: Option<Decision>) -> Verdict {
 	}
 }
 
-/// A hash that takes an id eight bytes at a time and mixes each word in with
-/// a folded 64-by-64-bit multiply, so every input bit reaches every output
-/// bit. The maps below are keyed by ids from the budget itself, and std's
-/// SipHash costs more than the lookups they save. Ids that share a prefix
-/// and suffix around a counter still hash apart.
-struct IdHasher(u64);
-
-impl Default for IdHasher {
-	fn default() -> Self {
-		IdHasher(0x243f_6a88_85a3_08d3)
-	}
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Interest {
+	Added,
+	Earned,
 }
 
-impl Hasher for IdHasher {
-	fn finish(&self) -> u64 {
-		self.0
-	}
-
-	fn write(&mut self, bytes: &[u8]) {
-		let (words, tail) = bytes.as_chunks::<8>();
-		for &word in words {
-			self.add(u64::from_le_bytes(word));
-		}
-		self.add(
-			tail.iter()
-				.fold(0, |word, &byte| (word << 8) | u64::from(byte)),
-		);
-	}
-
-	fn write_u8(&mut self, byte: u8) {
-		self.add(u64::from(byte));
-	}
+/// The rows that hold a period's interest, and whose it is.
+fn interest_rows(budget: &BudgetData) -> IdMap<&TransactionId, Interest> {
+	let figures = budget.unpaid_figures.values();
+	let unpaid = figures.filter_map(|figure| Some((figure.transaction.as_ref()?, Interest::Added)));
+	budget
+		.interest_periods
+		.values()
+		.filter(|period| period.status == PeriodStatus::Booked)
+		.filter_map(|period| {
+			let settings = budget.account_interest.get(&period.account)?;
+			let interest = if settings.is_loan() {
+				Interest::Added
+			} else {
+				Interest::Earned
+			};
+			Some((period.transaction.as_ref()?, interest))
+		})
+		.chain(unpaid)
+		.collect()
 }
-
-impl IdHasher {
-	fn add(&mut self, word: u64) {
-		let product = u128::from(self.0 ^ word) * u128::from(0x9e37_79b9_7f4a_7c15_u64);
-		self.0 = (product as u64) ^ ((product >> 64) as u64);
-	}
-}
-
-type IdMap<K, V> = HashMap<K, V, BuildHasherDefault<IdHasher>>;
 
 /// A category after `category_mapping`, with its effective kind and kind
 /// conflict (CLS-3.1).
@@ -569,6 +560,7 @@ type ResolvedCategory<'a> = (&'a CategoryId, (CategoryKind, bool));
 /// per classification instead of once per row.
 struct Lookups<'a> {
 	budget: &'a BudgetData,
+	interest: &'a IdMap<&'a TransactionId, Interest>,
 	/// Whether each account is on budget. `None` when the budget lacks it.
 	accounts: IdMap<&'a AccountId, Option<bool>>,
 	categories: IdMap<&'a CategoryId, Option<ResolvedCategory<'a>>>,
@@ -576,9 +568,10 @@ struct Lookups<'a> {
 }
 
 impl<'a> Lookups<'a> {
-	fn new(budget: &'a BudgetData) -> Self {
+	fn new(budget: &'a BudgetData, interest: &'a IdMap<&'a TransactionId, Interest>) -> Self {
 		Lookups {
 			budget,
+			interest,
 			accounts: IdMap::default(),
 			categories: IdMap::default(),
 			payees: IdMap::default(),
@@ -668,6 +661,8 @@ struct Candidate<'a> {
 	transfer: Option<Transfer>,
 	starting_balance: bool,
 	reconciliation: bool,
+	/// Only for a row that is off budget and not a transfer.
+	interest: Option<Interest>,
 }
 
 impl<'a> Candidate<'a> {
@@ -678,9 +673,14 @@ impl<'a> Candidate<'a> {
 		transaction: &'a Transaction,
 	) -> Option<Self> {
 		let on_budget = lookups.on_budget(&transaction.account)?;
+		let interest = (!on_budget)
+			.then(|| transaction.ids().find_map(|id| lookups.interest.get(id)))
+			.flatten()
+			.copied();
 		let category = transaction
 			.category
 			.as_ref()
+			.filter(|_| interest != Some(Interest::Added))
 			.and_then(|category| lookups.category(category));
 		let payee = transaction
 			.payee
@@ -708,6 +708,7 @@ impl<'a> Candidate<'a> {
 			transfer,
 			starting_balance: transaction.starting_balance,
 			reconciliation,
+			interest,
 		})
 	}
 
@@ -785,23 +786,31 @@ fn affected_rows(
 	budget: &BudgetData,
 	changed: &BTreeSet<TransactionId>,
 ) -> BTreeSet<TransactionId> {
-	let mut named = changed.clone();
+	let mut affected = changed.clone();
+	let mut lines = BTreeSet::new();
+	let pays_into = |transaction: &Transaction, ids: &BTreeSet<TransactionId>| {
+		transaction
+			.transfer
+			.as_ref()
+			.is_some_and(|to| ids.contains(to))
+	};
 	for transaction in budget.transactions.values() {
 		if let SplitRole::Child { parent } = &transaction.split
 			&& changed.contains(parent)
 		{
-			named.insert(transaction.id.clone());
+			lines.insert(transaction.id.clone());
 		}
-	}
-	let mut affected = named.clone();
-	for transaction in budget.transactions.values() {
-		if transaction
-			.transfer
-			.as_ref()
-			.is_some_and(|to| named.contains(to))
-		{
+		if pays_into(transaction, changed) {
 			affected.insert(transaction.id.clone());
 		}
+	}
+	if !lines.is_empty() {
+		for transaction in budget.transactions.values() {
+			if pays_into(transaction, &lines) {
+				affected.insert(transaction.id.clone());
+			}
+		}
+		affected.append(&mut lines);
 	}
 	affected
 }
@@ -812,7 +821,8 @@ fn classify_rows(
 	budget: &BudgetData,
 	ids: &BTreeSet<TransactionId>,
 ) -> (Vec<ClassifiedRow>, Vec<TransactionId>) {
-	let mut lookups = Lookups::new(budget);
+	let interest = interest_rows(budget);
+	let mut lookups = Lookups::new(budget, &interest);
 	let mut rows = Vec::new();
 	let mut orphans = Vec::new();
 	for id in ids {
@@ -883,7 +893,11 @@ fn decide(candidate: &Candidate, partner: Option<&Candidate>) -> Outcome {
 		} else if candidate.reconciliation {
 			Decision::Reconciliation
 		} else if !candidate.on_budget {
-			Decision::OffBudgetRevaluation
+			match candidate.interest {
+				Some(Interest::Added) => Decision::AddedInterest,
+				Some(Interest::Earned) => Decision::OffBudgetInterest,
+				None => Decision::OffBudgetRevaluation,
+			}
 		} else {
 			match category_kind {
 				None => {
@@ -973,21 +987,7 @@ fn transfer_decision(
 
 #[cfg(test)]
 mod tests {
-	use std::hash::BuildHasher;
-
 	use super::*;
-
-	#[test]
-	fn ids_that_share_a_prefix_and_suffix_hash_apart() {
-		let ids: Vec<TransactionId> = (0..5_000)
-			.map(|n| TransactionId::new(format!("acme-bank-import-{n:08}-transfer")))
-			.collect();
-		let hashes: BTreeSet<u64> = ids
-			.iter()
-			.map(|id| BuildHasherDefault::<IdHasher>::default().hash_one(id))
-			.collect();
-		assert_eq!(hashes.len(), ids.len());
-	}
 
 	#[test]
 	fn every_decision_maps_to_its_table_row_and_kind() {
@@ -1002,6 +1002,8 @@ mod tests {
 			(Decision::CapitalizedExpense, 8, Expense),
 			(Decision::CapitalizedIncome, 9, Income),
 			(Decision::UncategorizedTransfer, 10, InternalTransfer),
+			(Decision::AddedInterest, 11, Expense),
+			(Decision::OffBudgetInterest, 11, Adjustment),
 			(Decision::OffBudgetRevaluation, 11, Adjustment),
 			(Decision::Income, 12, Income),
 			(Decision::Expense, 13, Expense),

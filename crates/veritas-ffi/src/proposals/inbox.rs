@@ -149,7 +149,7 @@ impl Unchecked {
 			Unchecked::OtherBudget => SetAside::OtherBudget.message(),
 			Unchecked::AlreadyInInbox => SetAside::AlreadyInInbox.message(),
 			Unchecked::TooManyWaiting => format!(
-				"{MAX_PENDING_FROM_BRIDGE} suggestions from other AI apps are already waiting. Review or remove some first."
+				"{MAX_PENDING_FROM_BRIDGE} sets of suggestions from AI apps are already waiting, which is as many as we hold. Approve or dismiss some, then ask the AI app to send this one again."
 			),
 		}
 	}

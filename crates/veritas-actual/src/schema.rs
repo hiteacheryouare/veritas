@@ -14,6 +14,7 @@ pub(crate) fn adopt(conn: &mut Connection) -> Result<(), CoreError> {
 	let tx = conn.transaction().map_err(storage)?;
 	tx.execute_batch(&schema).map_err(storage)?;
 	add_missing_columns(&tx, &schema)?;
+	keep_first_rates(&tx)?;
 	let recorded: Option<String> = tx
 		.query_row(
 			"SELECT value FROM veritas_meta WHERE key = 'schema_version'",
@@ -41,6 +42,22 @@ pub(crate) fn adopt(conn: &mut Connection) -> Result<(), CoreError> {
 		}
 	}
 	tx.commit().map_err(storage)
+}
+
+/// INT-2.3: a loan's one rate, in basis points, becomes its first. The loader
+/// reads an unadopted file the same way.
+fn keep_first_rates(conn: &Connection) -> Result<(), CoreError> {
+	conn.execute_batch(
+		"INSERT INTO veritas_account_rate (account_id, effective_from, rate_e8, basis)
+			SELECT account_id, 0, loan_rate_bps * 10000, 'nominal' FROM veritas_account_meta
+			WHERE typeof(account_id) = 'text' AND typeof(loan_rate_bps) = 'integer'
+				AND loan_rate_bps BETWEEN 0 AND 10000
+				AND account_id NOT IN (SELECT account_id FROM veritas_account_rate);
+		UPDATE veritas_account_meta SET kind = 'liability'
+			WHERE kind IS NULL AND loan_rate_bps IS NOT NULL;
+		UPDATE veritas_account_meta SET loan_rate_bps = NULL WHERE loan_rate_bps IS NOT NULL;",
+	)
+	.map_err(storage)
 }
 
 struct Column {

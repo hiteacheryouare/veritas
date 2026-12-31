@@ -24,6 +24,11 @@ use veritas_ffi::{
 	SplitLineDraft, TransactionDraft, ai_snapshot_defaults,
 };
 
+#[path = "support/closing.rs"]
+mod closing;
+
+use closing::close_goal;
+
 const TODAY: &str = "2026-11-13";
 const AS_OF: &str = "2026-11-13T14:02:11Z";
 
@@ -75,6 +80,7 @@ fn import(scratch: &Scratch, fixture: &str) -> Arc<Session> {
 	let session = block_on(Session::import_actual_zip(
 		zip.display().to_string(),
 		scratch.0.join("budget").display().to_string(),
+		TODAY.to_owned(),
 		CancelToken::new(),
 	))
 	.unwrap();
@@ -232,6 +238,10 @@ fn seed(session: &Session) {
 				category_id: Some(ids.category.clone()),
 				auto_post: false,
 				extras: None,
+				filed_as: None,
+				icon: None,
+				lines: None,
+				parties: None,
 			},
 		})
 		.unwrap();
@@ -257,6 +267,7 @@ fn new_account(session: &Session, name: &str, kind: NewAccountKind, owed_or_star
 				kind,
 				starting_balance: owed_or_start,
 				loan: None,
+				savings_rate: None,
 			},
 		},
 		EntityKind::Account,
@@ -414,6 +425,7 @@ fn seeded(scratch: &Scratch) -> Arc<Session> {
 
 	let session = block_on(Session::open(
 		scratch.0.join("budget").display().to_string(),
+		TODAY.to_owned(),
 		CancelToken::new(),
 	))
 	.unwrap();
@@ -483,6 +495,10 @@ fn add_bill(session: &Session, ids: &Ids, name: &str, date: &str) {
 				category_id: None,
 				auto_post: false,
 				extras: None,
+				filed_as: None,
+				icon: None,
+				lines: None,
+				parties: None,
 			},
 		})
 		.unwrap();
@@ -662,11 +678,7 @@ fn goals_carry_the_agreed_fields_and_a_closed_goal_is_identity_only() {
 	add_goal(&session, "Open goal", Some("2027-03-01"));
 	let closing = add_goal(&session, "Closed goal", None);
 	session
-		.perform(Command::CloseGoal {
-			goal_id: closing,
-			release_to_category_id: None,
-			also_move_later: false,
-		})
+		.perform(close_goal(&session, TODAY, &closing, None, false))
 		.unwrap();
 	let document = json(&snapshot(&session, ai_snapshot_defaults()));
 	let goals = document["goals"].as_array().unwrap();
@@ -784,6 +796,10 @@ fn a_move_scheduled_on_the_receiving_account_reads_as_money_in() {
 				category_id: None,
 				auto_post: false,
 				extras: None,
+				filed_as: None,
+				icon: None,
+				lines: None,
+				parties: None,
 			},
 		})
 		.unwrap();
@@ -1235,6 +1251,10 @@ fn a_bill_paying_an_overpaid_card_says_the_payee_is_a_credit_card() {
 				category_id: None,
 				auto_post: false,
 				extras: None,
+				filed_as: None,
+				icon: None,
+				lines: None,
+				parties: None,
 			},
 		})
 		.unwrap();
@@ -1325,11 +1345,7 @@ fn an_archived_category_and_a_closed_goals_category_carry_their_flags() {
 		})
 		.unwrap();
 	session
-		.perform(Command::CloseGoal {
-			goal_id: goal,
-			release_to_category_id: None,
-			also_move_later: false,
-		})
+		.perform(close_goal(&session, TODAY, &goal, None, false))
 		.unwrap();
 	categorized_row(&session, &ids.account, "2026-11-05", -500, Some(&category));
 	session
@@ -1369,7 +1385,7 @@ fn an_archived_category_and_a_closed_goals_category_carry_their_flags() {
 }
 
 /// Every key that holds an amount in an exact snapshot (docs/schemas/snapshot-1.md).
-const AMOUNT_KEYS: [&str; 23] = [
+const AMOUNT_KEYS: [&str; 26] = [
 	"balance",
 	"assets",
 	"liabilities",
@@ -1388,6 +1404,9 @@ const AMOUNT_KEYS: [&str; 23] = [
 	"amount",
 	"income",
 	"expenses",
+	"interestAdded",
+	"unpaidEstimate",
+	"amountEstimate",
 	"netProfit",
 	"debtPaydown",
 	"savings",
@@ -1622,6 +1641,10 @@ fn a_left_out_account_goes_with_its_rows_and_name_and_totals_stay_whole() {
 				category_id: None,
 				auto_post: false,
 				extras: None,
+				filed_as: None,
+				icon: None,
+				lines: None,
+				parties: None,
 			},
 		})
 		.unwrap();

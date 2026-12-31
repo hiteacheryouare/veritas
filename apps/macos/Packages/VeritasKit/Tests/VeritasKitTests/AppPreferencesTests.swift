@@ -1,13 +1,14 @@
 import Foundation
 import Testing
 import VeritasCore
+import VeritasTestSupport
 @testable import VeritasKit
 
 @MainActor
 @Suite(.serialized)
 struct AppPreferencesTests {
 	private func freshDefaults() -> UserDefaults {
-		let name = "app-preferences-tests-\(UUID().uuidString)"
+		let name = TestDefaults.suite("app-preferences-tests")
 		let defaults = UserDefaults(suiteName: name)!
 		defaults.removePersistentDomain(forName: name)
 		return defaults
@@ -18,14 +19,13 @@ struct AppPreferencesTests {
 	@Test func aHiddenReorderedSidebarSurvivesSavingAndReading() {
 		let defaults = freshDefaults()
 		var layout = SidebarLayout()
-		layout.move(.goals, by: -1)
-		layout.move(.goals, by: -1)
+		for _ in 0..<4 { layout.move(.goals, by: -1) }
 		layout.setHidden(.forecast, true)
 		layout.startScreen = .accounts
 		layout.save(to: defaults)
 		let read = SidebarLayout.stored(in: defaults)
-		#expect(read.order == [.budget, .goals, .accounts, .bills, .reports, .forecast, .magicMoney])
-		#expect(read.visible == [.budget, .goals, .accounts, .bills, .reports, .magicMoney])
+		#expect(read.order == [.budget, .goals, .wallet, .accounts, .bills, .automations, .reports, .forecast, .magicMoney])
+		#expect(read.visible == [.budget, .goals, .wallet, .accounts, .bills, .automations, .reports, .magicMoney])
 		#expect(read.startScreen == .accounts)
 	}
 
@@ -38,9 +38,15 @@ struct AppPreferencesTests {
 
 	@Test func storedTextWithUnknownOrMissingSectionsStillListsEverySection() {
 		let layout = SidebarLayout(order: "bills,nonsense,bills,budget", hidden: "rules,goals", startScreen: "settings")
-		#expect(layout.order == [.bills, .budget, .accounts, .goals, .reports, .forecast, .magicMoney])
+		#expect(layout.order == [.bills, .budget, .wallet, .accounts, .automations, .goals, .reports, .forecast, .magicMoney])
 		#expect(layout.hidden == [.goals], "a page that isn't a section can't be hidden")
 		#expect(layout.startScreen == .budget, "Settings can't be a start screen")
+	}
+
+	@Test func theWalletComesInAfterBudgetForSomeoneWithTheirOwnOrder() {
+		let layout = SidebarLayout(order: "goals,forecast,budget,magicMoney,accounts,bills,automations,reports", hidden: "bills", startScreen: "")
+		#expect(layout.order == [.goals, .forecast, .budget, .wallet, .magicMoney, .accounts, .bills, .automations, .reports])
+		#expect(layout.hidden == [.bills])
 	}
 
 	@Test func movingPastEitherEndDoesNothing() {
@@ -101,6 +107,15 @@ struct AppPreferencesTests {
 		#expect(SankeySpan.year.period(containing: march, current: year, fiscalStart: 7) == year)
 		#expect(SankeySpan.year.title(of: year, fiscalStart: 7) == "FY 2026")
 		#expect(MonthSpan.year.period(endingIn: march, current: year, fiscalStart: 7) == year)
+	}
+
+	@Test func aPastYearStartsAtTheLastOneThatsOver() {
+		let december = Month(year: 2026, month: 12)
+		#expect(DatePreferences.lastFullYear(in: december, startMonth: 1) == 2025)
+		#expect(DatePreferences.lastFullYear(in: december, startMonth: 7) == 2026, "July 2025 to June 2026 is over")
+		#expect(DatePreferences.lastFullYear(in: Month(year: 2026, month: 6), startMonth: 7) == 2025, "June is still in its year")
+		#expect(DatePreferences.yearName(2026, startMonth: 7) == "FY 2026")
+		#expect(DatePreferences.yearName(2026, startMonth: 1) == "2026")
 	}
 
 	@Test func fiscalQuartersCountFromTheFiscalYearsFirstMonth() {

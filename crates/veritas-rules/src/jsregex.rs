@@ -44,23 +44,19 @@ impl JsPattern {
 	/// patterns `regex` rejects, since JS may still accept them.
 	pub fn new(source: &str) -> Result<JsPattern, String> {
 		if source.chars().any(|c| c.len_utf16() > 1) {
-			return Err(
-				"a regex with an emoji or another character JavaScript reads as two".into(),
-			);
+			return Err(UNSURE.into());
 		}
 		if source.chars().count() > MAX_SOURCE_CHARS {
 			return Err("a regex longer than 10,000 characters".into());
 		}
 		let mut non_boundary = false;
-		let translated = translate(source, &mut non_boundary)
-			.map_err(|detail| format!("a regex with {detail}"))?;
+		let translated = translate(source, &mut non_boundary).map_err(|_| UNSURE.to_owned())?;
 		if translated.len() > MAX_TRANSLATED_BYTES {
-			return Err("a regex too large for Veritas to check".into());
+			return Err(UNSURE.into());
 		}
 		// The crate's own diagnostic is for developers, so it stays out of the
 		// text people see.
-		let regex = Regex::new(&translated)
-			.map_err(|_| "a regex Veritas can't compile the way JavaScript reads it".to_owned())?;
+		let regex = Regex::new(&translated).map_err(|_| UNSURE.to_owned())?;
 		Ok(JsPattern {
 			source: source.to_owned(),
 			regex,
@@ -94,6 +90,7 @@ fn literal(c: char) -> String {
 /// and a pathological one shouldn't stall loading the rules.
 const MAX_SOURCE_CHARS: usize = 10_000;
 const MAX_TRANSLATED_BYTES: usize = 50_000;
+pub const UNSURE: &str = "a regex we can't be sure we read the way Actual does";
 
 fn hex(chars: &[char], at: usize, len: usize) -> Option<char> {
 	let digits: String = chars.get(at..at + len)?.iter().collect();
@@ -110,9 +107,9 @@ enum Escape {
 	Boundary(bool),
 }
 
-fn escape(chars: &[char], i: &mut usize, in_class: bool) -> Result<Escape, String> {
+fn escape(chars: &[char], i: &mut usize, in_class: bool) -> Result<Escape, ()> {
 	let Some(&c) = chars.get(*i) else {
-		return Err("a trailing backslash".into());
+		return Err(());
 	};
 	*i += 1;
 	Ok(match c {
@@ -131,7 +128,7 @@ fn escape(chars: &[char], i: &mut usize, in_class: bool) -> Result<Escape, Strin
 		'f' => Escape::Char('\u{c}'),
 		'r' => Escape::Char('\r'),
 		'0' if !chars.get(*i).is_some_and(char::is_ascii_digit) => Escape::Char('\0'),
-		'1'..='9' | '0' => return Err("backreferences and octal escapes".into()),
+		'1'..='9' | '0' => return Err(()),
 		'x' => match hex(chars, *i, 2) {
 			Some(value) => {
 				*i += 2;
@@ -139,7 +136,7 @@ fn escape(chars: &[char], i: &mut usize, in_class: bool) -> Result<Escape, Strin
 			}
 			None => Escape::Char('x'),
 		},
-		'u' if chars.get(*i) == Some(&'{') => return Err("a \\u{…} escape".into()),
+		'u' if chars.get(*i) == Some(&'{') => return Err(()),
 		'u' => match hex(chars, *i, 4) {
 			Some(value) => {
 				*i += 4;
@@ -149,7 +146,7 @@ fn escape(chars: &[char], i: &mut usize, in_class: bool) -> Result<Escape, Strin
 				.get(*i..*i + 4)
 				.is_some_and(|d| d.iter().all(char::is_ascii_hexdigit)) =>
 			{
-				return Err("a surrogate escape".into());
+				return Err(());
 			}
 			None => Escape::Char('u'),
 		},
@@ -160,9 +157,9 @@ fn escape(chars: &[char], i: &mut usize, in_class: bool) -> Result<Escape, Strin
 					u8::try_from(u32::from(*letter) % 32).unwrap_or(0),
 				))
 			}
-			_ => return Err("a \\c escape without a letter".into()),
+			_ => return Err(()),
 		},
-		'k' => return Err("named backreferences".into()),
+		'k' => return Err(()),
 		other => Escape::Char(other),
 	})
 }
@@ -179,7 +176,7 @@ fn class_text(set: &str, negated: bool) -> String {
 	format!("[{}{set}]", if negated { "^" } else { "" })
 }
 
-fn translate(source: &str, non_boundary: &mut bool) -> Result<String, String> {
+fn translate(source: &str, non_boundary: &mut bool) -> Result<String, ()> {
 	let chars: Vec<char> = source.chars().collect();
 	let mut out = String::new();
 	let mut i = 0;
@@ -194,7 +191,7 @@ fn translate(source: &str, non_boundary: &mut bool) -> Result<String, String> {
 			state = match (state, c) {
 				(Repeat::Yes, _) => Repeat::Lazy,
 				(Repeat::Lazy, '?') => Repeat::No,
-				_ => return Err("a quantifier with nothing JS can repeat".into()),
+				_ => return Err(()),
 			};
 			match quantifier_end {
 				Some(end) => {
@@ -229,20 +226,17 @@ fn translate(source: &str, non_boundary: &mut bool) -> Result<String, String> {
 							i += 2;
 						}
 						(Some('<'), Some(&next)) if next != '=' && next != '!' => {
-							let close = chars[i + 2..]
-								.iter()
-								.position(|c| *c == '>')
-								.ok_or("an unterminated group name")?;
+							let close = chars[i + 2..].iter().position(|c| *c == '>').ok_or(())?;
 							let name: String = chars[i + 2..i + 2 + close].iter().collect();
 							if name.is_empty()
 								|| !name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
 							{
-								return Err("a group name Veritas can't carry over".into());
+								return Err(());
 							}
 							out.push_str(&format!("(?<{name}>"));
 							i += 3 + close;
 						}
-						_ => return Err("lookaround or inline flags".into()),
+						_ => return Err(()),
 					}
 				} else {
 					out.push('(');
@@ -278,7 +272,7 @@ fn quantifier(chars: &[char], start: usize) -> Option<usize> {
 
 /// A JS class: the first unescaped `]` ends it (so `[]` matches nothing),
 /// and every member is written out as an escaped code point or range.
-fn translate_class(chars: &[char], i: &mut usize) -> Result<String, String> {
+fn translate_class(chars: &[char], i: &mut usize) -> Result<String, ()> {
 	let negated = chars.get(*i) == Some(&'^');
 	if negated {
 		*i += 1;
@@ -291,7 +285,7 @@ fn translate_class(chars: &[char], i: &mut usize) -> Result<String, String> {
 	let mut after_class_escape = false;
 	loop {
 		let Some(&c) = chars.get(*i) else {
-			return Err("an unterminated class".into());
+			return Err(());
 		};
 		*i += 1;
 		let member = match c {
@@ -305,9 +299,9 @@ fn translate_class(chars: &[char], i: &mut usize) -> Result<String, String> {
 					continue;
 				}
 				Escape::Class(_, true) => {
-					return Err("a negated class escape inside a class".into());
+					return Err(());
 				}
-				Escape::Boundary(_) => return Err("a boundary inside a class".into()),
+				Escape::Boundary(_) => return Err(()),
 			},
 			'-' if after_class_escape && chars.get(*i).is_some_and(|next| *next != ']') => {
 				after_class_escape = false;
@@ -319,9 +313,9 @@ fn translate_class(chars: &[char], i: &mut usize) -> Result<String, String> {
 						Escape::Char(value) => members.push_str(&literal(value)),
 						Escape::Class(set, false) => members.push_str(set),
 						Escape::Class(_, true) => {
-							return Err("a negated class escape inside a class".into());
+							return Err(());
 						}
-						Escape::Boundary(_) => return Err("a boundary inside a class".into()),
+						Escape::Boundary(_) => return Err(()),
 					},
 					other => members.push_str(&literal(other)),
 				}
@@ -329,23 +323,23 @@ fn translate_class(chars: &[char], i: &mut usize) -> Result<String, String> {
 				continue;
 			}
 			'-' if previous.is_some() && chars.get(*i).is_some_and(|next| *next != ']') => {
-				let low = previous.take().ok_or("a range without a start")?;
+				let low = previous.take().ok_or(())?;
 				let high = match chars.get(*i) {
 					Some('\\') => {
 						*i += 1;
 						match escape(chars, i, true)? {
 							Escape::Char(value) => value,
-							_ => return Err("a range ending in a class escape".into()),
+							_ => return Err(()),
 						}
 					}
 					Some(&high) => {
 						*i += 1;
 						high
 					}
-					None => return Err("an unterminated class".into()),
+					None => return Err(()),
 				};
 				if high < low {
-					return Err("a range out of order".into());
+					return Err(());
 				}
 				members.push_str(&format!("-{}", literal(high)));
 				continue;
@@ -360,7 +354,7 @@ fn translate_class(chars: &[char], i: &mut usize) -> Result<String, String> {
 	}
 	if members.is_empty() {
 		return Ok(if negated {
-			return Err("a [^] class, which matches anything in JavaScript".into());
+			return Err(());
 		} else {
 			"[^\\x{0}-\\x{10FFFF}]".into()
 		});
@@ -451,10 +445,7 @@ mod tests {
 		let fits = MAX_TRANSLATED_BYTES / per_space;
 		assert!(fits * 2 < MAX_SOURCE_CHARS);
 		assert!(JsPattern::new(&"\\s".repeat(fits)).is_ok());
-		assert_eq!(
-			JsPattern::new(&"\\s".repeat(fits + 1)).unwrap_err(),
-			"a regex too large for Veritas to check"
-		);
+		assert_eq!(JsPattern::new(&"\\s".repeat(fits + 1)).unwrap_err(), UNSURE);
 	}
 
 	#[test]

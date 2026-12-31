@@ -79,7 +79,7 @@ impl ImportProvider for OfxImport {
 		if staged.accounts.is_empty() {
 			return Err(if refused.loan > 0 {
 				ImportError::Unsupported(
-					"This file holds a loan statement (LOANSTMTRS). Veritas imports bank and credit-card statements only.".to_owned(),
+					"This file holds a loan statement, and from OFX we import bank, credit card and investment statements.".to_owned(),
 				)
 			} else {
 				ImportError::Malformed(
@@ -116,8 +116,8 @@ impl Refused {
 			LossKind::RefusedStatements,
 			self.loan,
 			format!(
-				"{} left out. Veritas imports bank, credit-card and investment statements only.",
-				plural(self.loan, "loan statement was", "loan statements were")
+				"We left out {}, because we import only bank, credit card and investment statements.",
+				plural(self.loan, "loan statement", "loan statements")
 			),
 		)]
 	}
@@ -295,6 +295,9 @@ fn transaction(row: &Node, account: usize) -> Result<StagedTransaction, &'static
 		split_mismatch: false,
 		type_mismatch,
 		other_type,
+		interest: row
+			.value("TRNTYPE")
+			.is_some_and(|kind| kind.eq_ignore_ascii_case("INT")),
 		extra_fields: row.value("SIC").is_some() || payee_aggregate.is_some(),
 		original_currency: row.child("CURRENCY").is_some() || row.child("ORIGCURRENCY").is_some(),
 		correction,

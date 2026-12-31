@@ -14,7 +14,7 @@ public final class MonteCarloReportModel {
 		public var title: String {
 			switch self {
 			case .chart: "Chart"
-			case .cashflow: "Cashflow"
+			case .cashflow: "Cash flow"
 			case .pots: "Pots"
 			case .runs: "Runs"
 			}
@@ -24,7 +24,7 @@ public final class MonteCarloReportModel {
 		public var heading: String {
 			switch self {
 			case .chart: "Portfolio performance"
-			case .cashflow: "Cashflow"
+			case .cashflow: "Cash flow"
 			case .pots: "Pot balances"
 			case .runs: "Simulation runs"
 			}
@@ -34,7 +34,7 @@ public final class MonteCarloReportModel {
 	public enum Chart: String, CaseIterable, Sendable {
 		case cashflow, pots
 
-		public var title: String { self == .cashflow ? "Cashflow" : "Pots" }
+		public var title: String { self == .cashflow ? "Cash flow" : "Pots" }
 	}
 
 	public enum SortOrder: String, CaseIterable, Sendable {
@@ -160,13 +160,28 @@ public final class MonteCarloReportModel {
 /// The words around the report page's charts, list and histogram, kept to
 /// Actual's.
 public enum MonteCarloReportWords {
-	public static let cashflowCaption = "Money flowing in and out each year of this simulated run: withdrawals and income above zero; planned spending, tax, contributions, money saved into the surplus pot and any one-off withdrawals below."
+	public static let cashflowCaption = "Each year of this run, with withdrawals and income above zero, and planned spending, tax, contributions, money saved into the surplus pot and any one-off withdrawals below it."
 	public static let potsCaption = "What each pot was worth at the end of every year of this simulated run, stacked to the plan's total, with locked pots and the surplus pot included."
 	public static let moneyIn = "Money in"
 	public static let moneyOut = "Money out"
 	public static let potsLegend = "Pots"
-	public static let unfundedNote = "The pots had already run out, so this spending went unfunded."
-	public static let potsRanOutNote = "The pots had run out by this year."
+	public static let afterRanOut = "After the money ran out"
+
+	/// The cash flow hover's line for a year after the money ran out, `nil` before it.
+	public static func unfundedNote(_ point: MonteCarloCashflowPoint, series: [MonteCarloSeries]) -> String? {
+		guard point.afterDepletion else { return nil }
+		let withdrawsOnce = series.indices.contains { series[$0].kind == .lumpSum && point.amounts[$0] != 0 }
+		return withdrawsOnce
+			? "The money ran out in an earlier year, so nothing came out of the pots. Income could go only toward spending, not one-off withdrawals."
+			: "The money ran out in an earlier year, so nothing came out of the pots, and only income could go toward spending."
+	}
+
+	/// The pots hover's line for a year after the money ran out, `nil` before it.
+	public static func potsRanOutNote(_ point: MonteCarloPotBalancesPoint) -> String? {
+		point.afterDepletion
+			? "The money ran out in an earlier year, so this run stops following every pot, even a locked one that may still hold money."
+			: nil
+	}
 	public static let total = "Total"
 
 	/// A series' label (`buildMonteCarloCashflowChart`).
@@ -206,10 +221,12 @@ public enum MonteCarloReportWords {
 		"Unspent income: \(amount). It leaves the plan."
 	}
 
+	private static func count(_ number: Int) -> String { number.formatted(.number.grouping(.automatic)) }
+
 	// MARK: The runs list
 
 	public static func showing(from: Int, to: Int, total: Int) -> String {
-		"Showing \(from)-\(to) of \(total) runs"
+		"Runs \(count(from)) to \(count(to)) of \(count(total))"
 	}
 
 	public static func outcome(_ run: MonteCarloRunSummary) -> String {
@@ -223,11 +240,11 @@ public enum MonteCarloReportWords {
 	/// The sentence over a single-line view (`MonteCarlo.tsx:556-571`).
 	public static func lineCaption(_ view: MonteCarloFanView, simulationCount: UInt32) -> String {
 		switch view {
-		case .singleWorst: "The unluckiest of all \(simulationCount) simulated runs, the one that ran out of money earliest."
-		case .worstCase: "95% of scenarios stayed above this line."
-		case .pessimistic: "70% of scenarios stayed above this line."
-		case .median: "Half of scenarios stayed above this line."
-		case .optimistic: "30% of scenarios stayed above this line."
+		case .singleWorst: "Of all \(count(Int(simulationCount))) runs, the one where the money ran out earliest."
+		case .worstCase: "95% of runs stayed above this line."
+		case .pessimistic: "70% of runs stayed above this line."
+		case .median: "Half of the runs stayed above this line."
+		case .optimistic: "30% of runs stayed above this line."
 		}
 	}
 
@@ -260,7 +277,7 @@ public enum MonteCarloReportWords {
 		let years = "\(report.historyFirstYear)–\(report.historyLastYear)"
 		switch report.returnModel {
 		case .normal:
-			return "Keep in mind this is a simplified model: returns are drawn independently each year from a normal distribution, which ignores sequence-of-returns clustering and fat tails, and fees and taxes are modeled only as accurately as the rates you enter. Treat the results as a rough guide, not a guarantee."
+			return "This is a simplified model. Each year's return is drawn on its own from a normal distribution, so it misses how bad years tend to bunch together and how often extreme years come, and fees and taxes are only as accurate as the rates you enter."
 		case .historicalBootstrap:
 			return "Returns are actual US market years (\(years), S&P 500 / 10-year Treasuries / T-bills, Damodaran data) drawn in random order for each pot's allocation mix. Each sampled year brings its own actual US inflation with it, so high-inflation markets stay high-inflation. Real crash years are included, but multi-year momentum is lost by shuffling, fees and taxes are only as accurate as the rates you enter, and US history has been unusually good, so results may be optimistic for globally diversified portfolios."
 		case .historicalBlockBootstrap:
@@ -273,21 +290,37 @@ public enum MonteCarloReportWords {
 
 	// MARK: The histogram
 
-	public static let histogramTitle = "When did the pot run out?"
-	public static let everyRunLasted = "The pot survived the full time horizon in every simulated scenario."
+	public static let histogramTitle = "When did the money run out?"
+	public static let everyRunLasted = "The money lasted the whole plan in every run."
 
 	public static func histogramCaption(_ report: MonteCarloReport) -> String {
-		"Only the \(report.failedCount) of \(report.simulationCount) scenarios that ran out of money are shown here, and the other \(report.survivedCount) kept a positive balance for the full horizon."
+		"This shows the \(count(Int(report.failedCount))) of \(count(Int(report.simulationCount))) runs where the money ran out. In the other \(count(Int(report.survivedCount))), it lasted the whole plan."
 	}
 
 	/// Actual falls back to the first year's age when there is no failure.
 	public static func histogramSummary(_ report: MonteCarloReport) -> String {
 		let fallback = report.startAge
 		let age = { (value: Double?) in CardWords.number(value ?? fallback) }
-		return "Worst case: money ran out at age \(age(report.earliestDepletionAge)). Among failures, the typical depletion age was \(age(report.medianDepletionAge)); the luckiest failure lasted until age \(age(report.latestDepletionAge))."
+		return "At worst, the money ran out at age \(age(report.earliestDepletionAge)). In the runs where it ran out, that was typically at \(age(report.medianDepletionAge)), and the latest was at \(age(report.latestDepletionAge))."
 	}
 
 	public static func bar(_ bin: MonteCarloDepletionBin, total: UInt32) -> String {
-		"\(bin.count) of \(total) scenarios ran out of money at age \(CardWords.number(bin.age))"
+		"Money ran out at age \(CardWords.number(bin.age)) in \(count(Int(bin.count))) of \(count(Int(total))) runs"
+	}
+}
+
+extension MonteCarloSeries {
+	/// Planned spending or a one-off withdrawal: the bars a year after the money ran out leaves unfunded.
+	public var isSpending: Bool { kind == .phase || kind == .lumpSum }
+}
+
+extension MonteCarloCashflow {
+	/// The first spending bar drawn in a year after the money ran out, by its place in money in and
+	/// then money out, or `nil` when the run never ran out or spent nothing after it did.
+	public var firstUnfunded: Int? {
+		let series = inflow + outflow
+		return series.indices.first { index in
+			series[index].isSpending && points.contains { $0.afterDepletion && $0.amounts[index] != 0 }
+		}
 	}
 }

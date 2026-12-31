@@ -1,11 +1,12 @@
 use veritas_domain::{
-	AccountId, BudgetData, CategoryId, CoreError, Money, PayeeId, Row, TransactionId,
+	AccountId, BudgetData, CategoryId, CoreError, Money, PayeeId, PeriodStatus, Row, TransactionId,
 };
 use veritas_session::register::{self, Filter, Scope, Sort, SortKey, Status};
 use veritas_session::transactions::{Draft, Line};
 use veritas_session::{accounts, payees, transactions};
 
 use crate::budget::civil_date;
+use crate::wallet::{CardSetAside, moved_with};
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct AccountDetail {
@@ -94,6 +95,9 @@ pub struct RegisterLine {
 	pub notes: Option<String>,
 	pub transfer_account_id: Option<String>,
 	pub counterpart_id: Option<String>,
+	/// v81. The budget that moved with this line, on a gift or transit card.
+	#[uniffi(default = None)]
+	pub set_aside: Option<CardSetAside>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
@@ -133,6 +137,13 @@ pub struct RegisterRow {
 	pub value_update: bool,
 	#[uniffi(default = None)]
 	pub asset_value_id: Option<String>,
+	/// v81. The budget that moved with this row, on a gift or transit card
+	/// (GC-2.2). A split's is on its lines.
+	#[uniffi(default = None)]
+	pub set_aside: Option<CardSetAside>,
+	/// v88. It is recorded as interest already, so it can't be marked again.
+	#[uniffi(default = false)]
+	pub is_interest: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
@@ -317,9 +328,14 @@ pub(crate) fn register_page<S: veritas_session::Backend>(
 	let offset = usize::try_from(offset).unwrap_or(usize::MAX);
 	let limit = usize::try_from(limit).unwrap_or(usize::MAX);
 	let page = session.register_page(&scope, &filter, sort, offset, limit)?;
+	let data = session.data()?;
 	Ok(RegisterPage {
 		total: page.total as u64,
-		rows: page.rows.into_iter().map(RegisterRow::from).collect(),
+		rows: page
+			.rows
+			.into_iter()
+			.map(|row| shown_row(data, row))
+			.collect(),
 	})
 }
 
@@ -338,58 +354,65 @@ pub(crate) fn register_totals(
 }
 
 pub(crate) fn register_row(data: &BudgetData, id: &str) -> Result<RegisterRow, CoreError> {
-	register::row(data, &TransactionId::new(id)).map(RegisterRow::from)
+	register::row(data, &TransactionId::new(id)).map(|row| shown_row(data, row))
 }
 
 fn text(id: &Option<impl ToString>) -> Option<String> {
 	id.as_ref().map(ToString::to_string)
 }
 
-impl From<register::Line> for RegisterLine {
-	fn from(line: register::Line) -> Self {
-		RegisterLine {
-			id: line.id.to_string(),
-			amount: line.amount.minor(),
-			payee_id: text(&line.payee),
-			payee_name: line.payee_name,
-			category_id: text(&line.category),
-			category_name: line.category_name,
-			notes: line.notes,
-			transfer_account_id: text(&line.transfer_account),
-			counterpart_id: text(&line.counterpart),
-		}
+fn shown_line(data: &BudgetData, line: register::Line) -> RegisterLine {
+	RegisterLine {
+		set_aside: moved_with(data, line.id.as_str()),
+		id: line.id.to_string(),
+		amount: line.amount.minor(),
+		payee_id: text(&line.payee),
+		payee_name: line.payee_name,
+		category_id: text(&line.category),
+		category_name: line.category_name,
+		notes: line.notes,
+		transfer_account_id: text(&line.transfer_account),
+		counterpart_id: text(&line.counterpart),
 	}
 }
 
-impl From<register::RegisterRow> for RegisterRow {
-	fn from(row: register::RegisterRow) -> Self {
-		RegisterRow {
-			id: row.id.to_string(),
-			account_id: row.account.to_string(),
-			account_name: row.account_name,
-			date: row.date.to_string(),
-			amount: row.amount.minor(),
-			payee_id: text(&row.payee),
-			payee_name: row.payee_name,
-			category_id: text(&row.category),
-			category_name: row.category_name,
-			notes: row.notes,
-			tags: row.tags,
-			cleared: row.cleared,
-			reconciled: row.reconciled,
-			transfer_account_id: text(&row.transfer_account),
-			counterpart_id: text(&row.counterpart),
-			counterpart_parent_id: text(&row.counterpart_parent),
-			lines: row.lines.into_iter().map(RegisterLine::from).collect(),
-			split_difference: row.split_difference.map(Money::minor),
-			starting_balance: row.starting_balance,
-			schedule_id: text(&row.schedule),
-			needs_actual: row.needs_actual,
-			running_balance: row.running_balance.map(Money::minor),
-			is_unconfirmed_estimate: row.is_unconfirmed_estimate,
-			value_update: row.value_update.is_some(),
-			asset_value_id: row.value_update.map(|id| id.to_string()),
-		}
+fn shown_row(data: &BudgetData, row: register::RegisterRow) -> RegisterRow {
+	RegisterRow {
+		is_interest: data.unpaid_figure_of(&row.id).is_some()
+			|| data.periods_of(&row.account).any(|period| {
+				period.status == PeriodStatus::Booked
+					&& period.transaction.as_ref() == Some(&row.id)
+			}),
+		set_aside: moved_with(data, row.id.as_str()),
+		id: row.id.to_string(),
+		account_id: row.account.to_string(),
+		account_name: row.account_name,
+		date: row.date.to_string(),
+		amount: row.amount.minor(),
+		payee_id: text(&row.payee),
+		payee_name: row.payee_name,
+		category_id: text(&row.category),
+		category_name: row.category_name,
+		notes: row.notes,
+		tags: row.tags,
+		cleared: row.cleared,
+		reconciled: row.reconciled,
+		transfer_account_id: text(&row.transfer_account),
+		counterpart_id: text(&row.counterpart),
+		counterpart_parent_id: text(&row.counterpart_parent),
+		lines: row
+			.lines
+			.into_iter()
+			.map(|line| shown_line(data, line))
+			.collect(),
+		split_difference: row.split_difference.map(Money::minor),
+		starting_balance: row.starting_balance,
+		schedule_id: text(&row.schedule),
+		needs_actual: row.needs_actual,
+		running_balance: row.running_balance.map(Money::minor),
+		is_unconfirmed_estimate: row.is_unconfirmed_estimate,
+		value_update: row.value_update.is_some(),
+		asset_value_id: row.value_update.map(|id| id.to_string()),
 	}
 }
 

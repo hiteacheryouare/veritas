@@ -15,6 +15,8 @@
 mod actual_file;
 #[path = "support/children.rs"]
 mod children;
+#[path = "support/closing.rs"]
+mod closing;
 
 use std::future::Future;
 use std::path::{Path, PathBuf};
@@ -103,6 +105,7 @@ fn import(scratch: &Scratch) -> Arc<Session> {
 	let session = block_on(Session::import_actual_zip(
 		fixture("all-features"),
 		scratch.budget(),
+		TODAY.to_owned(),
 		CancelToken::new(),
 	))
 	.unwrap();
@@ -113,14 +116,24 @@ fn import(scratch: &Scratch) -> Arc<Session> {
 fn reopen(scratch: &Scratch, session: Arc<Session>) -> Arc<Session> {
 	session.close().unwrap();
 	let session = children::while_no_child_starts(|| {
-		block_on(Session::open(scratch.budget(), CancelToken::new())).unwrap()
+		block_on(Session::open(
+			scratch.budget(),
+			TODAY.to_owned(),
+			CancelToken::new(),
+		))
+		.unwrap()
 	});
 	session.budget_month(NOVEMBER, TODAY.to_owned()).unwrap();
 	session
 }
 
 fn export(session: &Session, zip: &str) {
-	block_on(session.export_actual_zip(zip.to_owned(), CancelToken::new())).unwrap();
+	block_on(session.export_actual_zip(
+		zip.to_owned(),
+		veritas_ffi::ActualExportOptions::default(),
+		CancelToken::new(),
+	))
+	.unwrap();
 }
 
 fn perform(session: &Session, command: Command) {
@@ -677,6 +690,28 @@ fn actual_tables(dump: &Value) -> Value {
 	dump
 }
 
+/// EXP-6.3: mapping a tag that only notes used adds it to Actual's list, plain, and changes nothing else there.
+fn actual_tables_without_the_new_tag(after: &Value, before: &Value, tag: &str) -> Value {
+	let mut tables = actual_tables(after);
+	let rows = tables["tables"]["tags"]["rows"].as_array_mut().unwrap();
+	let old = before["tables"]["tags"]["rows"].as_array().unwrap();
+	let new: Vec<Value> = rows
+		.iter()
+		.filter(|row| !old.contains(row))
+		.cloned()
+		.collect();
+	let [row] = new.as_slice() else {
+		panic!("one new tag: {new:?}");
+	};
+	assert_eq!(
+		(&row["tag"], &row["tombstone"], &row["hidden"]),
+		(&Value::from(tag), &Value::from(0), &Value::from(0))
+	);
+	assert!(row["color"].is_null() && row["description"].is_null());
+	rows.retain(|row| old.contains(row));
+	tables
+}
+
 #[test]
 fn a_goal_icon_is_one_undo_step_and_never_reaches_actuals_tables() {
 	let (scratch, session) = fresh("goal-icon", "USD");
@@ -753,11 +788,7 @@ fn a_goal_icon_is_one_undo_step_and_never_reaches_actuals_tables() {
 
 	perform(
 		&session,
-		Command::CloseGoal {
-			goal_id: goal.clone(),
-			release_to_category_id: None,
-			also_move_later: false,
-		},
+		closing::close_goal(&session, TODAY, &goal, None, false),
 	);
 	assert_eq!(icon(&session).as_deref(), Some("✈️"), "closing keeps it");
 	set(&session, Some("🇯🇵")).unwrap();
@@ -837,7 +868,7 @@ fn stored_amounts(scratch: &Scratch) -> Vec<i64> {
 }
 
 fn ofx(session: &Session) -> Result<(), FfiError> {
-	block_on(session.export_ofx(1_769_947_200, CancelToken::new())).map(|_| ())
+	block_on(session.export_ofx(1_769_947_200, TODAY.to_owned(), CancelToken::new())).map(|_| ())
 }
 
 #[test]
@@ -846,11 +877,17 @@ fn a_currency_chosen_in_settings_unblocks_ofx_changes_only_display_and_is_one_un
 	let session = block_on(Session::import_actual_zip(
 		fixture("small"),
 		scratch.budget(),
+		TODAY.to_owned(),
 		CancelToken::new(),
 	))
 	.unwrap();
 	assert_eq!(
-		session.overview().unwrap().number_format.unwrap().currency,
+		session
+			.overview(TODAY.to_owned())
+			.unwrap()
+			.number_format
+			.unwrap()
+			.currency,
 		None
 	);
 	let baseline = preference_rows(&scratch, &session);
@@ -879,7 +916,11 @@ fn a_currency_chosen_in_settings_unblocks_ofx_changes_only_display_and_is_one_un
 			code: "EUR".to_owned(),
 		},
 	);
-	let shown = session.overview().unwrap().number_format.unwrap();
+	let shown = session
+		.overview(TODAY.to_owned())
+		.unwrap()
+		.number_format
+		.unwrap();
 	assert_eq!(shown.currency.as_deref(), Some("EUR"));
 	assert_eq!(
 		preference_rows(&scratch, &session).len(),
@@ -918,7 +959,7 @@ fn a_currency_chosen_in_settings_unblocks_ofx_changes_only_display_and_is_one_un
 	);
 	assert!(
 		session
-			.overview()
+			.overview(TODAY.to_owned())
 			.unwrap()
 			.number_format
 			.unwrap()
@@ -934,7 +975,7 @@ fn a_currency_chosen_in_settings_unblocks_ofx_changes_only_display_and_is_one_un
 	session.undo().unwrap();
 	assert_eq!(
 		session
-			.overview()
+			.overview(TODAY.to_owned())
 			.unwrap()
 			.number_format
 			.unwrap()
@@ -966,7 +1007,12 @@ fn a_currency_chosen_in_settings_unblocks_ofx_changes_only_display_and_is_one_un
 	);
 	assert!(before);
 
-	let second = block_on(Session::open(scratch.budget(), CancelToken::new())).unwrap();
+	let second = block_on(Session::open(
+		scratch.budget(),
+		TODAY.to_owned(),
+		CancelToken::new(),
+	))
+	.unwrap();
 	assert!(matches!(
 		second.perform(Command::SetCurrency {
 			code: "USD".to_owned()
@@ -986,6 +1032,7 @@ fn undoing_a_currency_puts_the_hide_fraction_row_back_exactly_as_it_was() {
 		let session = block_on(Session::import_actual_zip(
 			fixture("small"),
 			scratch.budget(),
+			TODAY.to_owned(),
 			CancelToken::new(),
 		))
 		.unwrap();
@@ -999,7 +1046,12 @@ fn undoing_a_currency_puts_the_hide_fraction_row_back_exactly_as_it_was() {
 				)
 				.unwrap();
 		}
-		let session = block_on(Session::open(scratch.budget(), CancelToken::new())).unwrap();
+		let session = block_on(Session::open(
+			scratch.budget(),
+			TODAY.to_owned(),
+			CancelToken::new(),
+		))
+		.unwrap();
 		let baseline = preference_rows(&scratch, &session);
 		let hidden = |rows: &[(String, String)]| {
 			rows.iter()
@@ -1038,6 +1090,7 @@ fn choosing_the_own_code_again_rewrites_a_customised_format_as_actual_does() {
 	let session = block_on(Session::import_actual_zip(
 		fixture("small"),
 		scratch.budget(),
+		TODAY.to_owned(),
 		CancelToken::new(),
 	))
 	.unwrap();
@@ -1052,7 +1105,12 @@ fn choosing_the_own_code_again_rewrites_a_customised_format_as_actual_does() {
 		.unwrap()
 		.execute("UPDATE budget SET symbol_position = 'after'", [])
 		.unwrap();
-	let session = block_on(Session::open(scratch.budget(), CancelToken::new())).unwrap();
+	let session = block_on(Session::open(
+		scratch.budget(),
+		TODAY.to_owned(),
+		CancelToken::new(),
+	))
+	.unwrap();
 	perform(
 		&session,
 		Command::SetCurrency {
@@ -1088,6 +1146,7 @@ fn each_format_control_writes_one_preference_as_one_named_undo_step() {
 	let session = block_on(Session::import_actual_zip(
 		fixture("small"),
 		scratch.budget(),
+		TODAY.to_owned(),
 		CancelToken::new(),
 	))
 	.unwrap();
@@ -1153,7 +1212,11 @@ fn each_format_control_writes_one_preference_as_one_named_undo_step() {
 		);
 		assert_eq!(stored_amounts(&scratch), amounts, "display only");
 	}
-	let shown = session.overview().unwrap().number_format.unwrap();
+	let shown = session
+		.overview(TODAY.to_owned())
+		.unwrap()
+		.number_format
+		.unwrap();
 	assert_eq!(shown.style, NumberStyle::DotComma);
 	assert!(shown.hide_decimals);
 	assert_eq!(shown.symbol_first, Some(false));
@@ -1183,6 +1246,7 @@ fn undoing_a_format_control_puts_back_the_exact_text_it_replaced() {
 	let session = block_on(Session::import_actual_zip(
 		fixture("small"),
 		scratch.budget(),
+		TODAY.to_owned(),
 		CancelToken::new(),
 	))
 	.unwrap();
@@ -1227,6 +1291,7 @@ fn choosing_the_value_already_stored_in_a_format_control_is_no_undo_step() {
 	let session = block_on(Session::import_actual_zip(
 		fixture("small"),
 		scratch.budget(),
+		TODAY.to_owned(),
 		CancelToken::new(),
 	))
 	.unwrap();
@@ -1262,6 +1327,7 @@ fn a_currency_chosen_after_the_format_controls_overwrites_them() {
 	let session = block_on(Session::import_actual_zip(
 		fixture("small"),
 		scratch.budget(),
+		TODAY.to_owned(),
 		CancelToken::new(),
 	))
 	.unwrap();
@@ -1306,11 +1372,17 @@ fn the_format_controls_are_refused_on_a_read_only_budget() {
 	let first = block_on(Session::import_actual_zip(
 		fixture("small"),
 		scratch.budget(),
+		TODAY.to_owned(),
 		CancelToken::new(),
 	))
 	.unwrap();
 	let baseline = preference_rows(&scratch, &first);
-	let second = block_on(Session::open(scratch.budget(), CancelToken::new())).unwrap();
+	let second = block_on(Session::open(
+		scratch.budget(),
+		TODAY.to_owned(),
+		CancelToken::new(),
+	))
+	.unwrap();
 	for command in [
 		Command::SetNumberFormat {
 			style: NumberStyle::DotComma,
@@ -1334,7 +1406,11 @@ fn the_format_controls_are_refused_on_a_read_only_budget() {
 fn the_entity_name_is_one_undo_step_survives_a_reopen_and_actual_reads_the_file() {
 	let scratch = Scratch::new("entity");
 	let session = import(&scratch);
-	let budget_name = session.overview().unwrap().budget_name.unwrap_or_default();
+	let budget_name = session
+		.overview(TODAY.to_owned())
+		.unwrap()
+		.budget_name
+		.unwrap_or_default();
 	let entity = session.statement_entity().unwrap();
 	assert_eq!(
 		(entity.name, entity.custom_name),
@@ -1847,6 +1923,7 @@ fn fresh(label: &str, currency: &str) -> (Scratch, Arc<Session>) {
 			hsa: false,
 			accounts: Vec::new(),
 		},
+		TODAY.to_owned(),
 		CancelToken::new(),
 	))
 	.unwrap();
@@ -1880,6 +1957,7 @@ fn new_account(
 				kind,
 				starting_balance: starting,
 				loan,
+				savings_rate: None,
 			},
 		},
 		veritas_ffi::EntityKind::Account,
@@ -1887,13 +1965,11 @@ fn new_account(
 }
 
 #[test]
-fn sg_8_a_yen_goal_with_spending_gets_the_same_suggestion_as_a_dollar_goal_d83() {
-	// FC-5 SG-8 through the FFI on budgets made the way Ryan makes them: a
-	// goal "New laptop" (target 150000, due 2027-06-15) budgeted 10000 this
+fn debt_8_1_a_yen_goal_with_spending_gets_the_same_monthly_amount_as_a_dollar_goal_d83() {
+	// A goal "New laptop" (target 150000, due 2027-06-15) budgeted 10000 this
 	// month and next, with one purchase of -500 in it. On the one scale the
-	// same stored integers give the same suggestion, Apply suggestions writes
-	// it, and the ETA and pace are there, in yen as in dollars, whether the
-	// purchase is dated before today or later this month.
+	// same stored integers give the same monthly amount, ETA and pace, in yen
+	// as in dollars, whether the purchase is dated before today or later.
 	use veritas_ffi::EntityKind;
 	let december = Month {
 		year: 2026,
@@ -1949,15 +2025,6 @@ fn sg_8_a_yen_goal_with_spending_gets_the_same_suggestion_as_a_dollar_goal_d83()
 			entry(&account, date, purchase, &category, "laptop bag"),
 		);
 
-		let suggestions =
-			block_on(session.budget_suggestions(TODAY.to_owned(), CancelToken::new())).unwrap();
-		assert_eq!(suggestions.month, december, "{what}");
-		let line = suggestions
-			.items
-			.iter()
-			.find(|item| item.category_id == category)
-			.unwrap_or_else(|| panic!("{what}: the goal is listed"))
-			.clone();
 		let summary = goals().goals.into_iter().find(|g| g.id == goal).unwrap();
 		let forecast =
 			block_on(session.forecast(TODAY.to_owned(), Vec::new(), CancelToken::new())).unwrap();
@@ -1968,30 +2035,9 @@ fn sg_8_a_yen_goal_with_spending_gets_the_same_suggestion_as_a_dollar_goal_d83()
 			.find(|eta| eta.goal_id == goal)
 			.unwrap()
 			.clone();
-		perform(
-			&session,
-			Command::ApplySuggestions {
-				today: TODAY.to_owned(),
-			},
-		);
-		let december_cell = session
-			.budget_month(december, TODAY.to_owned())
-			.unwrap()
-			.groups
-			.iter()
-			.flat_map(|g| &g.envelopes)
-			.find(|e| e.id == category)
-			.unwrap()
-			.budgeted;
-		session.undo().unwrap();
-		let amount = line
-			.amount
-			.unwrap_or_else(|| panic!("{what}: a suggestion: {}", line.reason));
-		assert_eq!(december_cell, amount, "{what}: Apply suggestions writes it");
 		assert!(summary.pace.is_some(), "{what}");
 		assert!(summary.suggested_monthly.is_some(), "{what}");
 		read.entry(date).or_insert_with(Vec::new).push((
-			amount,
 			summary.suggested_monthly,
 			eta.remaining,
 			eta.status,
@@ -2517,7 +2563,7 @@ fn a_car_loan_built_in_the_app_is_forecast_payment_by_payment_as_fc_2_and_actual
 		veritas_ffi::NewAccountKind::Loan,
 		1_200_000,
 		Some(LoanTerms {
-			rate_bps: Some(600),
+			rate_e8: Some(6_000_000),
 			payment: Some(30_000),
 			payment_day: Some(15),
 			lender: Some("Credit union".to_owned()),
@@ -2564,6 +2610,7 @@ fn a_car_loan_built_in_the_app_is_forecast_payment_by_payment_as_fc_2_and_actual
 				notes: None,
 				cleared: true,
 				fund_principal: false,
+				sides: Vec::new(),
 			},
 		},
 	);
@@ -2596,6 +2643,10 @@ fn a_car_loan_built_in_the_app_is_forecast_payment_by_payment_as_fc_2_and_actual
 				category_id: None,
 				auto_post: false,
 				extras: None,
+				filed_as: None,
+				icon: None,
+				lines: None,
+				parties: None,
 			},
 		},
 	);
@@ -2743,6 +2794,145 @@ fn a_car_loan_built_in_the_app_is_forecast_payment_by_payment_as_fc_2_and_actual
 }
 
 #[test]
+fn a_loan_and_the_bill_to_its_lender_are_listed_until_the_bill_pays_the_loan() {
+	use veritas_ffi::{
+		BillAmount, BillDate, BillDraft, BillFiling, BillFrequency, BillRepeat, BillRepeatEnd,
+		CategoryKind, LoanCountedTwice, LoanPaymentDraft, LoanTerms, NewAccountKind,
+	};
+	let (_scratch, session) = fresh("counted-twice", "USD");
+	let checking = new_account(
+		&session,
+		"Checking",
+		NewAccountKind::Checking,
+		5_000_000,
+		None,
+	);
+	let terms = LoanTerms {
+		rate_e8: Some(6_000_000),
+		payment: Some(30_000),
+		payment_day: Some(15),
+		lender: Some("Credit union".to_owned()),
+	};
+	let loan = new_account(
+		&session,
+		"Car loan",
+		NewAccountKind::Loan,
+		1_200_000,
+		Some(terms),
+	);
+	let veritas_ffi::KindTarget::One {
+		category_id: principal,
+	} = session.kind_target(CategoryKind::DebtPrincipal).unwrap()
+	else {
+		panic!("the starter set has one principal category");
+	};
+	let month = session.budget_month(NOVEMBER, TODAY.to_owned()).unwrap();
+	let mut envelopes = month.groups.iter().flat_map(|group| &group.envelopes);
+	let interest = envelopes.find(|one| one.name == "Miscellaneous").unwrap();
+	let paid = LoanPaymentDraft {
+		id: Some("october".to_owned()),
+		from_account_id: checking.clone(),
+		loan_account_id: loan.clone(),
+		date: "2026-10-15".to_owned(),
+		total: 30_000,
+		interest: 6_000,
+		escrow: 0,
+		fees: 0,
+		principal_category_id: principal,
+		interest_category_id: Some(interest.id.clone()),
+		escrow_category_id: None,
+		fees_category_id: None,
+		notes: None,
+		cleared: true,
+		fund_principal: false,
+		sides: Vec::new(),
+	};
+	perform(&session, Command::RecordLoanPayment { payment: paid });
+	let mut shop = entry(&checking, "2026-10-20", -500, &interest.id, "");
+	if let Command::AddTransaction { transaction } = &mut shop {
+		transaction.payee_name = Some("CREDIT Union".to_owned());
+	}
+	perform(&session, shop);
+	let payees = session.payees().unwrap();
+	let lender = payees
+		.iter()
+		.find(|one| one.name.to_lowercase() == "credit union");
+	let the_loan = payees
+		.iter()
+		.find(|one| one.transfer_account_id.as_ref() == Some(&loan));
+	let the_loan = the_loan.unwrap().id.clone();
+	let bill = |payee: &str, category: Option<&String>| BillDraft {
+		name: Some("Auto".to_owned()),
+		payee_id: Some(payee.to_owned()),
+		account_id: Some(checking.clone()),
+		amount: BillAmount::Exact { amount: -30_000 },
+		date: BillDate::Repeat {
+			repeat: BillRepeat {
+				start: "2026-12-15".to_owned(),
+				interval: 1,
+				frequency: BillFrequency::Monthly,
+				patterns: Vec::new(),
+				weekend: None,
+				end: BillRepeatEnd::Never,
+			},
+		},
+		category_id: category.cloned(),
+		auto_post: false,
+		extras: None,
+		filed_as: None,
+		icon: None,
+		lines: None,
+		parties: None,
+	};
+	let ahead = || {
+		let forecast = session.forecast(TODAY.to_owned(), Vec::new(), CancelToken::new());
+		let forecast = block_on(forecast).unwrap();
+		let flows = forecast.known_flows.iter();
+		let january = flows.filter(|flow| flow.date == "2027-01-15" && flow.account_id == checking);
+		let taken: i64 = january.map(|flow| flow.amount).sum();
+		(forecast.loans_counted_twice, taken)
+	};
+	assert_eq!(ahead(), (Vec::new(), -30_000));
+
+	perform(
+		&session,
+		Command::CreateBill {
+			bill_id: Some("auto".to_owned()),
+			bill: bill(&lender.unwrap().id, Some(&interest.id)),
+		},
+	);
+	let twice = LoanCountedTwice {
+		loan_account_id: loan.clone(),
+		loan_name: "Car loan".to_owned(),
+		bill_id: "auto".to_owned(),
+		bill_name: "Auto".to_owned(),
+		filing: BillFiling::Bill,
+		is_split: false,
+	};
+	assert_eq!(ahead(), (vec![twice.clone()], -60_000));
+	let file = |filing| Command::FileBill {
+		bill_id: "auto".to_owned(),
+		filing,
+	};
+	perform(&session, file(BillFiling::Scheduled));
+	let scheduled = LoanCountedTwice {
+		filing: BillFiling::Scheduled,
+		..twice
+	};
+	assert_eq!(ahead(), (vec![scheduled], -60_000));
+	perform(&session, file(BillFiling::Bill));
+
+	perform(
+		&session,
+		Command::EditBill {
+			bill_id: "auto".to_owned(),
+			bill: bill(&the_loan, None),
+		},
+	);
+	assert_eq!(ahead(), (Vec::new(), -30_000), "the bill pays the loan");
+}
+
+#[test]
 fn every_forecast_loan_is_listed_and_a_clean_one_has_no_notes() {
 	// Architect, #83: forecast.loans lists every loan the forecast splits,
 	// in Actual's account order, so the screen can show which loans are
@@ -2761,7 +2951,7 @@ fn every_forecast_loan_is_listed_and_a_clean_one_has_no_notes() {
 	);
 	let terms = || {
 		Some(LoanTerms {
-			rate_bps: Some(600),
+			rate_e8: Some(6_000_000),
 			payment: Some(30_000),
 			payment_day: Some(15),
 			lender: None,
@@ -2824,6 +3014,7 @@ fn every_forecast_loan_is_listed_and_a_clean_one_has_no_notes() {
 					notes: None,
 					cleared: true,
 					fund_principal: false,
+					sides: Vec::new(),
 				},
 			},
 		);
@@ -2870,6 +3061,7 @@ fn st3_a_budget_with_no_account_groups_sends_the_type_heading_ids() {
 	let session = block_on(Session::import_actual_zip(
 		fixture("small"),
 		scratch.budget(),
+		TODAY.to_owned(),
 		CancelToken::new(),
 	))
 	.unwrap();
@@ -2938,7 +3130,12 @@ fn with_unknown_bucket(scratch: &Scratch, session: Arc<Session>, category: &str)
 		))
 		.unwrap();
 	let session = children::while_no_child_starts(|| {
-		block_on(Session::open(scratch.budget(), CancelToken::new())).unwrap()
+		block_on(Session::open(
+			scratch.budget(),
+			TODAY.to_owned(),
+			CancelToken::new(),
+		))
+		.unwrap()
 	});
 	session.budget_month(NOVEMBER, TODAY.to_owned()).unwrap();
 	session
@@ -3342,9 +3539,9 @@ fn actual_reads_every_one_of_its_own_tables_the_same_after_a_batch() {
 	export(&session, &after_zip);
 	let after = node(&oracle, &["dump", &after_zip]);
 	assert_eq!(
-		actual_tables(&after),
+		actual_tables_without_the_new_tag(&after, &before, "rx"),
 		actual_tables(&before),
-		"Actual opens the file and every table and budget figure it owns is as it was"
+		"Actual opens the file and every table and budget figure it owns is as it was, but for the tag now listed"
 	);
 	assert_eq!(
 		veritas_rows(&after, "veritas_tax_tag", "tag"),
@@ -3546,7 +3743,7 @@ fn a_mixed_batch_takes_every_envelopes_and_tags_last_entry_and_actual_reads_it_u
 	export(&session, &zip);
 	let after = node(&oracle, &["dump", &zip]);
 	assert_eq!(
-		actual_tables(&after),
+		actual_tables_without_the_new_tag(&after, &before, "RX"),
 		actual_tables(&before),
 		"Actual opens the file and every table and budget figure it owns is as it was"
 	);
@@ -3716,12 +3913,16 @@ fn bl5_the_paycheck_answer_becomes_one_income_bill_that_waits_for_paid_and_leave
 				kind: veritas_ffi::NewAccountKind::Checking,
 				starting_balance: 150_000,
 				loan: None,
+				savings_rate: None,
 			}],
 		},
+		TODAY.to_owned(),
 		CancelToken::new(),
 	))
 	.unwrap();
-	let main = session.overview().unwrap().groups[0].accounts[0].id.clone();
+	let main = session.overview(TODAY.to_owned()).unwrap().groups[0].accounts[0]
+		.id
+		.clone();
 	let to_budget = || {
 		session
 			.budget_month(NOVEMBER, TODAY.to_owned())
@@ -3789,4 +3990,354 @@ fn bl5_the_paycheck_answer_becomes_one_income_bill_that_waits_for_paid_and_leave
 
 	session.undo().unwrap();
 	assert!(paychecks().is_empty());
+}
+
+#[test]
+fn a_loan_with_a_bill_and_no_payment_yet_says_how_it_is_counted() {
+	use veritas_ffi::{
+		BillAmount, BillDate, BillDraft, BillFrequency, BillRepeat, BillRepeatEnd, LoanTerms,
+		NewAccountKind,
+	};
+	let (_scratch, session) = fresh("never-paid-loans", "USD");
+	let account = |name, kind, amount, terms| new_account(&session, name, kind, amount, terms);
+	let checking = account("Checking", NewAccountKind::Checking, 5_000_000, None);
+	let rate = LoanTerms {
+		rate_e8: Some(6_000_000),
+		payment: None,
+		payment_day: None,
+		lender: None,
+	};
+	for (name, kind, terms) in [
+		("House", NewAccountKind::Mortgage, Some(rate)),
+		("Camper loan", NewAccountKind::Loan, None),
+	] {
+		let loan = account(name, kind, 1_200_000, terms);
+		let payees = session.payees().unwrap().into_iter();
+		let mut payees = payees.filter(|payee| payee.transfer_account_id.as_ref() == Some(&loan));
+		let bill = BillDraft {
+			name: Some(format!("{name} payment")),
+			payee_id: Some(payees.next().unwrap().id),
+			account_id: Some(checking.clone()),
+			amount: BillAmount::Exact { amount: -30_000 },
+			date: BillDate::Repeat {
+				repeat: BillRepeat {
+					start: "2026-12-15".to_owned(),
+					interval: 1,
+					frequency: BillFrequency::Monthly,
+					patterns: Vec::new(),
+					weekend: None,
+					end: BillRepeatEnd::Never,
+				},
+			},
+			category_id: None,
+			auto_post: false,
+			extras: None,
+			filed_as: None,
+			icon: None,
+			lines: None,
+			parties: None,
+		};
+		let bill_id = Some(name.to_owned());
+		perform(&session, Command::CreateBill { bill_id, bill });
+	}
+
+	let forecast =
+		block_on(session.forecast(TODAY.to_owned(), Vec::new(), CancelToken::new())).unwrap();
+	assert!(forecast.unforecast.is_empty(), "{:?}", forecast.unforecast);
+	let escrow = "No escrow is counted until a recorded payment includes some, so any escrow in the bill leaves less for the loan than shown";
+	let notes = |notes: &[&str]| notes.iter().map(|&note| note.to_owned()).collect();
+	let listed: Vec<(String, bool, Vec<String>)> = forecast
+		.loans
+		.into_iter()
+		.map(|loan| {
+			assert!(!loan.estimated_from_amounts);
+			(loan.name, loan.interest_assumed_zero, loan.notes)
+		})
+		.collect();
+	assert_eq!(
+		listed,
+		[
+			(
+				"House".to_owned(),
+				false,
+				notes(&[
+					"Interest comes from its rate, since no payment is recorded yet",
+					escrow
+				])
+			),
+			(
+				"Camper loan".to_owned(),
+				true,
+				notes(&[
+					"Interest counts as 0 until you add a rate, since no payment is recorded yet"
+				])
+			),
+		]
+	);
+}
+
+/// Two paychecks and the rent, each set up after months of typing them by hand.
+#[test]
+fn bills_set_up_after_months_of_payments_count_once_in_the_forecast() {
+	use veritas_ffi::{
+		BillAmount, BillDate, BillDraft, BillFrequency, BillRepeat, BillRepeatEnd,
+		ForecastFlowKind, NewAccountKind,
+	};
+	let (_scratch, session) = fresh("set-up-later", "USD");
+	let checking = new_account(
+		&session,
+		"Checking",
+		NewAccountKind::Checking,
+		100_000,
+		None,
+	);
+	let month = session.budget_month(NOVEMBER, TODAY.to_owned()).unwrap();
+	let first = |is_income: bool| {
+		let mut groups = month.groups.iter();
+		let group = groups.find(|group| group.is_income == is_income).unwrap();
+		group.envelopes[0].id.clone()
+	};
+	let (income, spending) = (first(true), first(false));
+	for (payee, amount, day, months, envelope) in [
+		("Day job", 238_500, "05", 5..=11, &income),
+		("Night job", 90_000, "20", 5..=10, &income),
+		("Landlord", -165_000, "01", 5..=11, &spending),
+	] {
+		for month in months {
+			let mut paid = entry(
+				&checking,
+				&format!("2026-{month:02}-{day}"),
+				amount,
+				envelope,
+				"",
+			);
+			if let Command::AddTransaction { transaction } = &mut paid {
+				transaction.payee_name = Some(payee.to_owned());
+			}
+			perform(&session, paid);
+		}
+		let payees = session.payees().unwrap();
+		let next = if day == "20" { "2026-11" } else { "2026-12" };
+		let bill = BillDraft {
+			name: Some(payee.to_owned()),
+			payee_id: payees
+				.iter()
+				.find(|one| one.name == payee)
+				.map(|one| one.id.clone()),
+			account_id: Some(checking.clone()),
+			amount: BillAmount::Exact { amount },
+			date: BillDate::Repeat {
+				repeat: BillRepeat {
+					start: format!("{next}-{day}"),
+					interval: 1,
+					frequency: BillFrequency::Monthly,
+					patterns: Vec::new(),
+					weekend: None,
+					end: BillRepeatEnd::Never,
+				},
+			},
+			category_id: None,
+			auto_post: false,
+			extras: None,
+			filed_as: None,
+			icon: None,
+			lines: None,
+			parties: None,
+		};
+		perform(
+			&session,
+			Command::CreateBill {
+				bill_id: None,
+				bill,
+			},
+		);
+	}
+	let forecast =
+		block_on(session.forecast(TODAY.to_owned(), Vec::new(), CancelToken::new())).unwrap();
+	for flow in &forecast.known_flows {
+		let is_rent = flow.name == "Landlord";
+		let kind = if is_rent {
+			ForecastFlowKind::Expense
+		} else {
+			ForecastFlowKind::Income
+		};
+		assert_eq!(flow.kind, kind, "{}", flow.name);
+	}
+	assert_eq!(forecast.net_worth_today, 1_154_500);
+	let year = &forecast.baseline.horizons[3];
+	assert_eq!(year.months, 12);
+	let to_come = 12 * 238_500 + 13 * 90_000 - 12 * 165_000;
+	assert_eq!(to_come, 2_052_000);
+	assert_eq!(year.net_worth, 1_154_500 + to_come);
+	assert!(forecast.possible_double_counts.is_empty());
+}
+
+/// Payments typed to a mortgage company, some before its bill is set up and some
+/// after, which link to it. Then the bill is set to pay the loan. How many rows
+/// list the two, and what checking loses a month, before and after.
+fn set_to_pay_its_loan(
+	lender: Option<&str>,
+	is_recorded: bool,
+	typed: std::ops::RangeInclusive<u32>,
+	linked: std::ops::Range<u32>,
+) -> [(usize, i64); 2] {
+	use veritas_ffi::{
+		BillAmount, BillDate, BillDraft, BillFrequency, BillRepeat, BillRepeatEnd, CategoryKind,
+		LoanPaymentDraft, LoanTerms, NewAccountKind,
+	};
+	let (_scratch, session) = fresh("lender-to-loan", "USD");
+	let checking = new_account(
+		&session,
+		"Checking",
+		NewAccountKind::Checking,
+		9_000_000,
+		None,
+	);
+	let terms = LoanTerms {
+		rate_e8: Some(6_000_000),
+		payment: Some(150_000),
+		payment_day: Some(15),
+		lender: lender.map(str::to_owned),
+	};
+	let loan = new_account(
+		&session,
+		"Home loan",
+		NewAccountKind::Loan,
+		12_000_000,
+		Some(terms),
+	);
+	let veritas_ffi::KindTarget::One {
+		category_id: principal,
+	} = session.kind_target(CategoryKind::DebtPrincipal).unwrap()
+	else {
+		panic!("the starter set has one principal category");
+	};
+	let month = session.budget_month(NOVEMBER, TODAY.to_owned()).unwrap();
+	let envelopes: Vec<_> = month
+		.groups
+		.iter()
+		.flat_map(|group| &group.envelopes)
+		.collect();
+	let id = |name: &str| {
+		envelopes
+			.iter()
+			.find(|one| one.name == name)
+			.unwrap()
+			.id
+			.clone()
+	};
+	let (interest, housing) = (id("Miscellaneous"), id("Home Maintenance"));
+	let paid = LoanPaymentDraft {
+		id: None,
+		from_account_id: checking.clone(),
+		loan_account_id: loan.clone(),
+		date: "2026-05-15".to_owned(),
+		total: 150_000,
+		interest: 60_000,
+		escrow: 0,
+		fees: 0,
+		principal_category_id: principal.clone(),
+		interest_category_id: Some(interest),
+		escrow_category_id: None,
+		fees_category_id: None,
+		notes: None,
+		cleared: true,
+		fund_principal: false,
+		sides: Vec::new(),
+	};
+	if is_recorded {
+		perform(&session, Command::RecordLoanPayment { payment: paid });
+	}
+	let pay = |month: u32| {
+		let mut typed = entry(
+			&checking,
+			&format!("2026-{month:02}-15"),
+			-150_000,
+			&housing,
+			"",
+		);
+		if let Command::AddTransaction { transaction } = &mut typed {
+			transaction.payee_name = Some("HB Mortgage".to_owned());
+		}
+		perform(&session, typed);
+	};
+	typed.for_each(pay);
+	let payees = session.payees().unwrap();
+	let company = payees
+		.iter()
+		.find(|one| one.name.to_lowercase() == "hb mortgage")
+		.unwrap();
+	let the_loan = payees
+		.iter()
+		.find(|one| one.transfer_account_id.as_ref() == Some(&loan))
+		.unwrap();
+	let first = linked.clone().next().unwrap_or(12);
+	let bill = |payee: &str, category: &str| BillDraft {
+		name: Some("House payment".to_owned()),
+		payee_id: Some(payee.to_owned()),
+		account_id: Some(checking.clone()),
+		amount: BillAmount::Exact { amount: -150_000 },
+		date: BillDate::Repeat {
+			repeat: BillRepeat {
+				start: format!("2026-{first:02}-15"),
+				interval: 1,
+				frequency: BillFrequency::Monthly,
+				patterns: Vec::new(),
+				weekend: None,
+				end: BillRepeatEnd::Never,
+			},
+		},
+		category_id: Some(category.to_owned()),
+		auto_post: false,
+		extras: None,
+		filed_as: None,
+		icon: None,
+		lines: None,
+		parties: None,
+	};
+	let read = || {
+		let forecast =
+			block_on(session.forecast(TODAY.to_owned(), Vec::new(), CancelToken::new())).unwrap();
+		let at = |horizon: usize| {
+			let accounts = &forecast.baseline.horizons[horizon].accounts;
+			accounts
+				.iter()
+				.find(|one| one.account_id == checking)
+				.unwrap()
+				.balance
+		};
+		let a_month = (at(0) - at(1)) / 3;
+		(forecast.loans_counted_twice.len(), a_month)
+	};
+	let bill_id = "house".to_owned();
+	let to_the_lender = bill(&company.id, &housing);
+	perform(
+		&session,
+		Command::CreateBill {
+			bill_id: Some(bill_id.clone()),
+			bill: to_the_lender,
+		},
+	);
+	linked.for_each(pay);
+	let before = read();
+	perform(
+		&session,
+		Command::EditBill {
+			bill_id,
+			bill: bill(&the_loan.id, &principal),
+		},
+	);
+	[before, read()]
+}
+
+#[test]
+fn a_bill_set_to_pay_its_loan_keeps_the_payments_typed_to_the_lender() {
+	let done = set_to_pay_its_loan(Some("hb mortgage"), true, 6..=10, 12..12);
+	assert_eq!(done, [(1, 300_000), (0, 150_000)]);
+}
+
+#[test]
+fn a_bill_set_to_pay_its_loan_keeps_the_payments_to_who_it_paid_before() {
+	let [_, after] = set_to_pay_its_loan(None, false, 5..=8, 9..11);
+	assert_eq!(after, (0, 150_000));
 }

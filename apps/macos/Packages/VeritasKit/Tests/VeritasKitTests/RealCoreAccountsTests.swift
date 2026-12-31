@@ -147,7 +147,7 @@ struct RealCoreAccountsTests {
 			move.typeAmount("100")
 			await move.refreshPreview()
 			let preview = try #require(move.preview)
-			#expect(preview.purpose == .none, "between two budget accounts nothing is asked")
+			#expect(preview.question == nil, "between two budget accounts nothing is asked")
 			#expect(move.showsAfter)
 			#expect(preview.from.now == before[Self.checking]?.total && preview.to.now == before[Self.savings]?.total)
 			#expect(preview.from.after == preview.from.now - 10_000 && preview.to.after == preview.to.now + 10_000)
@@ -163,6 +163,7 @@ struct RealCoreAccountsTests {
 			#expect(edit.fromID == Self.checking && edit.toID == Self.savings, "opened from the side it arrived on, it still moves money out of Checking")
 			edit.typeAmount("125")
 			await edit.refreshPreview()
+			#expect(!edit.showsAfter, "the balances already count the saved move, so After would take it off twice")
 			#expect(await edit.save())
 			after = try await Self.accounts(workspace)
 			#expect(after[Self.checking]?.total == (before[Self.checking]?.total ?? 0) - 12_500)
@@ -172,6 +173,24 @@ struct RealCoreAccountsTests {
 			let edited = try #require(rows.first { $0.id == landed.id })
 			#expect(edited.amount == 12_500)
 			#expect(rows.first { $0.id == edited.counterpartId }?.amount == -12_500)
+		}
+	}
+
+	/// Behind the dialog's own guard: the core refuses the same new move or loan payment a second time.
+	@Test func theCoreRefusesTheSameMoveTwice() async throws {
+		try await RealBudget.with { budget in
+			let workspace = budget.workspace
+			let payee = try #require(await workspace.report { try await $0.payees() }?.first { $0.transferAccountId == Self.savings })
+			let move = Command.addTransaction(transaction: TransactionDraft(
+				id: "move-once", accountId: Self.checking, date: WorkspaceModel.today(), amount: -10_000, payeeId: payee.id, payeeName: nil,
+				categoryId: nil, notes: nil, cleared: false, splits: []
+			))
+			#expect(await workspace.perform(move))
+			let count = try await Self.allRows(workspace, .all).count
+			var refusal: String?
+			#expect(await !workspace.perform(move, inline: { refusal = $0 }))
+			#expect(refusal != nil)
+			#expect(try await Self.allRows(workspace, .all).count == count)
 		}
 	}
 
@@ -319,7 +338,7 @@ struct RealCoreAccountsTests {
 			#expect(await editor.save(to: Self.carLoan))
 			let stored = try #require(await workspace.report { try await $0.loanTerms(Self.carLoan) })
 			let terms = try #require(stored)
-			#expect(terms.rateBps == 650 && terms.paymentDay == 5 && terms.lender == "Auto Lender")
+			#expect(terms.rateE8 == 6_500_000 && terms.paymentDay == 5 && terms.lender == "Auto Lender")
 
 			let debt = try #require(await workspace.report { try await $0.kindCategoryPlan(.debtPrincipal) })
 			_ = debt
@@ -362,6 +381,226 @@ struct RealCoreAccountsTests {
 				let amount = workspace.format.amount(abs(line.amount))
 				#expect(words.contains(amount), "the confirmation names \(amount): \(words)")
 			}
+		}
+	}
+
+	/// The next payment starts with the envelopes of the last one, except any put away since. Save is off until each part has one.
+	@Test func aPaymentNeverStartsInAnEnvelopePutAwayAndEveryPartNeedsOne() async throws {
+		try await RealBudget.with { budget in
+			let workspace = budget.workspace
+			let principal = try #require(await workspace.report { try await $0.createKindCategory(kind: .debtPrincipal, name: "Car principal", unhideGroup: false) })
+			let last = MoveMoneyModel(workspace: workspace, fromID: Self.carLoan)
+			await last.load()
+			last.typeAmount("380")
+			last.interest.type("62.50")
+			await last.refreshPreview()
+			#expect(last.principalCategoryID == principal, "the only debt paydown envelope there is")
+			last.interestCategoryID = Self.carLoanInterest
+			#expect(last.canSave)
+			last.escrow.type("40")
+			await last.refreshPreview()
+			#expect(!last.canSave, "the escrow has no envelope")
+			last.escrowCategoryID = AllFeatures.household
+			#expect(last.canSave)
+			last.fees.type("5")
+			await last.refreshPreview()
+			#expect(!last.canSave, "the fees have no envelope")
+			last.feesCategoryID = AllFeatures.household
+			#expect(last.canSave)
+			try #require(await last.save(), "\(last.problem ?? "")")
+
+			for envelope in [principal, Self.carLoanInterest] {
+				#expect(await workspace.perform(.setCategoryHidden(categoryId: envelope, hidden: true)))
+			}
+			_ = try #require(await workspace.report { try await $0.createKindCategory(kind: .debtPrincipal, name: "Another loan", unhideGroup: false) })
+			let next = MoveMoneyModel(workspace: workspace, fromID: Self.carLoan)
+			await next.load()
+			await next.refreshPreview()
+			next.interest.type("62.50")
+			await next.refreshPreview()
+			#expect(next.escrowCategoryID == AllFeatures.household)
+			#expect(next.principalCategoryID == nil && next.interestCategoryID == nil, "no other envelope takes their place")
+			#expect(!next.canSave)
+		}
+	}
+
+	/// A payment to a loan that isn't divided is one transfer, and editing it from either side keeps its envelope.
+	@Test(arguments: ["principal", AllFeatures.household, nil] as [String?], [true, false]) func editingATransferToALoanKeepsItsEnvelope(_ filed: String?, fromTheLoan: Bool) async throws {
+		try await RealBudget.with { budget in
+			let workspace = budget.workspace
+			let principal = try #require(await workspace.report { try await $0.createKindCategory(kind: .debtPrincipal, name: "Car principal", unhideGroup: false) })
+			let envelope = filed == "principal" ? principal : filed
+			let payee = try #require(await workspace.report { try await $0.payees() }?.first { $0.transferAccountId == Self.carLoan })
+			#expect(await workspace.perform(.addTransaction(transaction: TransactionDraft(
+				id: "whole-payment", accountId: Self.checking, date: WorkspaceModel.today(), amount: -31_111, payeeId: payee.id, payeeName: nil,
+				categoryId: envelope, notes: nil, cleared: false, splits: []
+			))))
+			let paid = try #require(try await Self.allRows(workspace, .account(accountId: Self.checking)).first { $0.id == "whole-payment" })
+			#expect(paid.categoryId == envelope)
+			let landed = try #require(try await Self.allRows(workspace, .account(accountId: Self.carLoan)).first { $0.id == paid.counterpartId })
+
+			let edit = MoveMoneyModel(workspace: workspace, fromID: fromTheLoan ? Self.carLoan : Self.checking, editing: fromTheLoan ? landed : paid)
+			await edit.load()
+			await edit.refreshPreview()
+			#expect(edit.isLoanPayment && edit.asksPurpose, "the sheet shows the envelope it's in")
+			#expect(edit.purpose.categoryID == envelope && (edit.purpose.answer == nil) == (envelope == nil), "it opens on what it has, and suggests nothing for one with none")
+			edit.notes = "Paid at the branch"
+			#expect(await edit.save())
+			let saved = try #require(try await Self.allRows(workspace, .account(accountId: Self.checking)).first { $0.id == "whole-payment" })
+			#expect(saved.notes == "Paid at the branch" && saved.amount == -31_111)
+			#expect(saved.categoryId == envelope, "a note never files it")
+		}
+	}
+
+	/// A move across the budget's edge with no envelope, and its other side.
+	private static func recordUnfiled(_ workspace: WorkspaceModel, with outside: String, amount: Int64) async throws -> (budget: RegisterRow, outside: RegisterRow) {
+		let payee = try #require(await workspace.report { try await $0.payees() }?.first { $0.transferAccountId == outside })
+		#expect(await workspace.perform(.addTransaction(transaction: TransactionDraft(
+			id: "unfiled", accountId: checking, date: WorkspaceModel.today(), amount: amount, payeeId: payee.id, payeeName: nil,
+			categoryId: nil, notes: nil, cleared: false, splits: []
+		))))
+		let row = try #require(try await allRows(workspace, .account(accountId: checking)).first { $0.id == "unfiled" })
+		#expect(row.categoryId == nil)
+		return (row, try #require(try await allRows(workspace, .account(accountId: outside)).first { $0.id == row.counterpartId }))
+	}
+
+	/// However many envelopes could take it, changing the note, the date or the amount files nothing.
+	@Test(arguments: [(true, -31_111), (true, 31_111), (false, -31_111), (false, 31_111)] as [(Bool, Int64)], [true, false])
+	func aMoveWithNoEnvelopeKeepsNoneUntilTheyAnswer(_ move: (isLoan: Bool, amount: Int64), fromOutside: Bool) async throws {
+		let outside = move.isLoan ? Self.carLoan : Self.brokerage
+		try await RealBudget.with { budget in
+			let workspace = budget.workspace
+			let sides = try await Self.recordUnfiled(workspace, with: outside, amount: move.amount)
+			let month = try #require(Month(date: WorkspaceModel.today()))
+			let budgeted = try #require(await workspace.budgetMonth(month)).budgeted
+			let session = try #require(workspace.session)
+			let made = [(AllFeatures.household, AllFeatures.gifts), (AllFeatures.groceries, AllFeatures.vacation)]
+			for envelopes in 0 ... made.count {
+				if envelopes > 0 {
+					try await session.setCategoryKind(made[envelopes - 1].0, kind: .debtPrincipal)
+					try await session.setCategoryKind(made[envelopes - 1].1, kind: .savings)
+				}
+				let editing = try #require(await workspace.report { try await $0.registerRow(fromOutside ? sides.outside.id : sides.budget.id) })
+				let edit = MoveMoneyModel(workspace: workspace, fromID: fromOutside ? outside : Self.checking, editing: editing)
+				await edit.load()
+				#expect(edit.asksPurpose && edit.purpose.answer == nil && edit.purpose.categoryID == nil, "the question is open")
+				#expect(edit.canSave, "\(envelopes) more envelopes of each kind")
+				edit.notes = "Note \(envelopes)"
+				let day = try #require(Calendar.current.date(byAdding: .day, value: -1, to: edit.date))
+				edit.date = day
+				edit.typeAmount("\(312 + envelopes)")
+				await edit.refreshPreview()
+				#expect(await edit.save())
+				let saved = try #require(await workspace.report { try await $0.registerRow(sides.budget.id) })
+				#expect(saved.categoryId == nil && saved.notes == "Note \(envelopes)" && abs(saved.amount) == Int64(31_200 + envelopes * 100))
+				#expect(saved.counterpartId == sides.outside.id && saved.date == TransactionEditorModel.civilDate(day))
+			}
+			#expect(try #require(await workspace.budgetMonth(month)).budgeted == budgeted)
+
+			let edit = MoveMoneyModel(workspace: workspace, fromID: Self.checking, editing: sides.budget)
+			await edit.load()
+			edit.purpose.answer = .debt
+			#expect(!edit.canSave, "once answered, it needs one of the two envelopes")
+			let chosen = try #require(edit.purpose.choices.first).id
+			await edit.purpose.choose(chosen)
+			#expect(await edit.save())
+			#expect(await workspace.report { try await $0.registerRow(sides.budget.id) }?.categoryId == chosen)
+		}
+	}
+
+	@Test func aMoveWithNoEnvelopeIsAskedAboutWhenItGoesSomewhereElse() async throws {
+		try await RealBudget.with { budget in
+			let workspace = budget.workspace
+			let principal = try #require(await workspace.report { try await $0.createKindCategory(kind: .debtPrincipal, name: "Car principal", unhideGroup: false) })
+			let sides = try await Self.recordUnfiled(workspace, with: Self.brokerage, amount: -31_111)
+			let edit = MoveMoneyModel(workspace: workspace, fromID: Self.checking, editing: sides.budget)
+			await edit.load()
+			edit.toID = Self.carLoan
+			#expect(!edit.canSave)
+			await edit.refreshPreview()
+			#expect(edit.purpose.answer == .debt && edit.purpose.categoryID == principal, "a loan suggests its envelope, as a new move does")
+
+			edit.toID = Self.brokerage
+			await edit.refreshPreview()
+			#expect(edit.purpose.answer == nil && edit.canSave, "back where it was, it's left alone again")
+
+			edit.toID = Self.carLoan
+			await edit.refreshPreview()
+			#expect(await edit.save())
+			let saved = try #require(await workspace.report { try await $0.registerRow(sides.budget.id) })
+			#expect(saved.categoryId == principal && saved.transferAccountId == Self.carLoan)
+		}
+		try await RealBudget.with { budget in
+			let sides = try await Self.recordUnfiled(budget.workspace, with: Self.carLoan, amount: -31_111)
+			let edit = MoveMoneyModel(workspace: budget.workspace, fromID: Self.checking, editing: sides.budget)
+			await edit.load()
+			edit.toID = Self.brokerage
+			await edit.refreshPreview()
+			#expect(edit.asksPurpose && edit.purpose.answer == nil && !edit.canSave, "somewhere new needs an answer")
+		}
+	}
+
+	/// The sheet loads and asks at the same time, and the envelope is on the budget's side whichever register it opened from.
+	@Test(arguments: [true, false]) func editingBorrowedMoneyOpensOnItsEnvelope(_ fromTheLoan: Bool) async throws {
+		try await RealBudget.with { budget in
+			let workspace = budget.workspace
+			_ = try #require(await workspace.report { try await $0.createKindCategory(kind: .debtPrincipal, name: "Car principal", unhideGroup: false) })
+			let payee = try #require(await workspace.report { try await $0.payees() }?.first { $0.transferAccountId == Self.carLoan })
+			#expect(await workspace.perform(.addTransaction(transaction: TransactionDraft(
+				id: "borrowed", accountId: Self.checking, date: WorkspaceModel.today(), amount: 52_345, payeeId: payee.id, payeeName: nil,
+				categoryId: AllFeatures.household, notes: nil, cleared: false, splits: []
+			))))
+			let deposit = try #require(try await Self.allRows(workspace, .account(accountId: Self.checking)).first { $0.id == "borrowed" })
+			let lent = try #require(try await Self.allRows(workspace, .account(accountId: Self.carLoan)).first { $0.id == deposit.counterpartId })
+
+			let edit = MoveMoneyModel(workspace: workspace, fromID: fromTheLoan ? Self.carLoan : Self.checking, editing: fromTheLoan ? lent : deposit)
+			await edit.refreshPreview()
+			#expect(edit.preview == nil && edit.purpose.question == nil && !edit.canSave, "nothing is asked until the other side is here")
+			async let loading: Void = edit.load()
+			async let asking: Void = edit.refreshPreview()
+			_ = await (loading, asking)
+			#expect(edit.asksPurpose && edit.purpose.answer == .other)
+			#expect(edit.purpose.categoryID == AllFeatures.household, "it opens on the envelope it has")
+			#expect(edit.canSave)
+			edit.notes = "Lender's check"
+			#expect(await edit.save())
+			let saved = try #require(try await Self.allRows(workspace, .account(accountId: Self.checking)).first { $0.id == "borrowed" })
+			#expect(saved.notes == "Lender's check" && saved.amount == 52_345 && saved.categoryId == AllFeatures.household)
+			#expect(saved.counterpartId == lent.id)
+		}
+	}
+
+	/// The core knows the answer once it's given, and saving still sends it (LN-5.8).
+	@Test func aLoanPaymentKeepsTheTransactionItWasSaidToBe() async throws {
+		try await RealBudget.with { budget in
+			let workspace = budget.workspace
+			let principal = try #require(await workspace.report { try await $0.createKindCategory(kind: .debtPrincipal, name: "Car principal", unhideGroup: false) })
+			for id in ["lender-a", "lender-b"] {
+				#expect(await workspace.perform(.addTransaction(transaction: TransactionDraft(
+					id: id, accountId: Self.carLoan, date: WorkspaceModel.today(), amount: 31_750, payeeId: nil, payeeName: "Payment received",
+					categoryId: nil, notes: nil, cleared: false, splits: []
+				))))
+			}
+			let move = MoveMoneyModel(workspace: workspace, fromID: Self.carLoan)
+			await move.load()
+			move.typeAmount("380")
+			move.interest.type("62.50")
+			move.principalCategoryID = principal
+			move.interestCategoryID = Self.carLoanInterest
+			await move.refreshPreview()
+			let question = try #require(move.loan?.asks)
+			#expect(Set(question.choices.map(\.id)) == ["lender-a", "lender-b"] && !move.canSave)
+			move.loanSides[question] = .existing("lender-b")
+			await move.refreshPreview()
+			await move.refreshPreview()
+			let again = try #require(move.loan?.asks, "the answer can still be changed")
+			#expect(move.loanSides[again] == .existing("lender-b") && move.canSave)
+			#expect(await move.save(), "the first press saves it")
+
+			let rows = try await Self.allRows(workspace, .account(accountId: Self.carLoan))
+			#expect(rows.first { $0.id == "lender-b" }?.transferAccountId == Self.checking)
+			#expect(rows.first { $0.id == "lender-a" }?.transferAccountId == nil)
+			#expect(rows.filter { $0.amount == 31_750 }.count == 2, "it joins one, and adds none")
 		}
 	}
 

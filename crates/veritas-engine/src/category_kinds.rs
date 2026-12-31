@@ -35,12 +35,14 @@ pub fn set_category_kind(
 		})?;
 	if found.is_income && kind != CategoryKind::Income {
 		return Err(CoreError::Invalid(
-			"This is an income category in Actual, so it stays income. Pick an expense category instead.".to_owned(),
+			"This is an income envelope, so it stays income. Pick a spending envelope instead."
+				.to_owned(),
 		));
 	}
 	if !found.is_income && kind == CategoryKind::Income {
 		return Err(CoreError::Invalid(
-			"This is an expense category in Actual. Use a category from an income group for income.".to_owned(),
+			"This is a spending envelope. For income, use an envelope in an income group."
+				.to_owned(),
 		));
 	}
 	let is_goal = budget
@@ -49,7 +51,7 @@ pub fn set_category_kind(
 		.any(|goal| goal.category == *category && goal.status != GoalStatus::Closed);
 	if is_goal && kind != CategoryKind::Expense {
 		return Err(CoreError::Invalid(
-			"A goal's envelope is always an expense category. Close the goal first to use it for something else.".to_owned(),
+			"A goal's envelope is always a spending envelope, so close the goal before you use it for something else.".to_owned(),
 		));
 	}
 	let existing = budget.category_meta.get(category);
@@ -97,19 +99,6 @@ pub struct HiddenMatch {
 	pub archived: bool,
 }
 
-/// Live, not hidden, not archived and not in a hidden group (CLS-4.1).
-fn visible(budget: &BudgetData, category: &Category) -> bool {
-	!category.hidden
-		&& budget
-			.category_meta
-			.get(&category.id)
-			.is_none_or(|meta| meta.archived_on.is_none())
-		&& budget
-			.category_groups
-			.get(&category.group)
-			.is_some_and(|g| !g.hidden)
-}
-
 /// CLS-4.1's lookup for `kind`, which must be `DebtPrincipal` or `Savings`.
 /// Hidden and archived categories keep their kind (CLS-3.2) and are offered
 /// back only when no visible category has it.
@@ -133,7 +122,7 @@ pub fn kind_target(budget: &BudgetData, kind: CategoryKind) -> Result<KindTarget
 		.collect();
 	let mut shown: Vec<CategoryId> = matching
 		.iter()
-		.filter(|c| visible(budget, c))
+		.filter(|c| budget.can_choose(&c.id))
 		.map(|c| c.id.clone())
 		.collect();
 	if !shown.is_empty() {

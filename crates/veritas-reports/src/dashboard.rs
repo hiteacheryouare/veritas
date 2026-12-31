@@ -2,9 +2,13 @@
 //! known widget type with its settings, and every other type kept as an
 //! "Open in Actual" placeholder that is written back unchanged.
 
-use veritas_domain::{BudgetData, CoreError, CustomReportId, DashboardPageId, Widget, WidgetId};
+use veritas_domain::{
+	BudgetData, CoreError, CustomReportId, DashboardPage, DashboardPageId, ReportCard, Widget,
+	WidgetId,
+};
 
 use crate::json::Json;
+use crate::widget_meta::unreadable_card;
 
 /// Widget types Actual 26.12 knows (`lc/server/dashboard/app.ts:33-52`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -91,6 +95,8 @@ pub enum WidgetContent {
 		name: Option<String>,
 		meta: Option<Json>,
 	},
+	/// One of Veritas's own, which Actual never sees.
+	OwnCard(ReportCard),
 	/// A type Veritas doesn't know: shown as "Open in Actual", never edited.
 	Placeholder { kind: String },
 }
@@ -115,12 +121,8 @@ pub struct Dashboard {
 
 pub const GRID_COLUMNS: i64 = 12;
 
-/// Every live dashboard page with its live widgets, in Actual's order. Rows
-/// Actual treats as deleted (tombstoned, or with no type) are left out. A
-/// widget whose page isn't a live page shows on the first page, as Actual
-/// 26.12 adopts widgets synced from a device whose seeded page had another id
-/// (`dc/hooks/useDashboardPages.ts:18-38`). Nothing is written.
-pub fn dashboards(budget: &BudgetData) -> Result<Vec<Dashboard>, CoreError> {
+/// The live pages in Actual's order.
+pub(crate) fn live_pages(budget: &BudgetData) -> Vec<&DashboardPage> {
 	let mut live: Vec<_> = budget
 		.dashboard_pages
 		.values()
@@ -131,7 +133,16 @@ pub fn dashboards(budget: &BudgetData) -> Result<Vec<Dashboard>, CoreError> {
 			.total_cmp(&b.sort_order)
 			.then_with(|| a.id.cmp(&b.id))
 	});
-	let mut pages: Vec<Dashboard> = live
+	live
+}
+
+/// Every live dashboard page with its live widgets, in Actual's order. Rows
+/// Actual treats as deleted (tombstoned, or with no type) are left out. A
+/// widget whose page isn't a live page shows on the first page, as Actual
+/// 26.12 adopts widgets synced from a device whose seeded page had another id
+/// (`dc/hooks/useDashboardPages.ts:18-38`). Nothing is written.
+pub fn dashboards(budget: &BudgetData) -> Result<Vec<Dashboard>, CoreError> {
+	let mut pages: Vec<Dashboard> = live_pages(budget)
 		.into_iter()
 		.map(|page| Dashboard {
 			id: page.id.clone(),
@@ -140,7 +151,7 @@ pub fn dashboards(budget: &BudgetData) -> Result<Vec<Dashboard>, CoreError> {
 		})
 		.collect();
 	for widget in budget.widgets.values().filter(|widget| !widget.tombstone) {
-		let Some(content) = content(widget)? else {
+		let Some(drawn) = dashboard_widget(widget)? else {
 			continue;
 		};
 		let home = pages
@@ -149,14 +160,19 @@ pub fn dashboards(budget: &BudgetData) -> Result<Vec<Dashboard>, CoreError> {
 		let Some(page) = pages.get_mut(home.unwrap_or(0)) else {
 			continue;
 		};
-		page.widgets.push(DashboardWidget {
-			id: widget.id.clone(),
-			x: widget.x.unwrap_or_default(),
-			y: widget.y.unwrap_or_default(),
-			width: widget.width.unwrap_or_default(),
-			height: widget.height.unwrap_or_default(),
-			content,
-		});
+		page.widgets.push(drawn);
+	}
+	for card in crate::own_cards::own_cards(budget) {
+		if let Some(page) = pages.iter_mut().find(|page| page.id == card.page) {
+			page.widgets.push(DashboardWidget {
+				id: WidgetId::new(card.id.as_str()),
+				x: card.x,
+				y: card.y,
+				width: card.width,
+				height: card.height,
+				content: WidgetContent::OwnCard(card),
+			});
+		}
 	}
 	for page in &mut pages {
 		page.widgets
@@ -165,15 +181,25 @@ pub fn dashboards(budget: &BudgetData) -> Result<Vec<Dashboard>, CoreError> {
 	Ok(pages)
 }
 
+/// The widget as its page shows it, `None` for a row with no type.
+pub fn dashboard_widget(widget: &Widget) -> Result<Option<DashboardWidget>, CoreError> {
+	Ok(content(widget)?.map(|content| DashboardWidget {
+		id: widget.id.clone(),
+		x: widget.x.unwrap_or_default(),
+		y: widget.y.unwrap_or_default(),
+		width: widget.width.unwrap_or_default(),
+		height: widget.height.unwrap_or_default(),
+		content,
+	}))
+}
+
 fn content(widget: &Widget) -> Result<Option<WidgetContent>, CoreError> {
 	let Some(kind) = widget.kind.as_deref() else {
 		return Ok(None);
 	};
 	let meta = match widget.meta.as_deref() {
 		None | Some("null") => None,
-		Some(text) => Some(Json::parse(text).map_err(|reason| {
-			CoreError::Invalid(format!("dashboard widget {}: {reason}", widget.id))
-		})?),
+		Some(text) => Some(Json::parse(text).map_err(|_| unreadable_card())?),
 	};
 	let text = |key: &str| {
 		meta.as_ref()

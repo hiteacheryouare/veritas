@@ -8,6 +8,7 @@ import VeritasKit
 
 /// The Tax summary on the stub budget, light and dark, into target/screenshots/tax.
 @MainActor
+@Suite(.processGlobals)
 struct TaxScreenshotTests {
 	static let output = URL(filePath: #filePath)
 		.deletingLastPathComponent()

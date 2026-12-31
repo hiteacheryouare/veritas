@@ -9,6 +9,7 @@ struct MoveMoneySheet: View {
 	@State private var model: MoveMoneyModel
 	@State private var isConfirmingPurpose = false
 	@State private var showsMore = false
+	@State private var press = SavePress()
 	@Environment(\.dismissTakeover) private var dismiss
 	@Environment(\.identities) private var identities
 
@@ -21,26 +22,40 @@ struct MoveMoneySheet: View {
 	}
 
 	var body: some View {
-		TakeoverDialog("Move money") {
+		TakeoverDialog(model.splitting.map { words.splitTitle($0.date) } ?? "Move money") {
 			content
 		} footer: {
 			Button("Cancel", role: .cancel) { dismiss() }
 				.buttonStyle(.secondary)
-			Button(model.isNew ? "Move Money" : "Save") {
-				if model.asksPurpose, model.purpose.confirmation != nil {
-					isConfirmingPurpose = true
-				} else {
-					Task { if await model.save() { dismiss() } }
+			if let ours = model.interestToUse {
+				let keep = words.keep(model.previewedInterest), use = words.use(ours)
+				SaveButton(keep, press: press) { save(keep, isNamed: false) { await model.save(having: $0) } }
+					.buttonStyle(.secondary)
+					.disabled(!model.canSave && !model.linesToRead.asksForMissing)
+					.accessibilityIdentifier("moveMoney.keepTyped")
+				SaveButton(use, press: press) { save(use, isNamed: false) { await model.saveUsingOurInterest(having: $0) } }
+					.buttonStyle(.primary)
+					.keyboardShortcut(.defaultAction)
+					.disabled(!model.canUseOurInterest && !model.linesToRead.asksForMissing)
+					.accessibilityIdentifier("moveMoney.useOurs")
+			} else {
+				SaveButton(saveTitle, press: press) {
+					if model.canSave, model.asksPurpose, model.purpose.confirmation != nil {
+						if !NSEvent.isRepeatClick(NSApp.currentEvent), !press.isBusy { isConfirmingPurpose = true }
+					} else {
+						save(saveTitle) { await model.save(having: $0) }
+					}
 				}
+				.buttonStyle(.primary)
+				.keyboardShortcut(.defaultAction)
+				.disabled(!model.canSave && !model.linesToRead.asksForMissing)
+				.accessibilityIdentifier("moveMoney.save")
 			}
-			.buttonStyle(.primary)
-			.keyboardShortcut(.defaultAction)
-			.disabled(!model.canSave)
-			.accessibilityIdentifier("moveMoney.save")
 		}
 		.purposeConfirmation(model.purpose.confirmation, isPresented: $isConfirmingPurpose) {
-			Task { if await model.save() { dismiss() } }
+			save(saveTitle) { await model.save(having: $0) }
 		}
+		.readsBeforeSaving(model.linesToRead, $press)
 		.task { await model.load() }
 		.task(id: model.previewKey) { await model.refreshPreview() }
 		.tracksUnsavedEdits([
@@ -48,6 +63,14 @@ struct MoveMoneySheet: View {
 			model.fees.text, model.interestCategoryID, model.principalCategoryID, model.escrowCategoryID, model.feesCategoryID,
 		])
 		.containerIdentifier("sheet.moveMoney")
+	}
+
+	private var words: InterestWords { model.words }
+
+	private var saveTitle: String { model.splitting != nil ? InterestWords.splitPayment : model.isNew ? "Move Money" : "Save" }
+
+	private func save(_ button: String, isNamed: Bool = true, by write: @escaping @MainActor (LinesToRead) async -> Bool) {
+		$press.save(button, isNamed: isNamed && model.interestToUse == nil, lines: { model.linesToRead }, why: { model.problem }, by: write) { _ in dismiss() }
 	}
 
 	private var content: some View {
@@ -62,9 +85,10 @@ struct MoveMoneySheet: View {
 					.accessibilityHidden(true)
 				end("To", selection: Binding(get: { model.toID ?? "" }, set: { model.toID = $0.isEmpty ? nil : $0 }), balance: model.preview?.to, id: "moveMoney.to")
 			}
+			.disabled(model.splitting != nil)
 			GroupedRows {
 				LabeledRow("Amount") {
-					AmountTextField(field: model.amount, takesFocus: model.isNew) { _ in }
+					AmountTextField(field: model.amount, takesFocus: model.isNew)
 						.frame(width: 140)
 						.accessibilityIdentifier("moveMoney.amount")
 				}
@@ -89,13 +113,14 @@ struct MoveMoneySheet: View {
 					}
 				}
 			}
-			if model.isLoanPayment && model.isNew {
+			if model.isLoanPayment && model.dividesPayment {
 				LoanSplit(model: model)
 			} else if model.asksPurpose {
 				TransferPurposeSection(purpose: model.purpose)
 			}
 			if let problem = model.problem, model.amount.problem == nil {
 				ProblemNote(text: problem)
+					.revealsInDialog("moveMoney.problem")
 			}
 		}
 	}
@@ -163,16 +188,31 @@ private struct LoanSplit: View {
 				.font(.text(.heading, weight: .semibold))
 			Explainer("Interest is what the lender charges, and principal is the part that lowers what you owe.")
 			GroupedRows {
-				HStack(spacing: Spacing.s3) {
-					Text("Interest")
-					Spacer()
-					AmountTextField(field: model.interest, takesFocus: false) { _ in }
-						.frame(width: 120)
-						.accessibilityIdentifier("moveMoney.interest")
-					EnvelopeMenu(groups: model.envelopes, selection: $model.interestCategoryID)
-						.accessibilityIdentifier("moveMoney.interestEnvelope")
+				VStack(alignment: .leading, spacing: Spacing.s1) {
+					HStack(spacing: Spacing.s3) {
+						Text("Interest")
+						Spacer()
+						if model.interestIsEstimate {
+							Text(InterestWords.about)
+								.foregroundStyle(.textSecondary)
+								.accessibilityIdentifier("moveMoney.about")
+						}
+						AmountTextField(field: model.interest, takesFocus: false, label: "Interest")
+							.frame(width: 120)
+							.accessibilityIdentifier("moveMoney.interest")
+						EnvelopeMenu(groups: model.envelopes, selection: $model.interestCategoryID, none: EnvelopeWords.choose)
+							.accessibilityIdentifier("moveMoney.interestEnvelope")
+					}
+					if let blank {
+						Text(blank)
+							.font(.text(.caption))
+							.foregroundStyle(.textSecondary)
+							.fixedSize(horizontal: false, vertical: true)
+							.accessibilityIdentifier("moveMoney.blank")
+					}
 				}
 				.padding(.horizontal, Spacing.s4)
+				.padding(.vertical, Spacing.s2)
 				.frame(minHeight: Size.row)
 				Divider()
 				HStack(spacing: Spacing.s3) {
@@ -181,9 +221,10 @@ private struct LoanSplit: View {
 					Text(model.loan.map { model.format.amount($0.principal) } ?? "")
 						.font(.figures(.body))
 						.foregroundStyle(.textSecondary)
+						.padding(.trailing, Spacing.s1)
 						.frame(width: 120, alignment: .trailing)
 						.accessibilityIdentifier("moveMoney.principal")
-					EnvelopeMenu(groups: model.envelopes, selection: $model.principalCategoryID)
+					EnvelopeMenu(groups: model.envelopes, selection: $model.principalCategoryID, none: EnvelopeWords.choose)
 						.accessibilityIdentifier("moveMoney.principalEnvelope")
 				}
 				.padding(.horizontal, Spacing.s4)
@@ -200,17 +241,27 @@ private struct LoanSplit: View {
 					.buttonStyle(.accentLink)
 					.accessibilityIdentifier("moveMoney.showEscrow")
 			}
+			if let question = model.loan?.asks {
+				LoanSidePicker(question: question, answers: $model.loanSides, format: model.format)
+			}
+			if let twice = model.countedTwice {
+				WarningLine(model.words.countedTwice(twice, of: model.previewedInterest))
+					.accessibilityIdentifier("moveMoney.countedTwice")
+					.revealsInDialog("moveMoney.countedTwice")
+			}
 			if let loan = model.loan {
 				switch loan.problem {
 				case .paymentTooSmall(let shortBy)?:
-					ProblemNote(text: MoveMoneySheet.shortText(shortBy, format: model.format))
+					ProblemNote(text: model.loanProblem(.paymentTooSmall(shortBy: shortBy)))
 						.accessibilityIdentifier("moveMoney.loanProblem")
+						.revealsInDialog("moveMoney.loanProblem")
 				case .paysOff(let credit)?:
-					Text("This pays off the loan and leaves a credit of \(model.format.currency(credit)).")
+					Text(model.loanProblem(.paysOff(credit: credit)))
 						.accessibilityIdentifier("moveMoney.loanProblem")
+						.revealsInDialog("moveMoney.loanProblem")
 				case nil:
-					if let estimate = loan.estimate, let rate = loan.rateBps {
-						Text("About \(model.format.currency(estimate)) is probably interest at \(Self.percent(rate)) a year.")
+					if let estimate = loan.estimate, let rate = loan.rateE8 {
+						Text("About \(model.format.currency(estimate)) is probably interest at \(interestRateText(rateE8: rate, style: model.numberStyle))% a year.")
 							.font(.text(.caption))
 							.foregroundStyle(.textSecondary)
 							.accessibilityIdentifier("moveMoney.estimate")
@@ -221,66 +272,93 @@ private struct LoanSplit: View {
 		.containerIdentifier("moveMoney.loan")
 	}
 
+	/// Why the interest was left empty.
+	private var blank: String? {
+		guard model.interest.text.isEmpty else { return nil }
+		return switch model.loan?.due?.blank {
+		case .added?: InterestWords.typeWhatWentToInterest
+		case .laterPayment(let date)?: model.words.laterPayment(date)
+		case nil: nil
+		}
+	}
+
 	private func part(_ title: String, field: AmountFieldModel, envelope: Binding<String?>, id: String) -> some View {
 		HStack(spacing: Spacing.s3) {
 			Text(title)
 			Spacer()
-			AmountTextField(field: field, takesFocus: false) { _ in }
+			AmountTextField(field: field, takesFocus: false, label: title)
 				.frame(width: 120)
 				.accessibilityIdentifier(id)
-			EnvelopeMenu(groups: model.envelopes, selection: envelope)
+			EnvelopeMenu(groups: model.envelopes, selection: envelope, none: EnvelopeWords.choose)
 				.accessibilityIdentifier("\(id)Envelope")
 		}
 		.padding(.horizontal, Spacing.s4)
 		.frame(minHeight: Size.row)
 	}
-
-	/// Basis points as the mockup writes them: 980 is "9.80%".
-	static func percent(_ bps: Int64) -> String {
-		String(format: "%lld.%02lld%%", bps / 100, abs(bps % 100))
-	}
 }
 
-/// R-XFER-4's question, shared by Move money and quick entry.
+/// R-XFER-4's question, and LN-17's for money coming in, shared by Move money, the transaction sheet and Mark as Move Money.
 struct TransferPurposeSection: View {
 	@Bindable var purpose: TransferPurposeModel
 
 	var body: some View {
 		VStack(alignment: .leading, spacing: Spacing.s2) {
-			Text("What is this money for?")
+			Text(purpose.title)
 				.font(.text(.heading, weight: .semibold))
-			Picker("What is this money for?", selection: $purpose.answer) {
+			Picker(purpose.title, selection: $purpose.answer) {
 				ForEach(TransferPurposeModel.Answer.allCases, id: \.self) { answer in
-					Text(answer.title).tag(TransferPurposeModel.Answer?.some(answer))
+					Text(answer.title(incoming: purpose.incoming)).tag(TransferPurposeModel.Answer?.some(answer))
 				}
 			}
 			.pickerStyle(.radioGroup)
 			.labelsHidden()
 			.accessibilityIdentifier("purpose.answer")
 			if purpose.answer != nil {
-				GroupedRows {
-					LabeledRow("Envelope") { envelope }
-					if purpose.createsEnvelope {
-						Divider()
-						LabeledRow("Name") {
-							TextField("Name", text: $purpose.newEnvelopeName)
-								.labelsHidden()
-								.multilineTextAlignment(.trailing)
-								.textFieldStyle(.plain)
-								.frame(width: 220)
-								.accessibilityIdentifier("purpose.newName")
-						}
-					}
-				}
-				if let count = purpose.reclassifies, count > 0, let id = purpose.categoryID, let name = purpose.name(of: id) {
-					Text("\(count) earlier \(count == 1 ? "transaction" : "transactions") in \(name) will count as \(purpose.answer == .saving ? "savings" : "debt paydown").")
-						.font(.text(.caption))
-						.foregroundStyle(.textSecondary)
-						.accessibilityIdentifier("purpose.reclassifies")
-				}
+				GroupedRows { PurposeEnvelopeRows(purpose: purpose, title: "Envelope") }
+				PurposeReclassifies(purpose: purpose)
+			}
+			if let warning = purpose.leavesWarning {
+				WarningLine(warning)
+					.accessibilityIdentifier("purpose.leaves")
+					.revealsInDialog("purpose.leaves")
 			}
 		}
 		.containerIdentifier("purpose")
+	}
+}
+
+/// How many earlier transactions change meaning with the envelope (CLS-3.3).
+struct PurposeReclassifies: View {
+	let purpose: TransferPurposeModel
+
+	var body: some View {
+		if let count = purpose.reclassifies, count > 0, let id = purpose.categoryID, let name = purpose.name(of: id) {
+			Text("\(count) earlier \(count == 1 ? "transaction" : "transactions") in \(name) will count as \(purpose.answer == .saving ? "savings" : "debt paydown").")
+				.font(.text(.caption))
+				.foregroundStyle(.textSecondary)
+				.accessibilityIdentifier("purpose.reclassifies")
+		}
+	}
+}
+
+/// The answer's envelope, and a new one's name.
+struct PurposeEnvelopeRows: View {
+	@Bindable var purpose: TransferPurposeModel
+	let title: String
+
+	var body: some View {
+		LabeledRow(title) { envelope }
+		if purpose.createsEnvelope {
+			Divider()
+			LabeledRow("Name") {
+				TextField("Name", text: $purpose.newEnvelopeName)
+					.labelsHidden()
+					.multilineTextAlignment(.trailing)
+					.textFieldStyle(.plain)
+					.frame(width: 220)
+					.accessibilityIdentifier("purpose.newName")
+			}
+		}
 	}
 
 	@ViewBuilder private var envelope: some View {
@@ -289,7 +367,7 @@ struct TransferPurposeSection: View {
 				.foregroundStyle(.textSecondary)
 				.accessibilityIdentifier("purpose.envelope")
 		} else {
-			Picker("Envelope", selection: Binding(
+			Picker(title, selection: Binding(
 				get: { purpose.createsEnvelope ? "new" : purpose.categoryID ?? "" },
 				set: { choice in
 					if choice == "new" {
@@ -299,7 +377,7 @@ struct TransferPurposeSection: View {
 					}
 				}
 			)) {
-				Text("Choose an envelope").tag("")
+				Text(EnvelopeWords.choose).tag("")
 				ForEach(purpose.revivals, id: \.categoryId) { match in
 					Text(TransferPurposeModel.label(match)).tag(match.categoryId)
 				}
@@ -313,8 +391,8 @@ struct TransferPurposeSection: View {
 					Text("New envelope").tag("new")
 				}
 			}
-			.labelsHidden()
-			.frame(width: 220)
+			.formPicker(upTo: 220)
+			.help(purpose.choices.first { $0.id == purpose.categoryID }?.name ?? "")
 			.accessibilityIdentifier("purpose.envelope")
 		}
 	}
@@ -323,15 +401,6 @@ struct TransferPurposeSection: View {
 		purpose.choices.reduce(into: []) { names, choice in
 			if names.last != choice.group { names.append(choice.group) }
 		}
-	}
-}
-
-extension MoveMoneySheet {
-	/// DEBT-2.2: `shortBy` is interest + escrow + fees − total. With fractions
-	/// hidden it rounds up to the next whole unit for display (#74), so a
-	/// shortfall never reads as 0. Replaced by the core's message after #72.
-	static func shortText(_ shortBy: Int64, format: MoneyFormat) -> String {
-		"This payment is \(format.currencyMagnitudeRoundedUp(shortBy)) less than its interest, escrow and fees."
 	}
 }
 

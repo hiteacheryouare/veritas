@@ -1,13 +1,13 @@
 /// What the window says about backups and the working copies on this Mac.
 public enum BackupWords {
-	public static let folderBanner = "Backups are off until you choose a folder."
+	public static let folderBanner = "Backups can't run until you choose a folder for them."
 	public static let folderBannerAction = "Choose Folder"
-	public static let folderUnavailable = "The backup folder isn't available. Connect its drive, or choose another folder."
+	public static let folderUnavailable = "We can't reach the backup folder. If it's on a drive that isn't connected, connect it, or choose another folder."
 	public static let defaultFolderName = "Veritas Backups"
 	public static let showSettings = "Show Settings"
 
 	public static func lastBackupFailed(_ problem: String) -> String {
-		"We couldn't back up this budget. \(problem)"
+		"We couldn't back up this budget. \(ErrorPresentation.sentence(problem))"
 	}
 
 	public enum Storage {
@@ -17,6 +17,13 @@ public enum BackupWords {
 		public static let showInFinder = "Show in Finder"
 		public static let remove = "Remove from This Mac"
 		public static let removeConfirm = "Remove"
+		public static let watchTitle = "Watch the budget's folder"
+		public static let watchDetail = "For a budget you open on more than one Mac. We can then tell when it's open on another Mac, pick up changes saved there and find the copies made when two Macs save at once."
+		public static let watchChoose = "Choose Folder…"
+
+		public static func watching(_ folder: String) -> String {
+			"Watching \(folder) for changes from your other Macs."
+		}
 
 		public static func removeTitle(_ name: String) -> String {
 			"Remove \(name) from this Mac?"

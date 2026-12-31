@@ -1,16 +1,16 @@
 //! (b) MIG-4: an envelope used as a savings target becomes a Veritas goal in
 //! the Goals group.
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::HashMap;
 
 use veritas_domain::{
-	BudgetData, CategoryGroupId, CategoryId, CategoryKind, CivilDate, CoreError, Money,
-	TransactionKind, YearMonth,
+	BudgetData, CategoryId, CategoryKind, CivilDate, CoreError, Money, TransactionKind, YearMonth,
+	goal_line_amount, template_amount,
 };
 use veritas_reports::Classification;
 
 use super::{
-	Confidence, Conversion, Effect, GoalPreview, Inputs, Suggestion, figure, kind,
+	Confidence, Conversion, GoalPreview, Inputs, Suggestion, and_list, figure, kind,
 	last_complete_month, signal,
 };
 
@@ -68,8 +68,15 @@ impl Source {
 	pub(super) fn words(self) -> &'static str {
 		match self {
 			Source::Settings => "Actual's goal settings",
-			Source::Note | Source::Template => "the category's note",
+			Source::Note | Source::Template => "the envelope's note",
 			Source::LongGoal => "Actual's long-term goal",
+		}
+	}
+
+	fn found_in(self) -> &'static str {
+		match self {
+			Source::Note | Source::Template => "the envelope's note in Actual",
+			_ => self.words(),
 		}
 	}
 }
@@ -78,6 +85,9 @@ pub(super) fn suggestions(inputs: &Inputs<'_>) -> Result<Vec<Suggestion>, CoreEr
 	let data = inputs.data;
 	let excluded = kind::transfer_categories(inputs)?;
 	let goals = goals_group(data);
+	let hidden_group = goals.filter(|goals| goals.hidden);
+	// MIG-4.6: a target may read 100 times too small, so the user checks it.
+	let old_scale = crate::amount_scale::old_scale_counts(data).is_some();
 	let last = last_complete_month(inputs.today)?;
 	let wide: Vec<YearMonth> = (0..12)
 		.rev()
@@ -85,11 +95,9 @@ pub(super) fn suggestions(inputs: &Inputs<'_>) -> Result<Vec<Suggestion>, CoreEr
 		.collect::<Result<_, _>>()?;
 	let window: Vec<YearMonth> = wide[6..].to_vec();
 	let spent = expense_by_month(inputs.classification, &wide);
-	let no_spending = HashMap::new();
-	let spending = spent.get(&last).unwrap_or(&no_spending);
 	let mut out: Vec<(u8, Suggestion)> = Vec::new();
 	let mut first_with_name: HashMap<String, String> = HashMap::new();
-	for (group, categories) in inputs.sheet.group_order() {
+	for (_, categories) in inputs.sheet.group_order() {
 		for id in categories {
 			if !candidate(data, id) || excluded.contains(id) {
 				continue;
@@ -109,16 +117,24 @@ pub(super) fn suggestions(inputs: &Inputs<'_>) -> Result<Vec<Suggestion>, CoreEr
 			}
 			let mut suggestion = Suggestion::new(Conversion::Goal, id.as_str(), &category.name);
 			for target in &targets {
-				let by = target
-					.date
-					.map(|date| format!(", by {date}"))
-					.unwrap_or_default();
-				suggestion.signals.push(signal(
-					target.source.code(),
-					format!("A target in {}{by}", target.source.words()),
-					vec![figure("target", target.amount.minor())],
-				));
+				suggestion.signals.push(super::Signal {
+					date: target.date,
+					..signal(
+						target.source.code(),
+						"It names a target.",
+						vec![figure("target", target.amount.minor())],
+					)
+				});
 			}
+			suggestion.found_in = if targets.is_empty() {
+				"Your budget history".to_owned()
+			} else {
+				let sources: Vec<String> = targets
+					.iter()
+					.map(|target| target.source.found_in().to_owned())
+					.collect();
+				capitalized(&and_list(&sources))
+			};
 			if let Some(steady) = &accumulation {
 				suggestion.signals.push(steady.clone());
 			}
@@ -128,7 +144,7 @@ pub(super) fn suggestions(inputs: &Inputs<'_>) -> Result<Vec<Suggestion>, CoreEr
 			if let Some(words) = s3(inputs, &category.name) {
 				suggestion.signals.push(signal(
 					"s3_name",
-					format!("Its name mentions {words}"),
+					format!("Its name mentions {words}."),
 					Vec::new(),
 				));
 			}
@@ -142,12 +158,15 @@ pub(super) fn suggestions(inputs: &Inputs<'_>) -> Result<Vec<Suggestion>, CoreEr
 						.iter()
 						.any(|other| other.amount != first.amount || other.date != first.date);
 					if disagree {
-						suggestion.conflicts = targets
+						let sources: Vec<String> = targets
 							.iter()
 							.map(|target| target.source.words().to_owned())
 							.collect();
-						suggestion.confidence = Confidence::Shown;
-					} else {
+						suggestion.conflicts.push(format!(
+							"{} give different targets, so check this one.",
+							capitalized(&and_list(&sources))
+						));
+					} else if hidden_group.is_none() && !old_scale {
 						suggestion.confidence = Confidence::PreTicked;
 					}
 				}
@@ -173,23 +192,11 @@ pub(super) fn suggestions(inputs: &Inputs<'_>) -> Result<Vec<Suggestion>, CoreEr
 			} else {
 				first_with_name.insert(name_key, suggestion.key.clone());
 			}
-			match goals {
-				None => suggestion
-					.confirm_lines
-					.push("A new group, \"Goals\", is made after your other groups.".to_owned()),
-				Some(goals) if goals.hidden => {
-					suggestion.asks_to_show_goals_group = true;
-					suggestion.confirm_lines.push(format!(
-						"Your group \"{}\" is hidden. Show it again and add these goals to it?",
-						goals.name
-					));
-				}
-				Some(_) => {}
+			if suggestion.blocked.is_some() || suggestion.blocked_by.is_some() {
+				suggestion.confidence = Confidence::Shown;
 			}
-			suggestion.confirm_lines.push(format!(
-				"\"{}\" moves to the top of the Goals group.",
-				category.name
-			));
+			suggestion.makes_goals_group = goals.is_none();
+			suggestion.hidden_goals_group = hidden_group.map(|goals| goals.name.clone());
 			suggestion.available_now = Some(
 				inputs
 					.sheet
@@ -202,14 +209,6 @@ pub(super) fn suggestions(inputs: &Inputs<'_>) -> Result<Vec<Suggestion>, CoreEr
 				suggestion.proposed.target,
 				suggestion.proposed.target_date,
 			)?;
-			suggestion.effects = group_effects(
-				data,
-				group,
-				goals.map(|goals| &goals.id),
-				id,
-				spending,
-				last,
-			)?;
 			let tier = match targets.first() {
 				Some(_) if suggestion.conflicts.is_empty() => 0,
 				Some(_) => 1,
@@ -221,6 +220,14 @@ pub(super) fn suggestions(inputs: &Inputs<'_>) -> Result<Vec<Suggestion>, CoreEr
 	}
 	out.sort_by_key(|(tier, _)| *tier);
 	Ok(out.into_iter().map(|(_, suggestion)| suggestion).collect())
+}
+
+fn capitalized(text: &str) -> String {
+	let mut letters = text.chars();
+	letters
+		.next()
+		.map(|first| first.to_uppercase().chain(letters).collect())
+		.unwrap_or_default()
 }
 
 /// MIG-2.4's goal lines for `target` and `date`, as Apply would write the
@@ -370,11 +377,8 @@ fn from_settings(data: &BudgetData, id: &CategoryId) -> Option<Target> {
 /// optional.
 pub(super) fn from_line(line: &str) -> Option<Target> {
 	let mut rest = &line[line.find('#')?..];
-	if let Some(after) = rest.strip_prefix("#goal") {
-		let (amount, after) = amount(after.trim_start_matches([' ', '\t']))?;
-		if !after.trim_matches([' ', '\t']).is_empty() {
-			return None;
-		}
+	if rest.starts_with("#goal") {
+		let amount = goal_line_amount(line)?;
 		return (amount > Money::ZERO).then_some(Target {
 			source: Source::Note,
 			amount,
@@ -389,7 +393,7 @@ pub(super) fn from_line(line: &str) -> Option<Target> {
 		}
 		rest = &priority[digits..];
 	}
-	let (amount, after) = amount(rest.trim_start_matches([' ', '\t']))?;
+	let (amount, after) = template_amount(rest.trim_start_matches([' ', '\t']))?;
 	let after = word(after, "by")?;
 	let (date, after) = month(after)?;
 	let after = after.trim_start_matches([' ', '\t']);
@@ -420,45 +424,6 @@ fn month(text: &str) -> Option<(CivilDate, &str)> {
 	let text = text.trim_start_matches([' ', '\t']);
 	let written = text.get(..7)?;
 	Some((month_end(written)?, &text[7..]))
-}
-
-/// MIG-4.2's `AMOUNT`: an optional currency symbol (Unicode `Sc`), optional
-/// spaces or tabs, an optional `-`, digits, and optionally a decimal point
-/// with none, one or two digits. The digits times 100 in every currency
-/// (Actual 26.12's `amountToInteger`, D83), exact for what the line accepts.
-fn amount(text: &str) -> Option<(Money, &str)> {
-	let mut rest = text;
-	if let Some(symbol) = rest
-		.chars()
-		.next()
-		.filter(|c| veritas_engine::is_currency_symbol(*c))
-	{
-		rest = rest[symbol.len_utf8()..].trim_start_matches([' ', '\t']);
-	}
-	let negative = rest.starts_with('-');
-	if negative {
-		rest = &rest[1..];
-	}
-	let whole_len = rest.bytes().take_while(u8::is_ascii_digit).count();
-	if whole_len == 0 {
-		return None;
-	}
-	let whole = &rest[..whole_len];
-	rest = &rest[whole_len..];
-	let mut fraction = "";
-	if let Some(after) = rest.strip_prefix('.') {
-		let digits = after.bytes().take_while(u8::is_ascii_digit).count();
-		if digits > 2 {
-			return None;
-		}
-		fraction = &after[..digits];
-		rest = &after[digits..];
-	}
-	let minor = scaled(whole, fraction)?;
-	Some((
-		Money::from_minor(if negative { -minor } else { minor }),
-		rest,
-	))
 }
 
 /// Digits written in major units, times 100 and rounded half up past the
@@ -570,10 +535,17 @@ fn s2(
 	}
 	Some(signal(
 		"s2_steady",
-		format!(
-			"Budgeted in {} of the last 6 months with almost no spending, and it holds its money",
-			budgeted.len()
-		),
+		if spending_months == 0 {
+			format!(
+				"You budgeted for it in {} of the last 6 months, never spent from it, and it still holds money.",
+				budgeted.len()
+			)
+		} else {
+			format!(
+				"You budgeted for it in {} of the last 6 months, spent from it in only 1, and it still holds money.",
+				budgeted.len()
+			)
+		},
 		vec![
 			figure("available_end", available.minor()),
 			figure("budgeted_months", budgeted.len() as i64),
@@ -649,10 +621,17 @@ fn s2b(
 	}
 	Some(signal(
 		"s2b_builds",
-		format!(
-			"Budgeted in {b} of the last {} months and spent from in {spending_months}.",
-			months.len()
-		),
+		if spending_months == 0 {
+			format!(
+				"You budgeted for it in {b} of the last {} months and never spent from it.",
+				months.len()
+			)
+		} else {
+			format!(
+				"You budgeted for it in {b} of the last {} months and spent from it in {spending_months}.",
+				months.len()
+			)
+		},
 		vec![
 			figure("budgeted_months", b as i64),
 			figure("months", months.len() as i64),
@@ -686,7 +665,8 @@ fn s3(inputs: &Inputs<'_>, name: &str) -> Option<String> {
 					.any(|window| window == wanted.as_slice())
 		})
 		.collect();
-	(!found.is_empty()).then(|| found.join(", "))
+	let quoted: Vec<String> = found.iter().map(|word| format!("\"{word}\"")).collect();
+	(!quoted.is_empty()).then(|| and_list(&quoted))
 }
 
 /// CLS-6 `expense_total` per category for each of `months`: expense rows,
@@ -712,57 +692,4 @@ pub(super) fn expense_by_month(
 		*total = Money::from_minor(total.minor().saturating_sub(row.amount.minor()));
 	}
 	totals
-}
-
-/// MIG-4.5a: the group lines that move with the category, for the last
-/// complete month. Grand totals don't change.
-fn group_effects(
-	data: &BudgetData,
-	group: &CategoryGroupId,
-	goals: Option<&CategoryGroupId>,
-	category: &CategoryId,
-	spending: &HashMap<CategoryId, Money>,
-	month: YearMonth,
-) -> Result<Vec<Effect>, CoreError> {
-	if goals == Some(group) {
-		return Ok(Vec::new());
-	}
-	let held = spending.get(category).copied().unwrap_or(Money::ZERO);
-	let group_total = |group: &CategoryGroupId| -> Result<Money, CoreError> {
-		let members: BTreeSet<&CategoryId> = data
-			.categories
-			.values()
-			.filter(|other| &other.group == group && !other.tombstone)
-			.map(|other| &other.id)
-			.collect();
-		Money::checked_sum(
-			members
-				.into_iter()
-				.map(|member| spending.get(member).copied().unwrap_or(Money::ZERO)),
-		)
-	};
-	let name = |group: &CategoryGroupId| {
-		data.category_groups
-			.get(group)
-			.map_or_else(String::new, |group| group.name.clone())
-	};
-	let mut effects = Vec::new();
-	let before = group_total(group)?;
-	effects.push(Effect {
-		report: format!("Spending in {}", name(group)),
-		month: Some(month),
-		before,
-		after: before.checked_sub(held)?,
-	});
-	let goals_before = match goals {
-		Some(goals) => group_total(goals)?,
-		None => Money::ZERO,
-	};
-	effects.push(Effect {
-		report: format!("Spending in {GOALS}"),
-		month: Some(month),
-		before: goals_before,
-		after: goals_before.checked_add(held)?,
-	});
-	Ok(effects)
 }

@@ -82,7 +82,16 @@ fn flag(value: Option<i64>) -> bool {
 
 impl CustomReport {
 	pub fn from_row(row: &CustomReportRow) -> Result<CustomReport, CoreError> {
-		let invalid = |what: &str| CoreError::Invalid(format!("custom report {}: {what}", row.id));
+		let unknown = |setting: &str| {
+			CoreError::Invalid(format!(
+				"This report's {setting} setting is one we don't know, so we can't show it."
+			))
+		};
+		let unreadable_filters = || {
+			CoreError::Invalid(
+				"We can't read this report's filters, so we can't show it.".to_owned(),
+			)
+		};
 		let group_by = match row.group_by.as_deref().unwrap_or("Category") {
 			"Category" => GroupBy::Category,
 			"Group" => GroupBy::Group,
@@ -91,7 +100,7 @@ impl CustomReport {
 			"Account" => GroupBy::Account,
 			"Tag" => GroupBy::Tag,
 			"Interval" => GroupBy::Interval,
-			other => return Err(invalid(&format!("unknown group_by {other:?}"))),
+			_ => return Err(unknown("Group by")),
 		};
 		let balance_type = match row.balance_type.as_deref().unwrap_or("Payment") {
 			"Payment" | "Expense" => BalanceType::TotalDebts,
@@ -100,7 +109,7 @@ impl CustomReport {
 			"Net Payment" => BalanceType::NetDebts,
 			"Net Deposit" => BalanceType::NetAssets,
 			"Budgeted" => BalanceType::TotalBudgeted,
-			other => return Err(invalid(&format!("unknown balance_type {other:?}"))),
+			_ => return Err(unknown("Balance")),
 		};
 		let interval = match row.interval.as_deref().unwrap_or("Monthly") {
 			"Daily" => Interval::Daily,
@@ -108,20 +117,20 @@ impl CustomReport {
 			"Monthly" => Interval::Monthly,
 			"Quarterly" => Interval::Quarterly,
 			"Yearly" => Interval::Yearly,
-			other => return Err(invalid(&format!("unknown interval {other:?}"))),
+			_ => return Err(unknown("Interval")),
 		};
 		let sort_by = match row.sort_by.as_deref().unwrap_or("desc") {
 			"asc" => SortBy::Asc,
 			"desc" => SortBy::Desc,
 			"name" => SortBy::Name,
 			"budget" => SortBy::Budget,
-			other => return Err(invalid(&format!("unknown sort_by {other:?}"))),
+			_ => return Err(unknown("Sort by")),
 		};
 		let conditions = match row.conditions.as_deref() {
 			None | Some("") => Vec::new(),
-			Some(text) => match Json::parse(text).map_err(|reason| invalid(&reason))? {
+			Some(text) => match Json::parse(text).map_err(|_| unreadable_filters())? {
 				Json::Array(items) => items,
-				_ => return Err(invalid("conditions is not a list")),
+				_ => return Err(unreadable_filters()),
 			},
 		};
 		Ok(CustomReport {

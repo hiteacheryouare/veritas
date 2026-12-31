@@ -14,9 +14,14 @@ struct SettingsCatalogTests {
 	}
 
 	@Test func theAppIconIsFoundByItsNameOrTheDock() {
-		for query in ["app icon", "dock", "penny"] {
+		for query in ["app icon", "dock"] {
 			#expect(SettingsCatalog.search(query, groups: SettingsGroup.allCases).contains { $0.target == "appearance.appIcon" }, Comment(rawValue: query))
 		}
+	}
+
+	@Test(arguments: [("standard icon", AppIconCategory.veritas), ("receipt icon", .pictures), ("penny", .coins), ("bank note", .bankNotes), ("kingfisher", .bankNotes)])
+	func anIconIsFoundInItsCategory(_ query: String, _ category: AppIconCategory) {
+		#expect(SettingsCatalog.search(query, groups: SettingsGroup.allCases).first?.target == category.settingsTarget)
 	}
 
 	@Test func theCurrencyIsFoundByItsNameOrAMoneyWord() {
@@ -25,7 +30,7 @@ struct SettingsCatalogTests {
 		}
 	}
 
-	@Test(arguments: [("working copies", "backups.budgets"), ("remind me about bills", "nudges.bills"), ("answer questions", "assistant.toggle")])
+	@Test(arguments: [("working copies", "backups.budgets"), ("remind me about bills", "nudges.bills")])
 	func aRenamedControlIsStillFoundByItsEarlierName(_ query: String, _ target: String) {
 		#expect(SettingsCatalog.search(query, groups: SettingsGroup.allCases).contains { $0.target == target })
 	}
@@ -41,12 +46,12 @@ struct SettingsCatalogTests {
 
 	@Test func wordsMatchAtTheirStartSoAIDoesNotFindDaily() {
 		let results = SettingsCatalog.search("ai", groups: SettingsGroup.allCases)
-		#expect(results.first?.group == .assistant)
+		#expect(results.first?.group == .magicMoney)
 		#expect(!results.contains { $0.target == "snapshots.daily" })
 	}
 
 	@Test func hiddenGroupsAreNotSearched() {
-		let groups = SettingsGroup.allCases.filter { $0 != .assistant }
+		let groups = SettingsGroup.allCases.filter { $0 != .magicMoney }
 		#expect(SettingsCatalog.search("assistant", groups: groups).isEmpty)
 	}
 
@@ -87,6 +92,13 @@ struct SettingsCatalogTests {
 		for query in ["storage", "remove", "disk space"] {
 			let hit = SettingsCatalog.search(query, groups: SettingsGroup.allCases).first { $0.target == "backups.budgets" }
 			#expect(hit?.group == .backups, Comment(rawValue: query))
+		}
+	}
+
+	@Test func theFoldersRowIsFoundWhileItsShown() {
+		for query in ["watch folder", "icloud", "another mac"] {
+			#expect(SettingsCatalog.search(query, groups: SettingsGroup.allCases).contains { $0.target == "backups.watchFolder" }, Comment(rawValue: query))
+			#expect(!SettingsCatalog.search(query, groups: SettingsGroup.allCases, hasFolder: false).contains { $0.target == "backups.watchFolder" }, Comment(rawValue: query))
 		}
 	}
 

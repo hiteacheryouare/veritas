@@ -41,6 +41,25 @@ impl From<YearMonth> for Month {
 pub struct Change {
 	pub entities: Vec<EntityRef>,
 	pub everything: bool,
+	/// v88. The interest a change to an account's rate, setup or stretches
+	/// added in the same step, for the toast. `nil` when it added none.
+	#[uniffi(default = None)]
+	pub interest_added: Option<crate::interest::InterestAdded>,
+	/// v89. The interest already there that the change moved, refigured or took
+	/// out, when it added none.
+	#[uniffi(default = None)]
+	pub interest_changed: Option<crate::interest::InterestAdded>,
+	/// v89. The date the unpaid interest entry moved to, because the payment it
+	/// is about moved.
+	#[uniffi(default = None)]
+	pub unpaid_moved_to: Option<String>,
+}
+
+/// The step an undo or a redo took, named in the same call that took it.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct StepTaken {
+	pub name: Option<String>,
+	pub change: Change,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
@@ -93,6 +112,17 @@ pub enum EntityKind {
 	Format,
 	/// v63. A value stated for an asset (D88); `id` is the valuation's id.
 	AssetValuation,
+	/// v80. One of Veritas's own dashboard cards; `id` is the card's id.
+	ReportCard,
+	/// v83. The statement packet of a statement year; `id` is the year.
+	StatementPacket,
+	/// v83. Something pinned to the sidebar; `id` is the pin.
+	Pin,
+	/// v81. A card in the Wallet (D94); `id` is the card's id.
+	Card,
+	/// v81. The budget a gift or transit card's row moved (GC-2); `id` is the
+	/// transaction's id.
+	CardMove,
 }
 
 /// One changed row. `id` is the row's id, absent for a month's hold;
@@ -112,12 +142,19 @@ impl From<&CoreEntity> for EntityRef {
 			month: None,
 		};
 		match entity {
-			CoreEntity::Account(id) => row(EntityKind::Account, id),
+			CoreEntity::Account(id)
+			| CoreEntity::AccountInterest(id)
+			| CoreEntity::AccountRate(id, _)
+			| CoreEntity::InterestSpan(id, _)
+			| CoreEntity::InterestPeriod(id, _)
+			| CoreEntity::UnpaidFigure(id, _) => row(EntityKind::Account, id),
 			CoreEntity::AccountGroup(id) => row(EntityKind::AccountGroup, id),
 			CoreEntity::CategoryGroup(id) => row(EntityKind::CategoryGroup, id),
 			CoreEntity::Category(id) => row(EntityKind::Category, id),
 			CoreEntity::Payee(id) => row(EntityKind::Payee, id),
-			CoreEntity::Transaction(id) => row(EntityKind::Transaction, id),
+			CoreEntity::Transaction(id) | CoreEntity::BillPayment(id) => {
+				row(EntityKind::Transaction, id)
+			}
 			CoreEntity::BudgetCell(month, category) => EntityRef {
 				kind: EntityKind::BudgetCell,
 				id: Some(category.to_string()),
@@ -129,7 +166,9 @@ impl From<&CoreEntity> for EntityRef {
 				month: Some((*month).into()),
 			},
 			CoreEntity::Rule(id) => row(EntityKind::Rule, id),
-			CoreEntity::Schedule(id) => row(EntityKind::Schedule, id),
+			CoreEntity::Schedule(id) | CoreEntity::BillOccurrence(id, _) => {
+				row(EntityKind::Schedule, id)
+			}
 			CoreEntity::Tag(id) => row(EntityKind::Tag, id),
 			CoreEntity::Note(id) => row(EntityKind::Note, id),
 			CoreEntity::CategoryMapping(id) => row(EntityKind::CategoryMapping, id),
@@ -152,10 +191,15 @@ impl From<&CoreEntity> for EntityRef {
 			CoreEntity::Scenario(id) => row(EntityKind::Scenario, id),
 			CoreEntity::WidgetOverride(id) => row(EntityKind::WidgetOverride, id),
 			CoreEntity::MigrationApplied(key) => row(EntityKind::MigrationRecord, key),
+			CoreEntity::ReportCard(id) => row(EntityKind::ReportCard, id),
+			CoreEntity::StatementPacket(year) => row(EntityKind::StatementPacket, year),
+			CoreEntity::Pin(pin) => row(EntityKind::Pin, pin),
 			CoreEntity::AssetValuation(id) => row(EntityKind::AssetValuation, id),
 			CoreEntity::AccountIdentity(id) => row(EntityKind::AccountIdentity, id),
 			CoreEntity::CategoryEmoji(id) => row(EntityKind::CategoryEmoji, id),
 			CoreEntity::ImportSource(id) => row(EntityKind::ImportSource, id),
+			CoreEntity::Card(id) => row(EntityKind::Card, id),
+			CoreEntity::CardMove(id) => row(EntityKind::CardMove, id),
 			CoreEntity::AiProposal(id) => row(EntityKind::AiProposal, id),
 			CoreEntity::AiDecision(key) => row(EntityKind::AiProposal, &key.proposal),
 		}
@@ -167,6 +211,9 @@ impl From<&ChangeSet> for Change {
 		Change {
 			entities: changes.entities.iter().map(EntityRef::from).collect(),
 			everything: changes.everything,
+			interest_added: None,
+			interest_changed: None,
+			unpaid_moved_to: None,
 		}
 	}
 }
@@ -199,6 +246,10 @@ pub struct SessionState {
 	/// Why the last daily schedule service run failed, until one works. It
 	/// never fails `maintain`; the service tries again on the next call.
 	pub schedule_problem: Option<String>,
+	/// v89. What the last daily interest run couldn't add, until one adds it
+	/// all.
+	#[uniffi(default = None)]
+	pub interest_problem: Option<InterestProblem>,
 	/// Rows the loader couldn't represent. They stay in the file untouched.
 	pub skipped_rows: u64,
 	/// What the invariant audit found, once the background check is done.
@@ -206,6 +257,19 @@ pub struct SessionState {
 	pub audit_findings: Option<u64>,
 	pub backup_folder: Option<String>,
 	pub last_backup: Option<BackupInfo>,
+}
+
+/// v89. Interest that is due and wasn't added.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
+pub enum InterestProblem {
+	/// The run failed, so none was. It tries again on the next `maintain`.
+	Failed { message: String },
+	/// An amount in the account is too large for its interest to be worked
+	/// out. The other accounts' interest is added.
+	Skipped {
+		account_id: String,
+		account_name: String,
+	},
 }
 
 /// UTC as `"YYYY-MM-DDTHH:MM:SSZ"`.
@@ -276,6 +340,9 @@ impl From<&BackupResult> for BackupInfo {
 pub enum AccountGroup {
 	Cash,
 	Credit,
+	/// v81. Open gift cards and tracked transit cards (WAL-2.3), listed once
+	/// there is one.
+	GiftAndTransit,
 	Investments,
 	Loans,
 }
@@ -332,6 +399,9 @@ pub struct NewAccount {
 	/// v9. A loan's or a mortgage's terms, saved with it (R-DEBT-1).
 	#[uniffi(default = None)]
 	pub loan: Option<crate::money::LoanTerms>,
+	/// v87. Turns interest on with the account, for one that earns it.
+	#[uniffi(default = None)]
+	pub savings_rate: Option<crate::InterestRateDraft>,
 }
 
 /// What setup offers. The core decides each one's budget flag and side
@@ -497,6 +567,7 @@ impl From<&OverviewGroup> for AccountGroupSummary {
 			group: match group.kind {
 				AccountGroupKind::Cash => AccountGroup::Cash,
 				AccountGroupKind::Credit => AccountGroup::Credit,
+				AccountGroupKind::GiftAndTransit => AccountGroup::GiftAndTransit,
 				AccountGroupKind::Investments => AccountGroup::Investments,
 				AccountGroupKind::Loans => AccountGroup::Loans,
 			},
@@ -570,12 +641,15 @@ pub enum AuditCheck {
 	ValueNeedsReview,
 	/// v63, VAL-11.6: a value on an account that can't be valued.
 	ValuationNotApplied,
-	/// v63, VAL-11.3: "Set the account type first."
+	/// v63, VAL-11.3: "Value on an account with no type."
 	ValuationNeedsAccountType,
 	/// v63, VAL-11.9: a value recovered from its row.
 	ValueUpdateRecovered,
 	/// v63, VAL-11.5: a row with the value-update note that no value owns.
 	UnrecognizedValueUpdate,
+	/// v81, WAL-8: a card whose account is off budget, deleted or missing.
+	/// `id` is the card, `related` its account.
+	CardNotApplied,
 }
 
 impl AuditFinding {
@@ -619,6 +693,7 @@ impl From<&Violation> for AuditFinding {
 			Check::ValuationNeedsAccountType => (AuditCheck::ValuationNeedsAccountType, None),
 			Check::ValueUpdateRecovered => (AuditCheck::ValueUpdateRecovered, None),
 			Check::UnrecognizedValueUpdate => (AuditCheck::UnrecognizedValueUpdate, None),
+			Check::CardNotApplied => (AuditCheck::CardNotApplied, None),
 		};
 		AuditFinding {
 			check,

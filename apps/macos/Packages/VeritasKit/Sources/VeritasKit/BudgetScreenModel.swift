@@ -38,6 +38,9 @@ public final class BudgetScreenModel {
 
 	/// The To Budget popover's read is for one month: the focused one (TB-10.1).
 	private var actions: (month: Month, read: ToBudgetActions?)?
+	/// Why the figures on this page couldn't be read, until a read works.
+	public private(set) var failure: LoadFailure?
+
 	public var toBudgetActions: ToBudgetActions? {
 		actions?.month == month ? actions?.read : nil
 	}
@@ -60,12 +63,16 @@ public final class BudgetScreenModel {
 	public private(set) var confirming: QuickAction?
 	/// The amount Hold is asking to confirm and what the core says it writes (TB-2.7).
 	public private(set) var holdConfirming: (amount: Int64, preview: HoldPreview)?
+	@ObservationIgnored private var isConfirming = false
+	private var runningPlan: ToBudgetPlanView?
 
 	public enum QuickAction: Hashable, Sendable {
 		case assign
 		case fundGoals
 	}
 	public private(set) var goals: [GoalSummary] = []
+	/// Archived envelopes that hold money or are overspent this month (TB-13.15).
+	public private(set) var archivedBalances: [ArchivedBalance] = []
 	public var selection: String?
 	public private(set) var editing: AmountFieldModel?
 	public private(set) var editingID: String?
@@ -354,6 +361,15 @@ public final class BudgetScreenModel {
 
 	/// A group whose New Envelope prompt Budget › Add Envelope… asked to open.
 	public var newEnvelopeRequest: String?
+	/// An envelope another page opened Budget on, for the page to scroll to.
+	public private(set) var revealedEnvelope: String?
+
+	private func revealPendingEnvelope() {
+		guard let id = workspace.takePendingEnvelope(), let group = group(of: id) else { return }
+		if isCollapsed(group.id) { workspace.setCollapsedGroups(workspace.collapsedGroups.subtracting([group.id])) }
+		selection = id
+		revealedEnvelope = id
+	}
 
 	public var canGoBack: Bool {
 		guard let first = sheets.first else { return false }
@@ -381,15 +397,22 @@ public final class BudgetScreenModel {
 	public func load() async {
 		loadGeneration += 1
 		let generation = loadGeneration
-		guard let loaded = await workspace.budgetMonths(from: windowStart, count: monthCount),
-		      let first = loaded.first, let last = loaded.last else { return }
+		let (from, count, today) = (windowStart, monthCount, WorkspaceModel.today())
+		let answer = await workspace.attempt { try await $0.budgetMonths(from: from, count: count, today: today) }
+		if case .failure(let error)? = answer, generation == loadGeneration {
+			failure = LoadFailure(error, loading: .budget, after: failure)
+		}
+		guard case .success(let loaded)? = answer, let first = loaded.first, let last = loaded.last else { return }
 		let onScreen = { (month: Month) in min(max(month, first.month), last.month) }
 		let focused = onScreen(pendingMonth ?? month)
 		let openGoals = await workspace.goals().filter(\.isOpen)
 		let read = await workspace.toBudgetActions(focused)
 		let setup = await workspace.taxSetup()
+		let archived = await workspace.attempt { try await $0.archivedBalances(today: today) }
 		guard generation == loadGeneration else { return }
+		if case .success(let held)? = archived, archivedBalances != held { archivedBalances = held }
 		if sheets != loaded { sheets = loaded }
+		if failure != nil { failure = nil }
 		Signposts.pageReady()
 		windowStart = first.month
 		// A click in another column during the reads keeps its focus.
@@ -411,6 +434,7 @@ public final class BudgetScreenModel {
 		if let selection, !envelopeIDs.contains(selection) {
 			self.selection = nil
 		}
+		revealPendingEnvelope()
 		refreshEditing()
 	}
 
@@ -575,10 +599,28 @@ public final class BudgetScreenModel {
 		}
 	}
 
-	public func confirmQuickAction() async {
-		guard let action = confirming else { return }
-		confirming = nil
+	/// `false` keeps the plan open: it's another one by now, which has to be read first.
+	@discardableResult
+	public func confirmQuickAction() async -> Bool {
+		guard let action = confirming, !isConfirming else { return false }
+		isConfirming = true
+		defer { isConfirming = false }
+		let shown = plan(of: action)
+		await reloadToBudgetActions()
+		guard confirming == action, plan(of: action) == shown else { return false }
+		// The popover still shows the plan while it's written, and the plan there is after that is an empty one.
+		runningPlan = shown
 		await run(action)
+		runningPlan = nil
+		if confirming == action { confirming = nil }
+		return true
+	}
+
+	/// The plan `confirming` asks about.
+	public var planToConfirm: ToBudgetPlanView? { runningPlan ?? confirming.flatMap(plan) }
+
+	private func plan(of action: QuickAction) -> ToBudgetPlanView? {
+		action == .assign ? toBudgetActions?.assign : toBudgetActions?.fundGoals
 	}
 
 	/// Hold's click: `true` when it wrote. With `requiresConfirm` it only
@@ -592,10 +634,20 @@ public final class BudgetScreenModel {
 		return await holdForNextMonth(amount)
 	}
 
+	/// `false` keeps the plan open when it's another one by now, which has to be read first.
 	public func confirmHold() async -> Bool {
-		guard let amount = holdConfirming?.amount else { return false }
+		guard let (amount, shown) = holdConfirming, !isConfirming else { return false }
+		isConfirming = true
+		defer { isConfirming = false }
+		let now = await workspace.holdPreview(month, amount: amount)
+		guard holdConfirming?.amount == amount else { return false }
+		if let now, now != shown {
+			holdConfirming = (amount, now)
+			return false
+		}
+		guard await holdForNextMonth(amount) else { return false }
 		holdConfirming = nil
-		return await holdForNextMonth(amount)
+		return true
 	}
 
 	public func cancelConfirmation() {
@@ -669,10 +721,6 @@ public final class BudgetScreenModel {
 	}
 
 	/// The tax bucket a category's history would count under, for TAX-8.
-	public func taxBucket(of id: String) async -> String? {
-		await workspace.categoryHistory(id)?.taxBucket
-	}
-
 	@discardableResult
 	public func run(_ command: Command) async -> Bool {
 		let done = await workspace.perform(command)
@@ -696,6 +744,40 @@ public final class BudgetScreenModel {
 	@discardableResult
 	public func archive(_ id: String) async -> Bool {
 		await run(.archiveCategory(categoryId: id))
+	}
+
+	/// Income and a tracking budget have no balance to share, so there an
+	/// envelope is only archived (TB-13.16).
+	public func canClose(_ id: String) -> Bool {
+		!isTracking && spendingEnvelopes.contains { $0.id == id }
+	}
+
+	/// The close dialog for an envelope, or for the open goal it holds.
+	public func closer(for id: String, name: String) -> BudgetSplitModel {
+		let goal = goals.first { $0.categoryId == id && $0.isOpen }
+		return BudgetSplitModel(workspace: workspace, job: goal.map { .closeGoal(id: $0.id) } ?? .close, categoryID: id, name: name, goal: goal)
+	}
+
+	public func coverSplitter(for envelope: EnvelopeRow, from source: String?) -> BudgetSplitModel {
+		BudgetSplitModel(workspace: workspace, job: .cover(month), categoryID: envelope.id, name: envelope.name, source: source)
+	}
+
+	public enum Archiving {
+		case done
+		case needsClosing(BudgetSplitModel)
+		case failed
+	}
+
+	/// Archives an envelope that holds nothing now or later, and asks for the
+	/// close dialog when it does (TB-13.13).
+	public func archiveOrClose(_ id: String, name: String) async -> Archiving {
+		let closer = closer(for: id, name: name)
+		if canClose(id) {
+			if closer.goal != nil { return .needsClosing(closer) }
+			await closer.refresh()
+			guard closer.closing?.holdsNothing == true else { return .needsClosing(closer) }
+		}
+		return await archive(id) ? .done : .failed
 	}
 
 	@discardableResult

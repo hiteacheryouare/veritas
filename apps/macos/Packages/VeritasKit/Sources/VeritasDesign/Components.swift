@@ -137,32 +137,44 @@ public extension SectionHeader where Accessory == EmptyView {
 /// The ring follows the field's own focus, so callers' `.focused` bindings work
 /// unchanged on the outside.
 public extension View {
-	func veritasField() -> some View {
-		FieldChrome { self.textFieldStyle(.plain) }
+	func veritasField(hasProblem: Bool = false) -> some View {
+		FieldChrome(hasProblem: hasProblem) { self.textFieldStyle(.plain) }
 	}
 }
 
 /// The chrome `veritasField()` draws, for any single-line input.
 public struct FieldChrome<Content: View>: View {
+	let hasProblem: Bool
 	let content: Content
 	@FocusState private var isFocused: Bool
-	@Environment(\.isEnabled) private var isEnabled
-	@Environment(\.controlSize) private var controlSize
-	@Environment(\.colorSchemeContrast) private var contrast
 
-	public init(@ViewBuilder content: () -> Content) {
+	public init(hasProblem: Bool = false, @ViewBuilder content: () -> Content) {
+		self.hasProblem = hasProblem
 		self.content = content()
 	}
 
 	public var body: some View {
-		let shape = RoundedRectangle(cornerRadius: Radius.field, style: .continuous)
 		content
 			.focused($isFocused)
+			.modifier(FieldSurface(isFocused: isFocused, hasProblem: hasProblem))
+	}
+}
+
+private struct FieldSurface: ViewModifier {
+	let isFocused: Bool
+	var hasProblem = false
+	@Environment(\.isEnabled) private var isEnabled
+	@Environment(\.controlSize) private var controlSize
+	@Environment(\.colorSchemeContrast) private var contrast
+
+	func body(content: Content) -> some View {
+		let shape = RoundedRectangle(cornerRadius: Radius.field, style: .continuous)
+		content
 			.font(.text(.body))
 			.padding(.horizontal, Spacing.s2)
 			.frame(minHeight: controlSize == .large ? Size.control : Size.controlSmall - 2)
 			.background(Color.surfaceField, in: shape)
-			.overlay { shape.strokeBorder(contrast == .increased ? Color.textTertiary : Color.edgeControl) }
+			.overlay { shape.strokeBorder(hasProblem ? Color.danger : contrast == .increased ? .textTertiary : .edgeControl, lineWidth: hasProblem ? 1.5 : 1) }
 			.overlay {
 				shape.inset(by: -2)
 					.strokeBorder(Color.focusRing, lineWidth: 2)
@@ -173,13 +185,115 @@ public struct FieldChrome<Content: View>: View {
 	}
 }
 
+public extension EnvironmentValues {
+	/// The width a dialog's control column has (design/components.md, Form rows).
+	@Entry var formColumn: CGFloat = 300
+}
+
+private struct FormPicker: ViewModifier {
+	let limit: CGFloat?
+	@Environment(\.formColumn) private var column
+
+	func body(content: Content) -> some View {
+		HugLayout(limit: limit ?? column) { content.labelsHidden() }
+	}
+}
+
+/// As wide as its content wants to be, up to `limit` and the room it's given.
+/// A picker sized with `.fixedSize()` runs off its card when a name is long; this one shortens the name.
+public struct HugLayout: Layout {
+	let limit: CGFloat
+	private static let least: CGFloat = 96
+
+	public init(limit: CGFloat) {
+		self.limit = limit
+	}
+
+	public func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+		guard let subview = subviews.first else { return .zero }
+		let wanted = min(subview.sizeThatFits(.unspecified).width, limit)
+		let width = min(wanted, max(proposal.width ?? limit, Self.least))
+		return CGSize(width: width, height: subview.sizeThatFits(ProposedViewSize(width: width, height: proposal.height)).height)
+	}
+
+	public func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+		subviews.first?.place(at: bounds.origin, proposal: ProposedViewSize(bounds.size))
+	}
+}
+
+/// The one search box: a magnifier, the prompt, and a way to clear what's typed.
+/// A screen that moves focus here passes `isFocused` rather than using `.focused`,
+/// so the text field, its ring and the screen share one focus state.
+public struct SearchField: View {
+	let prompt: String
+	@Binding var text: String
+	let identifier: String
+	private let focus: FocusState<Bool>.Binding?
+	@FocusState private var ownFocus: Bool
+	@State private var isOnClear = false
+
+	public init(_ prompt: String, text: Binding<String>, identifier: String, isFocused: FocusState<Bool>.Binding? = nil) {
+		self.prompt = prompt
+		_text = text
+		self.identifier = identifier
+		focus = isFocused
+	}
+
+	public var body: some View {
+		let isTyping = focus ?? $ownFocus
+		HStack(spacing: Spacing.s1) {
+			Image(systemName: "magnifyingglass")
+				.foregroundStyle(.textTertiary)
+				.accessibilityHidden(true)
+			TextField(prompt, text: $text)
+				.textFieldStyle(.plain)
+				.focused(isTyping)
+				.accessibilityIdentifier(identifier)
+				.onKeyPress(.escape) {
+					guard !text.isEmpty else { return .ignored }
+					text = ""
+					return .handled
+				}
+			if !text.isEmpty {
+				Button {
+					text = ""
+					isTyping.wrappedValue = true
+				} label: {
+					Image(systemName: "xmark.circle.fill")
+						.foregroundStyle(isOnClear ? Color.textSecondary : Color.textTertiary)
+						.frame(width: Size.controlSmall, height: Size.controlSmall)
+						.contentShape(.rect)
+				}
+				.buttonStyle(.plain)
+				.focusable(false)
+				.onHover { isOnClear = $0 }
+				.padding(.trailing, -Spacing.s1)
+				.help("Clear Search")
+				.accessibilityLabel("Clear Search")
+				.accessibilityIdentifier("\(identifier).clear")
+			}
+		}
+		.contentShape(.rect)
+		.onTapGesture { isTyping.wrappedValue = true }
+		.modifier(FieldSurface(isFocused: isTyping.wrappedValue))
+	}
+}
+
 public extension View {
+	/// A menu picker, or a menu, in a form row: as wide as its longest choice, so it never
+	/// moves when the choice does, and a long name shortens at the end instead of running off the card.
+	func formPicker(upTo limit: CGFloat? = nil) -> some View {
+		modifier(FormPicker(limit: limit))
+	}
+
 	/// Segmented pickers: the system control, tinted with the accent and sized
-	/// to its content, so every segmented choice in the app reads the same.
-	func segmentedChoice() -> some View {
+	/// to its content, so every segmented choice in the app reads the same. `fills` takes the
+	/// width it's given, in equal segments.
+	func segmentedChoice(fills: Bool = false) -> some View {
 		pickerStyle(.segmented)
 			.labelsHidden()
-			.fixedSize()
+			.buttonSizing(fills ? .flexible : .automatic)
+			.fixedSize(horizontal: !fills, vertical: true)
 			.tint(Color.accentFill)
 	}
 }
@@ -302,9 +416,11 @@ public struct EmptyState<Actions: View>: View {
 					.frame(maxWidth: 360)
 					.fixedSize(horizontal: false, vertical: true)
 			}
-			HStack(spacing: Spacing.s2) { actions }
-				.controlSize(.large)
-				.padding(.top, Spacing.s1)
+			if Actions.self != EmptyView.self {
+				HStack(spacing: Spacing.s2) { actions }
+					.controlSize(.large)
+					.padding(.top, Spacing.s1)
+			}
 		}
 		.padding(Spacing.s6)
 		.frame(maxWidth: .infinity)
@@ -457,39 +573,55 @@ private struct GlassMenuLabel: View {
 
 /// A collapsed "More Options" block for controls most people never change.
 /// It starts closed unless `isExpanded` says otherwise.
-public struct MoreOptions<Content: View>: View {
+public struct MoreOptions<Content: View, Trailing: View>: View {
 	let title: String
 	let identifier: String
 	@Binding var isExpanded: Bool
 	let content: Content
+	let trailing: Trailing
 
-	public init(_ title: String = "More Options", identifier: String, isExpanded: Binding<Bool>, @ViewBuilder content: () -> Content) {
+	/// `trailing` shares the button's row, as a card's own actions do in its footer.
+	public init(_ title: String = "More Options", identifier: String, isExpanded: Binding<Bool>, @ViewBuilder content: () -> Content, @ViewBuilder trailing: () -> Trailing) {
 		self.title = title
 		self.identifier = identifier
 		_isExpanded = isExpanded
 		self.content = content()
+		self.trailing = trailing()
 	}
 
 	public var body: some View {
 		VStack(alignment: .leading, spacing: Spacing.s3) {
-			Button {
-				Motion.perform(.settle) { isExpanded.toggle() }
-			} label: {
-				HStack(spacing: Spacing.s1) {
-					Image(systemName: "chevron.right")
-						.imageScale(.small)
-						.rotationEffect(.degrees(isExpanded ? 90 : 0))
-						.accessibilityHidden(true)
-					Text(title)
+			HStack(spacing: Spacing.s2) {
+				Button {
+					Motion.perform(isExpanded ? .leave : .settle) { isExpanded.toggle() }
+				} label: {
+					HStack(spacing: Spacing.s1) {
+						Image(systemName: "chevron.right")
+							.imageScale(.small)
+							.rotationEffect(.degrees(isExpanded ? 90 : 0))
+							.accessibilityHidden(true)
+						Text(title)
+					}
+				}
+				.buttonStyle(.ghost)
+				.padding(.leading, -Spacing.s2)
+				.accessibilityValue(isExpanded ? "Expanded" : "Collapsed")
+				.accessibilityIdentifier(identifier)
+				if Trailing.self != EmptyView.self {
+					Spacer(minLength: Spacing.s2)
+					trailing
 				}
 			}
-			.buttonStyle(.ghost)
-			.accessibilityValue(isExpanded ? "Expanded" : "Collapsed")
-			.accessibilityIdentifier(identifier)
 			if isExpanded {
 				content
 					.motionTransition(.fade)
 			}
 		}
+	}
+}
+
+public extension MoreOptions where Trailing == EmptyView {
+	init(_ title: String = "More Options", identifier: String, isExpanded: Binding<Bool>, @ViewBuilder content: () -> Content) {
+		self.init(title, identifier: identifier, isExpanded: isExpanded, content: content) { EmptyView() }
 	}
 }

@@ -14,7 +14,7 @@ If a screen needs something this file does not describe, stop and ask (see "Ask 
 
 ## 1. Principles
 
-1. **Glass floats, content is solid.** Liquid Glass belongs to the layer that floats over content: toolbar, sidebar, floating controls, the command palette. Anything people read or edit sits on a solid surface. Money is never on glass.
+1. **Glass floats, content is solid.** Liquid Glass belongs to the layer that floats over content: toolbar, sidebar, floating controls, the command palette's shell. Anything people read or edit sits on a solid surface. Money is never on glass.
 2. **Roles, never hexes.** A view names a role (`danger.ink`, `surface.raised`). A hex in a view is a bug.
 3. **Fill and ink are different colors.** A brand color is exact when it fills a shape. When it draws text, a symbol or a ring, it uses its ink, which is measured to 4.5:1 on every surface. Anything drawn as ink uses the ink token. No exceptions, including the app tint.
 4. **One recipe per tone.** Accent, info, success, warning, danger and neutral each fill the same nine slots. A new tone costs nine values, never a new pattern.
@@ -52,7 +52,7 @@ Every tone has these nine slots, in light and dark.
 | `ring` | Focus and selection ring in that tone | 3:1 on every surface |
 | `mark` | A chart line or a small graphic | 3:1 on window, grouped and raised |
 
-The accent has a tenth: `soft`, its ink at 10% (light) or 14% (dark), for selected rows and question bubbles.
+The accent has a tenth: `soft`, its ink at 10% (light) or 14% (dark), for the selected rows of the register, envelopes and the ⌘K palette, choice tiles and question bubbles.
 
 ### The six tones
 
@@ -85,22 +85,24 @@ Elevation is a ramp of solid surfaces plus hairlines. Glass is a separate layer 
 |---|---|---|
 | 0 | `surface-window` | Page background |
 | 1 | `surface-grouped` | Cards, grouped rows, the budget table |
-| 2 | `surface-raised` | Dialogs, popovers, the command palette's list, the undo toast |
+| 2 | `surface-raised` | Dialogs, popovers, the command palette's field and list, the undo toast |
 | 2 | `surface-field` | Text and amount fields |
 | Floating | Liquid Glass (system) | Toolbar, sidebar, floating controls, palette shell |
 | Over everything | `surface-scrim` + `blur-scrim` | Behind a takeover dialog |
+
+A selected row in the sidebar, or in a list or table in a dialog, is neutral `surface-selected` with the row's own words, `text-primary` on `surface-raised`. The register, envelope rows, choice tiles and the ⌘K palette keep `accent.soft`.
 
 ### Where Liquid Glass is used
 
 | Surface | API (macOS 26+) | Notes |
 |---|---|---|
-| Toolbar | System, automatic | Group items with `ToolbarSpacer(.fixed)`. The screen's primary action stands alone with `.sharedBackgroundVisibility(.hidden)` and `.buttonStyle(.glassProminent)`, and `.visibilityPriority(.high)`, as does the Ask wand, so a narrow window sends every other item to the » menu first |
+| Toolbar | System, automatic | Group items with `ToolbarSpacer(.fixed)`. The screen's primary action stands alone with `.sharedBackgroundVisibility(.hidden)` and `.buttonStyle(.glassProminent)`, and `.visibilityPriority(.high)`, so a narrow window sends other items to the » menu first. Tabs that navigate a section (Reports, Automations) get `.high` too: a tab in a menu isn't a tab |
 | Sidebar | System, automatic (`NavigationSplitView`, `.listStyle(.sidebar)`) | Never paint a background behind it |
 | Buttons | `.buttonStyle(.glass)`, `.buttonStyle(.glassProminent)` | See Buttons. Not inside repeated rows |
 | Floating control groups | `GlassEffectContainer(spacing: Spacing.s2)` around controls with `.glassEffect(.regular.interactive(), in: .rect(cornerRadius: Radius.control))` | Wrapped's top bar, the onboarding preview's controls |
-| Command palette shell | `.glassEffect(.regular, in: .rect(cornerRadius: Radius.dialog))` | Its result list is solid `surface-raised` inside |
+| Command palette shell | `.glassEffect(.regular, in: .rect(cornerRadius: Radius.dialog))` | Its field and result list are solid `surface-raised` inside |
 | Media behind chrome | `.backgroundExtensionEffect()` | Onboarding preview art and Wrapped's surface extend under the sidebar and toolbar |
-| Scroll edges | `.scrollEdgeEffectStyle(.soft, for: .top)`; `.hard` under pinned column heads | Multi-month budget uses `.hard` |
+| Scroll edges | `.scrollEdgeEffectStyle(.soft, for: .top)`; `.hard` under pinned column heads, and where the bar holds a bare text row, such as Settings | Multi-month budget uses `.hard` |
 
 Glass bans: no glass on glass, no glass behind amounts, no glass in list rows or cards, no tinted glass except a prominent button, no `.clear` glass except over Wrapped's brand surface. Morphing between glass shapes uses `glassEffectID(_:in:)` with `GlassEffectTransition.matchedGeometry`, only for controls that really become each other.
 
@@ -190,11 +192,25 @@ Rules:
 
 `.veritasField()`: `surface-field`, `edge-control` hairline, `radius-field`, height = control size, 2 pt `accent.ring` outside on focus. Invalid: `danger.edge` border and a `danger.ink` caption under the field that says what to type. Amount fields are the same shape.
 
+Search is one component, `SearchField`: a magnifier, the text and a clear button in field chrome. Every place that filters a list uses it. A form row's picker is as wide as its longest choice, up to the column, and truncates beyond it (`components.md`, Form rows).
+
+### Page summary
+
+Every page that has a figure to lead with starts with one `PageSummary`. It comes in three forms, and no page builds its own: `hero` (Budget only), `lead` (one figure, with up to three beside it) and `even` (two to four figures of equal weight, Bills' form). See section 14.
+
+### Details
+
+`Details` is the one disclosure for facts, as `MoreOptions` is for controls. A page or card shows what most people need and puts the rest under Details. It never hides a warning, an amount the person is about to approve, or the only copy of an action. See section 15.
+
 ### Cards
 
 `.cardSurface()`: `surface-grouped`, `radius-section`, `edge-grouped` hairline, `shadow-card`. Padding `space-4`. Cards never nest. A card holds one subject; a row of identical cards needs a reason beyond "it filled the space".
 
-A toned card (`.cardSurface(tone:)`) sits on its tone's `wash` with the tone's `edge` hairline in place of `surface-grouped` and `edge-grouped`, and is otherwise a card. It marks content that needs the reader now, and the tone says why. Today only Bills uses one (Ryan, 2026-12-24): a missed bill's card on `danger`, one due today on `warning`. Every other bill card stays plain. The tone never stands alone: the card also carries the state's icon and word beside its amount, so the wash is never the only signal. A screen that wants a toned card anywhere else asks first (section 13).
+A toned card (`.cardSurface(tone:)`) sits on its tone's `wash` with the tone's `edge` hairline in place of `surface-grouped` and `edge-grouped`, and is otherwise a card. It marks content that needs the reader now, and the tone says why. Three places use one: a missed bill's card on `danger` and one due today on `warning` (Ryan, 2026-12-24), a suggestion whose figures have changed since it was made on `warning`, and Tax's undecided items on `warning` (round 4). Everything else stays plain. The tone never stands alone: the card also carries the state's icon and word beside its amount, so the wash is never the only signal. A screen that wants a toned card anywhere else asks first (section 13).
+
+### Card faces
+
+A picture of a card in someone's wallet: art over a solid strip (`components.md`, Card face). It is the only place in the app where art sits beside an amount, and the strip is why that works: words and figures are always on a solid color with its own text colors, never on the art. Use it for a gift, credit, debit or transit card and nothing else. Don't use the art as a background, an empty state for another page or a header.
 
 ### Notices
 
@@ -208,7 +224,9 @@ The colored strip at the top of a page. Tone by meaning:
 | Info | info | `info.circle.fill` | "Rent is due tomorrow. Veritas posts it in the morning." |
 | Action | accent | `arrow.forward.circle.fill` | "Your first paycheck is waiting to be assigned." |
 
-Look: `wash` background, `radius-section`, inset `space-5` from the page edges and `space-3` below the toolbar, symbol in `ink`, message in `text-primary`, one `small` secondary action, optional × dismiss. At most two notices show, highest tone first (danger, warning, action, info, success); a third waits. Under Increase Contrast the edge becomes `ink` and the symbol `ink-strong`.
+Look: `wash` background, `radius-section`, inset `space-5` from the page edges and `space-3` below the toolbar, symbol in `ink`, message in `text-primary`, one `small` secondary action, and always a × to dismiss. At most two notices show, the window's and the page's together, highest tone first (danger, warning, what the person just did, action, info, success); a third waits. Under Increase Contrast the edge becomes `ink` and the symbol `ink-strong`.
+
+Dismissing hides that message, not the problem: a new or changed problem shows again. How long each one stays hidden is in `layouts.md` §9. A problem that can lose data is not a notice at all; it takes over the window.
 
 ### Takeover dialogs
 
@@ -217,15 +235,29 @@ Every sheet, confirmation and alert Veritas draws is a takeover: the window behi
 | Size | Width | Height | For |
 |---|---|---|---|
 | `confirm` | 400 | Hugs content | Confirmations and alerts |
-| `small` | 440 | Hugs, max window − 48 | One task with a few fields: rename, close goal, move money |
-| `medium` | 560 | Hugs, max window − 48 | A task with a list or a preview: import review, Connect an AI app |
+| `small` | 440 | Hugs, max window − 48 | One task with a few fields: rename, move money |
+| `medium` | 560 | Hugs, max window − 48 | A task with a list or a preview: import review, Connect an AI app, closing an envelope or a goal |
 | `large` | 800 | 540, shrinks to window − 48 | Two-pane tools: Settings, CSV mapping, rules editor |
 
-Anatomy: title row 56 tall (`text-title` semibold, × on the trailing edge), body padded `space-5`, footer 64 tall with buttons trailing and `space-3` apart, Cancel left of the primary. The footer's top hairline shows only while the body scrolls under it. Card: `radius-dialog`, `edge-grouped` hairline, `shadow-dialog`.
+Anatomy: title row 56 tall (`text-title` semibold, × on the trailing edge; a long title takes a second line and the row grows), body padded `space-5`, footer 64 tall with buttons trailing and `space-3` apart, Cancel left of the primary. The footer's top hairline shows only while the body scrolls under it. Card: `radius-dialog`, `edge-grouped` hairline, `shadow-dialog`.
 
 Behavior: Esc and × close (and a click on the scrim, except while a form has unsaved edits). Return triggers the primary. The page behind is disabled and hidden from VoiceOver; focus goes to the first field, or the primary when there is none, and returns to the page on close. Opening a dialog from a dialog replaces it, except a confirm, which stacks over its dialog with a second scrim and no second blur.
 
-Confirm variant: 400 wide, no × (Cancel does that), title states the action as a question ("Delete "Groceries 2025"?"), one sentence of consequence, then Cancel and the confirming button. An irreversible destructive confirm uses `destructiveProminent` and makes Cancel the Return button.
+Confirm variant: 400 wide, no × (Cancel does that), title states the action as a question ("Delete "Groceries 2025"?"), one sentence of consequence, then Cancel and the confirming button. It may have one switch above the buttons, when the choice changes what the message says. The card holds the height of the taller message. An irreversible destructive confirm uses `destructiveProminent` and makes Cancel the Return button.
+
+**Tone.** A dialog can carry one of four tones when its meaning is more than a question: info, success, warning, danger. The tone colors a header band and its symbol, and nothing else on the card. Most dialogs have none: a tone on every dialog would mean nothing.
+
+| Tone | Use | Symbol | Confirming button |
+|---|---|---|---|
+| none | Forms, tools, and ordinary confirms ("Archive this envelope?") | None | `primary` |
+| info | Something to know before going on, with no risk | `info.circle.fill` | `primary` |
+| success | A long job finished and there is something to do next: an import, a restore | `checkmark.circle.fill` | `primary` |
+| warning | It is allowed, and has a consequence worth reading: connecting an AI app, opening a budget another Mac has open | `exclamationmark.triangle.fill` | `primary`, or Cancel takes Return when it can't be taken back |
+| danger | It destroys something | `xmark.octagon.fill` | `destructiveProminent`, Cancel takes Return |
+
+Tone follows meaning, never mood. The title and body still say the whole thing, so the color and symbol are never the only signal.
+
+**Critical takeover.** When going on could lose data, the whole window is replaced: no blur, no page behind, no ×. It says what happened, what is safe, what isn't, and offers ways out. See `layouts.md` §12.
 
 The system keeps: open and save panels, the quit-time "keep changes" prompt, and the system's own permission prompts.
 
@@ -235,13 +267,15 @@ System `NSPopover` via `.veritasPopover` (or `NSPopover.raised` from AppKit), wh
 
 ### Command palette
 
-⌘K. A glass shell 640 wide, `radius-dialog`, top edge at 20% of the window height. No scrim, no blur: it is navigation, it floats. Results list on `surface-raised` inside the shell.
+⌘K. A glass shell 640 wide, `radius-dialog`, top edge at 20% of the window height. No scrim, no blur: it is navigation, it floats. The field and the results sit on `surface-raised` inside the shell, so nothing behind it tints what you type.
 
 ### Empty states
 
 `EmptyState`: symbol, `text-heading` title (`text-headline` in full-window layouts), one plain sentence that says what fills the screen, at most two buttons (one primary). Each screen has a pool of three to five titles that rotate per visit; the sentence and the buttons never rotate. See section 9.
 
 ### Loading
+
+When a page's figures can't load, `ScreenState(kind: .failed)` takes the content's place with what happened and Try Again. Old figures never stay up after a failed reload, since the page can't vouch for them.
 
 `ScreenState(kind: .loading)`: nothing for 250 ms, then a spinner. Past 1.2 s a loading line fades in under it and changes every 3.5 s. Long operations with a known size (import, export) show determinate progress and the line under it.
 
@@ -253,11 +287,11 @@ The toolbar is the exception. A system segmented control there draws its selecti
 
 ### Sidebar rows
 
-System sidebar list. Row height system default; symbol in `text-secondary`, label in `text-primary`. Current row: neutral `surface-selected` with `text-primary` (accent-free, so every accent reads). A count shows as the system `.badge(n)`, only for something waiting on the person (Suggestions to approve). Sections reorder by drag in the sidebar itself (see `layouts.md`).
+System sidebar list. Row height system default; symbol in `text-secondary`, label in `text-primary`. Current row: neutral `surface-selected` with `text-primary` (accent-free, so every accent reads). A count sits at the row's trailing edge in `text-secondary` with monospaced digits, inside the current row's fill (the system `.badge(n)` shrinks the row, so the fill would stop before it). It shows only for something waiting on the person (suggestions to approve, interest to check). Sections reorder by drag in the sidebar itself (see `layouts.md`).
 
 ### Toasts
 
-One kind, for undo (Ryan, 2026-12-20): after a delete, an archive, approving Suggestions, or closing an account or a goal or ending a bill (2026-12-21), a toast on solid `surface-raised` (`radius-section`, `edge-grouped` hairline, `shadow-dialog`; never glass, since it sits over rows) rises at the bottom center of the content area with what happened and an Undo button ("Deleted 3 transactions" · Undo). It stays 6 s, longer while the pointer is over it, and never covers a figure: it sits in the bottom safe area and pushes nothing. One toast at a time; a new one replaces the old. VoiceOver announces it, and ⌘Z does the same as its button. No other use.
+One kind, for undo (Ryan, 2026-12-20): after a delete, an archive, approving Suggestions, closing an account or a goal or ending a bill (2026-12-21), or posting a bill, paycheck or scheduled transaction, marking one paid or received, or moving one with File As (2026-12-26), or adding interest, by the person or by us (2026-12-27), a toast on solid `surface-raised` (`radius-section`, `edge-grouped` hairline, `shadow-dialog`; never glass, since it sits over rows) rises at the bottom center of the content area with what happened and an Undo button ("Deleted 3 transactions" · Undo). It stays 6 s, longer while the pointer is over it, and never covers a figure: it sits in the bottom safe area and pushes nothing. One toast at a time; a new one replaces the old. VoiceOver announces it, and ⌘Z does the same as its button. The one toast with no Undo says a card's number or PIN was copied, because copying shows nothing else (`components.md`, Private details). No other use.
 
 ## 6. Motion
 
@@ -270,7 +304,7 @@ Every motion is a named token (`motion.md`). Screens never write a duration, cur
 | Curves | `standard`, `exit`, `overlay`, `linear` (determinate progress only) |
 | Set pieces | `launch`, `launchDrawOn`, `confetti`, `goalReached`, `fireworks`, `leaves`, `snowfallFar`, `snowfallMid`, `snowfallNear`, `snowSettle` |
 
-Takeover dialogs use `overlay` for the scrim, blur and card. Notices fold in with `settle`. The seasonal layers and the loading line are the only loops besides the typing dots, and each has a Reduce Motion test.
+Takeover dialogs use `overlay` for the scrim, blur and card. Notices fold in with `settle`. The seasonal layers and the loading line are the only loops, and each has a Reduce Motion test.
 
 ## 7. Accessibility
 
@@ -378,6 +412,7 @@ Each plays once per event, never on reopening a screen that is already in that s
 | All assigned (To Budget reaches $0) | To Budget card | Card turns `info.fill` with a check and "All assigned"; about 70 pieces of paper fly up, flip and flutter down, and fade one by one |
 | Goal reached | Its goal card and the Goals page | The closing run: a bright point runs the ring's last stretch, the ring swells once, one ripple leaves it and the check draws itself. No confetti |
 | Debt paid off | Liability account reaching $0 | The register header shows "Paid off." with the burst; the account row in the sidebar gets a one-time check that fades after 3 s |
+| A gift card used up | The card's register, or its face in the Wallet | The lamp passes over the card once, showing its other form. Ryan asked for a small celebration here on 2026-12-26; the lamp is how we drew it. No confetti (`layouts.md` §22) |
 | A month fully covered | Budget, when the last overspent envelope is covered | Every drain bar that was red glows once (`BarSnap`, exists) |
 
 ### Seasonal layers
@@ -401,7 +436,7 @@ Testing: Settings › Appearance › "Pretend it's" picks Real date, December, N
 Every feature has one front door where a person would look first, and keeps its menu, ⌘K and shortcut paths as second doors.
 
 - A screen's main actions are in its toolbar or inline next to what they act on. The menu bar lists them too.
-- A feature that applies to the whole budget has a sidebar home or a toolbar button on every screen (Magic Money).
+- A feature that applies to the whole budget has a sidebar home, with a count there when something waits (Magic Money).
 - An empty state's buttons start the thing the screen is for.
 - Context menus repeat inline actions; they never hold the only copy of one.
 - Settings holds preferences. An action that also sits in Settings (Back Up Now) lives where it acts as well.
@@ -439,7 +474,7 @@ Never, unless this file is changed first:
 - Numbered sections (01, 02, 03) for content that is not a sequence.
 - Marquees, tickers, auto-advancing carousels.
 - Status-dot clutter: a dot or badge that doesn't mean "this needs you".
-- Gradients as decoration. The splash's brand gradient is the one gradient.
+- Gradients as decoration. The launch splash's gradient is the one gradient.
 - Candy gloss: highlight gradients, inner glows, bevels, drop shadows on buttons.
 - Glass on content, glass on glass, tinted glass for decoration.
 - A hex, a point size, a duration or a spring written in a view.
@@ -449,9 +484,65 @@ Never, unless this file is changed first:
 ## 13. Ask Ryan first
 
 Stop and ask before adding any of these:
-- A kind of element the system doesn't have: badges beyond the sidebar count, progress rings outside goals, illustrations, avatars.
+- A kind of element the system doesn't have: badges beyond the sidebar count, progress rings outside goals, illustrations, avatars. The round 4 brief approves this set, which Ryan asked for: `PageSummary`, `Details`, toned dialogs, the critical takeover, `IconTile` and its picker, the bill calendar, the card gallery and editor. The Wallet adds the card face, its design picker and the password-locked rows, which Ryan asked for on 2026-12-26.
 - A new glass surface, a new tone, a new type size, a new dialog size, a new radius.
 - A new loop or ambient animation, a new celebration, a new seasonal layer.
 - A new setting or a changed default.
 - A new top-level menu or sidebar section.
 - Anything that sends data off the Mac (Veritas stays offline).
+
+## 14. Page structure
+
+Budget, Bills and Goals set the pattern. Every page follows it, so moving between them feels like staying in one app.
+
+```
+┌─ toolbar: [back, stepper]   [ tabs or switcher ]   [ view segments ] [⋯] [ Primary ] ─┐
+│ notices                                                      at most two              │
+│ PageSummary                                                  the page's figures       │
+│ Explainer                                                    newcomers only           │
+│ Section title                                      ghost action                       │
+│ ┌ card, grid of cards, grouped rows or chart ┐                                        │
+│ Section title                                                                         │
+│ ┌ … ┐                                                                                 │
+└───────────────────────────────────────────────────────────────────────────────────────┘
+```
+
+1. **One order.** Notices, summary, explainer, sections. Nothing sits above the summary but a notice.
+2. **One rhythm.** `space-5` around the page, `space-6` between sections, `space-2` from a section's title to its card, `space-4` between cards. The background is `surface-window` and everything on it is a card or a title.
+3. **Full width.** A page fills the width it has. Three exceptions: the reading column (`size-conversation`, 680, centered) for Magic Money, the statement's paper (612), and the To Budget card (820).
+4. **One primary.** The toolbar's trailing end holds at most: view segments, the ⋯ menu, then the page's one `primary`. A page with nothing to create has no primary.
+5. **One place for switching.** Sibling pages (Reports' four tabs, Forecast and What-ifs) switch with `ToolbarSegments` in the toolbar's center. Views within a page (List and Calendar, Scheduled and Rules) switch with one at the trailing end.
+6. **One title.** The window's title names the page. A page never repeats it in its content.
+7. **Sections have titles.** A page with one section and nothing to confuse it with may drop the title.
+8. **Charts sit in cards** with their legend above the plot, and take `chart-*` tokens only.
+
+The measurements and each page's changes are in `layouts.md` §10.
+
+## 15. Information levels
+
+There is one layout for everyone. Someone budgeting for the first time and someone who has done it for ten years open the same page and find the same things in the same places.
+
+The answer from onboarding (`ExperienceLevel`) changes three things and nothing else:
+
+| | New to budgeting | Some experience | Experienced |
+|---|---|---|---|
+| `Explainer` lines | Shown | Hidden | Hidden |
+| `WhatsThis` ⓘ buttons | Shown | Shown | Hidden |
+| `Details` starts | Closed | Closed | Open |
+
+- The level never changes a page's order, columns, figures, controls or defaults, so advice from one person to another always works.
+- Once someone opens or closes a Details, that kind of Details keeps their choice everywhere, whatever their level. Changing the level in Settings clears those choices. `MoreOptions` keeps its own rule: closed each time.
+- A page has one Explainer, under its summary. A second one is a sign the page is confusing.
+- `WhatsThis` goes on a term the page can't avoid (To Budget, Cleared, Debt paydown), once per page, beside the first use.
+
+Decide where a fact goes with these questions, in order:
+
+1. Does it change what the person does next? It leads: the summary, a card's face, a warning.
+2. Does it explain a figure on screen? Details, next to that figure.
+3. Is it a setting for how something behaves? `MoreOptions`, in the editor.
+4. Is it finished business (paid, ended, done, earlier)? A collapsed lane at the bottom with a count.
+5. None of these? It goes, unless Fred's specs require it. Then it is Details.
+
+A Details never holds: a warning, something that couldn't be counted in a figure (the face says so in one line and Details lists it), the amounts in a change the person is approving, or the only copy of an action.
+
+The page-by-page table is in `layouts.md` §11.

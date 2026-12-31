@@ -12,7 +12,7 @@ import VeritasKit
 /// destructive confirm holds until it is answered, and the undo toast takes
 /// back exactly the change it names, the same way ⌘Z does.
 @MainActor
-@Suite(.serialized)
+@Suite(.serialized, .processGlobals)
 struct TakeoverJourneyTests {
 	static let checking = "0a1c000f-c328-42b8-8966-a4be59a2504b"
 	static let savings = "66260e81-beca-4d3d-8ab4-00c8dc2c2ded"
@@ -143,6 +143,22 @@ struct TakeoverJourneyTests {
 			#expect(await window.until { window.center.entries.isEmpty })
 			await screen.load()
 			#expect(budgeted(screen) == before)
+		}
+	}
+
+	@Test func pressingMoveBudgetTwiceMovesItOnce() async throws {
+		try await withScreen { screen, _ in
+			let groceries = try #require(budgeted(screen)[Self.groceries])
+			let window = TakeoverWindow { PresentedOnce(size: .small) { MoveBudgetSheet(screen: screen, from: Self.groceries) } }
+			defer { window.close() }
+			try await window.waitForTextFocus()
+			try await window.selectAllAndType("40")
+
+			try await ConfirmButtonPressTests.press("moveBudget.move", times: 2, in: window)
+
+			#expect(await window.until { window.center.entries.isEmpty })
+			await screen.load()
+			#expect(budgeted(screen)[Self.groceries] == groceries - 4_000)
 		}
 	}
 
@@ -284,19 +300,18 @@ struct TakeoverJourneyTests {
 			try #require(await goals.create(name: "Bike", target: 60_000, date: nil, icon: nil, color: nil))
 			await goals.load()
 			let goal = try #require(goals.goals.first { $0.name == "Bike" && $0.state != .closed })
-			let first = TakeoverWindow { PresentedOnce(size: .medium) { CloseGoalSheet(goals: goals, goal: goal) } }
+			let first = TakeoverWindow { PresentedOnce(size: .medium) { BudgetSplit(goals.closer(for: goal)) } }
 			try #require(await first.until { first.center.isActive })
-			await first.settle(0.5)
 			await first.press(.escape)
 			#expect(await first.until { !first.center.isActive })
 			first.close()
 			await goals.load()
 			#expect(goals.goals.first { $0.id == goal.id }?.state == .active, "Esc closes the dialog, not the goal")
 
-			let second = TakeoverWindow { PresentedOnce(size: .medium) { CloseGoalSheet(goals: goals, goal: goal) } }
+			let closer = goals.closer(for: goal)
+			let second = TakeoverWindow { PresentedOnce(size: .medium) { BudgetSplit(closer) } }
 			defer { second.close() }
-			try #require(await second.until { second.center.isActive })
-			await second.settle(0.8)
+			try #require(await second.until { second.center.isActive && closer.canSave }, "Close Goal is ready")
 			await second.press(.return)
 			#expect(await second.until { !second.center.isActive }, "Return closes the goal and the dialog")
 			await goals.load()
@@ -312,7 +327,7 @@ struct TakeoverJourneyTests {
 		try await withBudget { workspace in
 			let bills = BillsModel(workspace: workspace)
 			await bills.load()
-			bills.startNew()
+			await bills.startNew(.bill)
 			let editing = try #require(bills.editing)
 			let window = TakeoverWindow(size: CGSize(width: 900, height: 560)) {
 				PresentedOnce(size: .medium) { BillEditor(model: bills, editing: editing) }

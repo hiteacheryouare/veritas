@@ -3,7 +3,7 @@
 	"version": "0.0.0",
 	"private": true,
 	"description": "The Veritas website, built with Astro as a static site",
-	"license": "MIT",
+	"license": "ISC",
 	"type": "module",
 	"engines": {
 		"node": ">=24"

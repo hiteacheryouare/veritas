@@ -28,6 +28,8 @@ use veritas_ffi::{
 };
 
 const TODAY: &str = "2098-12-31";
+/// Accounts made with a starting balance open before the year begins.
+const YEARS_EVE: &str = "2097-12-31";
 
 struct Unpark(Thread);
 
@@ -100,6 +102,7 @@ fn new_account(session: &Session, name: &str, kind: NewAccountKind, opening: i64
 				kind,
 				starting_balance: opening,
 				loan: None,
+				savings_rate: None,
 			},
 		},
 	);
@@ -176,6 +179,7 @@ fn import(scratch: &Scratch) -> Arc<Session> {
 	block_on(Session::import_actual_zip(
 		zip.display().to_string(),
 		scratch.0.join("budget").display().to_string(),
+		YEARS_EVE.to_owned(),
 		CancelToken::new(),
 	))
 	.unwrap()
@@ -495,7 +499,7 @@ fn the_forecast_holds_the_house_at_its_last_value() {
 			.unwrap()
 			.forecast_note
 			.as_deref(),
-		Some("Asset values are held at their last update. No change in value is assumed."),
+		Some("The forecast assumes no gain or loss on accounts with a value history."),
 		"VAL-7.2, with nothing overdue"
 	);
 }
@@ -503,7 +507,7 @@ fn the_forecast_holds_the_house_at_its_last_value() {
 #[test]
 fn an_overdue_house_is_counted_at_year_end_and_in_the_forecast_note() {
 	let Year { session, house, .. } = the_year("overdue");
-	let undone = session.undo().unwrap();
+	let undone = session.undo().unwrap().change;
 	assert!(!undone.entities.is_empty());
 	assert_eq!(
 		history(&session, &house).last().unwrap().0,
@@ -518,7 +522,7 @@ fn an_overdue_house_is_counted_at_year_end_and_in_the_forecast_note() {
 	assert_eq!(
 		notes.forecast_note.as_deref(),
 		Some(
-			"Asset values are held at their last update. No change in value is assumed. 1 is past its update date."
+			"The forecast assumes no gain or loss on accounts with a value history. 1 is past its update date."
 		)
 	);
 	let on_due_day = session.asset_value_notes("2099-06-30".to_owned()).unwrap();
@@ -553,7 +557,8 @@ fn a_loan_label_and_a_negative_first_value_are_refused_and_write_nothing() {
 		};
 		if label.ends_with("loan") || label == "mortgage" {
 			assert_eq!(
-				message, "This account has a value history. Remove it first.",
+				message,
+				"This account has a value history, so it can't be a loan until you delete its values.",
 				"{label}"
 			);
 		}
@@ -581,6 +586,7 @@ fn a_loan_label_and_a_negative_first_value_are_refused_and_write_nothing() {
 		Command::SetAccountOffBudget {
 			account_id: small.clone(),
 			off_budget: true,
+			interest_category_id: None,
 		},
 	);
 	let held = session
@@ -769,6 +775,7 @@ fn every_valuation_command_undoes_and_redoes_exactly() {
 						value: 30_600_000,
 					},
 				],
+				rates: Vec::new(),
 				today: TODAY.to_owned(),
 			},
 		),
@@ -999,7 +1006,7 @@ fn a_statement_currency_matches_the_budget_whatever_its_case() {
 	match session.asset_statement_value(brokerage, dollars, TODAY.to_owned()) {
 		Err(FfiError::Invalid { message }) => assert_eq!(
 			message,
-			"This statement is in USD. The budget is in EUR. Nothing was imported."
+			"We didn't import this statement because it's in USD and the budget is in EUR."
 		),
 		other => panic!("expected a refusal, got {other:?}"),
 	}
@@ -1132,6 +1139,7 @@ fn a_same_day_sale_a_new_opening_value_and_a_zero_close() {
 			account_id: car.clone(),
 			transfer_to_account_id: None,
 			category_id: None,
+			final_interest: None,
 		},
 	);
 	assert!(

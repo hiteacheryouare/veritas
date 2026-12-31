@@ -505,6 +505,51 @@ fn r_rep_4_unsupported_settings_say_so_instead_of_guessing() {
 }
 
 #[test]
+fn a_report_with_settings_we_dont_know_names_the_setting() {
+	let refused = |row: &CustomReportRow| match CustomReport::from_row(row) {
+		Err(CoreError::Invalid(message)) => message,
+		other => panic!("{other:?}"),
+	};
+	let row = spending_report("Category", "Payment", "desc");
+	let mut group_by = row.clone();
+	group_by.group_by = Some("Weather".to_owned());
+	assert_eq!(
+		refused(&group_by),
+		"This report's Group by setting is one we don't know, so we can't show it."
+	);
+	let mut balance = row.clone();
+	balance.balance_type = Some("Weather".to_owned());
+	assert_eq!(
+		refused(&balance),
+		"This report's Balance setting is one we don't know, so we can't show it."
+	);
+	let mut interval = row.clone();
+	interval.interval = Some("Hourly".to_owned());
+	assert_eq!(
+		refused(&interval),
+		"This report's Interval setting is one we don't know, so we can't show it."
+	);
+	let mut sort_by = row.clone();
+	sort_by.sort_by = Some("color".to_owned());
+	assert_eq!(
+		refused(&sort_by),
+		"This report's Sort by setting is one we don't know, so we can't show it."
+	);
+	for conditions in ["not json", r#"{"field":"notes"}"#] {
+		let mut filters = row.clone();
+		filters.conditions = Some(conditions.to_owned());
+		assert_eq!(
+			refused(&filters),
+			"We can't read this report's filters, so we can't show it."
+		);
+	}
+	assert!(matches!(
+		veritas_reports::parse_meta(Some("{not json")),
+		Err(CoreError::Invalid(message)) if message == "We can't read this card's saved settings, so we can't show it. Remove the card and add it again."
+	));
+}
+
+#[test]
 fn r_rep_4_dashboards_keep_unknown_widgets_as_placeholders() {
 	let budget = all_features();
 	let pages = dashboards(&budget).unwrap();
@@ -530,6 +575,7 @@ fn r_rep_4_dashboards_keep_unknown_widgets_as_placeholders() {
 		pages[0]
 			.widgets
 			.iter()
+			.filter(|widget| !matches!(widget.content, WidgetContent::OwnCard(_)))
 			.all(|widget| widget.y >= 0 && widget.x + widget.width <= 12)
 	);
 

@@ -8,11 +8,11 @@ use std::io::Read;
 use std::path::Path;
 
 use rusqlite::{Connection, OpenFlags};
-use veritas_domain::{BudgetData, CoreError, ReadOnlyReason};
+use veritas_domain::{BudgetData, CoreError, ReadOnlyReason, file_error, shown_name};
 
 use crate::schema::{self, APPLICATION_ID};
 use crate::working_copy::{WorkingCopy, remove_database};
-use crate::{new_id, now_ms, storage};
+use crate::{new_id, now_ms, open_database, storage};
 
 /// How many generation ids a file's lineage keeps, newest first.
 pub const LINEAGE_LEN: usize = 64;
@@ -50,6 +50,8 @@ pub enum Refusal {
 	BadDocumentRow(String),
 	/// The tables don't read back as a budget.
 	Unreadable(String),
+	/// It has SQLite triggers or views, which Veritas never writes.
+	Altered,
 }
 
 impl Refusal {
@@ -79,6 +81,7 @@ impl fmt::Display for Refusal {
 			),
 			Refusal::BadDocumentRow(reason) => write!(f, "its document record is broken: {reason}"),
 			Refusal::Unreadable(reason) => write!(f, "its budget can't be read: {reason}"),
+			Refusal::Altered => f.write_str("another app changed it in a way Veritas never does"),
 		}
 	}
 }
@@ -238,24 +241,20 @@ pub(crate) fn integrity_problems(conn: &Connection) -> Result<Vec<String>, CoreE
 	Ok(problems)
 }
 
-fn io_error(path: &Path, error: &std::io::Error) -> CoreError {
-	CoreError::Io(format!("{}: {error}", path.display()))
-}
-
 /// Reads the 100-byte SQLite header before SQLite opens the file, so an
 /// empty placeholder or a partial download is named for what it is.
 fn precheck(path: &Path) -> Result<Option<Refusal>, CoreError> {
-	let mut file = std::fs::File::open(path).map_err(|error| io_error(path, &error))?;
+	let mut file = std::fs::File::open(path).map_err(|error| file_error("read", path, &error))?;
 	let actual = file
 		.metadata()
-		.map_err(|error| io_error(path, &error))?
+		.map_err(|error| file_error("read", path, &error))?
 		.len();
 	let mut header = [0u8; 100];
 	if actual < header.len() as u64 {
 		return Ok(Some(Refusal::NotSqlite));
 	}
 	file.read_exact(&mut header)
-		.map_err(|error| io_error(path, &error))?;
+		.map_err(|error| file_error("read", path, &error))?;
 	if &header[..16] != b"SQLite format 3\0" {
 		return Ok(Some(Refusal::NotSqlite));
 	}
@@ -298,7 +297,7 @@ fn uri_path(path: &Path) -> String {
 /// Opens the document with `mode=ro&immutable=1`: SQLite takes no lock and
 /// creates no journal, WAL or shm file beside it.
 fn open_immutable(path: &Path) -> Result<Connection, CoreError> {
-	Connection::open_with_flags(
+	open_database(
 		format!("file:{}?mode=ro&immutable=1", uri_path(path)),
 		OpenFlags::SQLITE_OPEN_READ_ONLY
 			| OpenFlags::SQLITE_OPEN_URI
@@ -418,13 +417,13 @@ fn finish_document(
 		.open(dest)
 		.map_err(|error| match error.kind() {
 			std::io::ErrorKind::AlreadyExists => {
-				CoreError::Io(format!("{} already exists", dest.display()))
+				CoreError::Io(format!("{} already exists", shown_name(dest)))
 			}
-			_ => io_error(dest, &error),
+			_ => file_error("save", dest, &error),
 		})?;
 	let written = (|| {
 		copy(target)?;
-		let doc = Connection::open_with_flags(
+		let doc = open_database(
 			dest,
 			OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX,
 		)
@@ -461,7 +460,7 @@ fn finish_document(
 		doc.close().map_err(|(_, error)| storage(error))?;
 		std::fs::File::open(dest)
 			.and_then(|file| file.sync_all())
-			.map_err(|error| io_error(dest, &error))?;
+			.map_err(|error| file_error("save", dest, &error))?;
 		for suffix in ["-wal", "-shm", "-journal"] {
 			let mut name = dest.as_os_str().to_owned();
 			name.push(suffix);
@@ -534,8 +533,20 @@ pub fn document_transaction_count(path: &Path) -> Result<Checked<u64>, CoreError
 	damage_as_refusal(count_transactions(&conn))
 }
 
+/// Whether the file holds anything that runs or stands in for a table. An
+/// Actual file has views, but its rows are read into Veritas's own tables, so
+/// none of them reach a document.
+fn has_triggers_or_views(conn: &Connection) -> Result<bool, CoreError> {
+	conn.query_row(
+		"SELECT EXISTS (SELECT 1 FROM sqlite_master WHERE type IN ('trigger', 'view'))",
+		[],
+		|row| row.get(0),
+	)
+	.map_err(storage)
+}
+
 /// Checks the document at `path` (header bytes, integrity, foreign keys, the
-/// `document` row) and copies it into a new working copy at `working_copy`,
+/// `document` row, no triggers or views) and copies it into a new working copy at `working_copy`,
 /// which must not exist. A file that fails is refused with the reason and
 /// nothing is left at `working_copy`; the document is only ever read. A
 /// document from a newer Veritas loads read-only.
@@ -553,6 +564,11 @@ pub fn load_document(path: &Path, working_copy: &Path) -> Result<Checked<Loaded>
 		Checked::Valid(found) => found,
 		Checked::Refused(refusal) => return Ok(Checked::Refused(refusal)),
 	};
+	match damage_as_refusal(has_triggers_or_views(&conn))? {
+		Checked::Valid(false) => {}
+		Checked::Valid(true) => return Ok(Checked::Refused(Refusal::Altered)),
+		Checked::Refused(refusal) => return Ok(Checked::Refused(refusal)),
+	}
 	if let Checked::Refused(refusal) =
 		damage_as_refusal(conn.execute("VACUUM INTO ?1", [target]).map_err(storage))?
 	{

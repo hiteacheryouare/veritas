@@ -18,6 +18,10 @@ use veritas_domain::{
 	ScenarioRow,
 };
 
+#[path = "../../veritas-domain/tests/support/interest_rows.rs"]
+mod interest_rows;
+use interest_rows::interest_rows;
+
 fn perform(store: &mut Store, data: &mut BudgetData, rows: Vec<Row>) -> Result<(), CoreError> {
 	let mut tx = store.begin()?;
 	let mut changes: Vec<Change> = Vec::new();
@@ -281,13 +285,30 @@ fn variant(change: &Change) -> &'static str {
 		Change::CategoryEmoji(_) => "CategoryEmoji",
 		Change::ImportSource(_) => "ImportSource",
 		Change::AssetValuation(_) => "AssetValuation",
+		Change::Card(_) => "Card",
+		Change::CardMove(_) => "CardMove",
 		Change::AiProposal(_) => "AiProposal",
 		Change::AiDecision(_) => "AiDecision",
+		Change::ReportCard(_) => "ReportCard",
+		Change::StatementPacket(_) => "StatementPacket",
+		Change::Pin(_) => "Pin",
+		Change::BillOccurrence(_) => "BillOccurrence",
+		Change::BillPayment(_) => "BillPayment",
+		Change::AccountInterest(_) => "AccountInterest",
+		Change::AccountRate(_) => "AccountRate",
+		Change::InterestSpan(_) => "InterestSpan",
+		Change::InterestPeriod(_) => "InterestPeriod",
+		Change::UnpaidFigure(_) => "UnpaidFigure",
 		Change::Format(_) => "Format",
 	}
 }
 
-const EVERY_VARIANT: [&str; 38] = [
+const EVERY_VARIANT: [&str; 50] = [
+	"UnpaidFigure",
+	"AccountInterest",
+	"AccountRate",
+	"InterestSpan",
+	"InterestPeriod",
 	"Account",
 	"AccountGroup",
 	"CategoryGroup",
@@ -323,8 +344,15 @@ const EVERY_VARIANT: [&str; 38] = [
 	"CategoryEmoji",
 	"ImportSource",
 	"AssetValuation",
+	"Card",
+	"CardMove",
 	"AiProposal",
 	"AiDecision",
+	"ReportCard",
+	"StatementPacket",
+	"Pin",
+	"BillOccurrence",
+	"BillPayment",
 	"Format",
 ];
 
@@ -513,6 +541,8 @@ fn every_change_variant_is_created_then_edited_and_reloads_as_memory() {
 				paused: true,
 				display_name: Some("Rent, flat".to_owned()),
 				icon: Some("house".to_owned()),
+				image: Some(vec![0x89, 0x50, 0]),
+				filed_as: Some(veritas_domain::Filing::Scheduled),
 			},
 		}),
 		Row::Transaction(transaction.clone()),
@@ -521,6 +551,8 @@ fn every_change_variant_is_created_then_edited_and_reloads_as_memory() {
 			payment: transaction.id.clone(),
 			line: transaction.id.clone(),
 			part: veritas_domain::LoanPart::Interest,
+			loan: Some(veritas_domain::AccountId::new("part-loan")),
+			computed: None,
 			tombstone: false,
 		}),
 		Row::Tag(Tag {
@@ -661,6 +693,48 @@ fn every_change_variant_is_created_then_edited_and_reloads_as_memory() {
 				fingerprint: "ab".repeat(32),
 			}),
 		}),
+		Row::ReportCard(veritas_domain::ReportCardRow {
+			id: veritas_domain::ReportCardId::new("v-card"),
+			value: Some(veritas_domain::ReportCard {
+				id: veritas_domain::ReportCardId::new("v-card"),
+				page: DashboardPageId::new("v-page"),
+				kind: veritas_domain::ReportCardKind::NetProfit,
+				x: 4,
+				y: -7,
+				width: 4,
+				height: 4,
+				name: Some("Left over".to_owned()),
+				period: Some("last-months:6".to_owned()),
+				tombstone: false,
+			}),
+		}),
+		Row::StatementPacket(veritas_domain::StatementPacketRow {
+			year: 2027,
+			content: Some(r#"{"pages":[]}"#.to_owned()),
+		}),
+		Row::Pin(veritas_domain::PinRow {
+			pin: "report:netProfit".to_owned(),
+			position: Some(0),
+		}),
+		Row::BillOccurrence(
+			veritas_domain::BillOccurrence {
+				bill: ScheduleId::new("v-bill"),
+				date: CivilDate::new(2026, 1, 5).unwrap(),
+				amount: Money::from_minor(-150_000),
+				paid_from: Money::from_minor(-138_750),
+			}
+			.into(),
+		),
+		Row::BillPayment(
+			veritas_domain::BillPayment {
+				transaction: transaction.id.clone(),
+				bill: ScheduleId::new("v-bill"),
+				date: CivilDate::new(2026, 1, 5).unwrap(),
+				through: None,
+				undivided: false,
+			}
+			.into(),
+		),
 		Row::MigrationApplied(veritas_domain::MigrationAppliedRow {
 			key: "kind:v-category".to_owned(),
 			value: Some(veritas_domain::MigrationApplied {
@@ -707,6 +781,38 @@ fn every_change_variant_is_created_then_edited_and_reloads_as_memory() {
 				created_at: 1_767_000_000_000,
 			}),
 		}),
+		Row::Card(veritas_domain::CardRow {
+			id: veritas_domain::CardId::new("card-1"),
+			value: Some(veritas_domain::Card {
+				id: veritas_domain::CardId::new("card-1"),
+				kind: veritas_domain::CardKind::Credit,
+				account: Some(account.id.clone()),
+				name: Some("Travel card".to_owned()),
+				design: "rosette".to_owned(),
+				colorway: 1,
+				picture: None,
+				expiry: veritas_domain::CardExpiry::from_stored("2029-06"),
+				sort_order: 2.5,
+				envelope: None,
+				follows_purchases: true,
+				last_four: Some("0042".to_owned()),
+				name_on_card: Some("ROWAN PIKE".to_owned()),
+				put_away_on: None,
+			}),
+		}),
+		Row::CardMove(veritas_domain::CardMoveRow {
+			transaction: transaction.id.clone(),
+			value: Some(veritas_domain::CardMove {
+				transaction: transaction.id.clone(),
+				account: account.id.clone(),
+				other_account: None,
+				envelope: category.id.clone(),
+				other: None,
+				month: YearMonth::parse("2026-01").unwrap(),
+				amount: Money::from_minor(4000),
+				owed: Money::from_minor(250),
+			}),
+		}),
 		Row::AiProposal(veritas_domain::AiProposalRow {
 			id: veritas_domain::ProposalId::new("proposal-1"),
 			value: Some(veritas_domain::AiProposal {
@@ -732,6 +838,15 @@ fn every_change_variant_is_created_then_edited_and_reloads_as_memory() {
 			symbol_space: Some("true".to_owned()),
 		}),
 	];
+	let created: Vec<Row> = created
+		.into_iter()
+		.chain(interest_rows(
+			&AccountId::new("v-savings"),
+			&account.id,
+			&category.id,
+			&transaction.id,
+		))
+		.collect();
 	let mut seen = std::collections::BTreeSet::new();
 	let mut run = |data: &mut BudgetData, rows: Vec<Row>| {
 		let mut tx = store.begin().unwrap();
@@ -777,6 +892,8 @@ fn every_change_variant_is_created_then_edited_and_reloads_as_memory() {
 					paused: false,
 					display_name: None,
 					icon: Some("🏠".to_owned()),
+					image: None,
+					filed_as: Some(veritas_domain::Filing::Bill),
 				},
 				..row
 			}),
@@ -955,6 +1072,24 @@ fn every_change_variant_is_created_then_edited_and_reloads_as_memory() {
 				}),
 				..row
 			}),
+			Row::Card(row) => Row::Card(veritas_domain::CardRow {
+				value: row.value.map(|value| veritas_domain::Card {
+					design: "ripple".to_owned(),
+					expiry: None,
+					last_four: None,
+					..value
+				}),
+				..row
+			}),
+			Row::CardMove(row) => Row::CardMove(veritas_domain::CardMoveRow {
+				value: row.value.map(|value| veritas_domain::CardMove {
+					other: Some(value.envelope.clone()),
+					amount: Money::from_minor(-2500),
+					owed: Money::from_minor(7),
+					..value
+				}),
+				..row
+			}),
 			Row::AiProposal(row) => Row::AiProposal(veritas_domain::AiProposalRow {
 				value: row.value.map(|value| veritas_domain::AiProposal {
 					text: r#"{"changes":[]}"#.to_owned(),
@@ -964,6 +1099,61 @@ fn every_change_variant_is_created_then_edited_and_reloads_as_memory() {
 			}),
 			Row::AiDecision(row) => Row::AiDecision(veritas_domain::AiDecisionRow {
 				value: Some(veritas_domain::ProposalDecision::Rejected),
+				..row
+			}),
+			Row::ReportCard(row) => Row::ReportCard(veritas_domain::ReportCardRow {
+				value: row.value.map(|value| veritas_domain::ReportCard {
+					period: None,
+					tombstone: true,
+					..value
+				}),
+				..row
+			}),
+			Row::BillOccurrence(row) => Row::BillOccurrence(veritas_domain::BillOccurrenceRow {
+				value: row.value.map(|value| veritas_domain::BillOccurrence {
+					amount: Money::from_minor(-90_000),
+					paid_from: Money::from_minor(-90_000),
+					..value
+				}),
+				..row
+			}),
+			Row::AccountInterest(mut row) => {
+				let settings = row.value.as_mut().unwrap();
+				settings.interest_day = 7;
+				settings.active = !settings.active;
+				Row::AccountInterest(row)
+			}
+			Row::AccountRate(mut row) => {
+				row.value.as_mut().unwrap().rate_e8 = 0;
+				Row::AccountRate(row)
+			}
+			Row::InterestSpan(mut row) => {
+				row.value.as_mut().unwrap().until = None;
+				Row::InterestSpan(row)
+			}
+			Row::InterestPeriod(mut row) => {
+				row.value.as_mut().unwrap().computed = Some(Money::from_minor(-9));
+				Row::InterestPeriod(row)
+			}
+			Row::UnpaidFigure(mut row) => {
+				row.value.as_mut().unwrap().computed = Some(Money::from_minor(-9));
+				Row::UnpaidFigure(row)
+			}
+			Row::BillPayment(row) => Row::BillPayment(veritas_domain::BillPaymentRow {
+				value: row.value.map(|value| veritas_domain::BillPayment {
+					date: CivilDate::new(2026, 2, 5).unwrap(),
+					through: Some(CivilDate::new(2026, 3, 5).unwrap()),
+					undivided: true,
+					..value
+				}),
+				..row
+			}),
+			Row::StatementPacket(row) => Row::StatementPacket(veritas_domain::StatementPacketRow {
+				content: Some(r#"{"pages":[],"notes":{}}"#.to_owned()),
+				..row
+			}),
+			Row::Pin(row) => Row::Pin(veritas_domain::PinRow {
+				position: Some(3),
 				..row
 			}),
 			Row::Format(row) => Row::Format(veritas_domain::FormatPrefs {

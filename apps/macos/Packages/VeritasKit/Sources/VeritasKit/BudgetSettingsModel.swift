@@ -21,10 +21,13 @@ public final class BudgetSettingsModel {
 	/// The backup status has been read at least once, so "no folder" is
 	/// known and not just not loaded yet.
 	public private(set) var hasLoadedBackup = false
+	/// Runs each time the last backup's outcome is read.
+	@ObservationIgnored var onBackupRead: ((BackupStatus) -> Void)?
 
 	@ObservationIgnored private let session: any BudgetSession
 	@ObservationIgnored private let local: any LocalBudgetSettings
-	@ObservationIgnored private let budget: URL
+	@ObservationIgnored private let place: Locked<URL>
+	private var budget: URL { place.value }
 	@ObservationIgnored private let report: (any Error) -> Void
 	@ObservationIgnored private(set) var daily: DailyBackup!
 
@@ -38,13 +41,19 @@ public final class BudgetSettingsModel {
 	) {
 		self.session = session
 		self.local = local
-		self.budget = budget
+		let place = Locked(budget)
+		self.place = place
 		self.report = report
 		schedule = local.backupSchedule(for: budget)
-		daily = DailyBackup(today: today, now: now, scope: { [local, budget] in Self.scope(local, budget) }) { [weak self] day in
+		daily = DailyBackup(today: today, now: now, scope: { [local] in Self.scope(local, place.value) }) { [weak self] day in
 			await self?.backUpIfDue(on: day) ?? .notAttempted
 		}
 		refreshFolderState()
+	}
+
+	/// The budget's file moved, and its settings with it.
+	func moved(to budget: URL) {
+		place.set(budget)
 	}
 
 	/// Backups are on and this budget has nowhere to put them: neither a
@@ -180,6 +189,15 @@ public final class BudgetSettingsModel {
 		return outcome
 	}
 
+	/// The notice asking for a backup folder. One close ends it: with no folder there is no backup
+	/// to fail. A backup that can't run once a folder is chosen has notices of its own.
+	public func folderReminder(_ dismissals: NoticeDismissals) -> BackupFolderReminder? {
+		guard needsBackupFolder, !dismissals.hides(BackupFolderReminder.id, saying: BackupWords.folderBanner) else { return nil }
+		return BackupFolderReminder(message: BackupWords.folderBanner) {
+			dismissals.dismiss(BackupFolderReminder.id, saying: BackupWords.folderBanner, lasts: .untilItChanges)
+		}
+	}
+
 	public func restoreSnapshot(id: String) async {
 		guard !isRestoring else { return }
 		isRestoring = true
@@ -207,6 +225,7 @@ public final class BudgetSettingsModel {
 		do {
 			backup = try await session.backupStatus()
 			hasLoadedBackup = true
+			onBackupRead?(backup)
 			return true
 		} catch {
 			report(error)
@@ -220,41 +239,63 @@ public final class InMemoryBudgetSettings: LocalBudgetSettings, @unchecked Senda
 	private let lock = NSLock()
 	private var folder: URL?
 	private var unreachable = false
-	private var ownFolders: [URL: URL] = [:]
-	private var schedules: [URL: BackupSchedule] = [:]
-	private var retentions: [URL: Retention] = [:]
-	private var packets: [String: StatementPacket] = [:]
-	private var collapsed: [URL: Set<String>] = [:]
-	private var pinned: [URL: [Pin]] = [:]
-	private var pending: Set<URL> = []
-	private var columnWidths: [URL: [String: RegisterColumnWidths]] = [:]
+	private var ownFolders: [String: URL] = [:]
+	private var schedules: [String: BackupSchedule] = [:]
+	private var retentions: [String: Retention] = [:]
+	private var packets: [String: [Int: StatementPacket]] = [:]
+	private var collapsed: [String: Set<String>] = [:]
+	private var pinned: [String: [Pin]] = [:]
+	private var pending: Set<String> = []
+	private var columnWidths: [String: [String: RegisterColumnWidths]] = [:]
+	private var dismissed: [String: [String: String]] = [:]
+	private var movedIn: [String: MovedIntoFile] = [:]
+	/// Lets a test look at what's still there when a budget is forgotten.
+	var onForget: (@Sendable (URL) -> Void)?
 
 	public init() {}
 
+	private func key(_ budget: URL) -> String { RecentBudgets.key(budget) }
+
 	public func registerColumnWidths(for budget: URL, register: String) -> RegisterColumnWidths {
-		lock.withLock { columnWidths[budget]?[register] ?? RegisterColumnWidths() }
+		lock.withLock { columnWidths[key(budget)]?[register] ?? RegisterColumnWidths() }
 	}
 
 	public func setRegisterColumnWidths(_ widths: RegisterColumnWidths, for budget: URL, register: String) {
-		lock.withLock { columnWidths[budget, default: [:]][register] = widths.isEmpty ? nil : widths }
+		lock.withLock { columnWidths[key(budget), default: [:]][register] = widths.isEmpty ? nil : widths }
+	}
+
+	public func dismissedNotices(for budget: URL) -> [String: String] {
+		lock.withLock { dismissed[key(budget)] ?? [:] }
+	}
+
+	public func setDismissedNotices(_ notices: [String: String], for budget: URL) {
+		lock.withLock { dismissed[key(budget)] = notices.isEmpty ? nil : notices }
+	}
+
+	public func movedIntoFile(for budget: URL) -> MovedIntoFile? {
+		lock.withLock { movedIn[key(budget)] }
+	}
+
+	public func setMovedIntoFile(_ moved: MovedIntoFile?, for budget: URL) {
+		lock.withLock { movedIn[key(budget)] = moved?.isEmpty == true ? nil : moved }
 	}
 
 	public func isSetupPending(for budget: URL) -> Bool {
-		lock.withLock { pending.contains(budget) }
+		lock.withLock { pending.contains(key(budget)) }
 	}
 
 	public func setSetupPending(_ isPending: Bool, for budget: URL) {
 		lock.withLock {
-			if isPending { pending.insert(budget) } else { pending.remove(budget) }
+			if isPending { pending.insert(key(budget)) } else { pending.remove(key(budget)) }
 		}
 	}
 
 	public func pins(for budget: URL) -> [Pin] {
-		lock.withLock { pinned[budget] ?? [] }
+		lock.withLock { pinned[key(budget)] ?? [] }
 	}
 
 	public func setPins(_ pins: [Pin], for budget: URL) {
-		lock.withLock { pinned[budget] = pins }
+		lock.withLock { pinned[key(budget)] = pins }
 	}
 
 	/// Makes every chosen folder unreachable, as an unplugged drive does:
@@ -276,59 +317,114 @@ public final class InMemoryBudgetSettings: LocalBudgetSettings, @unchecked Senda
 	}
 
 	public func ownBackupFolder(for budget: URL) -> URL? {
-		lock.withLock { unreachable ? nil : ownFolders[budget] }
+		lock.withLock { unreachable ? nil : ownFolders[key(budget)] }
 	}
 
 	public func rememberBackupFolder(_ folder: URL?, for budget: URL) throws {
-		lock.withLock { ownFolders[budget] = folder }
+		lock.withLock { ownFolders[key(budget)] = folder }
 	}
 
 	public func hasChosenOwnBackupFolder(for budget: URL) -> Bool {
-		lock.withLock { ownFolders[budget] != nil }
+		lock.withLock { ownFolders[key(budget)] != nil }
 	}
 
 	public func backupSchedule(for budget: URL) -> BackupSchedule {
-		lock.withLock { schedules[budget] ?? .daily }
+		lock.withLock { schedules[key(budget)] ?? .daily }
 	}
 
 	public func setBackupSchedule(_ schedule: BackupSchedule, for budget: URL) {
-		lock.withLock { schedules[budget] = schedule }
+		lock.withLock { schedules[key(budget)] = schedule }
 	}
 
 	public func snapshotRetention(for budget: URL) -> Retention? {
-		lock.withLock { retentions[budget] }
+		lock.withLock { retentions[key(budget)] }
 	}
 
 	public func setSnapshotRetention(_ retention: Retention, for budget: URL) {
-		lock.withLock { retentions[budget] = retention }
+		lock.withLock { retentions[key(budget)] = retention }
 	}
 
-	public func statementPacket(for budget: URL, year: Int) -> StatementPacket? {
-		lock.withLock { packets["\(budget.path)|\(year)"] }
+	public func statementPackets(for budget: URL) -> [Int: StatementPacket] {
+		lock.withLock { packets[key(budget)] ?? [:] }
 	}
 
 	public func setStatementPacket(_ packet: StatementPacket?, for budget: URL, year: Int) {
-		lock.withLock { packets["\(budget.path)|\(year)"] = packet }
+		lock.withLock { packets[key(budget), default: [:]][year] = packet }
+	}
+
+	public func hasStatementPackets(for budget: URL) -> Bool {
+		lock.withLock { packets[key(budget)]?.isEmpty == false }
+	}
+
+	public func moved(_ moves: [BudgetMove]) {
+		lock.withLock {
+			let filled = Set(ownFolders.keys).union(schedules.keys).union(retentions.keys).union(packets.keys)
+				.union(collapsed.keys).union(pinned.keys).union(columnWidths.keys).union(pending).union(dismissed.keys).union(movedIn.keys)
+			let names = moves.filter(\.changesPath).map { (key($0.from), key($0.to)) }.filter { filled.contains($0.0) }
+			ownFolders = ownFolders.rekeyed(names)
+			schedules = schedules.rekeyed(names)
+			retentions = retentions.rekeyed(names)
+			packets = packets.rekeyed(names)
+			collapsed = collapsed.rekeyed(names)
+			pinned = pinned.rekeyed(names)
+			columnWidths = columnWidths.rekeyed(names)
+			dismissed = dismissed.rekeyed(names)
+			movedIn = movedIn.rekeyed(names)
+			pending = Set(Dictionary(uniqueKeysWithValues: pending.map { ($0, true) }).rekeyed(names).keys)
+		}
+	}
+
+	public func copied(from original: URL, to copy: URL) {
+		lock.withLock {
+			packets[key(copy)] = packets[key(original)]
+			pinned[key(copy)] = pinned[key(original)]
+			collapsed[key(copy)] = collapsed[key(original)]
+			columnWidths[key(copy)] = columnWidths[key(original)]
+		}
 	}
 
 	public func forget(_ budget: URL) {
+		onForget?(budget)
 		lock.withLock {
-			collapsed[budget] = nil
-			pinned[budget] = nil
-			columnWidths[budget] = nil
-			pending.remove(budget)
-			ownFolders[budget] = nil
-			schedules[budget] = nil
-			retentions[budget] = nil
-			packets = packets.filter { !$0.key.hasPrefix("\(budget.path)|") }
+			collapsed[key(budget)] = nil
+			pinned[key(budget)] = nil
+			columnWidths[key(budget)] = nil
+			pending.remove(key(budget))
+			ownFolders[key(budget)] = nil
+			schedules[key(budget)] = nil
+			retentions[key(budget)] = nil
+			packets[key(budget)] = nil
+			dismissed[key(budget)] = nil
+			movedIn[key(budget)] = nil
 		}
 	}
 
 	public func collapsedGroups(for budget: URL) -> Set<String> {
-		lock.withLock { collapsed[budget] ?? [] }
+		lock.withLock { collapsed[key(budget)] ?? [] }
 	}
 
 	public func setCollapsedGroups(_ groups: Set<String>, for budget: URL) {
-		lock.withLock { collapsed[budget] = groups }
+		lock.withLock { collapsed[key(budget)] = groups }
 	}
+}
+
+public extension Dictionary {
+	/// Every entry under a pair's first key moved to its second, all at once.
+	/// What was under a second key is dropped, unless it moves too.
+	func rekeyed(_ names: [(Key, Key)]) -> [Key: Value] {
+		let changed = Set(names.flatMap { [$0.0, $0.1] })
+		var result = filter { !changed.contains($0.key) }
+		for (old, new) in names {
+			if let value = self[old] { result[new] = value }
+		}
+		return result
+	}
+}
+
+/// What the window shows while backups are on and have no folder.
+public struct BackupFolderReminder {
+	public static let id = "backupFolderBanner"
+
+	public let message: String
+	public let close: () -> Void
 }

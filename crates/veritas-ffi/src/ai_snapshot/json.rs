@@ -5,8 +5,8 @@ use super::AiSnapshotAmounts;
 use super::conventions;
 use super::text::Shown;
 use super::value::{
-	Account, Bill, BudgetMonth, Counterpart, Envelope, EnvelopeGroup, FORMAT, Figures, Goal, Line,
-	NetProfitMonth, Row, Snapshot, Totals, Transactions, VERSION,
+	Account, Bill, BudgetMonth, Counterpart, Envelope, EnvelopeGroup, FORMAT, Figures, Goal,
+	Interest, Line, NetProfitMonth, Row, Snapshot, Totals, Transactions, VERSION,
 };
 
 fn put(map: &mut Map<String, Value>, key: &str, value: Option<impl Into<Value>>) {
@@ -212,7 +212,35 @@ fn account(w: &Writer, account: &Account, totals: &Totals) -> Result<Value, Core
 	map.insert("closed".to_owned(), json!(account.closed));
 	map.insert("deleted".to_owned(), json!(account.deleted));
 	put(&mut map, "valueUpdatedOn", account.value_updated_on.clone());
+	put(&mut map, "cardKind", account.card_kind);
+	put(
+		&mut map,
+		"interest",
+		account.interest.as_ref().map(|item| interest(w, item)),
+	);
 	Ok(Value::Object(map))
+}
+
+fn interest(w: &Writer, interest: &Interest) -> Value {
+	let mut map = Map::new();
+	if let Some((rate, basis)) = &interest.rate {
+		map.insert("rate".to_owned(), json!(rate));
+		map.insert("basis".to_owned(), json!(basis));
+	}
+	put(&mut map, "posting", interest.posting);
+	put(&mut map, "paying", interest.paying);
+	map.insert("estimatedOn".to_owned(), json!(interest.estimated_on));
+	w.amount(&mut map, "unpaidEstimate", interest.unpaid);
+	if !interest.waiting.is_empty() {
+		let waiting = interest.waiting.iter().map(|(date, amount)| {
+			let mut entry = Map::new();
+			entry.insert("date".to_owned(), json!(date));
+			w.amount(&mut entry, "amountEstimate", Some(*amount));
+			Value::Object(entry)
+		});
+		map.insert("waitingEstimates".to_owned(), waiting.collect());
+	}
+	Value::Object(map)
 }
 
 fn figures(
@@ -333,6 +361,7 @@ fn bill(w: &Writer, bill: &Bill) -> Value {
 	}
 	put(&mut map, "amountKind", bill.amount_kind);
 	map.insert("direction".to_owned(), json!(bill.direction));
+	map.insert("filedAs".to_owned(), json!(bill.filed_as));
 	put(&mut map, "account", named(&bill.account_id, &bill.account));
 	map.insert("autoPost".to_owned(), json!(bill.auto_post));
 	put(
@@ -352,6 +381,9 @@ fn net_profit(w: &Writer, month: &NetProfitMonth) -> Result<Value, CoreError> {
 	map.insert("partial".to_owned(), json!(month.partial));
 	w.amount(&mut map, "income", Some(base));
 	w.figure(&mut map, "expenses", month.expenses, base)?;
+	if month.interest_added != Money::ZERO {
+		w.figure(&mut map, "interestAdded", month.interest_added, base)?;
+	}
 	w.figure(&mut map, "netProfit", month.net_profit, base)?;
 	w.figure(&mut map, "debtPaydown", month.debt_paydown, base)?;
 	w.figure(&mut map, "savings", month.savings, base)?;
@@ -414,6 +446,9 @@ fn row(w: &Writer, row: &Row) -> Value {
 	if row.value_update {
 		map.insert("valueUpdate".to_owned(), json!(true));
 	}
+	if row.estimate {
+		map.insert("estimate".to_owned(), json!(true));
+	}
 	w.amount(&mut map, "splitDifference", row.split_difference);
 	if !row.lines.is_empty() {
 		map.insert(
@@ -438,6 +473,9 @@ fn line(w: &Writer, line: &Line) -> Value {
 	put(&mut map, "kind", line.kind);
 	put(&mut map, "leg", line.leg);
 	map.insert("flags".to_owned(), json!(line.flags));
+	if line.estimate {
+		map.insert("estimate".to_owned(), json!(true));
+	}
 	put(&mut map, "notes", line.notes.clone());
 	put(
 		&mut map,

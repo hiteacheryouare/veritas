@@ -8,6 +8,7 @@ public enum YnabWords {
 	public static let pickerMessage = "Choose the register and the plan from YNAB's export, or the zip that holds both."
 	public static let sheetTitle = "Import from YNAB"
 	public static let defaultName = "YNAB budget"
+	static let bug = "A bug stopped this import, so cancel and try it again."
 	public static let unreadable = "We can't read these files as a YNAB export."
 
 	public static let basicsHeading = "Name the new budget"
@@ -33,7 +34,7 @@ public enum YnabWords {
 	public static let chooseIncome = "Choose a category"
 	public static let incomeNote = "Any YNAB category you don't pick becomes a spending envelope, so money coming into it reduces spending."
 	public static let incomeGroupLabel = "Income group"
-	public static let incomeCategoryLabel = "Income category"
+	public static let incomeCategoryLabel = "Income envelope"
 
 	public static let paymentHeading = "Card payment categories"
 	public static let paymentIntro = "We don't give card payments an envelope, because a card purchase comes out of its own envelope and paying the card moves money between accounts."
@@ -57,7 +58,7 @@ public enum YnabWords {
 	public static let cancelButton = "Cancel"
 	public static let backButton = "Back"
 	public static let continueButton = "Continue"
-	public static let createButton = "Create Budget"
+	public static let importButton = "Import"
 
 	public static let pairsHeading = "These look like money moved between accounts"
 	public static let makeSelected = "Mark as Move Money"

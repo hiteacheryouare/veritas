@@ -1,7 +1,9 @@
 use std::collections::BTreeSet;
 
-use veritas_domain::{AccountId, BudgetData, CivilDate, CoreError, Money};
+use veritas_domain::{AccountId, BudgetData, CardKind, CivilDate, CoreError, Money};
 use veritas_reports::{Classification, account_balances};
+
+use crate::wallet::ordered_cards;
 
 use veritas_domain::NumberFormat;
 
@@ -10,6 +12,8 @@ use veritas_domain::NumberFormat;
 pub enum AccountGroupKind {
 	Cash,
 	Credit,
+	/// Open gift cards and tracked transit cards (WAL-2.3).
+	GiftAndTransit,
 	Investments,
 	Loans,
 }
@@ -46,7 +50,8 @@ pub struct OverviewGroup {
 }
 
 /// The accounts sidebar: every group in ST-9.2 order, including empty ones,
-/// with accounts in the budget's own order.
+/// with accounts in the budget's own order. Gift and transit cards have a group
+/// once there is one to list, in the Wallet's order.
 pub fn account_groups(
 	data: &BudgetData,
 	classification: &Classification,
@@ -60,6 +65,7 @@ pub fn account_groups(
 	let mut groups: Vec<OverviewGroup> = [
 		AccountGroupKind::Cash,
 		AccountGroupKind::Credit,
+		AccountGroupKind::GiftAndTransit,
 		AccountGroupKind::Investments,
 		AccountGroupKind::Loans,
 	]
@@ -79,7 +85,12 @@ pub fn account_groups(
 			continue;
 		}
 		let (liability, placed_by_balance) = placement(data, &account.id, line.balance);
+		let on_card = data.stored_value_card(&account.id).is_some();
+		if on_card && account.closed && line.balance == Money::ZERO {
+			continue;
+		}
 		let kind = match (account.off_budget, liability) {
+			_ if on_card => AccountGroupKind::GiftAndTransit,
 			(false, false) => AccountGroupKind::Cash,
 			(false, true) => AccountGroupKind::Credit,
 			(true, false) => AccountGroupKind::Investments,
@@ -95,9 +106,25 @@ pub fn account_groups(
 			balance: line.balance,
 			closed: account.closed,
 			deleted: account.tombstone,
-			placed_by_balance,
+			placed_by_balance: placed_by_balance && !on_card,
 		});
 	}
+	// The Wallet's order, so the two agree.
+	let cards: Vec<AccountId> = [CardKind::Gift, CardKind::Transit]
+		.into_iter()
+		.flat_map(|kind| ordered_cards(data, kind))
+		.filter_map(|card| card.account)
+		.collect();
+	for group in &mut groups {
+		if group.kind == AccountGroupKind::GiftAndTransit {
+			group
+				.accounts
+				.sort_by_key(|account| cards.iter().position(|card| *card == account.id));
+		}
+	}
+	groups.retain(|group| {
+		group.kind != AccountGroupKind::GiftAndTransit || !group.accounts.is_empty()
+	});
 	Ok(groups)
 }
 
@@ -127,7 +154,7 @@ mod tests {
 		off_budget: bool,
 		kind: Option<AccountKind>,
 		balance: i64,
-		loan_rate_bps: Option<i64>,
+		loan_payment: Option<i64>,
 		lender: bool,
 		closed: bool,
 	}
@@ -157,7 +184,7 @@ mod tests {
 				id.clone(),
 				AccountMeta {
 					kind: case.kind,
-					loan_rate_bps: case.loan_rate_bps,
+					loan_payment: case.loan_payment.map(Money::from_minor),
 					lender: case.lender.then(|| "Lender".to_owned()),
 					..AccountMeta::default()
 				},
@@ -197,7 +224,7 @@ mod tests {
 			off_budget,
 			kind,
 			balance,
-			loan_rate_bps: None,
+			loan_payment: None,
 			lender: false,
 			closed: false,
 		}
@@ -219,7 +246,7 @@ mod tests {
 				..case("G-7", true, Some(Liability), -25_000_000)
 			},
 			Case {
-				loan_rate_bps: Some(600),
+				loan_payment: Some(41_000),
 				..case("G-8", false, None, 0)
 			},
 			Case {

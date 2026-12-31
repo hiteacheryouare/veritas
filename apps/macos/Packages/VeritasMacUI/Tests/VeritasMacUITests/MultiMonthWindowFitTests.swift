@@ -3,6 +3,7 @@ import SwiftUI
 import Testing
 import VeritasCore
 import VeritasKit
+import VeritasTestSupport
 @testable import VeritasMacUI
 
 /// design/layouts.md §5: with Auto chosen, the Budget page shows as many
@@ -45,13 +46,12 @@ struct MultiMonthWindowFitTests {
 		#expect(shown.label == BudgetMonthsWords.count(1), "it shows \(shown.label)")
 	}
 
-	/// ToolbarFitTests checks 1200; the default window is 1280. Both have the
-	/// Magic Money wand and, with Auto, several months on the page.
+	/// ToolbarFitTests checks 1200; the default window is 1280. Both
+	/// have, with Auto, several months on the page.
 	@Test(arguments: [1200.0, 1280.0])
-	func theBudgetToolbarFitsWithTheWand(width: Double) async throws {
+	func theBudgetToolbarFits(width: Double) async throws {
 		let toolbar = try await ToolbarProbe.toolbar(on: .screen(.budget), width: width)
 		#expect(toolbar.hidden.isEmpty, "in the » menu at \(width): \(toolbar.hidden)")
-		#expect(toolbar.labels.contains(MagicMoneyWords.askMenu))
 	}
 
 	/// The minimum window is the sidebar at its width plus the one-month page,
@@ -151,7 +151,7 @@ enum MonthsWindowProbe {
 		workspace.chooseMonthCount(nil)
 		await workspace.reopen(document: StubLaunch.budgetDocument)
 		workspace.go(to: .screen(.budget))
-		let suite = "veritas-cowboy-months-fit-\(UUID().uuidString)"
+		let suite = TestDefaults.suite("veritas-cowboy-months-fit")
 		let defaults = try #require(UserDefaults(suiteName: suite))
 		defer { defaults.removePersistentDomain(forName: suite) }
 		let window = FixedSizeWindow(contentRect: NSRect(x: 0, y: 0, width: width, height: height), styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)

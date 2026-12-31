@@ -57,12 +57,10 @@ struct EnvelopeRowView: View {
 				.contentShape(.rect)
 				.onHover { isHovered = $0 }
 				.onTapGesture { screen.selection = envelope.id }
-				.contextMenu { menu(in: isMultiMonth ? screen.month : nil) }
 		)
-		.accessibilityElement(children: .contain)
+		.containerIdentifier("envelope.\(envelope.id)") { menu(in: isMultiMonth ? screen.month : nil) }
 		.accessibilityLabel(isMultiMonth ? envelope.name : Self.spoken(envelope, isIncome: isIncome, format: screen.format))
 		.accessibilityAddTraits(isSelected ? .isSelected : [])
-		.containerIdentifier("envelope.\(envelope.id)")
 	}
 
 	private var name: some View {
@@ -79,12 +77,11 @@ struct EnvelopeRowView: View {
 				NoteIndicator(note: note) { if !screen.isReadOnly { isEditingNote = true } }
 			}
 			Spacer(minLength: 0)
-			// The multi-month name column is too narrow to keep room for it while it's hidden.
-			if !isMultiMonth || isHovered || isSelected {
+			// Names are often long, so the menu takes no room until it shows.
+			if isHovered || isSelected {
 				MoreMenu("More for \(envelope.name)", identifier: "envelope.\(envelope.id).more") {
 					menu(in: isMultiMonth ? screen.month : nil)
 				}
-				.opacity(isHovered || isSelected ? 1 : 0)
 			}
 		}
 	}
@@ -159,8 +156,7 @@ struct EnvelopeRowView: View {
 			screen.focus(month)
 			screen.selection = envelope.id
 		}
-		.contextMenu { menu(in: month) }
-		.accessibilityElement(children: .contain)
+		.containerMenu { menu(in: month) }
 		.accessibilityLabel(row.map { "\(BudgetMonthsWords.monthName(month)), \(Self.spoken($0, isIncome: isIncome, format: screen.format))" } ?? "")
 		.accessibilityAddTraits(isCellSelected ? .isSelected : [])
 		.accessibilityIdentifier("envelope.\(envelope.id).\(month.firstDay.prefix(7))")
@@ -177,7 +173,7 @@ struct EnvelopeRowView: View {
 					await screen.renameEnvelope(envelope.id, to: name)
 				}
 			}
-			.takeoverConfirm("Delete \(envelope.name)?", isPresented: Binding(get: { removal == .delete }, set: { if !$0 { removal = nil } }), message: "It has no transactions or budget.") {
+			.takeoverConfirm("Delete \(envelope.name)?", isPresented: Binding(get: { removal == .delete }, set: { if !$0 { removal = nil } })) {
 				ConfirmButton("Delete Envelope", role: .destructive) {
 					Task {
 						if await screen.delete(envelope.id) {
@@ -189,21 +185,16 @@ struct EnvelopeRowView: View {
 			.takeoverConfirm(archiveTitle, isPresented: Binding(get: { isArchive }, set: { if !$0 { removal = nil } }), message: archiveMessage) {
 				ConfirmButton("Delete and Move History…", role: .destructive) { isMovingHistory = true }
 					.confirmSecondary()
-				ConfirmButton("Archive") {
-					Task {
-						if await screen.archive(envelope.id) {
-							toasts?.offerUndo("Archived \(envelope.name)", in: workspace)
-						}
-					}
-				}
+				ConfirmButton(screen.canClose(envelope.id) ? SplitWords.closeEnvelopeItem : SplitWords.archiveItem, action: archive)
 			}
 			.takeover(isPresented: $isChoosingEmoji, size: .small) {
 				CategoryEmojiSheet(model: screen.emojiEditor(for: envelope.id), name: envelope.name)
 			}
+			.takeover(item: $splitting, size: .medium) { BudgetSplit($0) }
 			.takeover(item: $goalEditor, size: .medium) { TurnIntoGoalSheet(model: $0, name: envelope.name) }
 			.takeover(isPresented: $isMovingHistory, size: .medium) {
 				if case .archive(let transactions, let months, let taxBucket) = archivedHistory {
-					DeleteMovingHistorySheet(screen: screen, envelope: envelope, transactions: transactions, budgetedMonths: months, taxBucket: taxBucket)
+					DeleteMovingHistorySheet(model: DeleteMovingModel(screen: screen, envelope: envelope, taxBucket: taxBucket), transactions: transactions, budgetedMonths: months)
 				}
 			}
 			.draggable(BudgetDrag.envelope(envelope.id)) {
@@ -225,7 +216,7 @@ struct EnvelopeRowView: View {
 	}
 
 	private func amountField(_ field: AmountFieldModel) -> some View {
-		AmountTextField(field: field) { exit in
+		AmountTextField(field: field, label: "Budgeted") { exit in
 			switch exit {
 			case .next: Task { await screen.commitEditing(thenMove: 1) }
 			case .previous: Task { await screen.commitEditing(thenMove: -1) }
@@ -262,7 +253,7 @@ struct EnvelopeRowView: View {
 					}
 					.contentShape(.rect)
 			}
-			.buttonStyle(.plain)
+			.buttonStyle(.figure)
 			.disabled(screen.isReadOnly)
 			.trackingHover { hovering in
 				if hovering {
@@ -298,11 +289,11 @@ struct EnvelopeRowView: View {
 			} label: {
 				AvailableLabel(amount: row.available, tone: .overspent, format: screen.format, showsWord: false)
 			}
-			.buttonStyle(.plain)
+			.buttonStyle(.figure)
 			.disabled(screen.isReadOnly)
 			.help("Cover overspending")
 			.veritasPopover(isPresented: Binding(get: { coveringMonth == month }, set: { if !$0 { coveringMonth = nil } }), arrowEdge: CoverPopover.arrowEdge) {
-				CoverPopover(screen: screen, envelope: row, close: { coveringMonth = nil })
+				CoverPopover(screen: screen, envelope: row, split: { splitting = $0 }, close: { coveringMonth = nil })
 			}
 			.accessibilityIdentifier("envelope.\(envelope.id).\(month.firstDay.prefix(7)).cover")
 		} else {
@@ -319,11 +310,11 @@ struct EnvelopeRowView: View {
 			} label: {
 				AvailableLabel(amount: envelope.available, tone: .overspent, format: screen.format)
 			}
-			.buttonStyle(.plain)
+			.buttonStyle(.figure)
 			.disabled(screen.isReadOnly)
 			.help("Cover overspending")
 			.veritasPopover(isPresented: $isCovering, arrowEdge: CoverPopover.arrowEdge) {
-				CoverPopover(screen: screen, envelope: envelope, close: { isCovering = false })
+				CoverPopover(screen: screen, envelope: envelope, split: { splitting = $0 }, close: { isCovering = false })
 			}
 			.accessibilityIdentifier("envelope.\(envelope.id).cover")
 		} else {
@@ -414,6 +405,13 @@ struct EnvelopeRowView: View {
 				Button("Revert Upgrade…") { Task { await screen.revertUpgradedKind(envelope.id) } }
 					.accessibilityIdentifier("envelope.revertUpgrade")
 			}
+			Divider()
+			if screen.canClose(envelope.id) {
+				Button(SplitWords.closeEnvelopeItem) { splitting = screen.closer(for: envelope.id, name: envelope.name) }
+					.accessibilityIdentifier("envelope.close")
+			}
+			Button(SplitWords.archiveItem, action: archive)
+				.accessibilityIdentifier("envelope.archive")
 			Button("Delete…") {
 				Task {
 					removal = await screen.removal(for: envelope.id)
@@ -425,6 +423,7 @@ struct EnvelopeRowView: View {
 	}
 
 	@State private var archivedHistory: BudgetScreenModel.Removal?
+	@State private var splitting: BudgetSplitModel?
 
 	private var isArchive: Bool {
 		if case .archive = removal { return true }
@@ -432,13 +431,28 @@ struct EnvelopeRowView: View {
 	}
 
 	private var archiveTitle: String {
-		"Archive \(envelope.name)?"
+		screen.canClose(envelope.id) ? SplitWords.hasHistoryTitle(envelope.name) : SplitWords.archiveHistoryTitle(envelope.name)
 	}
 
 	/// R-BUD-5: deleting an envelope with history archives it instead.
 	private var archiveMessage: String {
 		guard case .archive(let transactions, let months, _) = removal else { return "" }
-		return "Because it has \(DeleteMovingHistorySheet.count(transactions, "transaction")) and budget in \(DeleteMovingHistorySheet.count(months, "month")), archiving hides it from the budget instead of deleting it."
+		let history = [
+			transactions == 0 ? nil : DeleteMovingHistorySheet.count(transactions, "transaction"),
+			months == 0 ? nil : "budget in \(DeleteMovingHistorySheet.count(months, "month"))",
+		].compactMap(\.self).joined(separator: " and ")
+		return screen.canClose(envelope.id) ? SplitWords.hasHistory(history) : SplitWords.archiveHistory(history)
+	}
+
+	/// Archives at once when nothing is in it, and opens the close dialog otherwise.
+	private func archive() {
+		Task {
+			switch await screen.archiveOrClose(envelope.id, name: envelope.name) {
+			case .done: toasts?.offerUndo("Archived \(envelope.name)", in: workspace)
+			case .needsClosing(let closer): splitting = closer
+			case .failed: break
+			}
+		}
 	}
 
 	/// design/interaction.md: rows read as a sentence.
@@ -456,10 +470,22 @@ struct EnvelopeRowView: View {
 	}
 }
 
-/// "Return sets 452.00" while the field holds an expression.
-private struct EditPreview: View {
+/// "Comes to 452.00" while the field holds an expression.
+struct EditPreview: View {
 	let field: AmountFieldModel
 	let format: MoneyFormat
+	/// How long typing must stop before VoiceOver hears what the field comes to.
+	static let pause: Duration = .milliseconds(700)
+	static var wait: (Duration) async -> Void = { try? await Task.sleep(for: $0) }
+
+	private struct Typed: Equatable {
+		let text: String
+		let preview: Int64?
+	}
+
+	static func spoken(_ preview: Int64, format: MoneyFormat) -> String {
+		"Comes to \(format.amount(preview))"
+	}
 
 	var body: some View {
 		Group {
@@ -468,7 +494,7 @@ private struct EditPreview: View {
 					.lineLimit(2)
 			} else if let preview = field.preview {
 				HStack(spacing: Spacing.s1) {
-					Text("Return sets")
+					Text("Comes to")
 						.font(.text(.caption))
 						.foregroundStyle(.textSecondary)
 					Text(format.amount(preview))
@@ -479,5 +505,11 @@ private struct EditPreview: View {
 			}
 		}
 		.frame(maxWidth: .infinity, alignment: .trailing)
+		.task(id: Typed(text: field.text, preview: field.preview)) {
+			guard let preview = field.preview else { return }
+			await Self.wait(Self.pause)
+			guard !Task.isCancelled else { return }
+			SelectionSpeech.say(Self.spoken(preview, format: format))
+		}
 	}
 }

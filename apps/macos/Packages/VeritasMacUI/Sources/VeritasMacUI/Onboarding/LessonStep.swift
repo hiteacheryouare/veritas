@@ -2,224 +2,186 @@ import SwiftUI
 import VeritasDesign
 import VeritasKit
 
-/// The sample paycheck: drag it into envelopes until To Budget is $0. It
-/// only ever reads the lesson's own made-up figures, never a budget.
+/// The budgeting lesson as an onboarding step (design/layouts.md §20). The
+/// board is in the preview pane, or above the words when that's hidden.
 struct LessonStep: View {
 	let flow: OnboardingFlow
 	let advance: () -> Void
-	var showsBoard = true
-	@AppStorage(ToBudgetCelebration.storageKey) private var celebrates = true
-
-	private var lesson: PaycheckLesson { flow.lesson }
+	@Environment(\.onboardingBack) private var leave
 
 	var body: some View {
-		LessonView(lesson: lesson, celebrates: celebrates, isReplay: false, showsBoard: showsBoard, finish: advance)
+		LessonView(lesson: flow.lesson, isReplay: false, finish: advance)
+			.environment(\.onboardingBack, back)
+	}
+
+	/// Back walks the story first, then leaves it for the question before.
+	private var back: OnboardingBack? {
+		flow.lesson.isFirstStep ? leave : OnboardingBack(isEnabled: true) { Task { await flow.lesson.back() } }
 	}
 }
 
-/// The lesson's words and buttons. Beside the two-pane onboarding the board
-/// sits in the preview pane; everywhere else it sits under the words.
+/// One step of the story: what happened, where that leaves things, a choice,
+/// what the choice did, and the idea to keep.
 struct LessonView: View {
-	let lesson: PaycheckLesson
-	let celebrates: Bool
+	let lesson: BudgetLesson
 	let isReplay: Bool
-	var showsBoard = true
 	let finish: () -> Void
+	@Environment(\.showsOnePane) private var showsOnePane
+	@State private var isPointing = false
+
+	private static let money = LessonBoardView.money
+	/// What the choice did, scrolled into view in a short window.
+	private static let outcomeAnchor = "outcome"
 
 	var body: some View {
-		StepScroll {
-			StepHeading(title: lesson.isComplete ? OnboardingWords.Lesson.doneTitle : OnboardingWords.Lesson.title, line: lesson.isComplete ? OnboardingWords.Lesson.doneLine : OnboardingWords.Lesson.line)
-			if lesson.isComplete {
-				SaysLine(OnboardingWords.Lesson.overspendLine)
+		VStack(spacing: 0) {
+			if showsOnePane {
+				LessonBoardView(lesson: lesson, isCompact: true)
+					.padding(.horizontal, Spacing.s7)
+					.padding(.top, Spacing.s4)
 			}
-			if showsBoard {
-				LessonBoard(lesson: lesson, celebrates: celebrates)
+			ScrollViewReader { proxy in
+				words
+					.onChange(of: lesson.choice) { _, choice in
+						guard choice != nil else { return }
+						Motion.perform(.fast) { proxy.scrollTo(Self.outcomeAnchor, anchor: .bottom) }
+					}
+			}
+			.id(lesson.step)
+			.motionTransition(.fade)
+		}
+		.motion(.fast, value: lesson.step)
+		.onChange(of: lesson.step) { isPointing = false }
+		.task { await lesson.begin() }
+		.onChange(of: Moment(step: lesson.step, scene: lesson.scene)) { old, new in
+			guard let spoken = Self.spoken(lesson, isNewStep: old.step != new.step) else { return }
+			AccessibilityNotification.Announcement(spoken).post()
+		}
+	}
+
+	private var words: some View {
+		StepScroll {
+			if lesson.isUnavailable {
+				SaysLine(LessonWords.unavailable)
+			} else if let start = lesson.start {
+				StepHeading(title: LessonWords.headline(lesson.step), line: LessonWords.situation(lesson.step, start: start, money: Self.money))
+				choices
+				outcome
+					.id(Self.outcomeAnchor)
 			}
 		} actions: {
-			if lesson.isComplete, let url = LearnArticle.zeroSumBudgeting {
-				Link(LearnArticle.linkTitle, destination: url)
-					.buttonStyle(.accentLink)
+			if lesson.isLastStep, let article = LearnArticle.zeroSumBudgeting {
+				Link(LessonWords.readMore, destination: article)
+					.buttonStyle(.ghost)
+					.controlSize(.regular)
 					.accessibilityIdentifier("onboarding.lesson.learn")
+			} else if !lesson.isUnavailable {
+				Button(LessonWords.skip, action: finish)
+					.buttonStyle(.ghost)
+					.controlSize(.regular)
+					.accessibilityIdentifier("onboarding.lesson.skip")
 			}
-			Button(buttonTitle, action: finish)
-				.primaryAction()
+			Button(nextTitle, action: goOn)
+				.primaryAction(takesReturn: !isPointing)
+				.disabled(lesson.choice == nil && !lesson.isUnavailable)
 				.accessibilityIdentifier("onboarding.continue")
 		}
 	}
 
-	private var buttonTitle: String {
-		if isReplay { return lesson.isComplete ? OnboardingWords.Chrome.close : OnboardingWords.Lesson.skip }
-		return lesson.isComplete ? OnboardingWords.Lesson.next : OnboardingWords.Lesson.skip
+	private var choices: some View {
+		AnswerGroup(
+			LessonWords.headline(lesson.step), answers: lesson.options, chosen: lesson.choice, columns: 1, asksToConfirm: true, isPointing: $isPointing,
+			choose: { choice in Task { await lesson.pick(choice) } }
+		) { choice, pick in
+			AnswerTile(
+				LessonWords.title(choice), line: LessonWords.line(choice), isSelected: lesson.choice == choice,
+				identifier: "onboarding.lesson.choice.\(choice.rawValue)", height: OnboardingLayout.choiceHeight, action: pick
+			)
+		}
 	}
-}
 
-/// The sample paycheck and its envelopes, with the note that follows each drop.
-struct LessonBoard: View {
-	let lesson: PaycheckLesson
-	let celebrates: Bool
-	@State private var note: String?
-	@State private var targeted: String?
-	private let format = MoneyFormat(locale: Locale(identifier: "en_US"))
-
-	var body: some View {
-		VStack(alignment: .leading, spacing: Spacing.s5) {
-			paycheckCard
-			LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: Spacing.s3)], spacing: Spacing.s3) {
-				ForEach(lesson.envelopes) { envelope in
-					envelopeTile(envelope)
+	@ViewBuilder private var outcome: some View {
+		if let choice = lesson.choice, let scene = lesson.scene {
+			VStack(alignment: .leading, spacing: Spacing.s2) {
+				Text(LessonWords.consequence(choice, scene: scene, money: Self.money))
+					.foregroundStyle(.textPrimary)
+					.accessibilityIdentifier("onboarding.lesson.consequence")
+				Text(LessonWords.idea(lesson.step))
+					.fontWeight(.semibold)
+					.foregroundStyle(.textPrimary)
+					.accessibilityIdentifier("onboarding.lesson.idea")
+				if lesson.isLastStep {
+					LookBack(choices: lesson.choices)
+						.padding(.top, Spacing.s4)
 				}
 			}
-			Text(lesson.isComplete ? "" : note ?? "")
+			.font(.text(.body))
+			.lineSpacing(Spacing.s0)
+			.fixedSize(horizontal: false, vertical: true)
+			.id(choice)
+			.motionTransition(.fade)
+		} else if lesson.step == .payday {
+			Text(LessonWords.dragHint)
 				.font(.text(.body))
 				.foregroundStyle(.textSecondary)
-				.frame(minHeight: 20, alignment: .leading)
-				.accessibilityIdentifier("onboarding.lesson.note")
-			Text(OnboardingWords.Lesson.sample)
-				.font(.text(.caption))
-				.foregroundStyle(.textTertiary)
-		}
-		.overlay { ConfettiBurstView(trigger: celebrates ? lesson.completions : 0, originY: 120) }
-		.onChange(of: lesson.lastPlaced) { _, placed in
-			guard let placed else { return }
-			if lesson.isComplete {
-				note = nil
-				AccessibilityNotification.Announcement("\(OnboardingWords.Lesson.doneTitle). \(ToBudgetWords.allAssigned)").post()
-			} else {
-				note = OnboardingWords.Lesson.note(placedInto: placed) ?? (lesson.envelopesLeft == 1 ? OnboardingWords.Lesson.oneLeft : nil)
-				AccessibilityNotification.Announcement("\(note ?? "") \(ToBudgetWords.label(.positive)) \(format.currency(lesson.toBudget))").post()
-			}
+				.fixedSize(horizontal: false, vertical: true)
 		}
 	}
 
-	private var paycheckCard: some View {
-		let done = lesson.isComplete
-		return ZStack {
-			RoundedRectangle(cornerRadius: Radius.panel).fill(done ? Color.toBudgetDone : Color.accentFill)
-			HStack(spacing: Spacing.s4) {
-				VStack(alignment: .leading, spacing: Spacing.s1) {
-					Text(ToBudgetWords.label(.positive))
-						.font(.text(.heading, weight: .semibold))
-					if done {
-						HStack(spacing: Spacing.s3) {
-							CheckPop(size: 40, symbol: 22, fill: Color.textOnToBudgetDone, mark: .toBudgetDone)
-							Text(ToBudgetWords.allAssigned)
-								.font(.text(.display, weight: .bold))
-								.motionTransition(.fade)
-						}
-					} else {
-						Text(format.currency(lesson.toBudget))
-							.font(.figures(.display, weight: .bold))
-							.valueChange(lesson.toBudget)
-							.motionTransition(.fade)
+	private var nextTitle: String {
+		guard lesson.isLastStep || lesson.isUnavailable else { return LessonWords.next }
+		return isReplay ? OnboardingWords.Chrome.close : OnboardingWords.Chrome.continue
+	}
+
+	private func goOn() {
+		if lesson.isLastStep || lesson.isUnavailable { return finish() }
+		Task { await lesson.next() }
+	}
+
+	private struct Moment: Equatable {
+		let step: BudgetLesson.Step
+		let scene: LessonScene?
+	}
+
+	/// What VoiceOver says when the story moves: the new step's words, then what the choice did if one is made.
+	static func spoken(_ lesson: BudgetLesson, isNewStep: Bool) -> String? {
+		guard let start = lesson.start else { return nil }
+		let arrival = isNewStep ? [LessonWords.headline(lesson.step), LessonWords.situation(lesson.step, start: start, money: money)] : []
+		let words = arrival + outcome(of: lesson)
+		return words.isEmpty ? nil : words.map { $0.hasSuffix(".") ? $0 : "\($0)." }.joined(separator: " ")
+	}
+
+	private static func outcome(of lesson: BudgetLesson) -> [String] {
+		guard let scene = lesson.scene, let choice = lesson.choice else { return [] }
+		let figures = LessonEnvelope.allCases.filter(lesson.changed.contains).map { envelope in
+			"\(LessonWords.name(envelope)) \(money.currency(scene.end.available(envelope)))"
+		}
+		return [LessonWords.consequence(choice, scene: scene, money: money)] + figures
+	}
+}
+
+/// What the person chose along the way.
+private struct LookBack: View {
+	let choices: [BudgetLesson.Step: BudgetLesson.Choice]
+
+	var body: some View {
+		VStack(alignment: .leading, spacing: Spacing.s2) {
+			Text(LessonWords.lookBackTitle)
+				.font(.text(.caption, weight: .semibold))
+				.foregroundStyle(.textSecondary)
+			ForEach(BudgetLesson.Step.allCases.dropLast(), id: \.self) { step in
+				if let choice = choices[step] {
+					HStack(alignment: .firstTextBaseline, spacing: Spacing.s3) {
+						Text(BudgetLesson.date(of: step), format: .dateTime.month(.abbreviated).day())
+							.foregroundStyle(.textSecondary)
+							.frame(width: Spacing.s7, alignment: .leading)
+						Text(LessonWords.title(choice))
+							.foregroundStyle(.textPrimary)
 					}
 				}
-				Spacer(minLength: Spacing.s4)
-				if !done {
-					coin
-				}
 			}
-			.foregroundStyle(done ? Color.textOnToBudgetDone : Color.textOnAccent)
-			.padding(Spacing.s5)
 		}
-		.fixedSize(horizontal: false, vertical: true)
-		.motion(.sheet, value: done)
-		.accessibilityElement(children: .contain)
-		.accessibilityLabel("\(ToBudgetWords.label(.positive)) \(format.currency(lesson.toBudget))")
-		.accessibilityIdentifier("onboarding.lesson.toBudget")
-	}
-
-	private var coin: some View {
-		PaycheckCoin(amount: format.wholeCurrency(lesson.toBudget))
-			.shadow(color: .shadow, radius: 8, y: 3)
-			.draggable(LessonDrag.paycheck) {
-				PaycheckCoin(amount: format.wholeCurrency(lesson.toBudget))
-			}
-			.accessibilityLabel("Paycheck, \(format.currency(lesson.toBudget))")
-			.accessibilityHint("Drag onto an envelope, or click an envelope")
-			.accessibilityIdentifier("onboarding.lesson.paycheck")
-	}
-
-	private func envelopeTile(_ envelope: PaycheckLesson.Envelope) -> some View {
-		let accepting = lesson.isAccepting(envelope.id)
-		return Button {
-			place(envelope)
-		} label: {
-			VStack(alignment: .leading, spacing: Spacing.s2) {
-				Text(envelope.name)
-					.font(.text(.heading, weight: .semibold))
-				DrainFill(isFull: envelope.isFull)
-				Text(amountLine(envelope))
-					.font(.figures(.body, weight: envelope.isFull ? .semibold : .medium))
-					.foregroundStyle(envelope.isFull ? Color.moneyAvailable : Color.textSecondary)
-			}
-			.frame(maxWidth: .infinity, alignment: .leading)
-			.padding(Spacing.s3)
-			.background(.surfaceGrouped, in: .rect(cornerRadius: Radius.section))
-			.overlay {
-				RoundedRectangle(cornerRadius: Radius.section)
-					.strokeBorder(targeted == envelope.id && accepting ? Color.accent : Color.edgeGrouped, lineWidth: targeted == envelope.id && accepting ? 2 : 1)
-			}
-			.contentShape(.rect(cornerRadius: Radius.section))
-			.motion(.fast, value: targeted)
-		}
-		.buttonStyle(.plain)
-		.dropDestination(for: String.self) { items, _ in
-			guard items.contains(LessonDrag.paycheck) else { return false }
-			return place(envelope)
-		} isTargeted: { isOver in
-			targeted = isOver ? envelope.id : (targeted == envelope.id ? nil : targeted)
-		}
-		.accessibilityLabel("\(envelope.name), \(amountLine(envelope))")
-		.accessibilityIdentifier("onboarding.lesson.envelope.\(envelope.id)")
-	}
-
-	@discardableResult
-	private func place(_ envelope: PaycheckLesson.Envelope) -> Bool {
-		if lesson.place(into: envelope.id) { return true }
-		if envelope.need == nil, lesson.holdsOpenEnvelope { note = OnboardingWords.Lesson.openEnvelopeNote }
-		return false
-	}
-
-	private func amountLine(_ envelope: PaycheckLesson.Envelope) -> String {
-		if envelope.isFull { return format.wholeCurrency(envelope.filled) }
-		return envelope.need.map { OnboardingWords.Lesson.need(format.wholeCurrency($0)) } ?? OnboardingWords.Lesson.leftover
-	}
-}
-
-private enum LessonDrag {
-	static let paycheck = "veritas.lesson.paycheck"
-}
-
-private struct DrainFill: View {
-	let isFull: Bool
-
-	var body: some View {
-		Capsule()
-			.fill(Color.surfaceControl)
-			.frame(height: Size.bar)
-			.overlay(alignment: .leading) {
-				GeometryReader { proxy in
-					Capsule()
-						.fill(Color.moneyAvailableFill)
-						.frame(width: isFull ? proxy.size.width : 0)
-						.motion(.fast, value: isFull)
-				}
-			}
-			.accessibilityHidden(true)
-	}
-}
-
-/// The To Budget card's pairing turned over: its on-fill as the coin and its
-/// fill as the figures, so the coin reads at the card's own contrast in every accent.
-struct PaycheckCoin: View {
-	let amount: String
-
-	var body: some View {
-		Text(amount)
-			.font(.figures(.heading, weight: .bold))
-			.padding(.horizontal, Spacing.s4)
-			.frame(height: Size.control + Spacing.s2)
-			.foregroundStyle(Color.accentFill)
-			.background(Color.textOnAccent, in: .capsule)
+		.accessibilityElement(children: .combine)
+		.accessibilityIdentifier("onboarding.lesson.lookBack")
 	}
 }

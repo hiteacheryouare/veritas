@@ -24,7 +24,7 @@ enum StubImports {
 			statements: [ImportStatement(index: 0, label: "Checking", rows: 5)],
 			statement: 0,
 			rows: [
-				row(0, "Blue Bottle", -450, .new, allowed: [.skip, .add]),
+				row(0, "Lantern Coffee", -450, .new, allowed: [.skip, .add]),
 				row(1, "ACME Payroll", 250_000, .new, allowed: [.skip, .add]),
 				row(2, "Fernwood Market", -4_599, .matched(existing: yours, others: 0), allowed: [.skip, .add, .attach]),
 				row(3, "Opening Balance", 500_000, .heldBack(reason: .openingBalance), allowed: [.skip, .add]),
@@ -61,7 +61,7 @@ enum StubImports {
 			startingBalanceDate: nil,
 			statementValue: ImportStatementValue(
 				date: "2026-10-31", value: 3_550_000, replacesLine: nil, unchanged: false,
-				movedLine: "Money moved in the file 300.00, recorded 0.00.", summedRows: nil
+				movedLine: "Money in minus money out is 300.00 on the statement, and 0.00 for the transfers already recorded in this account on those dates.", summedRows: nil
 			)
 		)
 	}

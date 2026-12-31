@@ -61,8 +61,7 @@ private struct AccountLineView: View {
 					Divider()
 					Text(CsvWords.createAccount).tag(CsvImportModel.AccountPick.create)
 				}
-				.labelsHidden()
-				.frame(width: 260)
+				.formPicker()
 				.accessibilityIdentifier("csv.account.\(index)")
 				Spacer()
 			}
@@ -70,8 +69,7 @@ private struct AccountLineView: View {
 		}
 		.padding(Spacing.s4)
 		.cardSurface()
-		.accessibilityElement(children: .contain)
-		.accessibilityIdentifier("csv.account.line.\(index)")
+		.containerIdentifier("csv.account.line.\(index)")
 	}
 
 	private var create: some View {

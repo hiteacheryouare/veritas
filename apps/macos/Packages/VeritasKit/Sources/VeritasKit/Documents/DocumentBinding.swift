@@ -1,6 +1,7 @@
 import Darwin
 import SystemConfiguration
 import Foundation
+import VeritasCore
 
 /// Why Veritas stopped saving to a document. Kept in the binding, so the
 /// window says so again after a relaunch and nothing is ever written over it.
@@ -30,7 +31,10 @@ public struct DocumentBinding: Codable, Hashable, Sendable, Identifiable {
 	/// A security-scoped, app-scope bookmark to the document.
 	public var bookmark: Data
 	/// Where the document was when the bookmark was last made.
-	public var documentPath: String
+	public private(set) var documentPath: String
+	/// Where this Mac's settings for the budget are still kept, once its file
+	/// moved and until a window has taken them along. `nil` at `documentPath`.
+	public private(set) var settingsPath: String?
 	/// The generation the working copy last saved or loaded. `nil` until a
 	/// new budget's first save.
 	public var lastGeneration: String?
@@ -54,6 +58,16 @@ public struct DocumentBinding: Codable, Hashable, Sendable, Identifiable {
 	public var backups: [BackupMark]?
 	/// When this Mac last saved the file, for Settings › Backups › Budgets on this Mac.
 	public var lastSavedAt: Date?
+	public var writtenAgain: WrittenAgain?
+
+	/// The file was gone and its bookmark led nowhere, so a save wrote it
+	/// again where it was. It may have been moved to another drive.
+	public struct WrittenAgain: Codable, Hashable, Sendable {
+		/// The save the file that went still holds, wherever it is.
+		public let generation: String
+		/// A window has said so.
+		public var told = false
+	}
 
 	public init(
 		id: String,
@@ -82,6 +96,18 @@ public struct DocumentBinding: Codable, Hashable, Sendable, Identifiable {
 	}
 
 	public var documentURL: URL { URL(filePath: documentPath) }
+	public var settingsURL: URL { URL(filePath: settingsPath ?? documentPath) }
+
+	public mutating func moved(to url: URL) {
+		let path = url.path(percentEncoded: false)
+		if path != documentPath { settingsPath = settingsPath ?? documentPath }
+		documentPath = path
+	}
+
+	public mutating func settingsFollowed(to url: URL) {
+		let path = url.path(percentEncoded: false)
+		settingsPath = path == documentPath ? nil : path
+	}
 
 	/// The working copy may hold commits the file lacks: it wasn't closed with
 	/// every commit saved, or saving to the file was stopped.
@@ -90,9 +116,16 @@ public struct DocumentBinding: Codable, Hashable, Sendable, Identifiable {
 	/// The file name without `.veritas`, which is the budget's name.
 	public var name: String { DocumentNames.name(of: documentURL) }
 
-	/// Whether the file whose lineage this is has carried `generation`.
+	/// Whether the file whose lineage this is has carried `generation`. A lineage only reaches so far back,
+	/// so the file that was gone is remembered by itself.
 	public func hasSeen(_ generation: String) -> Bool {
-		lineage.contains(generation) || backups?.contains { $0.generation == generation } == true
+		lineage.contains(generation) || writtenAgain?.generation == generation || backups?.contains { $0.generation == generation } == true
+	}
+
+	/// A file of this budget, one set aside from it, or one sharing its history.
+	public func isVersion(_ other: DocumentHeader) -> Bool {
+		other.budgetId == budgetID || hasSeen(other.generation) || wasSetAside(other.generation)
+			|| other.lineage.contains { lineage.contains($0) || wasSetAside($0) }
 	}
 
 	public func wasSetAside(_ generation: String) -> Bool {
@@ -166,6 +199,12 @@ public struct BindingStore: Sendable {
 		root.appending(path: id, directoryHint: .isDirectory)
 	}
 
+	/// Where this Mac's settings for a budget wait once it's removed from this
+	/// Mac: under the budget and not its file's path, which another may take.
+	func settingsAfterRemoval(of budgetID: String) -> URL {
+		root.appending(path: "removed-\(budgetID)")
+	}
+
 	/// A new binding id. Its folder doesn't exist yet: the core builds the
 	/// working copy aside and renames it into place.
 	public func newID() -> String {
@@ -176,7 +215,7 @@ public struct BindingStore: Sendable {
 		do {
 			try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
 		} catch {
-			throw DocumentError.io("Can't create \(root.path(percentEncoded: false)). Check that the disk has space.")
+			throw DocumentError.io(DocumentWords.copyNotMade)
 		}
 	}
 
@@ -205,13 +244,13 @@ public struct BindingStore: Sendable {
 		do {
 			let data = try JSONEncoder().encode(binding)
 			guard FileManager.default.createFile(atPath: partial.path(percentEncoded: false), contents: data) else {
-				throw DocumentError.io("Can't write in \(folder.path(percentEncoded: false)).")
+				throw DocumentError.io(DocumentWords.copyNotUpdated)
 			}
 			let handle = try FileHandle(forWritingTo: partial)
 			_ = fcntl(handle.fileDescriptor, F_FULLFSYNC)
 			try handle.close()
 			guard rename(partial.path(percentEncoded: false), target.path(percentEncoded: false)) == 0 else {
-				throw DocumentError.io("Can't update \(target.path(percentEncoded: false)).")
+				throw DocumentError.io(DocumentWords.copyNotUpdated)
 			}
 			let directory = open(folder.path(percentEncoded: false), O_RDONLY)
 			if directory >= 0 {
@@ -220,13 +259,40 @@ public struct BindingStore: Sendable {
 			}
 		} catch {
 			try? FileManager.default.removeItem(at: partial)
-			throw error as? DocumentError ?? DocumentError.io("Can't update \(target.path(percentEncoded: false)). Check that the disk has space.")
+			throw error as? DocumentError ?? DocumentError.io(DocumentWords.copyNotUpdated)
 		}
 	}
 
 	/// The working copy, its lock, its snapshots and the binding go together.
 	public func remove(id: String) {
 		try? FileManager.default.removeItem(at: folder(for: id))
+	}
+
+	/// A budget no one has saved yet: a working copy with no file. The mark
+	/// goes once its first save lands.
+	func markDraft(id: String) {
+		FileManager.default.createFile(atPath: draftMark(id: id), contents: nil)
+	}
+
+	func unmarkDraft(id: String) {
+		try? FileManager.default.removeItem(atPath: draftMark(id: id))
+	}
+
+	private func draftMark(id: String) -> String {
+		folder(for: id).appending(path: "draft").path(percentEncoded: false)
+	}
+
+	/// The first save failed, so the working copy belongs to no file again.
+	func unbind(id: String) {
+		try? FileManager.default.removeItem(at: folder(for: id).appending(path: Self.fileName))
+	}
+
+	/// Takes away the drafts a quit left behind. One that was saved just before keeps its working copy.
+	func removeDrafts() {
+		let names = (try? FileManager.default.contentsOfDirectory(atPath: root.path(percentEncoded: false))) ?? []
+		for id in names where FileManager.default.fileExists(atPath: draftMark(id: id)) && !isOpen(id: id) {
+			if binding(id: id)?.lastGeneration == nil { remove(id: id) } else { unmarkDraft(id: id) }
+		}
 	}
 
 	/// Whether a window of this app has the working copy open, for writing or
@@ -236,13 +302,47 @@ public struct BindingStore: Sendable {
 		OpenWorkingCopies.isOpen(folder(for: id)) || holdsWriterLock(id: id)
 	}
 
-	/// A window opened the working copy.
-	func enter(id: String) {
-		OpenWorkingCopies.enter(folder(for: id))
+	/// `window` opened the working copy. `settingsMoved` runs when another
+	/// budget takes the path its settings were kept under.
+	func enter(id: String, window: ObjectIdentifier, settingsMoved: @escaping @Sendable () -> Void) {
+		OpenWorkingCopies.enter(folder(for: id), window: window, settingsMoved: settingsMoved)
 	}
 
-	func leave(id: String) {
-		OpenWorkingCopies.leave(folder(for: id))
+	func leave(id: String, window: ObjectIdentifier) {
+		OpenWorkingCopies.leave(folder(for: id), window: window)
+	}
+
+	/// Takes this Mac's settings for each budget to its new path. Whatever is
+	/// kept there for another budget first waits in that budget's own folder
+	/// here, until its file turns up. One settings move at a time, each
+	/// written to its binding before the next, so doing it all again after a
+	/// crash or on a full disk never mixes two budgets' settings. False when
+	/// it stopped before every path was free.
+	/// Every window it concerns is told, but `window`, which asked. Callers
+	/// keep any two of these from overlapping.
+	@discardableResult
+	func moveSettings(_ moves: [(id: String, to: URL)], among bindings: [DocumentBinding], by window: ObjectIdentifier? = nil, _ apply: ([BudgetMove]) -> Void) -> Bool {
+		let taken = Dictionary(moves.map { (RecentBudgets.key($0.to), $0.id) }) { first, _ in first }
+		for binding in bindings {
+			guard let taker = taken[RecentBudgets.key(binding.settingsURL)], taker != binding.id else { continue }
+			guard moveSettings(of: binding.id, to: folder(for: binding.id), by: window, apply) else { return false }
+		}
+		for (id, document) in moves { moveSettings(of: id, to: document, by: window, apply) }
+		return true
+	}
+
+	@discardableResult
+	private func moveSettings(of id: String, to url: URL, by window: ObjectIdentifier?, _ apply: ([BudgetMove]) -> Void) -> Bool {
+		let isSaved = exclusively(id: id) {
+			guard var binding = binding(id: id) else { return false }
+			apply([BudgetMove(from: binding.settingsURL, to: url)])
+			binding.settingsFollowed(to: url)
+			return (try? save(binding)) != nil
+		}
+		// A binding that couldn't be written still says the old path: its window
+		// would look, move the same settings again and be told again.
+		if isSaved { OpenWorkingCopies.settingsMoved(folder(for: id), besides: window) }
+		return isSaved
 	}
 
 	/// Remembers a backup in the binding for a working copy no window of
@@ -346,7 +446,11 @@ public enum DocumentError: Error, Equatable, Sendable {
 	case refused(String)
 	/// The file is a Finder copy or restored backup of a budget this Mac
 	/// already has. Opening it again with `asCopy` makes it a separate budget.
-	case copyOf(name: String)
+	/// `settings` is where the original's settings on this Mac are kept.
+	case copyOf(name: String, settings: URL)
+	/// The same, for the file that was gone when a save wrote it again in
+	/// `folder`: it lacks what was saved since.
+	case earlierFileOf(name: String, folder: String, settings: URL)
 	/// Another Mac's lease says it has the file open. Opening again with
 	/// `.readOnly` or `.anyway` goes ahead.
 	case leasedElsewhere(device: String, since: Date)
@@ -361,7 +465,8 @@ public enum DocumentError: Error, Equatable, Sendable {
 	public var message: String {
 		switch self {
 		case .io(let message), .refused(let message): message
-		case .copyOf(let name): DocumentWords.copyPrompt(name)
+		case .copyOf(let name, _): DocumentWords.copyPrompt(name)
+		case .earlierFileOf(let name, let folder, _): DocumentWords.earlierFilePrompt(name, folder: folder)
 		case .leasedElsewhere(let device, let since): DocumentWords.leasePrompt(device: device, since: since)
 		case .folderMismatch(let name): DocumentWords.folderMismatch(name)
 		case .folderNeeded(let name): DocumentWords.renameFolderMessage(name)
@@ -385,22 +490,25 @@ private struct WeakSaver: @unchecked Sendable {
 /// The windows of this process that have a working copy open. A read-only
 /// window holds no lock, so the writer lock alone can't say a copy is in use.
 enum OpenWorkingCopies {
-	private static let lock = NSLock()
-	nonisolated(unsafe) private static var counts: [String: Int] = [:]
+	private static let windows = Locked<[String: [ObjectIdentifier: @Sendable () -> Void]]>([:])
 
-	static func enter(_ folder: URL) {
-		lock.withLock { counts[folder.standardizedFileURL.path, default: 0] += 1 }
+	static func enter(_ folder: URL, window: ObjectIdentifier, settingsMoved: @escaping @Sendable () -> Void) {
+		windows.update { $0[folder.standardizedFileURL.path, default: [:]][window] = settingsMoved }
 	}
 
-	static func leave(_ folder: URL) {
-		lock.withLock {
+	static func leave(_ folder: URL, window: ObjectIdentifier) {
+		windows.update { windows in
 			let key = folder.standardizedFileURL.path
-			guard let count = counts[key] else { return }
-			counts[key] = count > 1 ? count - 1 : nil
+			windows[key]?[window] = nil
+			if windows[key]?.isEmpty == true { windows[key] = nil }
 		}
 	}
 
 	static func isOpen(_ folder: URL) -> Bool {
-		lock.withLock { counts[folder.standardizedFileURL.path] != nil }
+		windows.value[folder.standardizedFileURL.path] != nil
+	}
+
+	static func settingsMoved(_ folder: URL, besides window: ObjectIdentifier?) {
+		windows.value[folder.standardizedFileURL.path]?.filter { $0.key != window }.values.forEach { $0() }
 	}
 }

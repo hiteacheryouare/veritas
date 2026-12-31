@@ -105,12 +105,16 @@ fn new_budget(scratch: &Scratch) -> (Arc<Session>, String) {
 				kind: veritas_ffi::NewAccountKind::Checking,
 				starting_balance: STARTING_BALANCE,
 				loan: None,
+				savings_rate: None,
 			}],
 		},
+		"2026-11-18".to_owned(),
 		CancelToken::new(),
 	))
 	.unwrap();
-	let main = session.overview().unwrap().groups[0].accounts[0].id.clone();
+	let main = session.overview("2026-11-18".to_owned()).unwrap().groups[0].accounts[0]
+		.id
+		.clone();
 	(session, main)
 }
 
@@ -437,12 +441,25 @@ fn bl5_to_budget_moves_only_when_the_paycheck_is_marked_paid() {
 			"no future month counts a paycheck that hasn't come"
 		);
 	}
+	assert_eq!(
+		to_budget(&session, today),
+		STARTING_BALANCE,
+		"back on today"
+	);
 
 	session
 		.perform(Command::PayBill {
-			bill_id: bill.id.clone(),
-			amount: bill.scheduled_amount.unwrap(),
-			date: text(today),
+			payment: veritas_ffi::BillPayment {
+				bill_id: bill.id.clone(),
+				occurrence: bill.next_date.clone().unwrap(),
+				amount: bill.scheduled_amount.unwrap(),
+				date: text(today),
+				showed: None,
+				rest: veritas_ffi::BillRest::ThatsAll,
+				lines: None,
+				sides: Vec::new(),
+				budget_principal: false,
+			},
 		})
 		.unwrap();
 	assert_eq!(to_budget(&session, today), STARTING_BALANCE + 60_050);
@@ -536,6 +553,7 @@ fn bl5_an_actual_file_still_carrying_the_typical_deposit_imports_and_reopens() {
 	let plain = block_on(Session::import_actual_zip(
 		fixture.display().to_string(),
 		scratch.join("plain").display().to_string(),
+		"2026-11-18".to_owned(),
 		CancelToken::new(),
 	))
 	.unwrap();
@@ -545,12 +563,18 @@ fn bl5_an_actual_file_still_carrying_the_typical_deposit_imports_and_reopens() {
 	let session = block_on(Session::import_actual_zip(
 		zip.display().to_string(),
 		scratch.budget(),
+		"2026-11-18".to_owned(),
 		CancelToken::new(),
 	))
 	.unwrap();
 	assert_eq!(session.bills(today.clone()).unwrap(), expected);
 	session.close().unwrap();
-	let reopened = block_on(Session::open(scratch.budget(), CancelToken::new())).unwrap();
+	let reopened = block_on(Session::open(
+		scratch.budget(),
+		"2026-11-18".to_owned(),
+		CancelToken::new(),
+	))
+	.unwrap();
 	assert_eq!(reopened.bills(today).unwrap(), expected);
 	reopened.close().unwrap();
 }
@@ -575,7 +599,12 @@ fn bl5_the_exported_file_holds_the_last_day_recurrence_actual_dates_the_bill_by(
 		))
 		.unwrap();
 	let zip = scratch.join("paycheck.zip");
-	block_on(session.export_actual_zip(zip.display().to_string(), CancelToken::new())).unwrap();
+	block_on(session.export_actual_zip(
+		zip.display().to_string(),
+		veritas_ffi::ActualExportOptions::default(),
+		CancelToken::new(),
+	))
+	.unwrap();
 
 	let file = actual_file::open(&zip);
 	let (rule, posts, next): (String, i64, i64) = file

@@ -98,9 +98,11 @@ fn budget(scratch: &Scratch, accounts: &[(&str, NewAccountKind)]) -> Arc<Session
 					kind: *kind,
 					starting_balance: 0,
 					loan: None,
+					savings_rate: None,
 				})
 				.collect(),
 		},
+		TODAY.to_owned(),
 		CancelToken::new(),
 	))
 	.unwrap()
@@ -234,6 +236,7 @@ fn a_copilot_export_is_mapped_reviewed_imported_linked_and_undone() {
 			+ summary.imported_before
 			+ summary.repeated_ids
 			+ summary.matched_left_out
+			+ summary.imported_left_out
 			+ summary.linked
 			+ summary.not_selected
 			+ summary.not_imported

@@ -24,7 +24,10 @@ struct ReportPeriodTests {
 		#expect(headings.first == "Nov 2025")
 		#expect(headings.last == "Nov 2026")
 		#expect(Set(headings).count == 13)
-		#expect(ReportPeriod.intervals(["2026-06", "2026-07"]) == ["Jun", "Jul"], "a year of months or less keeps the short headings")
+		#expect(ReportPeriod.intervals(["2026-06", "2026-07"]) == ["Jun", "Jul"], "months of one year keep the short headings")
+		#expect(ReportPeriod.intervals(["2025-12", "2026-01"]) == ["Dec 2025", "Jan 2026"], "a range across a year names both")
+		#expect(ReportPeriod.intervals(["2025", "2026"]) == ["2025", "2026"])
+		#expect(ReportPeriod(first: Month(year: 2025, month: 12), last: Month(year: 2026, month: 1)).heading(Month(year: 2026, month: 1)) == "Jan 2026")
 	}
 
 	@Test func quartersAreNamedByTheirFirstMonth() {
@@ -73,7 +76,11 @@ struct ReportWordsTests {
 		#expect(ReportWords.showTransactions(1_204) == "Show 1,204 transactions")
 		let shortfall = SankeyNode(key: SankeyNodeKey(kind: .shortfall, id: nil), name: "", value: 100, labels: none, count: 0, column: 0)
 		#expect(ReportWords.drillAction(for: shortfall) == nil)
-		#expect(ReportWords.node(shortfall) == "Shortfall")
+		#expect(ReportWords.node(shortfall) == "Shortfall" && ReportWords.hint(for: shortfall) == "Money drawn from earlier balances")
+		var total = SankeyNode(key: SankeyNodeKey(kind: .income, id: nil), name: "", value: 520_000, labels: none, count: 2, column: 1)
+		#expect(ReportWords.node(total) == "Total" && ReportWords.hint(for: total) == "Show 2 transactions")
+		total.count = 0
+		#expect(ReportWords.drillAction(for: total) == nil && ReportWords.hint(for: total).isEmpty, "with a shortfall it opens nothing, and it isn't the shortfall")
 		let unallocated = SankeyNode(key: SankeyNodeKey(kind: .unallocated, id: nil), name: "", value: 100, labels: none, count: 9, column: 2)
 		#expect(ReportWords.drillAction(for: unallocated) == "Show income and outflow totals")
 		let uncategorized = SankeyNode(key: SankeyNodeKey(kind: .categoryGroup, id: nil), name: "", value: 100, labels: none, count: 2, column: 2)
@@ -95,7 +102,7 @@ enum ReportSamples {
 	static func column(_ month: Month?, first: String, last: String, income: Int64, expenses: Int64, unreviewed: Int64 = 0, categories: [ReportCategory] = []) -> NetProfitColumn {
 		NetProfitColumn(
 			first: first, last: last, month: month,
-			income: section(income), expenses: section(expenses, categories),
+			income: section(income), expenses: section(expenses, categories), addedInterest: line(0),
 			netProfit: ReportLine(total: income - expenses, count: 6),
 			debtPaydown: section(0), savings: section(0),
 			netCashFlow: ReportLine(total: income - expenses, count: 6),
@@ -108,7 +115,7 @@ enum ReportSamples {
 	static func flow(_ month: Month?, opening: Int64, closing: Int64, unreviewed: Int64 = 0) -> CashFlowColumn {
 		CashFlowColumn(
 			first: month?.firstDay ?? "2026-10-01", last: month?.lastDay ?? "2026-11-30", month: month,
-			opening: opening, netProfit: line(closing - opening), debtPaydown: line(0), savings: line(0),
+			opening: opening, netProfit: line(closing - opening), addedInterest: line(0), debtPaydown: line(0), savings: line(0),
 			netCashFlow: line(closing - opening - unreviewed), unreviewedTransfers: line(unreviewed),
 			changeFromOperations: closing - opening, inTransit: line(0), startingBalances: line(0),
 			reconciliationAdjustments: line(0), closing: closing
@@ -150,7 +157,7 @@ final class ReportFakeSession: BudgetSession, @unchecked Sendable {
 	func undo() async throws {}
 	func redo() async throws {}
 	func maintain() async throws {}
-	func exportActualZip(to destination: URL) async throws -> [AuditFinding] { [] }
+	func exportActualZip(to destination: URL, options: ActualExportOptions) async throws -> [AuditFinding] { [] }
 	func observeChanges(_ changed: @escaping @Sendable () -> Void) async throws {}
 	func close() async {}
 	func perform(_ command: Command) async throws {
@@ -172,7 +179,7 @@ final class ReportFakeSession: BudgetSession, @unchecked Sendable {
 	@Guarded var dashboardReadsToHold = 0
 	@Guarded private var heldDashboards: [CheckedContinuation<Void, Never>] = []
 	var heldDashboardReads: Int { heldDashboards.count }
-	func dashboards(today: String) async throws -> [DashboardPage] {
+	func dashboards(today: String, fiscalYearStart: Int) async throws -> [DashboardPage] {
 		let read = dashboard
 		if dashboardReadsToHold > 0 {
 			dashboardReadsToHold -= 1
@@ -225,7 +232,6 @@ final class ReportFakeLibrary: BudgetLibrary, @unchecked Sendable {
 
 	func newBudgetDirectory() -> URL { URL(filePath: "/tmp/budgets/new") }
 	func open(document: URL) async throws -> any BudgetSession { session }
-	func importActualZip(_ zip: URL, saveAs document: URL) async throws -> any BudgetSession { session }
 	func createBudget(_ budget: NewBudget, saveAs document: URL) async throws -> any BudgetSession { session }
 	func currencies() async throws -> [CurrencyOption] { FakeAmounts.currencies }
 	func evaluateAmount(_ text: String, style: NumberStyle) async throws -> Int64 { try FakeAmounts.evaluate(text) }
@@ -246,7 +252,7 @@ struct NetProfitModelTests {
 	@Test func theTableReadsTopToBottomAsST1() async {
 		let model = await open()
 		#expect(session.asked == [ReportPeriod(first: Month(year: 2026, month: 6), last: Month(year: 2026, month: 11))])
-		#expect(model.rows.map(\.title) == ["Income", "Expenses", "Net Profit", "Debt paydown", "Savings", "Net cash flow", "Unreviewed transfers"])
+		#expect(model.rows.map(\.title) == ["Income", "Expenses", "Net profit", "Debt paydown", "Savings", "Net cash flow", "Unreviewed transfers"])
 		#expect(model.columns.map(model.heading) == ["Oct", "Nov", "6 months"])
 		let expenses = model.rows[1]
 		#expect(expenses.cells.map(\.amount) == [5_600_00, -120_00, 5_480_00])
@@ -445,7 +451,7 @@ struct StandardReportTests {
 			ReportSamples.flow(Month(year: 2026, month: 11), opening: 300, closing: 250)
 		]
 		let quiet = await open(.cashFlow)
-		#expect(quiet.cashFlowRows.map(\.title) == ["Budget accounts balance", "Net Profit", "Debt paydown", "Savings contributions", "Net cash flow", "Budget accounts balance"])
+		#expect(quiet.cashFlowRows.map(\.title) == ["Budget accounts balance", "Net profit", "Debt paydown", "Savings contributions", "Net cash flow", "Budget accounts balance"])
 		#expect(quiet.cashFlowRows.last?.values == [300, 250, 250])
 		#expect(quiet.cashFlowHeadings == ["Oct", "Nov", "6 months"])
 
@@ -530,16 +536,16 @@ struct DashboardEditingTests {
 		return model
 	}
 
-	@Test func aNewWidgetGoesUnderEverythingAtActualsDefaultSize() async {
+	@Test func aNewCardFillsTheFirstGapThatHoldsItAtActualsDefaultSize() async {
 		let model = await open()
 		#expect(model.canEdit)
 		await model.add(.summary)
 		await model.add(.sankey)
 		await model.add(.markdown)
 		#expect(session.edits == [
-			"add summary-card on main at 0,5 4x2 ",
-			"add sankey-card on main at 0,5 4x3 ",
-			"add markdown-card on main at 0,5 4x2 ## Notes"
+			"add summary-card on main at 8,0 4x2 ",
+			"add sankey-card on main at 8,0 4x3 ",
+			"add markdown-card on main at 8,0 4x2 ## Notes"
 		])
 	}
 
@@ -610,7 +616,7 @@ struct OwnersEquityLinesTests {
 		return OwnersEquity(
 			first: "2026-01-01", last: "2026-01-31", opening: 100_000,
 			netIncome: ReportLine(total: 5_000, count: 1), capitalizedTransfers: none, startingBalances: none,
-			reconciliationAdjustments: none, revaluations: none, unpairedTransfers: none, inTransit: none,
+			reconciliationAdjustments: none, revaluations: none, offBudgetInterest: none, loanEntries: none, unpairedTransfers: none, inTransit: none,
 			closing: 106_000, unexplained: unexplained
 		)
 	}
@@ -626,10 +632,10 @@ struct OwnersEquityLinesTests {
 		func document(_ unexplained: Int64?) -> StatementDocument {
 			StatementDocument(kind: .ownersEquity, entity: "Home", basis: "January 2026", lines: [], unexplained: unexplained)
 		}
-		#expect(document(1_000).notice(format: format) == "The lines above are $10.00 short of closing equity. Budget › Check Budget for Problems can find the rows behind the gap.")
-		#expect(document(-1_000).notice(format: format) == "The lines above are $10.00 over closing equity. Budget › Check Budget for Problems can find the rows behind the gap.")
+		#expect(document(1_000).notice(format: format) == "The lines above are $10.00 short of closing equity. Budget › Check Budget for Problems… may turn up the cause.")
+		#expect(document(-1_000).notice(format: format) == "The lines above are $10.00 over closing equity. Budget › Check Budget for Problems… may turn up the cause.")
 		#expect(document(nil).notice(format: format) == nil)
-		#expect(document(-50_050).notice(format: .yen) == "The lines above are ¥501 over closing equity. Budget › Check Budget for Problems can find the rows behind the gap.")
+		#expect(document(-50_050).notice(format: .yen) == "The lines above are ¥501 over closing equity. Budget › Check Budget for Problems… may turn up the cause.")
 	}
 
 	/// CLS-12.24: with decimals hidden the gap rounds up, on a 2-place currency as on a 0-place one.
@@ -638,11 +644,11 @@ struct OwnersEquityLinesTests {
 			StatementDocument(kind: .ownersEquity, entity: "Home", basis: "January 2026", lines: [], unexplained: unexplained)
 		}
 		let hidden = MoneyFormat(hidesDecimals: true)
-		#expect(document(101).notice(format: hidden) == "The lines above are $2 short of closing equity. Budget › Check Budget for Problems can find the rows behind the gap.")
-		#expect(document(-101).notice(format: hidden) == "The lines above are $2 over closing equity. Budget › Check Budget for Problems can find the rows behind the gap.")
-		#expect(document(100).notice(format: hidden) == "The lines above are $1 short of closing equity. Budget › Check Budget for Problems can find the rows behind the gap.")
-		#expect(document(1).notice(format: hidden) == "The lines above are $1 short of closing equity. Budget › Check Budget for Problems can find the rows behind the gap.", "never $0")
-		#expect(document(101).notice(format: MoneyFormat()) == "The lines above are $1.01 short of closing equity. Budget › Check Budget for Problems can find the rows behind the gap.")
-		#expect(document(49).notice(format: .yen) == "The lines above are ¥1 short of closing equity. Budget › Check Budget for Problems can find the rows behind the gap.")
+		#expect(document(101).notice(format: hidden) == "The lines above are $2 short of closing equity. Budget › Check Budget for Problems… may turn up the cause.")
+		#expect(document(-101).notice(format: hidden) == "The lines above are $2 over closing equity. Budget › Check Budget for Problems… may turn up the cause.")
+		#expect(document(100).notice(format: hidden) == "The lines above are $1 short of closing equity. Budget › Check Budget for Problems… may turn up the cause.")
+		#expect(document(1).notice(format: hidden) == "The lines above are $1 short of closing equity. Budget › Check Budget for Problems… may turn up the cause.", "never $0")
+		#expect(document(101).notice(format: MoneyFormat()) == "The lines above are $1.01 short of closing equity. Budget › Check Budget for Problems… may turn up the cause.")
+		#expect(document(49).notice(format: .yen) == "The lines above are ¥1 short of closing equity. Budget › Check Budget for Problems… may turn up the cause.")
 	}
 }

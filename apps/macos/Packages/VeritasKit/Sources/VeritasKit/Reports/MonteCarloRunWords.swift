@@ -145,7 +145,7 @@ extension MonteCarloRunWords {
 		sentences += funding(year)
 		if let lumpSums = lumpSumStory(year) { sentences.append(lumpSums) }
 		if hasSurplusPot, year.surplusSaved > 0 {
-			sentences.append("\(money(year.surplusSaved)) of income beyond the plan was saved into \(surplusPotName).")
+			sentences.append("\(money(year.surplusSaved)) of income beyond the plan was saved into \(endWithPeriod(surplusPotName))")
 		} else if year.unspentIncome > 0 {
 			sentences.append("\(money(year.unspentIncome)) of income beyond the plan went unspent and left the plan.")
 		}
@@ -226,9 +226,9 @@ extension MonteCarloRunWords {
 			return ["The \(money(netIncome)) income all went into contributions, so the \(money(spent)) spent came from the pots."]
 		case .split(let fromIncome, let toContributions, let spent):
 			if let toContributions {
-				return ["Income covered \(money(fromIncome)) of the \(money(spent)) spent, with another \(money(toContributions)) of it going into contributions; withdrawals covered the rest."]
+				return ["Income covered \(money(fromIncome)) of the \(money(spent)) spent, and another \(money(toContributions)) of it went into contributions, so withdrawals covered the rest."]
 			}
-			return ["Income covered \(money(fromIncome)) of the \(money(spent)) spent; withdrawals covered the rest."]
+			return ["Income covered \(money(fromIncome)) of the \(money(spent)) spent, and withdrawals covered the rest."]
 		}
 	}
 
@@ -293,7 +293,7 @@ extension MonteCarloRunWords {
 		return lines
 	}
 
-	private func spentWorking(_ year: MonteCarloYear) -> String {
+	public func spentWorking(_ year: MonteCarloYear) -> String {
 		let spent = money(year.spent)
 		let planned = money(year.plannedSpending)
 		switch year.spentVersusPlan {

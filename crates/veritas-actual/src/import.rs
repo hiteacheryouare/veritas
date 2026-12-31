@@ -1,7 +1,7 @@
 use std::path::{Path, PathBuf};
 
 use crate::{AuditReport, Store};
-use veritas_domain::CoreError;
+use veritas_domain::{CoreError, budget_file_error, file_error};
 
 use crate::archive::BudgetArchive;
 use crate::canonical::json;
@@ -26,10 +26,6 @@ pub enum ImportOutcome {
 	Refused(AuditReport),
 }
 
-fn io_error(path: &Path, error: &std::io::Error) -> CoreError {
-	CoreError::Io(format!("{}: {error}", path.display()))
-}
-
 /// Copies an Actual export into `budget_dir`, which must not exist yet, then
 /// checks and audits the copy. The zip is
 /// only ever read. Unless the budget is imported, the new folder is removed,
@@ -40,7 +36,7 @@ pub fn import_actual_zip(zip_path: &Path, budget_dir: &Path) -> Result<ImportOut
 	json::parse(&String::from_utf8_lossy(&metadata))
 		.map_err(|reason| CoreError::NotAnActualBudget(reason.to_owned()))?;
 
-	std::fs::create_dir(budget_dir).map_err(|error| io_error(budget_dir, &error))?;
+	std::fs::create_dir(budget_dir).map_err(|error| budget_file_error("import", &error))?;
 	let result = populate(&mut archive, &metadata, budget_dir);
 	if !matches!(result, Ok(ImportOutcome::Imported(_))) {
 		let _ = std::fs::remove_dir_all(budget_dir);
@@ -56,7 +52,8 @@ fn populate(
 	let db_path = budget_dir.join("db.sqlite");
 	let metadata_path = budget_dir.join("metadata.json");
 	archive.extract_db(&db_path)?;
-	std::fs::write(&metadata_path, metadata).map_err(|error| io_error(&metadata_path, &error))?;
+	std::fs::write(&metadata_path, metadata)
+		.map_err(|error| file_error("save", &metadata_path, &error))?;
 
 	let conn = crate::open_read_only(&db_path)?;
 	let problems = crate::integrity_check(&conn)?;

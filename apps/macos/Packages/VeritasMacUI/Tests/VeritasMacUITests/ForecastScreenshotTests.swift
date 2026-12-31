@@ -9,6 +9,7 @@ import VeritasKit
 /// Forecast and What-ifs on the stub budget, light and dark, into
 /// target/screenshots/forecast.
 @MainActor
+@Suite(.processGlobals)
 struct ForecastScreenshotTests {
 	nonisolated static let today = "2026-11-19"
 	static let output = URL(filePath: #filePath)
@@ -42,7 +43,8 @@ struct ForecastScreenshotTests {
 		let model = ForecastModel(workspace: workspace, today: { Self.today })
 		await model.load()
 		#expect(model.forecast?.baseline.horizons.map(\.months) == [3, 6, 10, 12])
-		try render(ForecastScreen(workspace: workspace, model: model), named: "forecast", size: CGSize(width: 1000, height: 2100))
+		try render(ForecastScreen(workspace: workspace, model: model), named: "forecast", size: CGSize(width: 1000, height: 1300))
+		try render(ForecastScreen(workspace: workspace, model: model), named: "forecast-1440", size: CGSize(width: 1440, height: 1300))
 	}
 
 	@Test func comparingTwoWhatIfsAtSixMonths() async throws {
@@ -55,10 +57,26 @@ struct ForecastScreenshotTests {
 		try render(ForecastScreen(workspace: workspace, model: model), named: "forecast-compare", size: CGSize(width: 1000, height: 1300))
 	}
 
+	@Test func whatMayBeCountedTwice() throws {
+		let envelopes = [ForecastCategory(categoryId: "internet", name: "Internet")]
+		let lists: [(String, String, String, BillFiling, Bool)] = [
+			("counted-twice", "Car Loan", "Westfield Auto", .bill, false),
+			("counted-twice-scheduled", "Car Loan", "Westfield Auto", .scheduled, false),
+			("counted-twice-split", "Car Loan", "Westfield Auto", .bill, true),
+			("counted-twice-long-names", "Harborview Community Credit Union Home Improvement Loan", "Harborview Community Credit Union Online Loan Payment", .bill, false)
+		]
+		for (name, loan, bill, filing, isSplit) in lists {
+			let twice = LoanCountedTwice(loanAccountId: "loan", loanName: loan, billId: "bill", billName: bill, filing: filing, isSplit: isSplit)
+			let list = DoubleCountsSection(envelopes: envelopes, loans: [twice]) { _ in }
+			try render(list.padding(Spacing.s5).frame(width: 680), named: name, size: CGSize(width: 680, height: 260))
+		}
+	}
+
 	@Test func theWhatIfsPage() async throws {
 		let workspace = await workspace()
 		let whatIfs = try await withWhatIfs(workspace)
-		try render(WhatIfsScreen(workspace: workspace, model: whatIfs), named: "what-ifs", size: CGSize(width: 900, height: 520))
+		try render(WhatIfsScreen(workspace: workspace, model: whatIfs), named: "what-ifs", size: CGSize(width: 1000, height: 520))
+		try render(WhatIfsScreen(workspace: workspace, model: whatIfs), named: "what-ifs-1440", size: CGSize(width: 1440, height: 520))
 	}
 
 	@Test func theNewWhatIfSheet() async throws {

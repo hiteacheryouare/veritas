@@ -27,7 +27,7 @@ public struct PacketPage: Codable, Identifiable, Equatable, Sendable {
 		case .preface: "Preface"
 		case .statement(let kind): kind.documentTitle
 		case .custom(let title, _): title.isEmpty ? "Untitled page" : title
-		case .chart(.sankey): "Where the income went"
+		case .chart(.sankey): Screen.sankey.title
 		case .chart(.dashboardCard(_, let title)): title
 		}
 	}
@@ -51,8 +51,8 @@ public struct PacketPage: Codable, Identifiable, Equatable, Sendable {
 }
 
 /// The pages of an exported statement packet, in order, between the cover and
-/// the back page, and the notes under each statement. Kept on this Mac, per
-/// budget and statement year.
+/// the back page, and the notes under each statement. The budget keeps one for
+/// each statement year.
 public struct StatementPacket: Codable, Equatable, Sendable {
 	public var pages: [PacketPage]
 	/// Markdown, by `StatementKind.rawValue`.
@@ -170,7 +170,8 @@ public struct PacketChartChoice: Identifiable, Hashable, Sendable {
 }
 
 /// The export sheet's packet for one statement year (R-REP-7): the saved layout and
-/// text, edited in place and kept as it changes.
+/// text, edited in place and saved whenever the person pauses. One visit to the
+/// sheet is one undo step.
 @MainActor
 @Observable
 public final class StatementPacketModel {
@@ -178,7 +179,9 @@ public final class StatementPacketModel {
 	public var packet: StatementPacket {
 		didSet {
 			guard packet != oldValue else { return }
-			workspace.saveStatementPacket(packet, year: year)
+			guard workspace.openBudget == budget, !isUnread else { return }
+			workspace.show(.packet(packet, year: year, visit: visit))
+			saveSoon()
 		}
 	}
 	public var selection: String?
@@ -189,6 +192,9 @@ public final class StatementPacketModel {
 	@ObservationIgnored private let first: String
 	@ObservationIgnored private let last: String
 	@ObservationIgnored private let periodTitle: String
+	@ObservationIgnored private let budget: UUID
+	@ObservationIgnored private let visit = UUID()
+	@ObservationIgnored private var saving: Task<Void, Never>?
 
 	/// `first` and `last` are the days the packet's period and its charts cover.
 	public init(workspace: WorkspaceModel, year: Int, first: String, last: String, periodTitle: String) {
@@ -197,8 +203,46 @@ public final class StatementPacketModel {
 		self.first = first
 		self.last = last
 		self.periodTitle = periodTitle
-		packet = workspace.statementPacket(year: year) ?? .standard()
+		budget = workspace.openBudget
+		let packet = workspace.statementPacket(year: year) ?? .standard()
+		self.packet = packet
 		selection = packet.pages.first?.id
+	}
+
+	public var isReadOnly: Bool { workspace.readOnly != nil }
+
+	/// A newer Veritas wrote this year's packet in a way this one can't read, so it stays as it is.
+	public var isUnread: Bool { workspace.unreadPackets.contains(year) }
+
+	/// The sheet is on screen, so a reload waits for it.
+	public func sheetOpened() {
+		workspace.isPacketSheetOpen = true
+	}
+
+	public func sheetClosed() async {
+		await finish()
+		workspace.isPacketSheetOpen = false
+		await workspace.editingEnded()
+	}
+
+	private func saveSoon() {
+		saving?.cancel()
+		saving = Task { [weak self] in
+			try? await Task.sleep(for: .seconds(1))
+			if !Task.isCancelled { self?.save() }
+		}
+	}
+
+	/// Saves what's been typed since the last pause.
+	public func finish() async {
+		saving?.cancel()
+		save()
+		await workspace.keptWrite?.value
+	}
+
+	private func save() {
+		guard workspace.openBudget == budget else { return }
+		workspace.write(.packet(year: year))
 	}
 
 	public func loadChoices() async {
@@ -209,7 +253,7 @@ public final class StatementPacketModel {
 			return card.kind != nil
 		}
 		defer { hasLoadedChoices = true }
-		choices = [PacketChartChoice(chart: .sankey, title: "Where the income went")]
+		choices = [PacketChartChoice(chart: .sankey, title: Screen.sankey.title)]
 			+ cards.map { card in
 				PacketChartChoice(chart: .dashboardCard(id: card.id, title: card.title ?? card.kind?.title ?? card.rawKind), title: card.title ?? card.kind?.title ?? card.rawKind)
 			}

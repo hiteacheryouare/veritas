@@ -2,9 +2,11 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use chrono::Days;
 use veritas_domain::{
-	AccountId, BudgetData, CivilDate, CoreError, Money, PayeeId, TransactionKind, YearMonth,
+	AccountId, BudgetData, CivilDate, CoreError, Filing, InterestKind, Money, PayeeId, Posting,
+	RateBasis, TransactionId, TransactionKind, YearMonth, rate_text,
 };
-use veritas_reports::{AdjustmentSource, Classification, ClassifiedRow, Leg};
+use veritas_reports::{AdjustmentSource, Classification, ClassifiedRow, Decision, Leg};
+use veritas_rules::{InterestBook, LinkedRows};
 use veritas_session::account_type::{AccountType, effective_label, label_title};
 use veritas_session::register::{self, Filter, Scope, Sort};
 use veritas_session::{Backend, Session as CoreSession};
@@ -12,11 +14,11 @@ use veritas_session::{Backend, Session as CoreSession};
 use super::AiSnapshotOptions;
 use super::text::{NAME_CHARS, NOTE_CHARS, PAYEE_CHARS, clean};
 use super::value::{
-	Account, Bill, BudgetMonth, Counterpart, Envelope, EnvelopeGroup, Figures, Goal, Line,
-	NetProfitMonth, Redaction, Row, Snapshot, Totals, Transactions,
+	Account, Bill, BudgetMonth, Counterpart, Envelope, EnvelopeGroup, Figures, Goal, Interest,
+	Line, NetProfitMonth, Redaction, Row, Snapshot, Totals, Transactions,
 };
 use crate::Month;
-use crate::bills::{BillAmountKind, BillStatus, summary as bill_summary, upcoming};
+use crate::bills::{BillAmountKind, BillStatus, upcoming};
 use crate::budget::budget_month;
 use crate::goals::{GoalPace, GoalState, goal_list};
 use crate::money::CategoryKind;
@@ -207,6 +209,48 @@ pub(super) fn build<B: Backend>(
 	})
 }
 
+fn interest(
+	book: &InterestBook,
+	account: &AccountId,
+	today: CivilDate,
+) -> Result<Option<Interest>, CoreError> {
+	let data = book.budget();
+	let Some(settings) = data
+		.tracked_interest(account)
+		.filter(|_| book.tracks(account))
+	else {
+		return Ok(None);
+	};
+	let posting = match &settings.kind {
+		InterestKind::Savings { posting, .. } => Some(match posting {
+			Posting::Ask => "ask",
+			Posting::Auto => "auto",
+		}),
+		InterestKind::Loan { .. } => None,
+	};
+	Ok(Some(Interest {
+		rate: data.rate_entry_on(account, today).map(|entry| {
+			let basis = match entry.basis {
+				RateBasis::Nominal => "apr",
+				RateBasis::Apy => "apy",
+			};
+			(rate_text(entry.rate_e8, '.'), basis)
+		}),
+		posting,
+		paying: settings.is_loan().then(|| !book.adds_on(account, today)),
+		estimated_on: today.to_string(),
+		unpaid: book
+			.unpaid(account, today)?
+			.map(|unpaid| unpaid.interest)
+			.filter(|interest| *interest > Money::ZERO),
+		waiting: book
+			.waiting(account)?
+			.into_iter()
+			.map(|entry| (entry.end.to_string(), entry.amount))
+			.collect(),
+	}))
+}
+
 type AccountFigures = (Vec<Account>, Totals, BTreeMap<String, &'static str>);
 
 /// SNAP-1: balances come from the balance sheet as of `today`. The sheet
@@ -219,7 +263,9 @@ fn account_figures(
 	today: CivilDate,
 	left_out: &LeftOut,
 ) -> Result<AccountFigures, CoreError> {
-	let sheet = balance_sheet(data, classification, today)?;
+	let sheet = balance_sheet(data, classification, today, today)?;
+	let linked = LinkedRows::new(data);
+	let book = InterestBook::new(&linked, today)?;
 	let mut accounts = Vec::new();
 	let mut types = BTreeMap::new();
 	for (sections, liability) in [(&sheet.assets, false), (&sheet.liabilities, true)] {
@@ -251,6 +297,8 @@ fn account_figures(
 				deleted: line.deleted,
 				value_updated_on: veritas_reports::value_updated_on(data, &id, today)
 					.map(|date| date.to_string()),
+				card_kind: data.stored_value_card(&id).map(|card| card.kind.stored()),
+				interest: interest(&book, &id, today)?,
 			});
 		}
 	}
@@ -478,7 +526,9 @@ fn bill_figures(
 			let id = veritas_domain::ScheduleId::new(occurrence.bill_id.as_str());
 			payees.insert(
 				occurrence.bill_id.clone(),
-				bill_summary(data, &id, today)?.payee_id,
+				veritas_rules::schedule_parts(data, &id)
+					.and_then(|(payee, ..)| payee)
+					.map(|payee| payee.to_string()),
 			);
 		}
 		let payee_id = payees.get(&occurrence.bill_id).cloned().flatten();
@@ -511,6 +561,7 @@ fn bill_figures(
 			} else {
 				"out"
 			},
+			filed_as: Filing::from(occurrence.filing).stored(),
 			account_id: occurrence.account_id,
 			account: occurrence
 				.account_name
@@ -544,6 +595,7 @@ fn net_profit_figures(
 		partial: month == current,
 		income: minor(column.income.total),
 		expenses: minor(column.expenses.total),
+		interest_added: minor(column.added_interest.total),
 		net_profit: minor(column.net_profit.total),
 		debt_paydown: minor(column.debt_paydown.total),
 		savings: minor(column.savings.total),
@@ -585,6 +637,7 @@ fn classed(row: Option<&ClassifiedRow>) -> Classed {
 		("misfiled", row.flags.misfiled),
 		("kind_conflict", row.flags.kind_conflict),
 		("unpaired", row.flags.unpaired),
+		("no_cash", row.decision == Decision::AddedInterest),
 	];
 	Classed {
 		kind: Some(kind_text(row.kind())),
@@ -598,6 +651,7 @@ fn classed(row: Option<&ClassifiedRow>) -> Classed {
 			.collect(),
 		adjustment: row.adjustment_source().map(|source| match source {
 			AdjustmentSource::Reconciliation => "reconciliation",
+			AdjustmentSource::OffBudgetInterest => "offbudget_interest",
 			AdjustmentSource::OffBudgetRevaluation => "offbudget_revaluation",
 		}),
 	}
@@ -642,9 +696,10 @@ fn transactions<B: Backend>(
 	let (rows, effective_from, partial_day) =
 		cut_to_whole_days(page.rows, cap, first, |row| row.date)?;
 	let listed = session.with_classification(|data, classification| {
+		let estimates = data.estimated_interest();
 		Ok(rows
 			.iter()
-			.map(|row| list_row(data, classification, row, types, left_out))
+			.map(|row| list_row(data, classification, row, types, left_out, &estimates))
 			.collect::<Vec<_>>())
 	})?;
 	Ok(Transactions {
@@ -697,6 +752,7 @@ fn list_row(
 	row: &register::RegisterRow,
 	types: &BTreeMap<String, &'static str>,
 	left_out: &LeftOut,
+	estimates: &BTreeSet<&TransactionId>,
 ) -> Row {
 	let split = !row.lines.is_empty();
 	let own = if split {
@@ -767,10 +823,12 @@ fn list_row(
 						.as_deref()
 						.and_then(|text| some(clean(text, NOTE_CHARS))),
 					transfer_to,
+					estimate: estimates.contains(&line.id),
 				}
 			})
 			.collect(),
 		value_update,
+		estimate: estimates.contains(&row.id),
 	}
 }
 

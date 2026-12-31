@@ -26,7 +26,7 @@ final class StubAccounts: @unchecked Sendable {
 	let lock = NSLock()
 	/// The stub budget's accounts, which the Bills and Rules stubs name too.
 	static let seed: [AccountDetail] = [
-		StubAccounts.account("checking", "Checking"), StubAccounts.account("savings", "Savings"), StubAccounts.account("visa", "Visa"),
+		StubAccounts.account("checking", "Checking"), StubAccounts.account("savings", "Savings"), StubAccounts.account("visa", "Credit card"),
 		StubAccounts.account("brokerage", "Brokerage", offBudget: true), StubAccounts.account("carloan", "Car loan", offBudget: true),
 		StubAccounts.account("oldcard", "Old store card", closed: true)
 	]
@@ -41,7 +41,7 @@ final class StubAccounts: @unchecked Sendable {
 		}
 	}
 	private var payees: [String: PayeeDetail] = [:]
-	private var txns: [Txn] = []
+	private(set) var txns: [Txn] = []
 	private var notes: [String: String] = ["checking": "Joint with Sam. Statement closes on the 9th."]
 	private var tagState: [(name: String, color: String?, hidden: Bool, count: UInt64)] = [
 		("medical", "#0F8A9A", false, 14), ("gift", "#5A6614", false, 11), ("reimbursable", "#5D6B82", false, 9),
@@ -55,7 +55,7 @@ final class StubAccounts: @unchecked Sendable {
 		"principal": "Car loan payment", "interest": "Loan interest", "savingsfund": "Savings", "investing": "Investments"
 	]
 	private var kinds: [String: CategoryKind] = ["principal": .debtPrincipal, "savingsfund": .savings, "investing": .savings, "paycheck": .income]
-	var loans: [String: LoanTerms] = ["carloan": LoanTerms(rateBps: 980, payment: 41_200, paymentDay: 12, lender: "Lakeshore Credit Union")]
+	var loans: [String: LoanTerms] = ["carloan": LoanTerms(rateE8: 9_800_000, payment: 41_200, paymentDay: 12, lender: "Lakeshore Credit Union")]
 	private var created: [String: String] = [:]
 	var pinnedLabels: [String: String] = [:]
 
@@ -64,7 +64,7 @@ final class StubAccounts: @unchecked Sendable {
 	}
 
 	init() {
-		for (id, name) in [("fernwood", "Fernwood Market"), ("bistro", "Corner Bistro"), ("payroll", "Northwind Payroll"), ("maple", "Maple Court Apartments"), ("quickfuel", "Quickfuel"), ("harbor", "Harbor Electric"), ("pharmacy", "Lakeside Pharmacy"), ("clinic", "Northside Clinic"), ("bookshop", "Riverside Books"), ("fiber", "Fiberline")] {
+		for (id, name) in [("fernwood", "Fernwood Market"), ("bistro", "Corner Bistro"), ("payroll", "Northwind Payroll"), ("maple", "Maple Court Apartments"), ("quickfuel", "Roadside Fuel"), ("harbor", "Harbor Electric"), ("pharmacy", "Lakeside Pharmacy"), ("clinic", "Northside Clinic"), ("bookshop", "Riverside Books"), ("fiber", "Fiberline")] {
 			payees[id] = PayeeDetail(id: id, name: name, transferAccountId: nil, favorite: id == "fernwood", learnCategories: true, transactions: 0)
 		}
 		for account in accounts {
@@ -145,6 +145,20 @@ final class StubAccounts: @unchecked Sendable {
 		lock.withLock { AccountList(accounts: accounts.filter { !$0.closed } + accounts.filter(\.closed), groups: []) }
 	}
 
+	func totals(today: String) -> AccountTotals {
+		lock.withLock {
+			let balance = { (matches: (AccountDetail) -> Bool) in self.accounts.filter(matches).reduce(0) { $0 + $1.total } }
+			let later = txns.filter { $0.date > today }.reduce(0) { $0 + $1.amount }
+			let onBudget = balance { !$0.closed && !$0.offBudget }
+			let offBudget = balance { !$0.closed && $0.offBudget }
+			let closed = balance(\.closed)
+			return AccountTotals(
+				onBudget: onBudget, offBudget: offBudget, netWorth: onBudget + offBudget + closed - later,
+				gap: closed == later ? nil : NetWorthGap(closed: closed, deleted: 0, later: later)
+			)
+		}
+	}
+
 	func receive(_ account: AccountDetail) {
 		lock.withLock { accounts.append(account) }
 	}
@@ -157,7 +171,7 @@ final class StubAccounts: @unchecked Sendable {
 				SidebarGroup(name: "Cash", accounts: open.filter { ["checking", "savings"].contains($0.id) || (!$0.offBudget && !["visa", "checking", "savings"].contains($0.id)) }.map(item)),
 				SidebarGroup(name: "Credit", accounts: open.filter { $0.id == "visa" }.map(item), isLiability: true),
 				SidebarGroup(name: "Investments", accounts: open.filter { $0.offBudget && loans[$0.id] == nil }.map(item)),
-				SidebarGroup(name: "Loans", accounts: open.filter { $0.offBudget && loans[$0.id] != nil }.map(item), isLiability: true)
+				SidebarGroup(name: "Loans", accounts: open.filter { $0.offBudget && loans[$0.id] != nil }.map(item), isLiability: true, isLoans: true)
 			].filter { !$0.accounts.isEmpty }
 		}
 	}
@@ -317,9 +331,9 @@ final class StubAccounts: @unchecked Sendable {
 				for index in txns.indices where ids.contains(txns[index].id) && !txns[index].reconciled {
 					txns[index].cleared = cleared
 				}
-			case .makeTransfer(let ids):
+			case .makeTransfer(let ids, let envelope):
 				guard ids.count == 2, let a = txns.firstIndex(where: { $0.id == ids[0] }), let b = txns.firstIndex(where: { $0.id == ids[1] }) else {
-					throw FfiError.Invalid(message: "Select two transactions to make a transfer.")
+					throw FfiError.Invalid(message: "Select one transaction in each account, then choose Mark as Move Money.")
 				}
 				let (first, second) = (txns[a], txns[b])
 				txns[a].transfer = second.account
@@ -331,6 +345,7 @@ final class StubAccounts: @unchecked Sendable {
 				let sameSide = offBudget(first.account) == offBudget(second.account)
 				if sameSide || offBudget(first.account) { txns[a].category = nil }
 				if sameSide || offBudget(second.account) { txns[b].category = nil }
+				if case .existing(let category)? = envelope { txns[offBudget(first.account) ? b : a].category = category }
 			case .unlockReconciled(let id):
 				if let index = txns.firstIndex(where: { $0.id == id }) { txns[index].reconciled = false }
 			case .addReconcileAdjustment(let account, let statement):
@@ -346,7 +361,7 @@ final class StubAccounts: @unchecked Sendable {
 				let id = "acct-\(accounts.count)"
 				let offBudget = new.kind.group == .investments || new.kind.group == .loans
 				accounts.append(Self.account(id, new.name, offBudget: offBudget))
-				if new.kind.isLoan { loans[id] = new.loan ?? LoanTerms(rateBps: nil, payment: nil, paymentDay: nil, lender: nil) }
+				if new.kind.isLoan { loans[id] = new.loan ?? LoanTerms(rateE8: nil, payment: nil, paymentDay: nil, lender: nil) }
 				payees["to-\(id)"] = PayeeDetail(id: "to-\(id)", name: new.name, transferAccountId: id, favorite: false, learnCategories: false, transactions: 0)
 				if new.startingBalance != 0 {
 					let owed = new.kind.isOwed
@@ -363,7 +378,7 @@ final class StubAccounts: @unchecked Sendable {
 				let moving = accounts.remove(at: index)
 				let at = before.flatMap { b in accounts.firstIndex { $0.id == b } } ?? accounts.count
 				accounts.insert(moving, at: at)
-			case .setAccountOffBudget(let id, let offBudget):
+			case .setAccountOffBudget(let id, let offBudget, _):
 				if let index = accounts.firstIndex(where: { $0.id == id }) { accounts[index].offBudget = offBudget }
 			case .setAccountType(let id, let label):
 				pinnedLabels[id] = label
@@ -374,7 +389,7 @@ final class StubAccounts: @unchecked Sendable {
 			case .setAccountNote(let id, let text):
 				let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
 				notes[id] = trimmed.isEmpty ? nil : trimmed
-			case .closeAccount(let id, let transferTo, let category):
+			case .closeAccount(let id, let transferTo, let category, _):
 				guard let index = accounts.firstIndex(where: { $0.id == id }) else { throw FfiError.NotFound(entity: "account", id: id) }
 				let balance = txns.filter { $0.account == id }.reduce(0) { $0 + $1.amount }
 				if balance != 0 {
@@ -480,6 +495,13 @@ final class StubAccounts: @unchecked Sendable {
 		return BalanceHistory(points: days.map { BalancePoint(date: $0, balance: balance($0)) }, change: nil)
 	}
 
+	/// The earliest row the graph can start at, today's included (ST-9.8).
+	func registerFirstDate(_ scope: RegisterScope, today: String) -> String? {
+		let unfiltered = RegisterFilter(search: nil, status: nil, from: nil, to: nil, categoryId: nil, payeeId: nil, uncategorized: false)
+		return register(scope, filter: unfiltered, sort: RegisterSort(key: .date, ascending: true), offset: 0, limit: 1_000_000).rows
+			.map(\.date).filter { $0 <= today }.min()
+	}
+
 	/// The register mockup's tags, with invented counts.
 	func tagSummaries() -> [TagSummary] {
 		lock.withLock { tagState.map { TagSummary(name: $0.name, color: $0.color, hidden: $0.hidden, count: $0.count) } }
@@ -510,6 +532,29 @@ final class StubAccounts: @unchecked Sendable {
 		}
 	}
 
+	func transferQuestion(from: String, to: String) -> TransferQuestion? {
+		lock.withLock {
+			guard let source = accounts.first(where: { $0.id == from }), let target = accounts.first(where: { $0.id == to }) else { return nil }
+			return question(from: source, to: target)
+		}
+	}
+
+	func linkingQuestion(_ ids: [String]) -> TransferQuestion? {
+		let rows = lock.withLock { ids.compactMap { id in txns.first { $0.id == id } } }.sorted { $0.amount < $1.amount }
+		guard rows.count == 2 else { return nil }
+		return transferQuestion(from: rows[0].account, to: rows[1].account).flatMap { $0.incoming ? $0 : nil }
+	}
+
+	/// LN-17 for an envelope no one has picked yet. Called with the lock held.
+	private func question(from source: AccountDetail, to target: AccountDetail) -> TransferQuestion? {
+		guard source.offBudget != target.offBudget else { return nil }
+		let outside = source.offBudget ? source : target
+		return TransferQuestion(
+			outsideAccountId: outside.id, outsideName: outside.name, incoming: source.offBudget, answer: loans[outside.id] == nil ? nil : .debt, categoryId: nil,
+			incomeOffered: source.offBudget && loans[outside.id] == nil, leaves: nil, borrowed: source.offBudget && loans[outside.id] != nil
+		)
+	}
+
 	func transferPreview(from: String, to: String, amount: Int64) throws -> TransferPreview {
 		try lock.withLock {
 			guard let source = accounts.first(where: { $0.id == from }), let target = accounts.first(where: { $0.id == to }) else {
@@ -518,7 +563,7 @@ final class StubAccounts: @unchecked Sendable {
 			return TransferPreview(
 				from: BalanceAfter(accountId: from, now: source.total, after: source.total - amount),
 				to: BalanceAfter(accountId: to, now: target.total, after: target.total + amount),
-				purpose: !source.offBudget && target.offBudget ? .ask : .none,
+				question: question(from: source, to: target),
 				toLoan: !source.offBudget && loans[to] != nil
 			)
 		}
@@ -575,7 +620,7 @@ final class StubAccounts: @unchecked Sendable {
 			return OffBudgetFlipPreview(
 				accountId: id, accountName: account.name, toOffBudget: toOff, needsConfirm: rows > 0 || !filed.isEmpty,
 				rowsChanged: UInt32(rows), changes: changes, envelopeEntries: UInt32(filed.count),
-				envelopeAmount: filed.reduce(0) { $0 + abs($1.amount) },
+				envelopeAmount: filed.reduce(0) { $0 + abs($1.amount) }, interest: nil,
 				month: Month(year: Int32(parts.year ?? 0), month: UInt32(parts.month ?? 1)), effects: effects
 			)
 		}
@@ -584,10 +629,15 @@ final class StubAccounts: @unchecked Sendable {
 	func setKind(_ category: String, _ kind: CategoryKind) throws {
 		try lock.withLock {
 			if kinds[category] == .income, kind != .income {
-				throw FfiError.Invalid(message: "This is an income category in Actual, so it stays income. Pick an expense category instead.")
+				throw FfiError.Invalid(message: "This is an income envelope, so it stays income. Pick a spending envelope instead.")
 			}
 			kinds[category] = kind
 		}
+	}
+
+	/// `nil` until someone picks a kind for it.
+	func storedKind(of category: String) -> CategoryKind? {
+		lock.withLock { kinds[category] }
 	}
 
 	func kind(of category: String) -> CategoryKind {
@@ -613,6 +663,33 @@ final class StubAccounts: @unchecked Sendable {
 		lock.withLock { loans[account] != nil }
 	}
 
+	/// A payment on the car loan after the ones it starts with.
+	func addLoanPayment(_ amount: Int64, on date: String, notes: String) {
+		lock.withLock {
+			txns.append(Txn(id: "later-payment", account: "checking", date: date, amount: -amount, payee: "to-carloan", category: "principal", notes: notes, cleared: true, reconciled: false, transfer: "carloan", counterpart: "later-payment-in"))
+			txns.append(Txn(id: "later-payment-in", account: "carloan", date: date, amount: amount, payee: "to-checking", category: nil, notes: notes, cleared: true, reconciled: false, transfer: "checking", counterpart: "later-payment"))
+			recount()
+		}
+	}
+
+	/// Interest we add to the car loan, as the core files it.
+	func addLoanInterest(_ amount: Int64, on date: String, notes: String? = nil, cleared: Bool = false) {
+		addToLoan(amount, id: "loan-interest-\(date)", on: date, payee: ("interest", "Interest"), notes: notes, cleared: cleared)
+	}
+
+	/// A line of the bank's own on the car loan.
+	func addLoanCharge(_ amount: Int64, on date: String) {
+		addToLoan(amount, id: "carloan-charge", on: date, payee: ("harbor-credit", "Harbor Credit Union"), notes: nil, cleared: true)
+	}
+
+	private func addToLoan(_ amount: Int64, id: String, on date: String, payee: (id: String, name: String), notes: String?, cleared: Bool) {
+		lock.withLock {
+			payees[payee.id] = PayeeDetail(id: payee.id, name: payee.name, transferAccountId: nil, favorite: false, learnCategories: false, transactions: 0)
+			txns.append(Txn(id: id, account: "carloan", date: date, amount: -amount, payee: payee.id, category: nil, notes: notes, cleared: cleared, reconciled: false, transfer: nil, counterpart: nil))
+			recount()
+		}
+	}
+
 	func loanDefaults(_ loan: String) -> LoanPaymentDefaults {
 		lock.withLock {
 			guard let last = txns.filter({ $0.account == loan && $0.transfer != nil && $0.amount > 0 }).max(by: { $0.date < $1.date }) else {
@@ -627,10 +704,10 @@ final class StubAccounts: @unchecked Sendable {
 		lock.withLock {
 			let outstanding = max(0, -(accounts.first { $0.id == loan }?.total ?? 0))
 			let principal = total - interest - escrow - fees
-			let rate = loans[loan]?.rateBps
-			let estimate = rate.map { (outstanding * $0 + 60_000) / 120_000 }
+			let rate = loans[loan]?.rateE8
+			let estimate = rate.map { (outstanding * ($0 / 10_000) + 60_000) / 120_000 }
 			let problem: LoanPaymentProblem? = principal < 0 ? .paymentTooSmall(shortBy: -principal) : principal > outstanding ? .paysOff(credit: principal - outstanding) : nil
-			return LoanPaymentPreview(principal: principal, outstanding: outstanding, estimate: estimate, rateBps: rate, problem: problem, principalFunding: 0, principalFundingAsked: 0)
+			return LoanPaymentPreview(principal: principal, outstanding: outstanding, estimate: estimate, due: nil, rateE8: rate, problem: problem, principalFunding: 0, principalFundingAsked: 0, asks: nil)
 		}
 	}
 

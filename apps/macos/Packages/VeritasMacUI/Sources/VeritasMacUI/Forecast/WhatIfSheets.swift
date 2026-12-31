@@ -12,7 +12,6 @@ private struct EventFields: View {
 	@Binding var draft: ScenarioDraft
 	let registerAmount: AmountFieldModel
 	let budgetAmount: AmountFieldModel
-	let cancel: () -> Void
 
 	@State private var showsMore = false
 
@@ -24,8 +23,7 @@ private struct EventFields: View {
 						Picker("Kind", selection: $draft.kind) {
 							ForEach(ScenarioDraft.Kind.allCases, id: \.self) { Text($0.title).tag($0) }
 						}
-						.labelsHidden()
-						.fixedSize()
+						.formPicker()
 						.accessibilityIdentifier("whatIf.kind")
 					}
 					switch draft.kind {
@@ -77,17 +75,14 @@ private struct EventFields: View {
 		LabeledRow("Repeats") {
 			HStack(spacing: Spacing.s2) {
 				Text("Every")
-				TextField("Count", value: $draft.cadenceCount, format: .number)
-					.veritasField()
+				NumberField("Count", count: draft.cadenceCount, least: 0, unreadable: draft.cadenceMissing) { draft.cadenceCount = $0 }
 					.frame(width: 44)
-					.multilineTextAlignment(.trailing)
 					.accessibilityIdentifier("whatIf.cadenceCount")
 				Picker("Unit", selection: $draft.cadenceUnit) {
 					Text(draft.cadenceCount == 1 ? "month" : "months").tag(ScenarioDraft.CadenceUnit.months)
 					Text(draft.cadenceCount == 1 ? "week" : "weeks").tag(ScenarioDraft.CadenceUnit.weeks)
 				}
-				.labelsHidden()
-				.fixedSize()
+				.formPicker()
 			}
 		}
 	}
@@ -98,8 +93,7 @@ private struct EventFields: View {
 				Text("All income").tag(String?.none)
 				categoryOptions(model.incomeCategories)
 			}
-			.labelsHidden()
-			.fixedSize()
+			.formPicker()
 			.accessibilityIdentifier("whatIf.income")
 		}
 	}
@@ -120,8 +114,7 @@ private struct EventFields: View {
 				Text("Choose").tag(String?.none)
 				ForEach(model.activeGoals, id: \.id) { Text($0.name).tag(String?.some($0.id)) }
 			}
-			.labelsHidden()
-			.fixedSize()
+			.formPicker()
 			.accessibilityIdentifier("whatIf.goal")
 		}
 	}
@@ -146,8 +139,7 @@ private struct EventFields: View {
 					AccountMenuLabel(name: account.name, shown: identities.shown(forAccount: account.id, name: account.name), account: account.id).tag(String?.some(account.id))
 				}
 			}
-			.labelsHidden()
-			.fixedSize()
+			.formPicker()
 			.accessibilityIdentifier("whatIf.account")
 		}
 	}
@@ -158,8 +150,7 @@ private struct EventFields: View {
 				Text(optional ? "None" : "Choose").tag(String?.none)
 				categoryOptions(groups)
 			}
-			.labelsHidden()
-			.fixedSize()
+			.formPicker()
 			.accessibilityIdentifier("whatIf.category")
 		}
 	}
@@ -186,10 +177,8 @@ private struct EventFields: View {
 	@ViewBuilder private func amountRow(_ field: AmountFieldModel, caption: String? = nil) -> some View {
 		LabeledRow("Amount") {
 			HStack(spacing: Spacing.s2) {
-				AmountTextField(field: field, takesFocus: false) { exit in
-					if exit == .cancel { cancel() }
-				}
-				.frame(width: 140, height: 26)
+				AmountTextField(field: field, takesFocus: false)
+				.frame(width: 140)
 				if let caption {
 					Text(caption).foregroundStyle(.textSecondary)
 				}
@@ -215,8 +204,7 @@ private struct EventFields: View {
 			Picker("From", selection: $draft.startMonth) {
 				ForEach(model.months, id: \.self) { Text(ReportPeriod.monthYear($0)).tag($0) }
 			}
-			.labelsHidden()
-			.fixedSize()
+			.formPicker()
 			.accessibilityIdentifier("whatIf.from")
 		}
 	}
@@ -227,8 +215,7 @@ private struct EventFields: View {
 				Text("No end").tag(Month?.none)
 				ForEach(model.months, id: \.self) { Text(ReportPeriod.monthYear($0)).tag(Month?.some($0)) }
 			}
-			.labelsHidden()
-			.fixedSize()
+			.formPicker()
 			.accessibilityIdentifier("whatIf.through")
 		}
 	}
@@ -240,6 +227,7 @@ private struct EventForm {
 	var draft: ScenarioDraft
 	let registerAmount: AmountFieldModel
 	let budgetAmount: AmountFieldModel
+	let counts = AmountSlots()
 
 	init(model: WhatIfsModel, draft: ScenarioDraft) {
 		self.draft = draft
@@ -251,7 +239,13 @@ private struct EventForm {
 
 	/// The change to send, or the line to show under the fields. Amounts and
 	/// percents are read by the core.
-	func change(model: WhatIfsModel) async -> Result<ScenarioChange, ScenarioDraft.Problem> {
+	static func change(_ form: Binding<EventForm>, model: WhatIfsModel) async -> Result<ScenarioChange, ScenarioDraft.Problem> {
+		let counts = form.wrappedValue.counts
+		guard await counts.commitAll() else { return .failure(ScenarioDraft.Problem(message: counts.problem ?? form.wrappedValue.draft.cadenceMissing)) }
+		return await form.wrappedValue.change(model: model)
+	}
+
+	private func change(model: WhatIfsModel) async -> Result<ScenarioChange, ScenarioDraft.Problem> {
 		var magnitude: Int64 = 0
 		var percent: Int64?
 		if draft.usesAmountField {
@@ -281,6 +275,7 @@ struct EventSheet: View {
 	let editing: EventEditing
 	@State private var form: EventForm
 	@State private var problem: String?
+	@State private var isSaving = false
 	@Environment(\.dismissTakeover) private var dismiss
 
 	init(model: WhatIfsModel, editing: EventEditing) {
@@ -294,10 +289,11 @@ struct EventSheet: View {
 		TakeoverDialog(editing.event == nil ? "Add event to \(editing.scenario.name)" : "Edit event") {
 			VStack(alignment: .leading, spacing: Spacing.s4) {
 				if editing.event?.inThePast == true {
-					Text("This event is in the past. Move it to today or later, or remove it.")
+					Text("This event is in the past, so the forecast leaves it out until you move it to today or later.")
 						.foregroundStyle(.textSecondary)
 				}
-				EventFields(model: model, draft: $form.draft, registerAmount: form.registerAmount, budgetAmount: form.budgetAmount) { dismiss() }
+				EventFields(model: model, draft: $form.draft, registerAmount: form.registerAmount, budgetAmount: form.budgetAmount)
+					.environment(\.amountSlots, form.counts)
 				if let problem {
 					ProblemNote(text: problem).accessibilityIdentifier("whatIf.problem")
 				}
@@ -315,9 +311,12 @@ struct EventSheet: View {
 	}
 
 	private func save() {
+		guard !isSaving else { return }
+		isSaving = true
 		Task {
+			defer { isSaving = false }
 			problem = nil
-			switch await form.change(model: model) {
+			switch await EventForm.change($form, model: model) {
 			case .failure(let failure):
 				problem = failure.message
 			case .success(let change):
@@ -340,6 +339,7 @@ struct NewWhatIfSheet: View {
 	let model: WhatIfsModel
 	@State private var newWhatIf: NewWhatIf
 	@State private var form: EventForm
+	@State private var isSaving = false
 	@FocusState private var isNameFocused: Bool
 	@Environment(\.dismissTakeover) private var dismiss
 
@@ -362,7 +362,8 @@ struct NewWhatIfSheet: View {
 							.accessibilityIdentifier("whatIf.name")
 					}
 				}
-				EventFields(model: model, draft: $form.draft, registerAmount: form.registerAmount, budgetAmount: form.budgetAmount) { dismiss() }
+				EventFields(model: model, draft: $form.draft, registerAmount: form.registerAmount, budgetAmount: form.budgetAmount)
+					.environment(\.amountSlots, form.counts)
 				if let problem = newWhatIf.problem {
 					ProblemNote(text: problem).accessibilityIdentifier("whatIf.problem")
 				}
@@ -384,9 +385,12 @@ struct NewWhatIfSheet: View {
 	}
 
 	private func save() {
+		guard !isSaving else { return }
+		isSaving = true
 		Task {
+			defer { isSaving = false }
 			newWhatIf.show(nil)
-			switch await form.change(model: model) {
+			switch await EventForm.change($form, model: model) {
 			case .failure(let failure):
 				newWhatIf.show(failure.message)
 			case .success(let change):
@@ -435,18 +439,5 @@ struct RenameWhatIfSheet: View {
 		}
 		.tracksUnsavedEdits([name])
 		.containerIdentifier("sheet.renameWhatIf")
-	}
-}
-
-private struct Divided<Content: View>: View {
-	@ViewBuilder let content: Content
-
-	var body: some View {
-		Group(subviews: content) { subviews in
-			ForEach(subviews.indices, id: \.self) { index in
-				if index > 0 { Divider().overlay(Color.separator).padding(.leading, Spacing.s4) }
-				subviews[index]
-			}
-		}
 	}
 }

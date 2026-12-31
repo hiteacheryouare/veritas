@@ -13,7 +13,8 @@ pub use resolve::{
 	AccountEntry, CategoryEntry, Check, FROM_TO_BUDGET_EXPECT, GoalEntry, INCOME_MOVE, INCOME_SET,
 	Kind, MonthFigures, OUTSIDE_BUDGET, PayeeEntry, Pick, Resolution, ResolvedAction,
 	ResolvedCondition, ResolvedOp, ResolvedRuleValue, SPLIT_PARENT, Slot, Stale,
-	TO_TO_BUDGET_EXPECT, TransactionEntry, Unresolved, Vocabulary, category_refusal, resolve,
+	TO_BUDGET_EXPECT_CARD, TO_TO_BUDGET_EXPECT, TransactionEntry, Unresolved, Vocabulary,
+	category_refusal, resolve,
 };
 
 use veritas_domain::{CivilDate, YearMonth};
@@ -28,6 +29,7 @@ pub const MAX_PENDING_FROM_BRIDGE: usize = 20;
 pub const TITLE_CHARS: usize = 120;
 pub const REASON_CHARS: usize = 280;
 pub const CHANGE_ID_CHARS: usize = 64;
+pub const AMOUNT_CHARS: usize = 24;
 pub const RULE_PARTS: usize = 10;
 
 const INSTRUCTIONS: &str = include_str!("../../../../docs/ai/veritas-proposal.md");
@@ -60,31 +62,31 @@ impl Refusal {
 	pub fn message(&self) -> String {
 		match self {
 			Refusal::TooLarge => format!(
-				"This reply is larger than {} KB, the most Veritas reads.",
+				"This reply is over {} KB, which is more than we can read. Ask the AI app to send fewer suggestions at a time.",
 				MAX_BYTES / 1024
 			),
 			Refusal::NoProposal => {
-				"We couldn't find a suggestion in it. Paste the AI's whole answer, or the JSON block in it."
+				"We couldn't find any suggestions in this. Paste the AI app's whole reply, because its suggestions are in a block of code inside it."
 					.to_owned()
 			}
 			Refusal::SeveralProposals(count) => {
-				format!("The text holds {count} sets of suggestions. Paste them one at a time.")
+				format!("This holds {count} sets of suggestions, so paste them one at a time.")
 			}
-			Refusal::NotJson(reason) => format!("The suggestion isn't valid JSON: {reason}."),
+			Refusal::NotJson(reason) => format!("We can't read the code in this reply because it isn't valid JSON ({reason}). Ask the AI app to send it again."),
 			Refusal::NotAProposal => {
-				format!("This JSON isn't a Veritas suggestion: its format isn't \"{FORMAT}\".")
+				"This code isn't a set of Veritas suggestions. Give the AI app the text from Copy Instructions, and ask it again.".to_owned()
 			}
-			Refusal::NewerVersion(_) => "This suggestion was made for a newer Veritas.".to_owned(),
+			Refusal::NewerVersion(_) => "These suggestions were written for a newer version of Veritas. Give the AI app the text from Copy Instructions, and ask it again.".to_owned(),
 			Refusal::UnknownVersion => {
-				"This suggestion's version isn't one Veritas knows.".to_owned()
+				"We don't know the version these suggestions were written for. Give the AI app the text from Copy Instructions, and ask it again.".to_owned()
 			}
-			Refusal::Malformed(reason) => format!("This suggestion can't be read: {reason}"),
-			Refusal::NoChanges => "This suggestion has no changes.".to_owned(),
+			Refusal::Malformed(reason) => format!("We can't read these suggestions, so ask the AI app to send them again. What's wrong: {reason}"),
+			Refusal::NoChanges => "The code in this reply has no suggestions in it.".to_owned(),
 			Refusal::TooManyChanges(count) => format!(
-				"This suggestion has {count} changes. Veritas reads at most {MAX_CHANGES}."
+				"This reply has {count} suggestions, and we read at most {MAX_CHANGES} at a time. Ask the AI app to send fewer."
 			),
 			Refusal::DuplicateChangeId(id) => {
-				format!("Two changes in this suggestion have the id \"{id}\".")
+				format!("Two suggestions in this reply have the same id, \"{id}\", so ask the AI app to send them again.")
 			}
 		}
 	}
@@ -120,19 +122,44 @@ pub enum Problem {
 	/// An op this Veritas doesn't know, perhaps from a newer one.
 	Unsupported,
 	Invalid(String),
+	/// Worded plainly for the person's card, and with the wire's names for
+	/// the AI app.
+	Worded {
+		card: &'static str,
+		ai: &'static str,
+	},
+	/// What the AI app sent, in a card line that stands on its own and tells
+	/// the person what to ask, and in the AI app's own line.
+	Sent {
+		card: String,
+		ai: String,
+	},
 }
 
 impl Problem {
-	pub fn message(&self, op: &str) -> String {
+	/// What the person's suggestion card says.
+	pub fn message(&self) -> String {
 		match self {
-			Problem::Unsupported => format!("This Veritas can't make a \"{op}\" change."),
+			Problem::Unsupported => "We can't make this kind of change.".to_owned(),
 			Problem::Invalid(reason) => reason.clone(),
+			Problem::Worded { card, .. } => (*card).to_owned(),
+			Problem::Sent { card, .. } => card.clone(),
+		}
+	}
+
+	/// What the AI app reads, with the op and field names it sent.
+	pub fn ai_message(&self, op: &str) -> String {
+		match self {
+			Problem::Unsupported => format!("We can't make this kind of change ({op})."),
+			Problem::Invalid(reason) => reason.clone(),
+			Problem::Worded { ai, .. } => (*ai).to_owned(),
+			Problem::Sent { ai, .. } => ai.clone(),
 		}
 	}
 }
 
 /// A reference to something in the budget: an id, a name, or both. The id
-/// wins; a name is matched only when the id is missing or unknown (AI-3.6).
+/// wins; a name is matched only when the id is missing or unknown (CLS-13.1).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Ref {
 	pub id: Option<String>,

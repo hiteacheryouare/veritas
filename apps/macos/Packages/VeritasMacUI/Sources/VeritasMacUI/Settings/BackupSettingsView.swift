@@ -38,7 +38,8 @@ struct BackupSettingsView<BudgetsOnThisMac: View>: View {
 		.task { await settings.load() }
 		.takeoverConfirm(
 			item: $restoring,
-			title: { "Restore the budget to \(When.text($0.takenAt))?" }
+			title: { "Restore the budget to \(When.text($0.takenAt))?" },
+			message: { _ in SnapshotWords.restoreMessage }
 		) { snapshot in
 			ConfirmButton("Restore") { Task { await settings.restoreSnapshot(id: snapshot.id) } }
 		}

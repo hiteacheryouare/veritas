@@ -212,7 +212,7 @@ final class MaintainedSession: BudgetSession, @unchecked Sendable {
 	func observeChanges(_ changed: @escaping @Sendable () -> Void) async throws {}
 	func close() async {}
 
-	func exportActualZip(to destination: URL) async throws -> [AuditFinding] {
+	func exportActualZip(to destination: URL, options: ActualExportOptions) async throws -> [AuditFinding] {
 		exportFindings
 	}
 
@@ -288,9 +288,9 @@ final class MaintainedLibrary: BudgetLibrary, @unchecked Sendable {
 		return session
 	}
 
-	func importActualZip(_ zip: URL, saveAs document: URL) async throws -> any BudgetSession {
+	func readActualZip(_ zip: URL) async throws -> any BudgetDraft {
 		if let importError { throw importError }
-		return session
+		return ReadyDraft(session)
 	}
 
 	func createBudget(_ budget: NewBudget, saveAs document: URL) async throws -> any BudgetSession {

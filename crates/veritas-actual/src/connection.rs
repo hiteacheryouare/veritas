@@ -3,7 +3,7 @@ use std::time::Duration;
 
 use rusqlite::{Connection, ErrorCode, OpenFlags, TransactionBehavior};
 use veritas_domain::BudgetType;
-use veritas_domain::CoreError;
+use veritas_domain::{CoreError, file_error, shown_name};
 use veritas_store::Access;
 
 use crate::audit::{AuditReport, audit};
@@ -15,9 +15,9 @@ const BUSY_TIMEOUT: Duration = Duration::from_secs(5);
 
 pub(crate) fn storage(error: rusqlite::Error) -> CoreError {
 	match error.sqlite_error_code() {
-		Some(ErrorCode::NotADatabase) => {
-			CoreError::NotAnActualBudget("db.sqlite isn't a SQLite database".to_owned())
-		}
+		Some(ErrorCode::NotADatabase) => CoreError::NotAnActualBudget(
+			"the budget inside this zip is damaged. Export it from Actual again".to_owned(),
+		),
 		// SQLITE_READONLY_RECOVERY, _CANTINIT and _ROLLBACK: a writer stopped
 		// mid-change, and only a writable connection may replay its journal.
 		Some(ErrorCode::ReadOnly)
@@ -46,7 +46,7 @@ impl Store {
 	pub fn open(db_path: &Path, access: Access) -> Result<Store, CoreError> {
 		let conn = match access {
 			Access::ReadWrite => {
-				let conn = Connection::open_with_flags(
+				let conn = veritas_store::open_database(
 					db_path,
 					OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX,
 				)
@@ -54,8 +54,8 @@ impl Store {
 				// SQLite quietly opens a write-protected file read-only.
 				if conn.is_readonly("main").map_err(storage)? {
 					return Err(CoreError::Io(format!(
-						"{} can't be written; check its permissions",
-						db_path.display()
+						"we can't write to {}. In Finder, choose File › Get Info and check that you can read and write it",
+						shown_name(db_path)
 					)));
 				}
 				conn.busy_timeout(BUSY_TIMEOUT).map_err(storage)?;
@@ -130,6 +130,10 @@ impl Store {
 		audit_connection(&self.conn)
 	}
 
+	pub(crate) fn connection(&mut self) -> &mut Connection {
+		&mut self.conn
+	}
+
 	pub fn migration_ids(&self) -> Result<Vec<i64>, CoreError> {
 		migration_ids(&self.conn)
 	}
@@ -161,13 +165,33 @@ impl Store {
 /// inspecting an import before Veritas adopts it. If a writer died mid-change,
 /// reads fail until [`recover_after_crash`] replays what it left.
 pub fn open_read_only(db_path: &Path) -> Result<Connection, CoreError> {
-	let conn = Connection::open_with_flags(
+	let conn = veritas_store::open_database(
 		db_path,
 		OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
 	)
 	.map_err(storage)?;
 	conn.busy_timeout(BUSY_TIMEOUT).map_err(storage)?;
 	Ok(conn)
+}
+
+/// WAL-6.3a: a picture of a gift or transit card can show its number.
+/// `secure_delete` keeps its bytes from staying in the file's free pages.
+fn leave_out_pictures(copy: &Connection) -> Result<(), CoreError> {
+	let has_cards: bool = copy
+		.query_row(
+			"SELECT EXISTS (SELECT 1 FROM pragma_table_info('veritas_card') WHERE name = 'picture')",
+			[],
+			|row| row.get(0),
+		)
+		.map_err(storage)?;
+	if has_cards {
+		copy.execute_batch(
+			"PRAGMA secure_delete = ON;
+			UPDATE veritas_card SET picture = NULL WHERE kind NOT IN ('credit', 'debit') AND picture IS NOT NULL;",
+		)
+		.map_err(storage)?;
+	}
+	Ok(())
 }
 
 /// Writes a standalone copy of the budget at `db` for an Actual export, the
@@ -178,8 +202,7 @@ pub fn open_read_only(db_path: &Path) -> Result<Connection, CoreError> {
 pub fn export_copy(db: &Path, snapshot: Option<&Path>, to: &Path) -> Result<(), CoreError> {
 	match snapshot {
 		Some(snapshot) => {
-			std::fs::copy(snapshot, to)
-				.map_err(|error| CoreError::Io(format!("{}: {error}", to.display())))?;
+			std::fs::copy(snapshot, to).map_err(|error| file_error("save", to, &error))?;
 		}
 		None => {
 			let target = to
@@ -190,7 +213,7 @@ pub fn export_copy(db: &Path, snapshot: Option<&Path>, to: &Path) -> Result<(), 
 				.map_err(storage)?;
 		}
 	}
-	let copy = Connection::open_with_flags(
+	let copy = veritas_store::open_database(
 		to,
 		OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX,
 	)
@@ -208,6 +231,7 @@ pub fn export_copy(db: &Path, snapshot: Option<&Path>, to: &Path) -> Result<(), 
 				.map_err(storage)?;
 		}
 	}
+	leave_out_pictures(&copy)?;
 	let mode: String = copy
 		.query_row("PRAGMA journal_mode = DELETE", [], |row| row.get(0))
 		.map_err(storage)?;
@@ -225,7 +249,7 @@ pub fn export_copy(db: &Path, snapshot: Option<&Path>, to: &Path) -> Result<(), 
 /// and every row stay as they were. Call it only while holding the budget's
 /// writer lock, so no live writer's work is mistaken for a dead one's.
 pub fn recover_after_crash(db_path: &Path) -> Result<(), CoreError> {
-	let conn = Connection::open_with_flags(
+	let conn = veritas_store::open_database(
 		db_path,
 		OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX,
 	)
@@ -267,7 +291,7 @@ pub fn migration_ids(conn: &Connection) -> Result<Vec<i64>, CoreError> {
 		.map_err(storage)?;
 	if !has_table {
 		return Err(CoreError::NotAnActualBudget(
-			"its database has no __migrations__ table".to_owned(),
+			"the budget inside this zip is damaged. Export it from Actual again".to_owned(),
 		));
 	}
 	let mut statement = conn
@@ -280,7 +304,7 @@ pub fn migration_ids(conn: &Connection) -> Result<Vec<i64>, CoreError> {
 			rusqlite::types::ValueRef::Integer(id) => ids.push(id),
 			_ => {
 				return Err(CoreError::NotAnActualBudget(
-					"its __migrations__ table holds a value that isn't a migration id".to_owned(),
+					"the budget inside this zip is damaged. Export it from Actual again".to_owned(),
 				));
 			}
 		}

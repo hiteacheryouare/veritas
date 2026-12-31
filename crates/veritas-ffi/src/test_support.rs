@@ -49,6 +49,7 @@ pub(crate) fn imported(fixture: &str) -> (Scratch, Core<crate::session::NativeSt
 	let core = Core::<crate::session::NativeStore>::import_actual_zip(
 		&zip,
 		&scratch.budget(),
+		"2026-11-18",
 		&CancelToken::default(),
 	)
 	.unwrap();
@@ -96,8 +97,12 @@ pub(crate) fn reopened(
 ) -> Core<crate::session::NativeStore> {
 	while_no_child_starts(|| {
 		drop(core);
-		Core::<crate::session::NativeStore>::open(&scratch.budget(), &CancelToken::default())
-			.unwrap()
+		Core::<crate::session::NativeStore>::open(
+			&scratch.budget(),
+			"2026-11-18",
+			&CancelToken::default(),
+		)
+		.unwrap()
 	})
 }
 
@@ -118,8 +123,12 @@ pub(crate) fn exported_actual_db(
 	core: &Core<crate::session::NativeStore>,
 ) -> rusqlite::Connection {
 	let zip = scratch.join("actual-view.zip");
-	core.export_actual_zip(&zip.display().to_string(), &CancelToken::default())
-		.unwrap();
+	core.export_actual_zip(
+		&zip.display().to_string(),
+		crate::ActualExportOptions::default(),
+		&CancelToken::default(),
+	)
+	.unwrap();
 	rusqlite::Connection::open(unpacked(&zip, &scratch.join("actual-view"))).unwrap()
 }
 
@@ -133,8 +142,12 @@ pub(crate) fn reimported_with(
 	let zip = scratch.join("reimport.zip");
 	let folder = scratch.join("reimport");
 	let budget = scratch.join("budget");
-	core.export_actual_zip(&zip.display().to_string(), &CancelToken::default())
-		.unwrap();
+	core.export_actual_zip(
+		&zip.display().to_string(),
+		crate::ActualExportOptions::default(),
+		&CancelToken::default(),
+	)
+	.unwrap();
 	core.close().unwrap();
 	let db = unpacked(&zip, &folder);
 	rusqlite::Connection::open(&db)
@@ -149,6 +162,7 @@ pub(crate) fn reimported_with(
 		Core::<crate::session::NativeStore>::import_actual_zip(
 			&zip.display().to_string(),
 			&budget.display().to_string(),
+			"2026-11-18",
 			&CancelToken::default(),
 		)
 		.unwrap()

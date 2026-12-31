@@ -2,7 +2,7 @@ import Foundation
 import Observation
 import VeritasCore
 
-/// Magic Money › Connect (D87 phase 3): whether AI apps on this Mac may
+/// Magic Money (D87 phase 3): whether AI apps on this Mac may
 /// read the open budget, what they are shown, and the folder the helper reads.
 /// The core writes everything in the folder; this model decides when.
 @MainActor
@@ -99,12 +99,13 @@ public final class BridgeModel {
 	private var inbox: URL? { folder?.appending(path: "inbox", directoryHint: .isDirectory) }
 	private var refused: URL? { folder?.appending(path: "refused", directoryHint: .isDirectory) }
 
-	public var canTurnOn: Bool { folder != nil }
+	public var canTurnOn: Bool { folder != nil && canWrite }
 
-	/// Why the toggle is unavailable, or `nil` when it isn't.
+	/// Why access can't be turned on, or `nil` when it can or already is.
 	public var unavailableReason: String? {
 		if budgetId == nil { return "Save this budget first, so AI apps can find it." }
 		if root == nil { return "This copy of Veritas can't share a folder with AI apps." }
+		if !isOn, !canWrite { return Self.readOnlyProblem }
 		return nil
 	}
 
@@ -276,6 +277,11 @@ public final class BridgeModel {
 	public func takeInInbox() async {
 		if isOn, isEngaged, !canWrite {
 			await becameReadOnly()
+			return
+		}
+		// One pass at a time: turning read-only waits for the one in flight and knows of no other.
+		if let inFlightIngest {
+			_ = await inFlightIngest.result
 			return
 		}
 		guard isActive, let inbox, let refused, hasWaitingFiles(in: inbox) else { return }

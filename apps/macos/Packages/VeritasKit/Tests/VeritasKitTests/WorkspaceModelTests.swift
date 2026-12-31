@@ -2,6 +2,7 @@ import Foundation
 import Testing
 import VeritasCore
 import VeritasKit
+import VeritasTestSupport
 
 @MainActor
 struct WorkspaceModelTests {
@@ -61,24 +62,23 @@ struct WorkspaceModelTests {
 		#expect(model.alert == nil, "the losses are the shell's to show, not an alert after the save")
 	}
 
-	@Test func theFollowUpRunsOnlyWhenTheRetriedImportSucceeds() async {
+	@Test func tryAgainOnAnImportGoesOnToTheSaveStep() async {
 		let library = FakeLibrary()
 		library.importErrors = [.Storage(message: "disk I/O error"), .Storage(message: "disk I/O error")]
 		let model = WorkspaceModel(library: library, format: MoneyFormat())
-		var followUps = 0
-		await model.importActualZip(URL(filePath: "/tmp/a.zip")) { followUps += 1 }
+		await model.importActualZip(URL(filePath: "/tmp/a.zip"))
 		#expect(model.alert?.offersRetry == true)
 		await model.retryFailedAction()
-		#expect(followUps == 0, "the retry failed, so the caller has nothing to carry on with")
-		#expect(model.alert?.offersRetry == true, "Try again is offered again")
-		#expect(!model.isImportingBudget)
+		#expect(model.alert?.offersRetry == true && model.onboarding == nil, "Try Again is offered again")
 		await model.retryFailedAction()
-		#expect(followUps == 1)
+		#expect(model.onboarding?.step == .save && model.alert == nil)
+		await model.saveImport()
 		#expect(model.phase == .open)
 	}
 
 	@Test func theYnabNoticeClosesTheCsvSheetAndOpensTheYnabPicker() async throws {
-		let model = WorkspaceModel(library: FakeLibrary(), format: MoneyFormat())
+		let folder = TestFolder("window")
+		let model = WorkspaceModel(library: FakeLibrary(), format: MoneyFormat(), panels: folder.panels)
 		await model.importActualZip(URL(filePath: "/tmp/a.zip"))
 		model.reviewAppCsv(Data("Date,Amount\n".utf8), named: "Register.csv")
 		let sheet = try #require(model.csvImport)
@@ -188,18 +188,19 @@ struct WorkspaceModelTests {
 		await model.reopen(document: URL(filePath: "/tmp/budget"))
 		#expect(model.phase == .empty)
 		#expect(library.session.closed)
-		#expect(model.alert?.title == "Couldn't open this budget")
+		#expect(model.alert?.title == "We couldn't open this budget")
 	}
 
-	@Test func retryingAFailedImportReusesItsFolder() async {
+	@Test func aFailedImportCanBeTriedAgain() async {
 		let library = FakeLibrary(importError: .Storage(message: "disk I/O error"))
 		let model = WorkspaceModel(library: library, format: MoneyFormat())
 		await model.importActualZip(URL(filePath: "/tmp/a.zip"))
-		#expect(model.alert?.title == "Couldn't import that budget")
+		#expect(model.alert?.title == "We couldn't import that budget")
 		await model.retryFailedAction()
+		#expect(library.importDirectories.isEmpty, "read, and not saved yet")
+		await model.saveImport()
 		#expect(model.phase == .open)
-		#expect(library.importDirectories.count == 2)
-		#expect(Set(library.importDirectories).count == 1)
+		#expect(library.importDirectories.count == 1)
 	}
 
 	@Test func aMissingRowDuringARefreshDoesntRefreshForever() async throws {
@@ -215,7 +216,8 @@ struct WorkspaceModelTests {
 
 	@Test func aChangeNoticeThatLandsWhileTheBudgetClosesRaisesNoAlert() async {
 		let library = FakeLibrary()
-		let model = WorkspaceModel(library: library, format: MoneyFormat())
+		let folder = TestFolder("window")
+		let model = WorkspaceModel(library: library, format: MoneyFormat(), panels: folder.panels)
 		await model.importActualZip(URL(filePath: "/tmp/a.zip"))
 		library.session.whileClosing = {
 			library.session.overviewErrors = [.Io(message: "this budget is closed")]
@@ -283,7 +285,8 @@ struct WorkspaceModelTests {
 
 	@Test func aChangeFromTheCoreRefreshesTheWindow() async throws {
 		let library = FakeLibrary()
-		let model = WorkspaceModel(library: library, format: MoneyFormat())
+		let folder = TestFolder("window")
+		let model = WorkspaceModel(library: library, format: MoneyFormat(), panels: folder.panels)
 		await model.importActualZip(URL(filePath: "/tmp/a.zip"))
 		library.session.readOnly = .openElsewhere
 		let changed = try #require(library.session.changed)
@@ -355,7 +358,7 @@ struct WorkspaceModelTests {
 @MainActor
 struct LaunchSplashOpenTests {
 	@Test func slowMaintenanceAfterTheOpenDoesNotHoldTheLogo() async throws {
-		let suite = "veritas-launch-open-tests-\(UUID().uuidString)"
+		let suite = TestDefaults.suite("veritas-launch-open-tests")
 		let defaults = try #require(UserDefaults(suiteName: suite))
 		defer { defaults.removePersistentDomain(forName: suite) }
 		let library = FakeLibrary()
@@ -378,7 +381,7 @@ struct LaunchSplashOpenTests {
 	}
 
 	@Test func theLogoStaysWhileTheBudgetIsStillOpening() throws {
-		let suite = "veritas-launch-open-tests-\(UUID().uuidString)"
+		let suite = TestDefaults.suite("veritas-launch-open-tests")
 		let defaults = try #require(UserDefaults(suiteName: suite))
 		defer { defaults.removePersistentDomain(forName: suite) }
 		let splash = LaunchSplash(defaults: defaults, reduceMotion: false)
@@ -470,7 +473,7 @@ private final class FakeSession: BudgetSession, @unchecked Sendable {
 		firstHeld = nil
 	}
 
-	func exportActualZip(to destination: URL) async throws -> [AuditFinding] {
+	func exportActualZip(to destination: URL, options: ActualExportOptions) async throws -> [AuditFinding] {
 		exports += 1
 		if let exportError { throw exportError }
 		return []
@@ -485,7 +488,7 @@ private final class FakeSession: BudgetSession, @unchecked Sendable {
 		return exportedFile
 	}
 
-	func exportCsv() async throws -> ExportedFile {
+	func exportCsv(today: String) async throws -> ExportedFile {
 		preparedExports.append("csv")
 		if let exportError { throw exportError }
 		return exportedFile
@@ -508,7 +511,8 @@ private final class FakeSession: BudgetSession, @unchecked Sendable {
 private final class FakeLibrary: BudgetLibrary, @unchecked Sendable {
 	let session: FakeSession
 	@Guarded var importErrors: [FfiError]
-	@Guarded var importDirectories: [URL] = []
+	@Guarded var drafts: [ReadyDraft] = []
+	var importDirectories: [URL] { drafts.flatMap(\.triedToSaveTo) }
 	@Guarded var created: [NewBudget] = []
 
 	init(readOnly: ReadOnlyKind? = nil, importError: FfiError? = nil, exportError: FfiError? = nil, canExport: Bool = true) {
@@ -524,10 +528,11 @@ private final class FakeLibrary: BudgetLibrary, @unchecked Sendable {
 		session
 	}
 
-	func importActualZip(_ zip: URL, saveAs document: URL) async throws -> any BudgetSession {
-		importDirectories.append(document)
+	func readActualZip(_ zip: URL) async throws -> any BudgetDraft {
 		if !importErrors.isEmpty { throw importErrors.removeFirst() }
-		return session
+		let draft = ReadyDraft(session)
+		drafts.append(draft)
+		return draft
 	}
 
 	func createBudget(_ budget: NewBudget, saveAs document: URL) async throws -> any BudgetSession {

@@ -3,6 +3,7 @@ import Foundation
 import Testing
 import VeritasDesign
 import VeritasKit
+import VeritasTestSupport
 @testable import VeritasMacUI
 
 /// What the Dock is handed for what a person stored in Settings: the icon they
@@ -15,7 +16,7 @@ struct AppIconDockTests {
 	private static let paleYellow = RGBA(0xfff3a0)
 
 	private static func dock(_ settings: [String: Any]) throws -> (AppIconDock, UserDefaults) {
-		let defaults = try #require(UserDefaults(suiteName: "app-icon-dock-\(UUID())"))
+		let defaults = try #require(UserDefaults(suiteName: TestDefaults.suite("app-icon-dock")))
 		defaults.set(true, forKey: SeasonalLayer.snow.storageKey)
 		for (key, value) in settings { defaults.set(value, forKey: key) }
 		let dock = AppIconDock()
@@ -88,6 +89,9 @@ struct AppIconDockTests {
 
 	@Test(arguments: [RGBA(0x0b4f4a), RGBA(0xfff3a0), RGBA(0xffffff), RGBA(0x000000)])
 	func aCustomAccentIconIsPaintedInThatAccentWithACoinThatStandsOut(pick: RGBA) throws {
+		// On GitHub's hosted Mac, a process's first full-size drawing comes back empty when its graphics driver fails to load.
+		_ = try Self.pixels(try #require(AppIconRenderer.art(for: .accent(RGBA(0x336699), isDark: false, snowCap: false))))
+
 		let palette = AccentChoice.custom(pick).palette
 		let coin = AppIconArt.standardCoin
 		let rim = (x: Int(coin.center.x), y: Int(coin.center.y - coin.radius * 0.93))

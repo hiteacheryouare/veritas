@@ -36,18 +36,24 @@ private struct AssignContent: View {
 	var body: some View {
 		StepScroll {
 			StepHeading(title: assign.isAllAssigned ? OnboardingWords.Assign.assigned(monthName) : OnboardingWords.Assign.title, line: line)
-			card
-			GroupedRows {
-				ForEach(assign.rows) { row in
-					AssignRow(assign: assign, rowID: row.id)
-					if row.id != assign.rows.last?.id {
-						Divider().padding(.leading, Spacing.s4)
+			if let failure = assign.failure {
+				LoadFailureView(failure: failure, place: .card, identifier: "onboarding.assign.failure") { await assign.load() }
+			} else if assign.sheet == nil {
+				ScreenState(kind: .loading)
+			} else {
+				card
+				GroupedRows {
+					ForEach(assign.rows) { row in
+						AssignRow(assign: assign, rowID: row.id)
+						if row.id != assign.rows.last?.id {
+							Divider().padding(.leading, Spacing.s4)
+						}
 					}
 				}
 			}
 		} actions: {
 			if flow.entry != .finishSetup, !assign.isAllAssigned {
-				Button(OnboardingWords.Assign.later) { flow.skipAssignment() }
+				Button(OnboardingWords.Assign.later) { Task { await flow.skipAssignment() } }
 					.secondaryAction()
 					.accessibilityIdentifier("onboarding.later")
 			}

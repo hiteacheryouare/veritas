@@ -4,9 +4,10 @@
 use serde_json::{Value, json};
 use veritas_domain::{
 	BudgetCell, CategoryGroupId, CategoryId, CategoryKind, CategoryMeta, CategoryMetaRow,
-	CoreError, GoalId, GoalRemoval, MigrationAppliedRow, Money, Note, Row, ScheduleId,
-	ScheduleMetaRow, WidgetId, WidgetOverrideRow, YearMonth,
+	CivilDate, CoreError, Filing, GoalId, GoalRemoval, MigrationAppliedRow, Money, Note, Row,
+	ScheduleId, ScheduleMetaRow, WidgetId, WidgetOverrideRow, YearMonth,
 };
+use veritas_rules::LinkedRows;
 
 use super::{Conversion, Effect, Inputs, KindChange, kind};
 use crate::categories;
@@ -16,30 +17,83 @@ pub struct AppliedItem {
 	pub key: String,
 	pub conversion: Conversion,
 	pub subject_id: String,
+	/// What the item is called now. `None` once it's gone.
+	pub subject_name: Option<String>,
+	/// (c) The kind the upgrade gave the envelope.
+	pub kind: Option<CategoryKind>,
+	/// (d) Where the schedule is listed now.
+	pub filing: Option<Filing>,
 	/// MIG-4.7: the goal was closed since, so Revert isn't offered and the
-	/// Upgraded list marks it "Closed".
+	/// list marks it "Closed".
 	pub closed: bool,
 }
 
 /// Every converted item that can still be reverted.
-pub fn applied_items(data: &veritas_domain::BudgetData) -> Vec<AppliedItem> {
+pub fn applied_items(
+	data: &veritas_domain::BudgetData,
+	today: CivilDate,
+) -> Result<Vec<AppliedItem>, CoreError> {
+	let mut linked = None;
 	data.migration_applied
-		.keys()
-		.filter_map(|key| {
-			let (conversion, subject) = Conversion::parse_key(key)?;
-			let closed = conversion == Conversion::Goal
-				&& data.goals.values().any(|goal| {
-					goal.category.as_str() == subject
-						&& goal.status == veritas_domain::GoalStatus::Closed
-				});
-			Some(AppliedItem {
+		.iter()
+		.filter_map(|(key, record)| Some((key, record, Conversion::parse_key(key)?)))
+		.map(|(key, record, (conversion, subject))| {
+			let schedule = ScheduleId::new(subject);
+			let filing = if conversion == Conversion::Bill && data.schedules.contains_key(&schedule)
+			{
+				let linked = linked.get_or_insert_with(|| LinkedRows::new(data));
+				Some(crate::filing::filing(data, linked, &schedule, today)?)
+			} else {
+				None
+			};
+			Ok(AppliedItem {
 				key: key.clone(),
 				conversion,
 				subject_id: subject.to_owned(),
-				closed,
+				subject_name: subject_name(data, conversion, subject),
+				kind: (conversion == Conversion::Kind)
+					.then(|| serde_json::from_str::<Value>(&record.prior).ok())
+					.flatten()
+					.and_then(|prior| parse_kind(prior.get("kind")?.as_str()?)),
+				filing,
+				closed: is_closed(data, conversion, subject),
 			})
 		})
 		.collect()
+}
+
+fn is_closed(data: &veritas_domain::BudgetData, conversion: Conversion, subject: &str) -> bool {
+	conversion == Conversion::Goal
+		&& data.goals.values().any(|goal| {
+			goal.category.as_str() == subject && goal.status == veritas_domain::GoalStatus::Closed
+		})
+}
+
+fn subject_name(
+	data: &veritas_domain::BudgetData,
+	conversion: Conversion,
+	subject: &str,
+) -> Option<String> {
+	match conversion {
+		Conversion::Goal | Conversion::Kind => data
+			.categories
+			.get(&CategoryId::new(subject))
+			.map(|category| category.name.clone()),
+		Conversion::Bill => super::bill::current_name(data, &ScheduleId::new(subject)),
+		Conversion::Report => data
+			.widgets
+			.get(&WidgetId::new(subject))
+			.and_then(|widget| super::report::widget_report(data, widget))
+			.and_then(|report| report.name.clone()),
+	}
+}
+
+/// Whether Revert is offered for anything.
+pub fn can_revert(data: &veritas_domain::BudgetData) -> bool {
+	data.migration_applied
+		.keys()
+		.filter_map(|key| Conversion::parse_key(key))
+		.any(|(conversion, subject)| !is_closed(data, conversion, subject))
 }
 
 /// MIG-5.6's reversed CLS-3.3 confirm, shown before a (c) Revert writes.
@@ -125,7 +179,8 @@ pub fn revert(
 						schedule,
 						meta: veritas_domain::ScheduleMeta {
 							display_name: text("display_name"),
-							icon: text("icon"),
+							// An uploaded picture came after the upgrade, and an icon would hide it.
+							icon: text("icon").filter(|_| current.image.is_none()),
 							..current
 						},
 					}),
@@ -257,7 +312,7 @@ pub(super) fn revert_goal(
 		.get(category)
 		.filter(|category| !category.tombstone)
 		.map(|category| category.name.clone())
-		.ok_or_else(|| refuse("That category is gone"))?;
+		.ok_or_else(|| refuse("That envelope no longer exists."))?;
 	let text = |field: &str| prior.get(field).and_then(Value::as_str).map(str::to_owned);
 	let recorded = text("group").map(CategoryGroupId::new);
 	let live = |group: &CategoryGroupId| {
@@ -271,12 +326,12 @@ pub(super) fn revert_goal(
 		.any(|goal| &goal.category == category && goal.status == veritas_domain::GoalStatus::Closed)
 	{
 		return Err(refuse(format!(
-			"{name} is a closed goal, so its upgrade can't be reverted. Its closing and archive are kept."
+			"{name} is a closed goal, so its upgrade can't be reverted."
 		)));
 	}
 	let group = match chosen {
 		Some(group) if live(group) => group.clone(),
-		Some(_) => return Err(refuse("Choose a group that still exists")),
+		Some(_) => return Err(refuse("Choose a group that still exists.")),
 		None => match recorded.clone().filter(|group| live(group)) {
 			Some(group) => group,
 			None => {
@@ -286,7 +341,8 @@ pub(super) fn revert_goal(
 					.map_or_else(|| "it was in".to_owned(), |group| group.name.clone());
 				return Ok(RevertPlan::ChooseGroup {
 					message: format!(
-						"The group {group_name} no longer exists. Choose a group for {name}."
+						"The group {group_name} no longer exists. Choose a group for {}",
+						veritas_domain::end_with_period(&name)
 					),
 				});
 			}
@@ -338,7 +394,7 @@ pub(super) fn revert_goal(
 			}));
 		} else {
 			notes.push(format!(
-				"The note for {name} changed since, so its #goal line was left as it is."
+				"{name}'s note has changed since, so we left its #goal line as it is."
 			));
 		}
 	}
@@ -379,7 +435,7 @@ pub(super) fn revert_goal(
 	}
 	if edited {
 		notes.push(format!(
-			"Some of {name}'s goal figures in Actual changed since, so those months were left as they are."
+			"Some of {name}'s goal figures in Actual have changed since, so we left those months as they are."
 		));
 	}
 	rows.push(forget(key));

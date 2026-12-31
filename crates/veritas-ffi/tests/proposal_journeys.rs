@@ -74,6 +74,7 @@ fn import(scratch: &Scratch) -> Arc<Session> {
 	let session = block_on(Session::import_actual_zip(
 		zip.display().to_string(),
 		scratch.0.join("budget").display().to_string(),
+		TODAY.to_owned(),
 		CancelToken::new(),
 	))
 	.unwrap();
@@ -248,7 +249,7 @@ fn a_pasted_chat_answer_lands_in_the_inbox_and_undo_takes_it_out() {
 		.unwrap_err();
 	assert_eq!(
 		message(again),
-		"This suggestion is already waiting in Veritas."
+		"These suggestions are already waiting for review."
 	);
 
 	session.undo().unwrap();
@@ -272,7 +273,7 @@ fn a_proposal_for_another_budget_or_not_a_proposal_is_refused_with_a_reason() {
 				.import_proposal(other, ProposalSource::Paste)
 				.unwrap_err()
 		),
-		"This suggestion was made for a different budget."
+		"These suggestions were made for a different budget."
 	);
 	let newer = proposal(&session, json!([])).replace("\"version\": 1", "\"version\": 2");
 	assert_eq!(
@@ -281,7 +282,7 @@ fn a_proposal_for_another_budget_or_not_a_proposal_is_refused_with_a_reason() {
 				.import_proposal(newer, ProposalSource::Paste)
 				.unwrap_err()
 		),
-		"This suggestion was made for a newer Veritas."
+		"These suggestions were written for a newer version of Veritas. Give the AI app the text from Copy Instructions, and ask it again."
 	);
 	assert!(
 		session
@@ -345,11 +346,11 @@ fn a_move_card_shows_the_real_figures_and_one_click_applies_it_as_one_undo_step(
 	let to_budgeted = figure(&to.name, "Budgeted");
 	assert_eq!(amount_of(&to_budgeted.after), to.budgeted + 1234);
 	assert!(shown.to_budget.is_empty());
-	assert_eq!(shown.notes[0], "No effect on To Budget.");
+	assert_eq!(shown.notes[0], "To Budget stays the same.");
 	assert!(
-		shown
-			.notes
-			.contains(&"Later months start from this month's result.".to_owned()),
+		shown.notes.contains(
+			&"Later months build on this one, so their figures can change too.".to_owned()
+		),
 		"the budget has months after November"
 	);
 	assert_eq!(
@@ -372,7 +373,7 @@ fn a_move_card_shows_the_real_figures_and_one_click_applies_it_as_one_undo_step(
 	assert_eq!(bulk_snapshots(&session), snapshots + 1, "a snapshot first");
 	assert_eq!(
 		session.state().unwrap().undo_name.as_deref(),
-		Some("Approve Change")
+		Some("Approve Suggestion")
 	);
 	assert_eq!(
 		card(&session, &id, "c1").state,
@@ -395,7 +396,7 @@ fn a_move_card_shows_the_real_figures_and_one_click_applies_it_as_one_undo_step(
 		to.budgeted + 100
 	);
 	assert!(second.notes.contains(
-		&"We couldn't check whether these amounts changed since the AI looked.".to_owned()
+		&"The AI app didn't say which amounts it saw, so we couldn't check whether they've changed since.".to_owned()
 	));
 	let ProposalApproval::Applied { .. } = approve(&session, &id, &second, false) else {
 		panic!("the second change applies");
@@ -439,9 +440,9 @@ fn figures_the_ai_did_not_see_need_a_second_click() {
 	);
 	let shown = card(&session, &id, "c1");
 	assert_eq!(shown.stale.len(), 1);
-	assert!(shown.stale[0].starts_with("Changed since the AI looked: it saw "));
+	assert!(shown.stale[0].contains(" when the AI app looked, and it's "));
 	assert!(!shown.notes.contains(
-		&"We couldn't check whether these amounts changed since the AI looked.".to_owned()
+		&"The AI app didn't say which amounts it saw, so we couldn't check whether they've changed since.".to_owned()
 	));
 	let ProposalApproval::NeedsConfirmation { card: again } = approve(&session, &id, &shown, false)
 	else {
@@ -449,7 +450,7 @@ fn figures_the_ai_did_not_see_need_a_second_click() {
 	};
 	assert_eq!(envelope(&session, &from.id).available, from.available);
 	let ProposalApproval::Applied { .. } = approve(&session, &id, &again, true) else {
-		panic!("Apply anyway applies it");
+		panic!("Approve Anyway applies it");
 	};
 	assert_eq!(envelope(&session, &from.id).available, from.available - 100);
 }
@@ -486,7 +487,10 @@ fn a_figure_that_moved_after_the_card_was_shown_stops_the_click() {
 	else {
 		panic!("nothing applies when a figure moved");
 	};
-	assert_eq!(message, "These figures changed since you opened this card.");
+	assert_eq!(
+		message,
+		"These figures changed after you opened this card, so we haven't approved it yet. If they still look right, approve it again."
+	);
 	assert_ne!(fresh.fingerprint, shown.fingerprint);
 	assert_eq!(envelope(&session, &from.id).budgeted, from.budgeted + 777);
 	let ProposalApproval::Applied { .. } = approve(&session, &id, &fresh, false) else {
@@ -513,7 +517,7 @@ fn reject_and_remove_are_undo_steps() {
 		.unwrap();
 	assert_eq!(
 		session.state().unwrap().undo_name.as_deref(),
-		Some("Dismiss Change")
+		Some("Dismiss Suggestion")
 	);
 	assert_eq!(
 		card(&session, &id, "c1").state,
@@ -566,8 +570,8 @@ fn a_goal_and_a_rule_say_they_leave_to_budget_alone() {
 	assert_eq!(
 		goal.notes,
 		vec![
-			"No goal on this category.".to_owned(),
-			"No effect on To Budget. A goal does not assign money.".to_owned()
+			"This is a new goal, and it gets its own envelope.".to_owned(),
+			"To Budget stays the same.".to_owned()
 		]
 	);
 	let target = goal
@@ -590,18 +594,11 @@ fn a_goal_and_a_rule_say_they_leave_to_budget_alone() {
 	assert_eq!(rule.status, ProposalCardStatus::Ready);
 	assert!(rule.rule.is_some());
 	assert!(rule.to_budget.is_empty());
-	assert_eq!(
-		rule.notes,
-		vec![
-			"No effect on To Budget now. A rule only acts on transactions that come in later."
-				.to_owned()
-		]
-	);
+	assert_eq!(rule.notes, vec!["To Budget stays the same.".to_owned()]);
 	assert!(
 		rule.rule_matches
 			.as_deref()
-			.is_some_and(|text| text.starts_with("Matches ")
-				&& text.ends_with(" existing transactions. They are not changed."))
+			.is_some_and(|text| text.contains(" match") && text.contains(" this rule"))
 	);
 	let rules_before = session.rules().unwrap().len();
 	let ProposalApproval::Applied { .. } = approve(&session, &id, &rule, false) else {
@@ -633,7 +630,7 @@ fn account(session: &Session) -> String {
 }
 
 #[test]
-fn categorizing_shows_the_kind_and_a_split_total_is_refused() {
+fn categorizing_says_what_it_files_and_a_split_total_is_refused() {
 	let scratch = Scratch::new("categorize");
 	let session = import(&scratch);
 	let (category, other) = two_envelopes(&session);
@@ -710,24 +707,15 @@ fn categorizing_shows_the_kind_and_a_split_total_is_refused() {
 	let shown = card(&session, &id, "t1");
 	assert_eq!(shown.status, ProposalCardStatus::Ready);
 	assert!(shown.stale.is_empty());
-	let category_figure = shown
-		.figures
-		.iter()
-		.find(|figure| figure.label == "Category")
-		.unwrap();
 	assert_eq!(
-		category_figure.before,
-		ProposalValue::Text {
-			text: "No category".to_owned()
-		}
+		shown.summary,
+		format!(
+			"Put the 42.50 payment to Corner Cafe on November 10 in the {} envelope.",
+			category.name
+		)
 	);
-	assert_eq!(
-		category_figure.after,
-		ProposalValue::Text {
-			text: category.name.clone()
-		}
-	);
-	assert!(shown.figures.iter().any(|figure| figure.label == "Kind"));
+	assert_eq!(shown.counted_before, None, "spending before and after");
+	assert!(shown.figures.iter().all(|figure| figure.label != "Kind"));
 	let transaction = shown.transaction.clone().unwrap();
 	assert_eq!(transaction.amount, -4_250);
 	assert_eq!(transaction.payee.as_deref(), Some("Corner Cafe"));
@@ -738,7 +726,8 @@ fn categorizing_shows_the_kind_and_a_split_total_is_refused() {
 	assert_eq!(
 		total.status,
 		ProposalCardStatus::Refused {
-			message: "Categorize the lines, not the total.".to_owned()
+			message: "This transaction is split, so the envelope has to go on one of its lines."
+				.to_owned()
 		}
 	);
 	assert!(!total.approvable);
@@ -846,7 +835,7 @@ fn a_past_month_shows_this_months_to_budget_too() {
 	assert!(
 		shown
 			.notes
-			.contains(&"This changes a past month.".to_owned())
+			.contains(&"This changes a month that's already over.".to_owned())
 	);
 	let months: Vec<Month> = shown.to_budget.iter().map(|line| line.month).collect();
 	assert_eq!(
@@ -867,7 +856,7 @@ fn a_past_month_shows_this_months_to_budget_too() {
 		shown
 			.warnings
 			.iter()
-			.any(|line| line.starts_with("Leaves To Budget overbudgeted by ")),
+			.any(|line| line.starts_with("This leaves To Budget ")),
 		goes_negative
 	);
 	assert!(!shown.large.is_empty(), "{:?}", shown.large);
@@ -927,5 +916,7 @@ fn files_from_other_ai_apps_are_checked_from_scratch_and_bad_ones_set_aside() {
 	assert_eq!(ingest.taken, 19, "at most 20 waiting from other AI apps");
 	assert_eq!(ingest.refused, 6);
 	let reason = std::fs::read_to_string(refused.join("n24.json.reason")).unwrap();
-	assert!(reason.starts_with("20 suggestions from other AI apps are already waiting."));
+	assert!(reason.starts_with(
+		"20 sets of suggestions from AI apps are already waiting, which is as many as we hold."
+	));
 }

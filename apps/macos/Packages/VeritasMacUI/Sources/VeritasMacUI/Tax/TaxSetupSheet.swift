@@ -20,14 +20,9 @@ struct TaxSetupSheet: View {
 							.accessibilityIdentifier("taxSetup.problem")
 					}
 				}
-			} else if model.loadFailed {
-				VStack(spacing: Spacing.s3) {
-					ProblemNote(text: TaxSetupWords.loadFailed)
-					Button(TaxSetupWords.tryAgain) { Task { await model.load() } }
-						.buttonStyle(.secondary)
-						.accessibilityIdentifier("taxSetup.tryAgain")
-				}
-				.frame(maxWidth: .infinity, minHeight: 200)
+			} else if let failure = model.failure {
+				LoadFailureView(failure: failure, identifier: "taxSetup.failure") { await model.load() }
+					.frame(minHeight: 200)
 			} else {
 				ScreenState(kind: .loading).frame(minHeight: 200)
 			}
@@ -165,7 +160,8 @@ private struct TagMeaningRow: View {
 	private var help: String {
 		switch meaning {
 		case .bucket(let bucket): TaxBuckets.description(bucket)
-		case .leaveOut, .notMapped, .unknown: ""
+		case .notMapped: TaxBuckets.notMappedDescription
+		case .leaveOut, .unknown: ""
 		}
 	}
 

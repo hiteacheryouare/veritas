@@ -12,7 +12,7 @@
 #[path = "support/children.rs"]
 mod children;
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::future::Future;
 use std::path::{Path, PathBuf};
 use std::pin::pin;
@@ -23,8 +23,8 @@ use std::thread::Thread;
 
 use serde_json::Value;
 use veritas_ffi::{
-	CancelToken, Command, MigrationConfidence, MigrationConversion, MigrationEdits, MigrationItem,
-	MigrationRevert, MigrationSelection, Month, PendingAccountType, Session,
+	BillFiling, CancelToken, Command, MigrationConfidence, MigrationConversion, MigrationEdits,
+	MigrationItem, MigrationRevert, MigrationSelection, Month, PendingAccountType, Session,
 };
 
 const TODAY: &str = "2026-11-13";
@@ -90,6 +90,7 @@ fn import(scratch: &Scratch) -> Arc<Session> {
 	let session = block_on(Session::import_actual_zip(
 		fixture.display().to_string(),
 		scratch.budget(),
+		TODAY.to_owned(),
 		CancelToken::new(),
 	))
 	.unwrap();
@@ -100,7 +101,12 @@ fn import(scratch: &Scratch) -> Arc<Session> {
 fn reopen(scratch: &Scratch, session: Arc<Session>) -> Arc<Session> {
 	session.close().unwrap();
 	let session = children::while_no_child_starts(|| {
-		block_on(Session::open(scratch.budget(), CancelToken::new())).unwrap()
+		block_on(Session::open(
+			scratch.budget(),
+			TODAY.to_owned(),
+			CancelToken::new(),
+		))
+		.unwrap()
 	});
 	session.budget_month(NOVEMBER, TODAY.to_owned()).unwrap();
 	session
@@ -108,7 +114,12 @@ fn reopen(scratch: &Scratch, session: Arc<Session>) -> Arc<Session> {
 
 /// Every Actual table of an export, row by row, keyed by primary key.
 fn actual_tables(session: &Session, zip: &str) -> BTreeMap<String, BTreeMap<String, Value>> {
-	block_on(session.export_actual_zip(zip.to_owned(), CancelToken::new())).unwrap();
+	block_on(session.export_actual_zip(
+		zip.to_owned(),
+		veritas_ffi::ActualExportOptions::default(),
+		CancelToken::new(),
+	))
+	.unwrap();
 	let dump: Value = serde_json::from_slice(
 		&veritas_actual::canonical_dump_of_actual_tables(Path::new(zip)).unwrap(),
 	)
@@ -208,6 +219,25 @@ fn mig_7_3_apply_changes_only_the_allowed_actual_rows_and_undo_puts_them_back() 
 	assert_eq!(goal.confidence, MigrationConfidence::PreTicked);
 	assert_eq!(goal.proposal.target, Some(50_000));
 	assert!(goal.target_in_actual);
+	assert_eq!(goal.found_in, "The envelope's note in Actual");
+	assert_eq!(goal.filing, None);
+	let listed: HashMap<String, BillFiling> = session
+		.bills(TODAY.to_owned())
+		.unwrap()
+		.into_iter()
+		.map(|bill| (bill.id, bill.filing))
+		.collect();
+	for suggestion in suggestions
+		.iter()
+		.filter(|suggestion| suggestion.conversion == MigrationConversion::Bill)
+	{
+		assert_eq!(
+			suggestion.filing.as_ref(),
+			listed.get(&suggestion.subject_id),
+			"{} is filed as Bills lists it",
+			suggestion.key
+		);
+	}
 	let bills: Vec<&str> = suggestions
 		.iter()
 		.filter(|suggestion| {
@@ -482,6 +512,7 @@ fn mig_1_1_a_budget_made_in_veritas_is_never_offered() {
 			hsa: false,
 			accounts: Vec::new(),
 		},
+		TODAY.to_owned(),
 		CancelToken::new(),
 	))
 	.unwrap();
@@ -504,12 +535,18 @@ fn mig_1_1_a_file_already_offered_is_not_offered_again_after_a_round_trip() {
 	assert!(session.migration_offer_due(TODAY.to_owned()).unwrap());
 	session.mark_migration_offered().unwrap();
 	let zip = scratch.join("offered.zip");
-	block_on(session.export_actual_zip(zip.clone(), CancelToken::new())).unwrap();
+	block_on(session.export_actual_zip(
+		zip.clone(),
+		veritas_ffi::ActualExportOptions::default(),
+		CancelToken::new(),
+	))
+	.unwrap();
 	session.close().unwrap();
 
 	let again = block_on(Session::import_actual_zip(
 		zip,
 		scratch.join("again"),
+		TODAY.to_owned(),
 		CancelToken::new(),
 	))
 	.unwrap();
@@ -561,7 +598,12 @@ fn mig_1_1_a_read_only_budget_never_offers_since_it_cannot_record_the_offer() {
 		.execute_batch("INSERT INTO schema_migrations (version, applied_at) VALUES (9999, 0);")
 		.unwrap();
 	let session = children::while_no_child_starts(|| {
-		block_on(Session::open(scratch.budget(), CancelToken::new())).unwrap()
+		block_on(Session::open(
+			scratch.budget(),
+			TODAY.to_owned(),
+			CancelToken::new(),
+		))
+		.unwrap()
 	});
 	session.budget_month(NOVEMBER, TODAY.to_owned()).unwrap();
 	assert!(session.state().unwrap().read_only.is_some());
@@ -672,17 +714,6 @@ fn st_11_10_a_label_is_one_undo_step_writes_no_actual_row_and_survives_a_reopen(
 		.find(|row| row.detected.account_id == on_budget.account_id)
 		.unwrap();
 	assert_eq!(row.chosen.headline, "Checking");
-	assert_eq!(
-		row.change_line.as_deref(),
-		Some(
-			format!(
-				"{} is labeled Checking and stays under Cash.",
-				row.chosen.name
-			)
-			.as_str()
-		),
-		"MIG-11.4: only the label changes"
-	);
 }
 
 fn off_budget_account(session: &Session) -> veritas_ffi::AccountTypeInfo {

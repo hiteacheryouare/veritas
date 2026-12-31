@@ -572,19 +572,13 @@ fn core_kind(kind: NewAccountKind) -> veritas_domain::NewAccountKind {
 		kind,
 		starting_balance: 0,
 		loan: None,
+		savings_rate: None,
 	})
 	.kind
 }
 
-fn choices_of(choices: &[ImportChoice]) -> Vec<Choice> {
-	choices
-		.iter()
-		.map(|choice| Choice {
-			row: choice.row as usize,
-			action: choice.action.into(),
-			existing: choice.existing.as_deref().map(TransactionId::new),
-		})
-		.collect()
+fn choices_of(choices: &[ImportChoice]) -> Result<Vec<Choice>, CoreError> {
+	choices.iter().map(ImportChoice::core).collect()
 }
 
 pub(crate) fn csv_import(
@@ -603,7 +597,7 @@ pub(crate) fn csv_import(
 		bytes: request.file.clone(),
 		file_name: request.file_name.clone(),
 		spec: spec_of(request),
-		choices: choices_of(choices),
+		choices: choices_of(choices)?,
 		mark_cleared,
 		today: civil_date(&request.today)?,
 		now_ms: crate::commands::now_ms(),
@@ -673,6 +667,7 @@ pub struct CsvSummary {
 	pub added: u32,
 	pub imported_before: u32,
 	pub repeated_ids: u32,
+	/// Rows left out for matching one you entered.
 	pub matched_left_out: u32,
 	pub linked: u32,
 	pub not_selected: u32,
@@ -681,9 +676,15 @@ pub struct CsvSummary {
 	pub money_in: i64,
 	/// A positive amount: the money that went out, not a negative one.
 	pub money_out: i64,
+	/// v90, IMP-9. Rows left out for matching one an earlier file brought in.
+	#[uniffi(default = 0)]
+	pub imported_left_out: u32,
+	/// v90. How many of `linked` are to a row an earlier file brought in.
+	#[uniffi(default = 0)]
+	pub linked_to_imported: u32,
 }
 
-/// A row that needs the user's say: one that looks like a row they entered,
+/// A row that needs the user's say: one that looks like a row already here,
 /// or one held back. `account` is the index into `CsvImportPreview.accounts`.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct CsvPreviewRow {
@@ -814,14 +815,20 @@ fn preview_of(
 		for row in &reviewed.rows {
 			if !matches!(
 				row.status,
-				RowStatus::Matched { .. } | RowStatus::HeldBack(_)
-			) {
+				RowStatus::Matched { .. }
+					| RowStatus::HeldBack(_)
+					| RowStatus::Interest(_)
+					| RowStatus::InterestInPayments
+			) && prepared.offers.iter().all(|offer| offer.row != row.index)
+			{
 				continue;
 			}
 			rows.extend(
-				preview_row(&prepared.work, &prepared.staged, row)?.map(|row| CsvPreviewRow {
-					account: count(at),
-					row,
+				preview_row(&prepared.work, &prepared.staged, row, &prepared.offers)?.map(|row| {
+					CsvPreviewRow {
+						account: count(at),
+						row,
+					}
 				}),
 			);
 		}
@@ -848,7 +855,7 @@ fn preview_of(
 			.filter(|account| account.off_budget)
 			.map(|account| {
 				format!(
-					"{} is off budget and doesn't use categories. Any category you choose will be left off.",
+					"{} is off budget, so it doesn't use envelopes, and any envelope you choose here is left off.",
 					account.name
 				)
 			})
@@ -866,6 +873,8 @@ fn preview_of(
 			not_imported: count(summary.not_imported),
 			money_in: summary.money_in,
 			money_out: summary.money_out,
+			imported_left_out: count(summary.imported_left_out),
+			linked_to_imported: count(summary.linked_to_imported),
 		},
 		losses: prepared
 			.losses
@@ -1017,6 +1026,7 @@ pub(crate) fn pair_row(data: &BudgetData, id: &TransactionId) -> Result<CsvPairR
 pub(crate) fn make_transfers(
 	data: &BudgetData,
 	pairs: &[TransferPairIds],
+	today: veritas_domain::CivilDate,
 ) -> Result<Vec<veritas_domain::Row>, CoreError> {
 	let pairs: Vec<[TransactionId; 2]> = pairs
 		.iter()
@@ -1027,7 +1037,7 @@ pub(crate) fn make_transfers(
 			]
 		})
 		.collect();
-	veritas_session::make_transfer::make_transfers(data, &pairs)
+	veritas_session::make_transfer::make_transfers(data, &pairs, today)
 }
 
 impl<B: veritas_session::Backend> Core<B> {
@@ -1092,7 +1102,7 @@ impl<B: veritas_session::Backend> Core<B> {
 				civil_date(&request.today)?,
 				crate::commands::now_ms(),
 			)?;
-			let summary = csv_core::summary(&prepared, &choices_of(choices))?;
+			let summary = csv_core::summary(&prepared, &choices_of(choices)?)?;
 			preview_of(data, &prepared, &summary)
 		})
 	}
@@ -1114,7 +1124,8 @@ impl<B: veritas_session::Backend> Core<B> {
 				&mapping,
 				&options_of(&request.today, request.tag_excluded)?,
 			)?;
-			csv_core::transfer_pairs(data, &request.batch, &csv_core::marked_rows(&analysis))
+			let marked = csv_core::marked_rows(&analysis);
+			csv_core::transfer_pairs(data, &request.batch, &marked, session.today())?
 				.into_iter()
 				.map(|pair| {
 					let first = pair_row(data, &pair.first)?;

@@ -26,9 +26,12 @@ struct OpenBudgetSheet: View {
 								.foregroundStyle(.textSecondary)
 						}
 						.opacity(recents.isAvailable(budget) ? 1 : 0.5)
+						.modifier(CurrentRowFill(isCurrent: selection == budget.id))
+						.listRowSeparator(.hidden)
 						.accessibilityElement(children: .combine)
 						.accessibilityIdentifier("openBudget.\(budget.name ?? RecentBudgetItems.untitled)")
 					}
+					.listStyle(.inset)
 					.scrollContentBackground(.hidden)
 					.cardSurface()
 					.frame(height: 220)

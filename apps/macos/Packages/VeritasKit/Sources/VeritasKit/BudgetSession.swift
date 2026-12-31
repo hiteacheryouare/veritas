@@ -21,13 +21,16 @@ public struct SidebarGroup: Hashable, Identifiable, Sendable {
 	public let accounts: [SidebarAccount]
 	/// The core placed these accounts as liabilities (ST-9.1): Credit and Loans.
 	public let isLiability: Bool
+	/// The core lists these accounts under Loans (ST-9.2).
+	public let isLoans: Bool
 
 	public var id: String { name }
 
-	public init(name: String, accounts: [SidebarAccount], isLiability: Bool = false) {
+	public init(name: String, accounts: [SidebarAccount], isLiability: Bool = false, isLoans: Bool = false) {
 		self.name = name
 		self.accounts = accounts
 		self.isLiability = isLiability
+		self.isLoans = isLoans
 	}
 }
 
@@ -57,6 +60,8 @@ public struct BudgetOverview: Hashable, Sendable {
 	public let readOnly: ReadOnlyKind?
 	/// What the window says about the file: saving stopped, or the last save failed.
 	public let documentNotice: DocumentNotice?
+	/// `nil` for a budget with no file of its own.
+	public let saveState: SaveState?
 	/// Two versions of the file where neither holds the other: the window
 	/// asks which to keep before anything else.
 	public let conflict: DocumentConflict?
@@ -82,6 +87,8 @@ public struct BudgetOverview: Hashable, Sendable {
 	public let numberStyle: NumberStyle
 	/// Why the last daily bill run failed, until one works.
 	public let scheduleProblem: String?
+	/// What kept the last check from adding interest, until one adds it all.
+	public let interestProblem: InterestProblem?
 	/// Why the last snapshot failed.
 	public let snapshotProblem: String?
 	/// The problem is the import snapshot's, which stays for the session.
@@ -92,6 +99,7 @@ public struct BudgetOverview: Hashable, Sendable {
 		document: URL,
 		readOnly: ReadOnlyKind?,
 		documentNotice: DocumentNotice? = nil,
+		saveState: SaveState? = nil,
 		conflict: DocumentConflict? = nil,
 		reloadNeeded: Bool = false,
 		canUndo: Bool = false,
@@ -104,6 +112,7 @@ public struct BudgetOverview: Hashable, Sendable {
 		currencyCode: String? = nil,
 		numberStyle: NumberStyle = .commaDot,
 		scheduleProblem: String? = nil,
+		interestProblem: InterestProblem? = nil,
 		snapshotProblem: String? = nil,
 		snapshotProblemIsImport: Bool = false
 	) {
@@ -111,6 +120,7 @@ public struct BudgetOverview: Hashable, Sendable {
 		self.document = document
 		self.readOnly = readOnly
 		self.documentNotice = documentNotice
+		self.saveState = saveState
 		self.conflict = conflict
 		self.reloadNeeded = reloadNeeded
 		self.canUndo = canUndo
@@ -123,6 +133,7 @@ public struct BudgetOverview: Hashable, Sendable {
 		self.currencyCode = currencyCode
 		self.numberStyle = numberStyle
 		self.scheduleProblem = scheduleProblem
+		self.interestProblem = interestProblem
 		self.snapshotProblem = snapshotProblem
 		self.snapshotProblemIsImport = snapshotProblemIsImport
 	}
@@ -135,7 +146,15 @@ public struct BudgetOverview: Hashable, Sendable {
 public extension BudgetOverview {
 	/// Whether the core places this account as a liability (ST-9.1), as the sidebar groups it.
 	func isLiability(_ accountID: String) -> Bool {
-		accountGroups.first { $0.accounts.contains { $0.id == accountID } }?.isLiability ?? false
+		group(of: accountID)?.isLiability ?? false
+	}
+
+	func isLoan(_ accountID: String) -> Bool {
+		group(of: accountID)?.isLoans ?? false
+	}
+
+	private func group(of accountID: String) -> SidebarGroup? {
+		accountGroups.first { $0.accounts.contains { $0.id == accountID } }
 	}
 }
 
@@ -154,14 +173,60 @@ public protocol BudgetSession: AnyObject, Sendable {
 	var canExport: Bool { get }
 	/// The folder was just granted: the lease and the folder watch start.
 	func startWatchingFolder() async
+	/// Saves the file again after a save that failed.
+	func retrySave() async
+	/// The window has `notice` on screen.
+	func noticeShown(_ notice: DocumentNotice) async
+	/// The window closes this session only to load the file again, so what it's saying is said again.
+	func willReload() async
+	/// Takes the file out of the Trash, back to where it was, and saves it there.
+	func putBackDocument() async throws
+
+	/// The last save, as the budget closed, may have been the one that found another version of the file.
+	var closedInConflict: Bool { get }
+	/// The save its file is at, or is about to be at.
+	func savedGenerations() async -> Set<String>
 
 	func overview() async throws -> BudgetOverview
 	func undo() async throws
 	func redo() async throws
+	/// The same, saying which step it took.
+	func undoStep() async throws -> String?
+	func redoStep() async throws -> String?
 	/// Collects the background integrity check and takes the hourly snapshot when one is due.
 	func maintain() async throws
+	/// `maintain()`, saying what interest it added by itself.
+	func maintainAddingInterest() async throws -> InterestAdded?
+	/// Everything an account's page shows about interest (docs/finance/interest.md).
+	func accountInterest(_ accountID: String, today: String) async throws -> AccountInterest
+	/// Every account with interest to answer or a rate to check.
+	func interestOverview(today: String) async throws -> InterestOverview
+	func interestRates(_ accountID: String) async throws -> InterestRates
+	func loanDetails(_ accountID: String, today: String) async throws -> LoanDetailsForm
+	/// What saving Loan details would add and remove. Writes nothing.
+	func loanDetailsPreview(_ accountID: String, details: LoanDetails, today: String) async throws -> LoanDetailsPreview
+	/// What a change to a loan's setup does to interest already on it, or `nil` when there's nothing to show first. Writes nothing.
+	func interestChanges(_ command: InterestCommand, today: String) async throws -> InterestChanges?
+	/// The interest a change to a loan's setup would add, or `nil` for none. Writes nothing.
+	func interestToAdd(_ command: InterestCommand, today: String) async throws -> LoanInterestToAdd?
+	/// A payment whose interest a stretch would count twice. Writes nothing.
+	func loanStretchOverlap(_ accountID: String, old: String?, stretch: LoanStretch?, today: String) async throws -> LoanStretchOverlap?
+	/// Whether saving the draft would count a loan's interest a second time (INT-4.1b). Writes nothing.
+	func interestCountedElsewhere(_ draft: TransactionDraft, editing id: String?) async throws -> InterestCountedElsewhere?
+	func canFindInterestRate(_ accountID: String, today: String) async throws -> Bool
+	/// The day to ask for the next balance.
+	func interestAskDate(_ accountID: String, from: String, today: String) async throws -> String
+	func findInterestRate(_ accountID: String, reading: InterestReading, today: String) async throws -> InterestAnswer
+	/// How many entries look like interest added to a loan whose records an import lost (INT-13).
+	func lostLoanInterest() async throws -> UInt32
 	/// The core snapshots, audits and writes the zip. Findings that don't stop the export come back.
-	func exportActualZip(to destination: URL) async throws -> [AuditFinding]
+	func exportActualZip(to destination: URL, options: ActualExportOptions) async throws -> [AuditFinding]
+	/// EXA-13: what to show before that zip is saved, or nothing.
+	func actualExportReview(hasStatementPages: Bool) async throws -> ActualExportReview
+	/// The statement packets and sidebar pins kept in the budget.
+	func packetsAndPins() async throws -> PacketsAndPins
+	/// EXP-6: what Actual changed in the file this budget was just imported from.
+	var actualEdits: [ActualEdit] { get }
 	/// D86: what importing one statement of a bank file into an account would
 	/// do. Writes nothing; `Command.importTransactions` applies it.
 	func importPreview(_ request: ImportRequest) async throws -> ImportPreview
@@ -182,7 +247,7 @@ public protocol BudgetSession: AnyObject, Sendable {
 	/// The whole budget as a Veritas JSON file, for the shell to save.
 	func exportJson() async throws -> ExportedFile
 	/// The budget as a zip of CSV files and a README, for the shell to save.
-	func exportCsv() async throws -> ExportedFile
+	func exportCsv(today: String) async throws -> ExportedFile
 	/// v50, D86 phase 5: a zip of one file per account in the columns YNAB's
 	/// file import reads, a plan reference file and a README. `today` is the
 	/// local date, as `budgetMonth` takes it.
@@ -239,27 +304,49 @@ public protocol BudgetSession: AnyObject, Sendable {
 	func withholdingOffer(transactionID: String, today: String) async throws -> WithholdingOffer?
 	/// One user action: one transaction and one undo step.
 	func perform(_ command: Command) async throws
+	/// `perform(_:)`, saying what the change did to an account's interest in the same step, for the toast.
+	func performAddingInterest(_ command: Command) async throws -> InterestEffect?
+	/// Every card in the Wallet and what its figures are today (docs/finance/wallet.md, WAL-2).
+	func wallet(today: String) async throws -> WalletPage
+	/// A card's own picture, apart so the page never carries them.
+	func walletPicture(_ cardID: String) async throws -> Data?
+	/// Which cards have a number or PIN saved, and whether they can be read now.
+	func cardDetails() async throws -> CardDetails
+	func lockCards() async throws
+	/// One number or PIN. Keep it no longer than it is on screen.
+	func cardDetail(_ cardID: String, field: CardDetailField) async throws -> String
+	func setCardPassword(_ password: CardPassword) async throws -> Change
+	func unlockCards(_ password: CardPassword) async throws
+	func changeCardPassword(from old: CardPassword, to new: CardPassword) async throws -> Change
+	/// Every number and PIN, and the password with them. Undo can't bring them back.
+	func eraseCardDetails() async throws -> Change
+	/// A card's form with its number and PIN, as one undo step.
+	func perform(_ command: WalletCommand, number: CardDetailEdit, pin: CardDetailEdit, today: String) async throws -> Change
+	/// The envelopes and accounts the card forms can offer.
+	func cardChoices() async throws -> CardChoices
+	/// Where the budget for money put on a card would come from, or `nil` when the person has to say (GC-2.4).
+	func cardLoadSource(cardID: String?, kind: CardKind, envelopeID: String?, amount: Int64, date: String, today: String) async throws -> BudgetPlace?
+	/// The budget that would move with a card to another envelope, or `nil` when none would (GC-2.8).
+	func cardEnvelopeChange(cardID: String, envelopeID: String?, today: String) async throws -> CardSetAside?
+	/// What the last write did to cards beyond its own rows.
+	func cardEffects() async throws -> CardEffects
+	/// What a card command would write and move, refused as the save would be. Writes nothing.
+	func cardPreview(_ command: WalletCommand, today: String) async throws -> CardPreview
+	/// How much of a purchase the card can't pay (GC-4.5).
+	func cardShortfall(cardID: String, amount: Int64, today: String) async throws -> Int64
+	/// The account that last put money on the card.
+	func cardLastPaidFrom(cardID: String) async throws -> String?
 	/// Every goal, closed ones included, in the core's order.
 	func goals(today: String) async throws -> GoalList
 	/// What closing a goal would move, this month and later (D66).
-	func goalClosePreview(_ goalID: String, releaseTo: String?, today: String) async throws -> GoalClosePreview
+	func closePreview(_ categoryID: String, rows: [SplitDraft], moveLaterTo: BudgetPlace?, today: String) async throws -> ClosePreview
+	func coverPreview(_ categoryID: String, month: Month, rows: [SplitDraft], today: String) async throws -> CoverPreview
+	func archivedBalances(today: String) async throws -> [ArchivedBalance]
 	/// Whether a category has history, which turns delete into Archive (R-BUD-5).
 	func categoryHistory(_ categoryID: String) async throws -> CategoryHistory
 
 	/// Net Profit for each month in the range and for the whole range (R-REP-2).
 	func netProfit(first: Month, last: Month) async throws -> NetProfitReport
-	/// Net Profit for inclusive `YYYY-MM-DD` dates, with group totals (R-AI-1).
-	func netProfitPeriod(first: String, last: String) async throws -> NetProfitPeriod
-	/// The assistant's budget habits (R-AI-1, AI-10), computed in the core.
-	func budgetHabits(today: String) async throws -> BudgetHabits
-	/// The assistant's budget room and habits from one snapshot (R-AI-1, AI-14.4).
-	func adviceFigures(today: String) async throws -> AdviceFigures
-	/// Whether the user's question may go to a tool that reads a period (AI-6.17).
-	func periodGuard(question: String) async throws -> PeriodGuard
-	/// Which read-only tool answers the question, or `.unrouted` for the model (AI-15).
-	func assistantRoute(question: String, today: String) async throws -> AssistantRoute
-	/// Net Profit's Expenses by category for inclusive dates (R-AI-1, AI-12), ranked and summed in the core.
-	func spendingByCategory(first: String, last: String) async throws -> CategoryBreakdown
 	/// Assets, liabilities and net worth at each month's end (R-REP-5).
 	func netWorth(first: Month, last: Month) async throws -> [NetWorthMonth]
 	/// One cash flow statement per month (R-REP-5).
@@ -274,10 +361,13 @@ public protocol BudgetSession: AnyObject, Sendable {
 	func customReport(_ id: String, today: String) async throws -> CustomReportView
 	/// What edited settings would show, without saving.
 	func previewCustomReport(_ settings: CustomReportSettings, today: String) async throws -> CustomReportView
-	func dashboards(today: String) async throws -> [DashboardPage]
+	/// `fiscalYearStart` is the month Veritas's own cards start their years in.
+	func dashboards(today: String, fiscalYearStart: Int) async throws -> [DashboardPage]
 
 	/// Every account with its balances, and the account groups (R-ACC-1).
 	func accounts() async throws -> AccountList
+	/// The open accounts on and off budget, and net worth on `today` (ST-12.2, ST-2).
+	func accountTotals(today: String) async throws -> AccountTotals
 	/// One page of a register, in the session's order (R-ACC-2, R-PERF-3).
 	func register(_ scope: RegisterScope, filter: RegisterFilter, sort: RegisterSort, offset: UInt64, limit: UInt64) async throws -> RegisterPage
 	/// The register header's Balance, Cleared and Uncleared for a scope, and the filter's sum while one is set (ST-12).
@@ -313,14 +403,23 @@ public protocol BudgetSession: AnyObject, Sendable {
 	@discardableResult
 	func createAccount(_ account: NewAccount, loan: LoanTerms?) async throws -> String
 	func loanPaymentDefaults(_ loanAccountID: String, today: String) async throws -> LoanPaymentDefaults
-	func loanPaymentPreview(_ loanAccountID: String, date: String, total: Int64, interest: Int64, escrow: Int64, fees: Int64) async throws -> LoanPaymentPreview
-	func recordLoanPayment(_ payment: LoanPaymentDraft) async throws
+	func loanPaymentPreview(_ payment: LoanPaymentDraft) async throws -> LoanPaymentPreview
+	/// LN-17: what to ask about a move between two accounts, `nil` when both are on the same side of the budget.
+	func transferQuestion(from: String, to: String, categoryID: String?, isTransfer: Bool) async throws -> TransferQuestion?
+	/// The same before Mark as Move Money links two rows.
+	func linkingQuestion(_ transactionIDs: [String]) async throws -> TransferQuestion?
+	/// LN-5.4: what Mark Paid would do. Writes nothing.
+	func billPaymentPreview(_ payment: BillPayment, today: String) async throws -> BillPaymentPreview
+	@discardableResult
+	func recordLoanPayment(_ payment: LoanPaymentDraft) async throws -> InterestEffect?
 	/// Basis points: "9.80%" is 980.
 	func evaluateRate(_ text: String, style: NumberStyle) async throws -> Int64
 	/// End-of-day balances for the register's chart, and the change over the range.
 	func balanceHistory(_ accountID: String, from: String, to: String) async throws -> BalanceHistory
 	/// A combined register's chart: the summed balance of every account in `scope` (ST-12.8).
 	func registerBalanceHistory(_ scope: RegisterScope, from: String, to: String) async throws -> BalanceHistory
+	/// Where the graph starts with All dates chosen, `nil` when nothing is dated today or earlier (ST-9.8).
+	func registerFirstDate(_ scope: RegisterScope, today: String) async throws -> String?
 	/// VAL-6.2: the account's stated values, oldest first.
 	func assetValues(_ accountID: String) async throws -> [AssetValue]
 	/// VAL-12: whether the account takes a value, its cadence and its badge.
@@ -352,6 +451,18 @@ public protocol BudgetSession: AnyObject, Sendable {
 	func addWidget(page: String, kind: WidgetKind, x: Int64, y: Int64, width: Int64, height: Int64, config: WidgetConfig) async throws -> String
 	func removeWidget(_ id: String) async throws
 	func setWidgetConfig(_ id: String, _ config: WidgetConfig) async throws
+	/// Returns the copy's id.
+	@discardableResult
+	func duplicateWidget(_ id: String) async throws -> String
+	func moveWidget(_ id: String, toPage page: String) async throws
+	/// A card as it would draw with `config`, writing nothing. `id` is the saved
+	/// card being edited, `nil` for one that isn't on a page yet, and a `nil`
+	/// config takes the kind's defaults.
+	func widgetPreview(_ id: String?, kind: WidgetKind, config: WidgetConfig?, today: String) async throws -> DashboardCard
+	/// The dates a period covers and what it's compared with (RC-1.2, RC-1.3).
+	func cardDates(_ period: CardPeriod, today: String) async throws -> CardDates
+	/// What a card's fix needs to know about an envelope before it asks (RC-4).
+	func envelopeSorting(_ categoryID: String) async throws -> EnvelopeSorting
 	/// A Monte Carlo card's run at `percentile` of the worst-first ranking, year by year.
 	func monteCarloRun(_ widgetID: String, percentile: Double) async throws -> MonteCarloRun
 	/// The run a runs-list row names, by its 0-based index.
@@ -382,6 +493,14 @@ public protocol BudgetSession: AnyObject, Sendable {
 	func upcoming(days: UInt32, today: String) async throws -> [UpcomingBill]
 	/// The Bills page's three figures and its cards (BL-6).
 	func billsOverview(today: String) async throws -> BillsOverview
+	/// The scheduled transactions on the Automations page (BL-7).
+	func automationsOverview(today: String) async throws -> AutomationsOverview
+	/// One month's payments and unpaid dates, by day (BL-8).
+	func billsCalendar(_ month: Month, today: String) async throws -> BillsCalendar
+	/// Uploaded bill icons, apart from the cards so a page never carries them.
+	func billPictures() async throws -> [BillPicture]
+	/// What the bill editor shows for a draft as it stands (BL-9). Nil `billID` for a new one.
+	func billForm(_ billID: String?, _ bill: BillDraft, today: String) async throws -> BillForm
 	/// Live rules in the order Actual runs them (R-RULE-2).
 	func rules() async throws -> [RuleSentence]
 	/// The rows "Apply to existing" would change, newest first.
@@ -404,8 +523,6 @@ public protocol BudgetSession: AnyObject, Sendable {
 	func taxSetup() async throws -> TaxSetup
 	/// The baseline and up to 3 what-ifs as of `today` (R-FC-1, R-FC-2, R-FC-4).
 	func forecast(today: String, scenarioIDs: [String]) async throws -> Forecast
-	/// Next month's suggestions (R-FC-3).
-	func budgetSuggestions(today: String) async throws -> SuggestionList
 	/// Every what-if in the order it was made, with its events (R-FC-2).
 	func scenarios(today: String) async throws -> [ScenarioSummary]
 	/// Returns the new what-if's id. With `firstEvent`, the what-if and its
@@ -463,10 +580,18 @@ public protocol BudgetSession: AnyObject, Sendable {
 	func proposals() async throws -> [ProposalSummary]
 	func proposalPendingChanges() async throws -> UInt32
 	func proposal(id: String, today: String, picks: [ProposalPick]) async throws -> ProposalDetail
-	/// One undo step, "Approve Change", unless the card changed or needs the person's word first.
+	/// One undo step, "Approve Suggestion", unless the card changed or needs the person's word first.
 	func approveProposalChange(proposalId: String, changeId: String, picks: [ProposalPick], fingerprint: String, applyAnyway: Bool, today: String) async throws -> ProposalApproval
-	/// One undo step, "Dismiss Change".
+	/// One undo step, "Dismiss Suggestion".
 	func rejectProposalChange(proposalId: String, changeId: String) async throws
+	/// PROP-11: a month's group with only `checked` applied to its To Budget. `nil` when there's no group now.
+	func proposalGroup(proposalId: String, month: Month, checked: [String], picks: [ProposalPick], today: String) async throws -> ProposalGroup?
+	/// The checked changes of a group, all or none. One undo step, "Approve Suggestions".
+	func approveProposalGroup(proposalId: String, month: Month, checked: [String], picks: [ProposalPick], fingerprint: String, today: String) async throws -> ProposalGroupApproval
+	/// One undo step, "Dismiss Suggestions".
+	func rejectProposalChanges(proposalId: String, changeIds: [String]) async throws
+	/// Every change still waiting in a proposal. One undo step, "Dismiss Suggestions".
+	func rejectWaitingChanges(proposalId: String) async throws
 	/// One undo step, "Remove Suggestion".
 	func removeProposal(id: String) async throws
 }
@@ -479,18 +604,30 @@ public protocol BudgetLibrary: Sendable {
 	func open(document: URL) async throws -> any BudgetSession
 	/// Opens a copy as a separate budget with an id of its own.
 	func openCopy(document: URL) async throws -> any BudgetSession
-	/// Each of these saves the new budget to `document` before returning.
-	func importActualZip(_ zip: URL, saveAs document: URL) async throws -> any BudgetSession
+	/// Reads an export into a budget that isn't saved yet.
+	func readActualZip(_ zip: URL) async throws -> any BudgetDraft
+	/// Makes a budget that isn't saved yet, for an import to fill.
+	func draftBudget(_ budget: NewBudget) async throws -> any BudgetDraft
+	/// Saves the new budget to `document` before returning.
 	func createBudget(_ budget: NewBudget, saveAs document: URL) async throws -> any BudgetSession
 	func currencies() async throws -> [CurrencyOption]
 	/// Reads an amount the way every amount field does, arithmetic included.
 	func evaluateAmount(_ text: String, style: NumberStyle) async throws -> Int64
-	/// Moves the file to the Trash, where it can be put back, and removes this
-	/// Mac's working copy of it.
-	func trashBudget(document: URL) async throws
+	/// Moves the file to the Trash, where it can be put back, forgets its
+	/// settings on this Mac and removes the working copy of it.
+	func trashBudget(document: URL, settings: any LocalBudgetSettings) async throws
 	/// What a YNAB export would become, under the choices so far. There is no budget yet, so this isn't a session call.
 	func ynabPreview(_ request: YnabRequest) async throws -> YnabPreview
-	func createYnabBudget(name: String, request: YnabRequest, saveAs document: URL) async throws -> any BudgetSession
+	func readYnab(name: String, request: YnabRequest) async throws -> any BudgetDraft
+	/// Hands over every budget whose file moved while no window had it open,
+	/// all together, so two budgets that swapped names swap settings too.
+	func followMoves(_ move: @escaping @Sendable ([BudgetMove]) -> Void) async
+	/// Brings the settings of the budget `session` has open to `document`,
+	/// where its file is now, and says where they are. Another budget's
+	/// settings still under that path are set aside first, and while another
+	/// budget's file or none is there, or it's in the Trash, these stay where they were.
+	/// `last` is where the window last had them.
+	func settleSettings(of session: any BudgetSession, at document: URL, from last: URL?, _ move: @escaping @Sendable ([BudgetMove]) -> Void) async -> URL
 	/// Saves every working copy a crash left with unsaved commits, before
 	/// any window opens one.
 	func recoverUnsavedWork() async
@@ -500,7 +637,6 @@ public protocol BudgetLibrary: Sendable {
 	func folderWatchState(for document: URL) -> FolderWatchState
 	/// Throws `DocumentError.folderMismatch` when `folder` doesn't hold `document`.
 	func grantFolder(_ folder: URL, for document: URL) async throws
-	func declineFolder(for document: URL)
 	/// Renames the budget's file in its folder, and the budget with it.
 	/// Throws `DocumentError.folderNeeded` when the sandbox needs the folder
 	/// granted first, and `.refused` for a name that can't be used or is taken.
@@ -517,7 +653,9 @@ public protocol BudgetLibrary: Sendable {
 	func storedBudgets() async -> [StoredBudget]
 	/// Deletes a working copy, its binding, lock and snapshots. The `.veritas`
 	/// file is never touched. A working copy a window has open is refused.
-	func removeFromThisMac(id: String) async throws
+	/// `settings` keeps this Mac's settings for it while its file may be
+	/// opened again, and drops them once the file is gone.
+	func removeFromThisMac(id: String, settings: any LocalBudgetSettings) async throws
 }
 
 public enum OpenMode: Hashable, Sendable {
@@ -544,7 +682,14 @@ public extension BudgetLibrary {
 	/// A library with no working copies of its own lists none.
 	func storedBudgets() async -> [StoredBudget] { [] }
 
-	func removeFromThisMac(id: String) async throws {
+	func followMoves(_ move: @escaping @Sendable ([BudgetMove]) -> Void) async {}
+
+	func settleSettings(of session: any BudgetSession, at document: URL, from last: URL?, _ move: @escaping @Sendable ([BudgetMove]) -> Void) async -> URL {
+		if let last, BudgetMove(from: last, to: document).changesPath { move([BudgetMove(from: last, to: document)]) }
+		return document
+	}
+
+	func removeFromThisMac(id: String, settings: any LocalBudgetSettings) async throws {
 		throw FfiError.Io(message: "This library can't remove working copies.")
 	}
 
@@ -552,13 +697,21 @@ public extension BudgetLibrary {
 		throw FfiError.Invalid(message: "This library can't read a YNAB export.")
 	}
 
-	func createYnabBudget(name: String, request: YnabRequest, saveAs document: URL) async throws -> any BudgetSession {
+	func draftBudget(_ budget: NewBudget) async throws -> any BudgetDraft {
+		throw FfiError.Invalid(message: "This library can't make a budget to import into.")
+	}
+
+	func readActualZip(_ zip: URL) async throws -> any BudgetDraft {
+		throw FfiError.Invalid(message: "This library can't import an Actual export.")
+	}
+
+	func readYnab(name: String, request: YnabRequest) async throws -> any BudgetDraft {
 		throw FfiError.Invalid(message: "This library can't import a YNAB export.")
 	}
 
 	/// A library that doesn't say how to trash its budgets trashes nothing.
-	func trashBudget(document: URL) async throws {
-		throw FfiError.Io(message: "Can't move \(document.lastPathComponent) to the Trash.")
+	func trashBudget(document: URL, settings: any LocalBudgetSettings) async throws {
+		throw FfiError.Io(message: "We couldn't move \(document.lastPathComponent) to the Trash, so it's still in its folder. Drag it to the Trash in Finder instead.")
 	}
 
 	func openCopy(document: URL) async throws -> any BudgetSession {
@@ -572,8 +725,6 @@ public extension BudgetLibrary {
 	func folderWatchState(for document: URL) -> FolderWatchState { .unavailable }
 
 	func grantFolder(_ folder: URL, for document: URL) async throws {}
-
-	func declineFolder(for document: URL) {}
 
 	func renameBudget(_ session: any BudgetSession, to name: String) async throws -> URL {
 		throw FfiError.Invalid(message: "This library can't rename budgets.")
@@ -591,14 +742,114 @@ public extension BudgetLibrary {
 }
 
 public extension BudgetSession {
+	var closedInConflict: Bool { false }
+	func savedGenerations() async -> Set<String> { [] }
+
+	func maintainAddingInterest() async throws -> InterestAdded? {
+		try await maintain()
+		return nil
+	}
+
+	func performAddingInterest(_ command: Command) async throws -> InterestEffect? {
+		try await perform(command)
+		return nil
+	}
+
+	/// Test sessions keep no interest.
+	func accountInterest(_ accountID: String, today: String) async throws -> AccountInterest {
+		AccountInterest(home: .none, isOn: false, rate: nil, nextRate: nil, finding: nil, waiting: [], canAdd: InterestAdded(entries: 0, months: 0, month: nil), revised: [], comparison: nil, savings: nil, loan: nil)
+	}
+
+	func interestOverview(today: String) async throws -> InterestOverview {
+		InterestOverview(accounts: [], waiting: 0, canAdd: InterestAdded(entries: 0, months: 0, month: nil))
+	}
+
+	func interestRates(_ accountID: String) async throws -> InterestRates { throw FfiError.Cancelled }
+	func loanDetails(_ accountID: String, today: String) async throws -> LoanDetailsForm { throw FfiError.Cancelled }
+	func loanDetailsPreview(_ accountID: String, details: LoanDetails, today: String) async throws -> LoanDetailsPreview { throw FfiError.Cancelled }
+	func interestChanges(_ command: InterestCommand, today: String) async throws -> InterestChanges? { nil }
+	func interestToAdd(_ command: InterestCommand, today: String) async throws -> LoanInterestToAdd? { nil }
+	func loanStretchOverlap(_ accountID: String, old: String?, stretch: LoanStretch?, today: String) async throws -> LoanStretchOverlap? { nil }
+	func interestCountedElsewhere(_ draft: TransactionDraft, editing id: String?) async throws -> InterestCountedElsewhere? { nil }
+	func canFindInterestRate(_ accountID: String, today: String) async throws -> Bool { false }
+	func interestAskDate(_ accountID: String, from: String, today: String) async throws -> String { throw FfiError.Cancelled }
+	func findInterestRate(_ accountID: String, reading: InterestReading, today: String) async throws -> InterestAnswer { throw FfiError.Cancelled }
+	func lostLoanInterest() async throws -> UInt32 { 0 }
+
+	func undoStep() async throws -> String? {
+		try await undo()
+		return nil
+	}
+
+	func redoStep() async throws -> String? {
+		try await redo()
+		return nil
+	}
+
+	func actualExportReview(hasStatementPages: Bool) async throws -> ActualExportReview {
+		ActualExportReview(withNoteLines: [], withoutNoteLines: [], hasNoteLines: false)
+	}
+
+	var actualEdits: [ActualEdit] { [] }
+
+	func packetsAndPins() async throws -> PacketsAndPins { PacketsAndPins() }
+
+	func retrySave() async {}
+	func noticeShown(_ notice: DocumentNotice) async {}
+	func willReload() async {}
+	func putBackDocument() async throws {}
+
 	func observeNotices(_ noticed: @escaping @Sendable () -> Void) async {}
 
 	func budgetAge(today: String) async throws -> UInt32? { nil }
 
+	/// Test sessions with no cards have an empty Wallet.
+	func wallet(today: String) async throws -> WalletPage {
+		WalletPage(leftOnGiftCards: nil, onTransitCards: nil, owedOnCreditCards: nil, cards: [])
+	}
+
+	func walletPicture(_ cardID: String) async throws -> Data? { nil }
+	func cardDetails() async throws -> CardDetails {
+		CardDetails(hasPassword: false, unlocked: false, locksAt: nil, saved: [])
+	}
+
+	func lockCards() async throws {}
+	func cardDetail(_ cardID: String, field: CardDetailField) async throws -> String { throw CardDetailsError.NothingSaved }
+	func setCardPassword(_ password: CardPassword) async throws -> Change { throw CardDetailsError.Unsupported }
+	func unlockCards(_ password: CardPassword) async throws { throw CardDetailsError.NoPassword }
+	func changeCardPassword(from old: CardPassword, to new: CardPassword) async throws -> Change { throw CardDetailsError.NoPassword }
+	func eraseCardDetails() async throws -> Change { throw CardDetailsError.NoPassword }
+	func perform(_ command: WalletCommand, number: CardDetailEdit, pin: CardDetailEdit, today: String) async throws -> Change { throw CardDetailsError.NoPassword }
+	func cardChoices() async throws -> CardChoices {
+		CardChoices(giftCards: .missing, envelopeIds: [], canBecomeCard: [], canHaveCredit: [], canHaveDebit: [])
+	}
+
+	func cardLoadSource(cardID: String?, kind: CardKind, envelopeID: String?, amount: Int64, date: String, today: String) async throws -> BudgetPlace? { nil }
+	func cardEnvelopeChange(cardID: String, envelopeID: String?, today: String) async throws -> CardSetAside? { nil }
+	func cardEffects() async throws -> CardEffects { CardEffects(setAsides: [], broughtBack: [], removedFaces: []) }
+	func cardPreview(_ command: WalletCommand, today: String) async throws -> CardPreview { throw CancellationError() }
+	func cardShortfall(cardID: String, amount: Int64, today: String) async throws -> Int64 { 0 }
+	func cardLastPaidFrom(cardID: String) async throws -> String? { nil }
+
 	/// Test sessions with no bills have nothing to count.
 	func billsOverview(today: String) async throws -> BillsOverview {
 		let none = BillFigure(low: 0, high: 0, about: false, noAmountCount: 0)
-		return BillsOverview(month: String(today.prefix(7)), through: today, leftToPay: none, comingIn: none, missedIncomeCount: 0, paid: 0, needsYou: [], comingUp: [], paidCards: [])
+		let nothing = ScheduledPart(figure: none, count: 0, missedCount: 0, noAmountDates: 0)
+		return BillsOverview(
+			month: String(today.prefix(7)), through: today, leftToPay: none, comingIn: none, missedIncomeCount: 0, paid: 0,
+			leftScheduled: nothing, comingInScheduled: nothing, paidScheduled: ScheduledPaid(amount: 0, count: 0),
+			needsYou: [], comingUp: [], paychecks: [], paidCards: [], undated: [], paused: [], ended: [], endedPaychecks: []
+		)
+	}
+
+	func automationsOverview(today: String) async throws -> AutomationsOverview {
+		AutomationsOverview(through: today, needsYou: [], comingUp: [], undated: [], paused: [], finished: [])
+	}
+
+	func billsCalendar(_ month: Month, today: String) async throws -> BillsCalendar { BillsCalendar(month: month, days: []) }
+	func billPictures() async throws -> [BillPicture] { [] }
+	func billForm(_ billID: String?, _ bill: BillDraft, today: String) async throws -> BillForm {
+		throw FfiError.Cancelled
 	}
 
 	/// Test sessions that never show tax buckets have none set.
@@ -607,6 +858,11 @@ public extension BudgetSession {
 	func registerBalanceHistory(_ scope: RegisterScope, from: String, to: String) async throws -> BalanceHistory {
 		guard case .account(let accountID) = scope else { throw FfiError.Invalid(message: "This session can't chart a combined register.") }
 		return try await balanceHistory(accountID, from: from, to: to)
+	}
+
+	/// Test sessions chart every register from the start of the year before.
+	func registerFirstDate(_ scope: RegisterScope, today: String) async throws -> String? {
+		Month(date: today).map { "\($0.year - 1)-01-01" }
 	}
 
 	func startWatchingFolder() async {}
@@ -629,6 +885,27 @@ public extension BudgetSession {
 
 	/// Test sessions that add no gross paychecks have nothing to offer.
 	func withholdingOffer(transactionID: String, today: String) async throws -> WithholdingOffer? { nil }
+
+	/// Test sessions that edit no cards needn't answer these.
+	func duplicateWidget(_ id: String) async throws -> String {
+		throw FfiError.Invalid(message: "This session has no cards.")
+	}
+
+	func moveWidget(_ id: String, toPage page: String) async throws {
+		throw FfiError.Invalid(message: "This session has no cards.")
+	}
+
+	func widgetPreview(_ id: String?, kind: WidgetKind, config: WidgetConfig?, today: String) async throws -> DashboardCard {
+		throw FfiError.Invalid(message: "This session has no cards.")
+	}
+
+	func cardDates(_ period: CardPeriod, today: String) async throws -> CardDates {
+		throw FfiError.Invalid(message: "This session has no cards.")
+	}
+
+	func envelopeSorting(_ categoryID: String) async throws -> EnvelopeSorting {
+		throw FfiError.Invalid(message: "This session has no cards.")
+	}
 
 	/// Test sessions that open no Monte Carlo card needn't answer it.
 	func monteCarloRun(_ widgetID: String, percentile: Double) async throws -> MonteCarloRun {
@@ -706,6 +983,15 @@ public extension BudgetSession {
 		throw FfiError.Invalid(message: "This session takes no proposals.")
 	}
 
+	func proposalGroup(proposalId: String, month: Month, checked: [String], picks: [ProposalPick], today: String) async throws -> ProposalGroup? { nil }
+
+	func approveProposalGroup(proposalId: String, month: Month, checked: [String], picks: [ProposalPick], fingerprint: String, today: String) async throws -> ProposalGroupApproval {
+		throw FfiError.Invalid(message: "This session takes no proposals.")
+	}
+
+	func rejectProposalChanges(proposalId: String, changeIds: [String]) async throws { throw FfiError.Invalid(message: "This session takes no proposals.") }
+
+	func rejectWaitingChanges(proposalId: String) async throws { throw FfiError.Invalid(message: "This session takes no proposals.") }
 	func rejectProposalChange(proposalId: String, changeId: String) async throws {
 		throw FfiError.Invalid(message: "This session takes no proposals.")
 	}

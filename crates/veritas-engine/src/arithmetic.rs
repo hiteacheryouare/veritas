@@ -3,7 +3,7 @@
 //! including their JavaScript quirks: trailing junk is ignored, a leading `+`
 //! fails, `^` is right-associative and unary minus binds to the literal.
 
-use veritas_domain::is_js_whitespace;
+use veritas_domain::{is_currency_symbol, is_js_whitespace};
 
 /// Actual's `numberFormat` preference. It decides which separator is the
 /// thousands separator when an amount is parsed or shown for editing.
@@ -234,30 +234,6 @@ fn is_number_char(c: char) -> bool {
 			c,
 			',' | '.' | '\'' | '\u{2019}' | '\u{A0}' | '\u{202F}' | ' '
 		) || is_currency_symbol(c)
-}
-
-/// Unicode 17 General Category Sc, the set Node 26 (ICU 78) uses.
-pub fn is_currency_symbol(c: char) -> bool {
-	matches!(
-		c,
-		'$' | '\u{A2}'..='\u{A5}'
-			| '\u{58F}'
-			| '\u{60B}'
-			| '\u{7FE}'..='\u{7FF}'
-			| '\u{9F2}'..='\u{9F3}'
-			| '\u{9FB}'
-			| '\u{AF1}'
-			| '\u{BF9}'
-			| '\u{E3F}'
-			| '\u{17DB}'
-			| '\u{20A0}'..='\u{20C1}'
-			| '\u{A838}'
-			| '\u{FDFC}'
-			| '\u{FE69}'
-			| '\u{FF04}'
-			| '\u{FFE0}'..='\u{FFE1}'
-			| '\u{FFE5}'..='\u{FFE6}'
-	)
 }
 
 /// JavaScript's `Math.pow` returns NaN where C's `pow` returns 1.

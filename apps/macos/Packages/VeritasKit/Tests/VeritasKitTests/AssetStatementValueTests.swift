@@ -15,7 +15,7 @@ final class StatementFakeSession: BudgetSession, @unchecked Sendable {
 	func undo() async throws {}
 	func redo() async throws {}
 	func maintain() async throws {}
-	func exportActualZip(to destination: URL) async throws -> [AuditFinding] { [] }
+	func exportActualZip(to destination: URL, options: ActualExportOptions) async throws -> [AuditFinding] { [] }
 	func observeChanges(_ changed: @escaping @Sendable () -> Void) async throws {}
 	func close() async {}
 	func assetStatementValue(_ accountID: String, file: Data, today: String) async throws -> AssetStatementValue { found }
@@ -26,7 +26,6 @@ final class StatementFakeLibrary: BudgetLibrary, @unchecked Sendable {
 	init(session: StatementFakeSession) { self.session = session }
 	func newBudgetDirectory() -> URL { URL(filePath: "/tmp/budgets/new") }
 	func open(document: URL) async throws -> any BudgetSession { session }
-	func importActualZip(_ zip: URL, saveAs document: URL) async throws -> any BudgetSession { session }
 	func createBudget(_ budget: NewBudget, saveAs document: URL) async throws -> any BudgetSession { session }
 	func currencies() async throws -> [CurrencyOption] { FakeAmounts.currencies }
 	func evaluateAmount(_ text: String, style: NumberStyle) async throws -> Int64 { try FakeAmounts.evaluate(text) }
@@ -51,7 +50,7 @@ struct AssetStatementValueTests {
 	}
 
 	@Test func aStatementBelowZeroLeavesTheValueEmptyAndSaysWhy() async {
-		let line = "This statement's value is -200.00, which is below 0, so it isn't recorded. Its deposits and withdrawals can still be imported."
+		let line = "This statement's value is -200.00, which is below 0, so we won't record it. You can still import its deposits and withdrawals."
 		let editor = await editor(AssetStatementValue(date: "2028-03-31", value: nil, replacesLine: nil, unchanged: false, shortLine: nil, belowZeroLine: line))
 		await editor.useStatement(Data())
 		#expect(editor.amount.text.isEmpty)

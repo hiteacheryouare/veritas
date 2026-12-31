@@ -11,9 +11,8 @@ final class TourJourneyTests: XCTestCase {
 	@MainActor
 	func testTheTourWalksEveryStepAfterTheFirstBudgetOpens() {
 		let app = XCUIApplication.veritas(stub: "empty", ["-VeritasTour", "YES"])
-		let importButton = app.buttons["importFromActual"]
-		XCTAssertTrue(importButton.waitForExistence(timeout: 10))
-		importButton.click()
+		app.startBudget(from: "importFromActual")
+		app.saveNewBudget()
 
 		let card = app.groups["tour.card"]
 		XCTAssertTrue(card.waitForExistence(timeout: 10), "the tour starts once the budget is open")
@@ -65,9 +64,8 @@ final class TourJourneyTests: XCTestCase {
 
 		app.menuBars.menuBarItems["File"].click()
 		app.menuItems["Close Budget"].click()
-		let importButton = app.buttons["importFromActual"]
-		XCTAssertTrue(importButton.waitForExistence(timeout: 10))
-		importButton.click()
+		app.startBudget(from: "importFromActual")
+		app.saveNewBudget()
 		XCTAssertTrue(app.screen("budget").waitForExistence(timeout: 10))
 		XCTAssertFalse(card.waitForExistence(timeout: 3), "a skipped tour doesn't come back when another budget opens")
 	}

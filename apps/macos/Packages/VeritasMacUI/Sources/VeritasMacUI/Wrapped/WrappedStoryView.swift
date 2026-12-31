@@ -32,7 +32,10 @@ struct WrappedStoryView: View {
 			(model.isOnWall ? WrappedTheme.of(.opening) : theme).background
 				.ignoresSafeArea()
 				.backgroundExtensionEffect()
-			if model.isOnWall {
+			if let failure = model.failure {
+				LoadFailureView(failure: failure, identifier: "wrapped.story.failure") { await model.load() }
+					.background(.surfaceWindow)
+			} else if model.isOnWall {
 				WrappedWall(moments: model.moments, year: model.year, open: { turn(to: $0) })
 					.motionTransition(.turnForward)
 			} else if let moment = model.moment {
@@ -61,7 +64,7 @@ struct WrappedStoryView: View {
 		.restoresKeyFocus($hasKeyFocus)
 		.defaultFocus($hasKeyFocus, true)
 		.onAppear { Task { @MainActor in hasKeyFocus = true } }
-		.onKeyPress(keys: [.leftArrow, .rightArrow, .space, .escape, .home, .end]) { press in
+		.pageKeyPress(keys: [.leftArrow, .rightArrow, .space, .escape, .home, .end]) { press in
 			switch press.key {
 			case .escape: close()
 			case .leftArrow: step(-1)
@@ -91,8 +94,7 @@ struct WrappedStoryView: View {
 		.task(id: workspace.changeCount) { await model.load() }
 		.toolbar(.hidden, for: .windowToolbar)
 		.environment(\.colorScheme, .dark)
-		.accessibilityElement(children: .contain)
-		.accessibilityIdentifier("wrapped.story")
+		.containerIdentifier("wrapped.story")
 	}
 
 	private func close() {

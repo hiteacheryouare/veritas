@@ -1,7 +1,7 @@
 import Foundation
 import VeritasCore
 
-/// The redaction choices of a snapshot, shared by the snapshot and the AI app connection on Magic Money › Connect.
+/// The redaction choices of a snapshot, shared by the snapshot and the AI app connection on Magic Money.
 public struct SnapshotChoices: Codable, Equatable, Sendable {
 	public var hidePayees: Bool
 	public var hideNotes: Bool
@@ -36,6 +36,12 @@ public struct SnapshotChoices: Codable, Equatable, Sendable {
 		options.leftOutCategoryIds = leftOutCategoryIds
 		options.appendInstructions = appendingInstructions
 		return options
+	}
+
+	/// How many of the choices keep something from the reader, each left-out
+	/// account and envelope counted.
+	public var hiddenCount: Int {
+		[hidePayees, hideNotes, !includesTransactions, amounts != .exact].count(where: \.self) + leftOutAccountIds.count + leftOutCategoryIds.count
 	}
 
 	public func leavesOut(account id: String) -> Bool { leftOutAccountIds.contains(id) }

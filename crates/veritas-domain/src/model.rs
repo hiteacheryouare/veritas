@@ -6,10 +6,10 @@ use std::collections::BTreeMap;
 
 use crate::{
 	AccountGroupId, AccountId, AccountIdentity, AccountKind, AiProposal, AiProposalDecision,
-	BudgetType, CategoryEmoji, CategoryGroupId, CategoryId, CategoryKind, CivilDate,
-	CustomReportId, DashboardPageId, GoalId, GoalStatus, ImportSource, LoanPaymentPartId, Money,
-	PayeeId, ProposalChangeKey, ProposalId, RuleId, Scenario, ScenarioId, ScheduleId, TagId,
-	TransactionId, ValuationId, WidgetId, YearMonth,
+	BudgetType, Card, CardId, CardMove, CategoryEmoji, CategoryGroupId, CategoryId, CategoryKind,
+	CivilDate, CustomReportId, DashboardPageId, GoalId, GoalStatus, ImportSource,
+	LoanPaymentPartId, Money, PayeeId, ProposalChangeKey, ProposalId, ReportCardId, RuleId,
+	Scenario, ScenarioId, ScheduleId, TagId, TransactionId, ValuationId, WidgetId, YearMonth,
 };
 
 #[derive(Clone, Debug, PartialEq)]
@@ -71,6 +71,17 @@ pub enum SplitRole {
 	None,
 	Parent,
 	Child { parent: TransactionId },
+}
+
+impl Transaction {
+	/// Its own id, then that of the transaction it is a line of.
+	pub fn ids(&self) -> impl Iterator<Item = &TransactionId> {
+		let parent = match &self.split {
+			SplitRole::Child { parent } => Some(parent),
+			SplitRole::None | SplitRole::Parent => None,
+		};
+		std::iter::once(&self.id).chain(parent)
+	}
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -217,7 +228,6 @@ pub struct CategoryMeta {
 #[derive(Clone, Debug, PartialEq, Default)]
 pub struct AccountMeta {
 	pub kind: Option<AccountKind>,
-	pub loan_rate_bps: Option<i64>,
 	pub loan_payment: Option<Money>,
 	pub loan_payment_day: Option<u8>,
 	pub lender: Option<String>,
@@ -246,6 +256,47 @@ pub struct ScheduleMeta {
 	pub display_name: Option<String>,
 	/// MIG-6.3: an SF Symbol name or one emoji, Veritas only.
 	pub icon: Option<String>,
+	/// A PNG no larger than 128 by 128. Shown only when there is no `icon`.
+	pub image: Option<Vec<u8>>,
+	/// BL-7 rule 5: where the person filed it. `None` is the default filing.
+	pub filed_as: Option<Filing>,
+}
+
+/// BL-7: where a schedule is listed and what it is called. It never changes
+/// a figure.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Filing {
+	Bill,
+	Paycheck,
+	Scheduled,
+}
+
+impl Filing {
+	pub const ALL: [Filing; 3] = [Filing::Bill, Filing::Paycheck, Filing::Scheduled];
+
+	pub fn stored(self) -> &'static str {
+		match self {
+			Filing::Bill => "bill",
+			Filing::Paycheck => "paycheck",
+			Filing::Scheduled => "scheduled",
+		}
+	}
+
+	/// `None` for a word another version may have written, so the default applies.
+	pub fn from_stored(text: &str) -> Option<Self> {
+		Filing::ALL
+			.into_iter()
+			.find(|filing| filing.stored() == text)
+	}
+}
+
+impl ScheduleMeta {
+	/// What the schedule shows: its symbol or emoji, else its picture.
+	pub fn shown_image(&self) -> Option<&[u8]> {
+		self.image
+			.as_deref()
+			.filter(|bytes| self.icon.is_none() && crate::check_identity_image(bytes).is_ok())
+	}
 }
 
 /// `veritas_widget_override` (MIG-3.4): in Veritas, an Actual dashboard
@@ -313,6 +364,12 @@ pub struct LoanPaymentPart {
 	pub payment: TransactionId,
 	pub line: TransactionId,
 	pub part: LoanPart,
+	/// The loan this part belongs to. `None` on a part recorded before one
+	/// payment could pay several.
+	pub loan: Option<AccountId>,
+	/// The interest figure we pre-filled, when it was saved unchanged
+	/// (INT-3.3). `None` once the figure is the person's own.
+	pub computed: Option<Money>,
 	pub tombstone: bool,
 }
 
@@ -498,10 +555,36 @@ pub struct BudgetData {
 	pub ai_decisions: BTreeMap<ProposalChangeKey, AiProposalDecision>,
 	/// D88: the values stated for assets (docs/finance/valuations.md).
 	pub asset_valuations: BTreeMap<ValuationId, crate::AssetValuation>,
+	/// D93: Veritas's own dashboard cards, once someone has changed them.
+	pub report_cards: BTreeMap<ReportCardId, crate::ReportCard>,
+	/// The statement packet of each statement year, as the app's own JSON.
+	pub statement_packets: BTreeMap<i32, String>,
+	/// What is pinned to the sidebar, with its place in the order.
+	pub pins: BTreeMap<String, i64>,
+	/// The dates of bills with figures of their own (LN-5).
+	pub bill_occurrences: BTreeMap<(ScheduleId, CivilDate), crate::BillOccurrence>,
+	/// The date each payment of a bill pays (LN-5).
+	pub bill_payments: BTreeMap<TransactionId, crate::BillPayment>,
+	/// How each tracked account's interest is worked out (INT-11).
+	pub account_interest: BTreeMap<AccountId, crate::AccountInterest>,
+	/// Each account's rates, by the day they start. `None` is the beginning.
+	pub account_rates: BTreeMap<(AccountId, Option<CivilDate>), crate::AccountRate>,
+	/// The days a loan's interest is added to its balance (INT-4.1a).
+	pub interest_spans: BTreeMap<(AccountId, CivilDate), crate::InterestSpan>,
+	/// What became of each period's interest, by its last day (INT-6.3).
+	pub interest_periods: BTreeMap<(AccountId, CivilDate), crate::InterestPeriod>,
+	/// The unpaid interest a person typed for each loan (INT-11.1).
+	pub unpaid_figures: BTreeMap<(AccountId, crate::UnpaidFigureId), crate::UnpaidFigure>,
 	/// The rows of `transactions` derived from valuations (VAL-3), by the
 	/// valuation each comes from. Empty in the native store's form, which
 	/// holds no derived row; filled once they are materialized.
 	pub value_updates: BTreeMap<TransactionId, ValuationId>,
+	/// `veritas_card` (docs/finance/wallet.md WAL-5.1).
+	pub cards: BTreeMap<CardId, Card>,
+	/// `veritas_card_move`: the budget that moved with each card row (GC-2.6).
+	pub card_moves: BTreeMap<TransactionId, CardMove>,
+	/// The person's time zone while the budget is open. No file holds it.
+	pub local_time: crate::LocalTime,
 }
 
 impl BudgetData {
@@ -546,7 +629,20 @@ impl BudgetData {
 			ai_proposals: BTreeMap::new(),
 			ai_decisions: BTreeMap::new(),
 			asset_valuations: BTreeMap::new(),
+			report_cards: BTreeMap::new(),
+			statement_packets: BTreeMap::new(),
+			pins: BTreeMap::new(),
+			bill_occurrences: BTreeMap::new(),
+			bill_payments: BTreeMap::new(),
+			account_interest: BTreeMap::new(),
+			account_rates: BTreeMap::new(),
+			interest_spans: BTreeMap::new(),
+			interest_periods: BTreeMap::new(),
+			unpaid_figures: BTreeMap::new(),
 			value_updates: BTreeMap::new(),
+			cards: BTreeMap::new(),
+			card_moves: BTreeMap::new(),
+			local_time: crate::LocalTime::default(),
 		}
 	}
 
@@ -555,6 +651,23 @@ impl BudgetData {
 	/// resolves to nothing, so its transactions count nowhere.
 	pub fn resolve_category(&self, id: &CategoryId) -> Option<&CategoryId> {
 		self.category_mapping.get(id)
+	}
+
+	/// Whether the menus offer this envelope now: there, not hidden, not
+	/// archived and not in a hidden group.
+	pub fn can_choose(&self, id: &CategoryId) -> bool {
+		let id = self.resolve_category(id).unwrap_or(id);
+		let archived = self
+			.category_meta
+			.get(id)
+			.is_some_and(|meta| meta.archived_on.is_some());
+		!archived
+			&& self
+				.categories
+				.get(id)
+				.filter(|category| !category.tombstone && !category.hidden)
+				.and_then(|category| self.category_groups.get(&category.group))
+				.is_some_and(|group| !group.tombstone && !group.hidden)
 	}
 
 	/// The kind a category acts as (CLS-3.1), from its `is_income` flag and
@@ -581,8 +694,14 @@ impl BudgetData {
 	/// counts only when it is live, the payment is live, and its line is a
 	/// live child of that payment in a live expense category (through the
 	/// category mapping). The first row for a part wins. DEBT-3's pre-fill
-	/// and FC-2's forecast both read parts only through this.
-	pub fn loan_payment_parts_of(&self, payment: &TransactionId) -> Vec<(LoanPart, &Transaction)> {
+	/// and FC-2's forecast both read parts only through this. One payment can
+	/// pay several loans, and a part that names another isn't this one's.
+	pub fn loan_payment_parts_for(
+		&self,
+		payment: &TransactionId,
+		loan: &AccountId,
+	) -> Vec<(LoanPart, &Transaction)> {
+		let is_for = |part: &LoanPaymentPart| part.loan.as_ref().is_none_or(|of| of == loan);
 		if self
 			.transactions
 			.get(payment)
@@ -590,26 +709,15 @@ impl BudgetData {
 		{
 			return Vec::new();
 		}
-		let expense = |line: &Transaction| {
-			line.category
-				.as_ref()
-				.and_then(|category| self.resolve_category(category))
-				.filter(|category| self.categories.get(*category).is_some_and(|c| !c.tombstone))
-				.is_some_and(|category| self.category_kind(category) == CategoryKind::Expense)
-		};
 		let mut found: Vec<(LoanPart, &Transaction)> = Vec::new();
 		for row in self
 			.loan_payment_parts
 			.values()
-			.filter(|row| !row.tombstone && &row.payment == payment)
+			.filter(|row| &row.payment == payment && is_for(row))
 		{
-			let Some(line) = self.transactions.get(&row.line) else {
+			let Some(line) = self.loan_part_line(row) else {
 				continue;
 			};
-			let child = matches!(&line.split, SplitRole::Child { parent } if parent == payment);
-			if line.tombstone || !child || line.transfer.is_some() || !expense(line) {
-				continue;
-			}
 			if found.iter().any(|(part, _)| *part == row.part) {
 				continue;
 			}
@@ -621,6 +729,20 @@ impl BudgetData {
 				.then_with(|| a.id.cmp(&b.id))
 		});
 		found
+	}
+
+	/// The line a part names, when the part still counts (D76).
+	pub fn loan_part_line(&self, part: &LoanPaymentPart) -> Option<&Transaction> {
+		let line = self.transactions.get(&part.line)?;
+		let child = matches!(&line.split, SplitRole::Child { parent } if *parent == part.payment);
+		let expense = line
+			.category
+			.as_ref()
+			.and_then(|category| self.resolve_category(category))
+			.filter(|category| self.categories.get(*category).is_some_and(|c| !c.tombstone))
+			.is_some_and(|category| self.category_kind(category) == CategoryKind::Expense);
+		(!part.tombstone && !line.tombstone && child && line.transfer.is_none() && expense)
+			.then_some(line)
 	}
 }
 

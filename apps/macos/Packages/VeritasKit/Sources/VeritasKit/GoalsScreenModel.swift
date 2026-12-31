@@ -10,10 +10,15 @@ public final class GoalsScreenModel {
 	public private(set) var goals: [GoalSummary] = []
 	/// False until the first load has finished, so the screen can show it's loading.
 	public private(set) var hasLoaded = false
+	/// Why the figures on this page couldn't be read, until a read works.
+	public private(set) var failure: LoadFailure?
 	/// The core's one-time old-scale notice until it is dismissed (CLS-12.20).
 	public private(set) var oldScaleNotice: String?
 	/// The goal the arrow keys and the Goal menu act on.
 	public var selection: String?
+	/// The archive starts folded (design/layouts.md, Goals). It opens when the person opens it,
+	/// when a goal they just closed lands in it, or when an archived goal is chosen from elsewhere.
+	public private(set) var isArchiveShown = false
 
 	@ObservationIgnored public let workspace: WorkspaceModel
 
@@ -41,14 +46,33 @@ public final class GoalsScreenModel {
 	public func load() async {
 		loadGeneration += 1
 		let generation = loadGeneration
-		let loaded = await workspace.goalList()
+		let today = WorkspaceModel.today()
+		let answer = await workspace.attempt { try await $0.goals(today: today) }
 		guard generation == loadGeneration else { return }
-		goals = loaded.goals
-		oldScaleNotice = loaded.oldScaleNotice
 		hasLoaded = true
+		if case .failure(let error)? = answer { failure = LoadFailure(error, loading: .goals, after: failure) }
+		guard case .success(let loaded)? = answer else { return }
+		failure = nil
+		let wasOpen = Set(open.map(\.id))
+		goals = loaded.goals
+		if archive.contains(where: { wasOpen.contains($0.id) }) { isArchiveShown = true }
+		oldScaleNotice = loaded.oldScaleNotice
 		if let selection, !goals.contains(where: { $0.id == selection }) {
 			self.selection = nil
 		}
+	}
+
+	/// Folding the archive takes the selection off any goal in it.
+	public func showArchive(_ shown: Bool) {
+		isArchiveShown = shown
+		if !shown, let selection, archive.contains(where: { $0.id == selection }) { self.selection = nil }
+	}
+
+	/// Selects a goal reached from somewhere else, such as a pin, opening the archive if it's there.
+	public func focus(_ id: String) {
+		guard goals.contains(where: { $0.id == id }) else { return }
+		if archive.contains(where: { $0.id == id }) { isArchiveShown = true }
+		selection = id
 	}
 
 	public enum Move: Hashable, Sendable {
@@ -56,10 +80,10 @@ public final class GoalsScreenModel {
 	}
 
 	/// Arrow keys on the Goals screen: open goals sit in a grid of `columns`,
-	/// then the archive is a list below it.
+	/// then the archive is a list below it, reached only while it's open.
 	public func moveSelection(_ move: Move, columns: Int) {
 		let open = self.open.map(\.id)
-		let all = open + archive.map(\.id)
+		let all = open + (isArchiveShown ? archive.map(\.id) : [])
 		guard !all.isEmpty else { return }
 		guard let current = selection.flatMap(all.firstIndex) else {
 			selection = move == .left || move == .up ? all.last : all.first
@@ -98,14 +122,8 @@ public final class GoalsScreenModel {
 		return done
 	}
 
-	public func preview(close goal: GoalSummary, releaseTo destination: String?) async -> GoalClosePreview? {
-		await workspace.goalClosePreview(goal.id, releaseTo: destination)
-	}
-
-	public func close(_ goal: GoalSummary, releaseTo destination: String?, alsoMoveLater: Bool) async -> Bool {
-		let done = await workspace.perform(.closeGoal(goalId: goal.id, releaseToCategoryId: destination, alsoMoveLater: alsoMoveLater))
-		if done { await load() }
-		return done
+	public func closer(for goal: GoalSummary) -> BudgetSplitModel {
+		BudgetSplitModel(workspace: workspace, job: .closeGoal(id: goal.id), categoryID: goal.categoryId, name: goal.name, goal: goal)
 	}
 
 	public func reopen(_ goal: GoalSummary) async {
@@ -119,36 +137,8 @@ public final class GoalsScreenModel {
 		return done
 	}
 
-	/// Where a goal's leftover can go this month, with what each holds now.
-	public struct CloseDestinations: Sendable {
-		public var envelopes: [EnvelopeRow]
-		public var toBudget: Int64
-
-		public init(envelopes: [EnvelopeRow], toBudget: Int64) {
-			self.envelopes = envelopes
-			self.toBudget = toBudget
-		}
-
-		/// The destination's available this month, as the core reports it. `nil` is To Budget.
-		public func available(_ id: String?) -> Int64? {
-			guard let id else { return toBudget }
-			return envelopes.first { $0.id == id }?.available
-		}
-	}
-
 	public func turnIntoEnvelopeEditor(for goal: GoalSummary) -> TurnIntoEnvelopeModel {
 		TurnIntoEnvelopeModel(workspace: workspace, goalID: goal.id)
-	}
-
-	/// Envelopes a goal's leftover can go to, from this month's budget.
-	public func destinations() async -> CloseDestinations? {
-		let goalCategories = Set(goals.map(\.categoryId))
-		guard let sheet = await workspace.budgetMonth(BudgetScreenModel.currentMonth()) else { return nil }
-		let envelopes = sheet.groups
-			.filter { !$0.isIncome }
-			.flatMap(\.envelopes)
-			.filter { !$0.hidden && !goalCategories.contains($0.id) }
-		return CloseDestinations(envelopes: envelopes, toBudget: sheet.toBudget)
 	}
 
 	static func civilDate(_ date: Date) -> String {
