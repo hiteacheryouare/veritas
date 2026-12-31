@@ -284,7 +284,7 @@ struct RealCoreReportTests {
 			var opened = 0
 			for node in report.nodes {
 				guard let drill = model.drilldown(node) else {
-					#expect(node.key.kind == .shortfall || node.count == 0, "only Shortfall and empty nodes don't open")
+					#expect(node.key.kind == .shortfall || node.count == 0, "only Shortfall and nodes with no rows of their own don't open")
 					continue
 				}
 				await drill.load()

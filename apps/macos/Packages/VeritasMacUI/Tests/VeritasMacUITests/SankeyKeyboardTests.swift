@@ -67,7 +67,7 @@ struct SankeyKeyboardTests {
 
 		await window.pressNow(.right)
 		let readout = Press.element("sankey.readout", in: window.host)
-		#expect(readout.map(Press.spoken).map { $0.joined(separator: " ") }?.contains("Income → Groceries") == true, "Right lights the ribbon leaving the node, with its amount")
+		#expect(readout.map(Press.spoken).map { $0.joined(separator: " ") }?.contains("Total → Groceries") == true, "Right lights the ribbon leaving the node, with its amount")
 
 		await window.pressNow(.space)
 		#expect(await window.until(5) { opened.nodes.last?.key.id == "groceries" }, "Space opens the node the lit ribbon carries money to")

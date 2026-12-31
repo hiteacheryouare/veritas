@@ -4,7 +4,7 @@ import VeritasCore
 /// anything out.
 public enum ReportWords {
 	public static let unreviewedNote = "These rows have no envelope, so they're left out of Net cash flow. A positive amount is money that left, and a negative one is money that came in."
-	public static let unallocatedCaption = "Income not yet spent, saved or paid toward debt"
+	public static let unallocatedCaption = "Money not yet spent, saved or paid toward debt"
 	public static let unallocatedAction = "Show income and outflow totals"
 	public static let addedInterest = "Interest added to loans"
 	public static let addBackInterest = "Add back interest added to loans"
@@ -30,7 +30,7 @@ public enum ReportWords {
 		case .unreviewedTransfersIn: "Unreviewed transfers in"
 		case .addedToLoans: "Added to loans (no cash)"
 		case .shortfall: "Shortfall"
-		case .income: "Income"
+		case .income: "Total"
 		case .savings: "Savings"
 		case .debtPaydown: "Debt paydown"
 		case .interestAdded: addedInterest
@@ -54,6 +54,11 @@ public enum ReportWords {
 		case .unallocated: node.count > 0 ? unallocatedAction : nil
 		default: showTransactions(node.count)
 		}
+	}
+
+	/// What the node's button does, or what a node that opens nothing stands for.
+	public static func hint(for node: SankeyNode) -> String {
+		drillAction(for: node) ?? (node.key.kind == .shortfall ? shortfallCaption : "")
 	}
 
 	public static func line(_ line: NetProfitLine) -> String {

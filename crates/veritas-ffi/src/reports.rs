@@ -210,10 +210,11 @@ pub struct SankeyNode {
 	pub name: String,
 	pub value: i64,
 	pub labels: ReportLabels,
-	/// Rows behind the node. Shortfall has none; Unallocated counts the
-	/// income rows it was computed from.
+	/// Rows behind the node. Shortfall has none, nor does the middle node
+	/// when its rows don't add up to it; Unallocated counts the income rows
+	/// it was computed from.
 	pub count: u64,
-	/// 0 sources, 1 Income, 2 groups and the other outflows, 3 categories.
+	/// 0 sources, 1 their total, 2 groups and the other outflows, 3 categories.
 	pub column: u8,
 }
 
