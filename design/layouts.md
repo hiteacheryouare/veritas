@@ -1146,18 +1146,30 @@ A 4-column card is 319 wide at the 1028 page and would be 200 at 674. So under 8
 │ │                   │                                                │ │
 │ │  Suggested        │ ┌──── 242 ─────────┐ 16 ┌──── 242 ─────────┐   │ │
 │ │  Spending         │ │ ┌ live preview ┐ │    │                  │   │ │ 128
-│ │  Income           │ │ └──────────────┘ │    │                  │   │ │
+│ │  Money in and out │ │ └──────────────┘ │    │                  │   │ │
 │ │  Accounts         │ │ Name             │    │                  │   │ │ 15 semibold
 │ │  Bills and goals  │ │ [what question   │    │                  │   │ │ caption,
-│ │  Text             │ │  it answers]     │    │                  │   │ │ two lines
-│ │  From Actual      │ └──────────────────┘    └──────────────────┘   │ │ 212 tall
+│ │  Looking ahead    │ │  it answers]     │    │                  │   │ │ two lines
+│ │  Notes and numbers│ └──────────────────┘    └──────────────────┘   │ │ 212 tall
 │ │                   ├────────────────────────────────────────────────┤ │
 │ │                   │                  [ Customize… ]  [ Add Card ]  │ │ 64
 │ └───────────────────┴────────────────────────────────────────────────┘ │
 └─────────────────────────────────────────────────────────────────────────┘
 ```
 
-- Groups are a sidebar list with counts of nothing: just names. Veritas's cards come first in each; Actual's own kinds sit in the last group, plainly named.
+- Groups are a sidebar list with counts of nothing: just names. A card is filed by the question it answers, never by which app its kind comes from, and every built-in card has exactly one home besides Suggested:
+
+  | Group | Cards |
+  |---|---|
+  | Suggested | Where your money went, Net profit, Debt paydown, Bills this month, Goal progress |
+  | Spending | Where your money went, Monthly spending, Budget analysis |
+  | Money in and out | Net profit, Cash flow, Money flow by envelope, Calendar |
+  | Accounts | Debt paydown, Net worth, Age of money |
+  | Bills and goals | Bills this month, Goal progress |
+  | Looking ahead | Balance with bills, Crossover point, Monte Carlo analysis |
+  | Notes and numbers | Text, Summary, Formula |
+  | Your reports | Each report the person made. The group is left out when there are none |
+
 - A tile is a card with a real preview: the card's own view, drawn from this budget at its minimum size and cropped, never scaled, never made-up numbers. Too little data shows the card's own "needs more history" form.
 - Previews load when their tile scrolls in, two at a time, holding their size and fading in over `fast`.
 - Click selects (2 pt `accent.ring`, `accent.soft`); double-click or Add Card adds it with good defaults and closes. Customize… replaces the gallery with the editor. Most people never need the editor.

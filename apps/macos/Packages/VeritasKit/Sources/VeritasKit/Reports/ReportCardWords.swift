@@ -275,11 +275,11 @@ public enum ReportCardWords {
 		switch group {
 		case .suggested: "Suggested"
 		case .spending: "Spending"
-		case .income: "Income"
+		case .inAndOut: "Money in and out"
 		case .accounts: "Accounts"
 		case .billsAndGoals: "Bills and goals"
-		case .text: "Text"
-		case .actual: "From Actual"
+		case .lookingAhead: "Looking ahead"
+		case .notesAndNumbers: "Notes and numbers"
 		case .reports: "Your reports"
 		}
 	}
