@@ -20,6 +20,24 @@ enum SheetPictures {
 				try await dialog("move-money", size: .medium) { MoveMoneySheet(model: move) }
 			}
 		},
+		WebsitePicture(name: "bill-editor", appearances: [.light], drawsOnScreen: true) {
+			try await PictureHousehold.open { workspace in
+				let bills = BillsModel(workspace: workspace)
+				await bills.load()
+				await bills.edit(try #require(bills.bills.first { $0.name == "Internet" }, "the household has an internet bill"))
+				var editing = try #require(bills.editing, "the internet bill opens")
+				try #require(editing.draft.autoPost && editing.draft.amount == .exact(amount: 7_000), "70.00, added by itself")
+				editing.draft.categoryId = try await PictureHousehold.envelope("Internet", in: workspace)
+				editing.rule?.patterns = [.day(day: 3), .day(day: -1)]
+				editing.rule?.end = .afterOccurrences(count: 24)
+				try #require(editing.rule?.patterns.count == 2, "the bill repeats")
+				try await dialog("bill-editor", size: .medium) { view in
+					try await Picture.disclose("billEditor.more", showing: "billEditor.addPattern", in: view)
+				} content: {
+					BillEditor(model: bills, editing: editing)
+				}
+			}
+		},
 		WebsitePicture(name: "loan-details", appearances: [.light, .dark], drawsOnScreen: true) {
 			try await PictureHousehold.open { workspace in
 				let loan = LoanDetailsModel(workspace: workspace, accountID: try await PictureHousehold.account("Car Loan", in: workspace), accountName: "Car Loan")

@@ -32,7 +32,6 @@ enum WebsitePictures {
 		"onboarding-assign",
 		"cover-overspending",
 		"close-envelope",
-		"bill-editor",
 		"forecast",
 		"statements",
 		"magic-money-suggestions",
