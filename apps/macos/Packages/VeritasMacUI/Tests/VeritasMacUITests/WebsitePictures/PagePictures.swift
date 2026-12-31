@@ -295,7 +295,7 @@ enum PagePictures {
 		  "title": "Groceries and Home Repairs",
 		  "changes": [
 		    { "id": "c1", "op": "budget.set", "month": "2026-12", "category": { "categoryId": "\(groceries)", "name": "Groceries" }, "amount": "600.00", "expect": { "budgeted": "560.00" }, "reason": "Holiday meals usually push grocery costs up over the rest of December." },
-		    { "id": "c2", "op": "budget.move", "month": "2026-12", "from": { "categoryId": "\(repairs)", "name": "Home Repairs" }, "to": { "toBudget": true }, "amount": "100.00", "expect": { "fromAvailable": "1500.00" }, "reason": "Home Repairs already has $1,500.00 set aside, so it can spare $100.00 this month." }
+		    { "id": "c2", "op": "budget.move", "month": "2026-12", "from": { "categoryId": "\(repairs)", "name": "Home Repairs" }, "to": { "toBudget": true }, "amount": "50.00", "expect": { "fromAvailable": "1500.00" }, "reason": "Home Repairs already has $1,500.00 set aside, so it can spare $50.00 this month." }
 		  ]
 		}
 		```
