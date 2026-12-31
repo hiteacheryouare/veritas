@@ -422,7 +422,7 @@ struct DoubleCountsSection: View {
 				.frame(maxWidth: .infinity, minHeight: 36, alignment: .leading)
 				.padding(.horizontal, Spacing.s4)
 				.padding(.vertical, Spacing.s2)
-				.accessibilityElement(children: .combine)
+				.accessibilityElement(children: .ignore)
 				.accessibilityLabel(ForecastWords.envelopeCountedTwiceSpoken(category.name))
 				.accessibilityIdentifier("forecast.countedTwice.\(category.categoryId)")
 			}
