@@ -34,7 +34,9 @@ struct WebsiteWindowPictureTests {
 	nonisolated static let roomForAPage: CGFloat = 2_400
 
 	nonisolated static let windows: [Window] = [
-		Window(name: "window", screen: .budget, cut: .whole),
+		Window(name: "window", screen: .budget, cut: .whole, height: 1_082) { stage in
+			try await stage.fitSidebar()
+		},
 		Window(name: "wallet", screen: .wallet, height: roomForAPage),
 		Window(name: "accounts", screen: .accounts, height: roomForAPage),
 		Window(name: "bills", screen: .bills, height: roomForAPage),
@@ -130,6 +132,21 @@ extension ScreenPicture.Stage {
 		case .whole: return bitmap
 		case .page: return try ScreenPicture.page(of: bitmap)
 		}
+	}
+
+	/// Grows the window until the sidebar shows every row above Settings without scrolling.
+	func fitSidebar() async throws {
+		let content = try #require(window.contentView)
+		let list = try #require(
+			TakeoverWindow.views(in: content, of: NSTableView.self).first { $0.convert($0.bounds, to: content).minX < Size.sidebar },
+			"the sidebar has its list"
+		)
+		let scroll = try #require(list.enclosingScrollView)
+		let rows = list.rect(ofRow: list.numberOfRows - 1).maxY + scroll.contentInsets.top + scroll.contentInsets.bottom
+		let hidden = rows - scroll.frame.height
+		guard hidden > 0 else { return }
+		window.setContentSize(CGSize(width: ScreenPicture.size.width, height: content.frame.height + hidden))
+		try await settle()
 	}
 
 	/// Presses segment `index` of the segmented control `identifier`, as VoiceOver would.
