@@ -196,7 +196,7 @@ const structure = (): Op[] => [
 			[payees.gym, 'Iron Gym'],
 			[payees.insurer, 'Kestrel Auto Insurance'],
 			[payees.grocer, 'Greenleaf Market'],
-			[payees.cafe, 'Bean There Cafe'],
+			[payees.cafe, 'Kettle Owl Cafe'],
 			[payees.bakery, 'Maple Street Bakery'],
 			[payees.trattoria, 'Trattoria Lucca'],
 			[payees.fuel, 'Pinecrest Fuel'],
@@ -211,7 +211,7 @@ const structure = (): Op[] => [
 			[payees.roofer, 'Summit Roofing'],
 			[payees.plumber, 'Clearflow Plumbing'],
 			[payees.county, 'County Tax Office'],
-			[payees.cinema, 'Starlight Cinema'],
+			[payees.cinema, 'Velvet Moth Cinema'],
 			[payees.records, 'Groove Street Records'],
 			[payees.chimney, 'Hearthside Chimney'],
 			[payees.snow, 'Kettle Creek Snow Removal']

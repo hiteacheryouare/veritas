@@ -51,9 +51,9 @@ struct PictureHouseholdTests {
 			let wallet = WalletModel(workspace: workspace)
 			await wallet.reload()
 			let cards = wallet.sections.flatMap(\.cards)
-			#expect(cards.filter { $0.kind == .gift }.map(\.name) == ["Paper Lantern Books", "Starlight Cinema"])
+			#expect(cards.filter { $0.kind == .gift }.map(\.name) == ["Paper Lantern Books", "Velvet Moth Cinema"])
 			#expect(cards.filter { $0.kind == .credit }.map(\.name).sorted() == ["Credit Card", "Travel Card"])
-			#expect(wallet.usedUp.map(\.name) == ["Bean There Cafe"])
+			#expect(wallet.usedUp.map(\.name) == ["Kettle Owl Cafe"])
 
 			#expect(await workspace.pinnedItems().map(\.title) == ["Checking"])
 		}
