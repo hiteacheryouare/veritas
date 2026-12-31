@@ -196,7 +196,8 @@ struct SidebarView: View {
 			}
 			.padding(.top, Spacing.s2)
 		}
-		.scrollEdgeEffectStyle(.soft, for: .vertical)
+		.scrollEdgeEffectStyle(.soft, for: .top)
+		.scrollEdgeEffectStyle(.hard, for: .bottom)
 	}
 
 	private var cardActions: WalletCardActions {

@@ -47,6 +47,24 @@ final class ShellJourneyTests: XCTestCase {
 		}
 	}
 
+	/// For the pictures: with the list scrolled partway, no row can be read behind Settings or the budget's name.
+	@MainActor
+	func testTheSidebarScrolledPartwayInLightAndDark() {
+		for appearance in ["light", "dark"] {
+			let app = XCUIApplication.veritas(stub: "open", ["-appearance", appearance])
+			XCTAssertTrue(app.screen("budget").waitForExistence(timeout: 10))
+			let list = app.outlines.firstMatch, row = app.sidebar("account.checking")
+			XCTAssertTrue(list.waitForExistence(timeout: 5) && row.exists)
+			let start = row.frame.minY
+			list.scroll(byDeltaX: 0, deltaY: -45)
+			if row.frame.minY == start { list.scroll(byDeltaX: 0, deltaY: 45) }
+			XCTAssertLessThan(row.frame.minY, start, "the list moved up")
+			XCTAssertTrue(app.sidebar("settings").isHittable)
+			attachScreenshot(of: app, named: "sidebar-scrolled-\(appearance)")
+			app.terminate()
+		}
+	}
+
 	@MainActor
 	func testCommandPaletteFindsAScreenAndAnAccount() {
 		let app = XCUIApplication.veritas(stub: "open")
