@@ -470,7 +470,8 @@ impl Forecaster<'_> {
 			})
 			.collect();
 		let payee = bill.payee.as_ref().map(|id| PayeeId::new(id.clone()));
-		let (kind, payee_name) = self.kind_of(payee.as_ref(), bill.category.as_ref());
+		let (kind, payee_name) =
+			self.kind_on(&schedule.id, amount, payee.as_ref(), bill.category.as_ref());
 		let name = schedule.name.clone().or(payee_name).unwrap_or_default();
 		let lines = veritas_rules::paying_lines(self.budget, linked, &schedule.id, today)?;
 		let payees = match &lines {
@@ -681,7 +682,12 @@ impl Forecaster<'_> {
 			};
 			for line in split.lines.into_iter().filter(known) {
 				let amount = line.amount.minor() * bill.amount.minor().signum();
-				let kind = self.kind_of(line.payee.as_ref(), line.category.as_ref()).0;
+				let (kind, _) = self.kind_on(
+					&bill.schedule,
+					Money::from_minor(amount),
+					line.payee.as_ref(),
+					line.category.as_ref(),
+				);
 				let is_guess = |loan: &AccountId| guessed.contains(&(at, loan.clone()));
 				let certainty = if line.loan.as_ref().is_some_and(is_guess) {
 					Certainty::Estimate
@@ -884,6 +890,28 @@ impl Forecaster<'_> {
 			all.push((at, parts));
 		}
 		Ok(Some(all))
+	}
+
+	/// [`Self::kind_of`] on a schedule. Money in with no category is
+	/// income, unless its payments were spending coming back (FC-2).
+	fn kind_on(
+		&self,
+		schedule: &ScheduleId,
+		amount: Money,
+		payee: Option<&PayeeId>,
+		category: Option<&CategoryId>,
+	) -> (FlowKind, Option<String>) {
+		let (kind, name) = self.kind_of(payee, category);
+		let is_deposit = kind == FlowKind::Expense
+			&& category.is_none()
+			&& amount > Money::ZERO
+			&& veritas_rules::direction(self.budget, schedule) == veritas_rules::Direction::In
+			&& !self.is_spending_back(schedule);
+		if is_deposit {
+			(FlowKind::Income, name)
+		} else {
+			(kind, name)
+		}
 	}
 
 	/// How money to a payee moves net worth, and the payee's name.

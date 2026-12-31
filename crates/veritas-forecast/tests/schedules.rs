@@ -2100,3 +2100,133 @@ fn fc_2_a_bill_with_no_envelope_is_listed_where_its_rows_are_counted_twice() {
 	assert!(listed(-400_000).is_empty(), "more than twice as much");
 	assert!(listed(165_000).is_empty(), "money back is no bill");
 }
+
+/// Pay on the 1st with no envelope, already received for January.
+fn deposit(book: &mut Book, amount: i64) {
+	let is = condition("amount", "is", json!(amount));
+	let when = monthly_on("2026-07-01");
+	schedule(book, "Pay", when, is, None, "2027-02-01");
+}
+
+fn deposited(book: &mut Book, on: &str, lines: &[(&str, i64)]) -> String {
+	let id = format!("deposit-{on}");
+	let total = lines.iter().map(|(_, amount)| amount).sum();
+	book.row_with_id(&id, "CHK", on, total).split = SplitRole::Parent;
+	for (category, amount) in lines {
+		book.spend(category, on, *amount).child_of(&id);
+	}
+	id
+}
+
+fn next_month(book: &Book) -> i64 {
+	projected(book).months[1].net_income.minor()
+}
+
+#[test]
+fn fc_2_a_paycheck_with_no_envelope_is_not_added_to_a_typical_month() {
+	let mut book = Book::household();
+	for month in HALF_YEAR {
+		book.spend("Paycheck", &format!("{month}-20"), 300_000);
+	}
+	book.spend("Paycheck", "2027-01-01", 300_000).bill("Pay");
+	deposit(&mut book, 300_000);
+	assert_eq!(flows(&book).flows[0].kind, FlowKind::Income);
+	assert_eq!(next_month(&book), 300_000);
+
+	book.row("CHK", "2027-01-02", 300_000).bill("Pay");
+	assert_eq!(next_month(&book), 300_000, "one nobody filed yet");
+}
+
+fn each_month(book: &mut Book, category: &str, amount: i64) {
+	for month in HALF_YEAR {
+		book.spend(category, &format!("{month}-15"), amount);
+	}
+}
+
+/// Six linked paychecks, each read by its lines.
+fn six_paychecks(book: &mut Book, lines: impl Fn(&str) -> Vec<(&'static str, i64)>) {
+	deposit(book, 300_000);
+	for month in HALF_YEAR {
+		let paid = deposited(book, &format!("{month}-01"), &lines(month));
+		link(book, &paid, "Pay");
+	}
+}
+
+/// How much a 10% raise on `category` adds to a month.
+fn raised(book: &Book, category: Option<&str>) -> i64 {
+	let change = veritas_domain::ScenarioChange::IncomeChange {
+		account: acct("CHK"),
+		category: category.map(cat),
+		change: veritas_domain::IncomeDelta::Percent(1_000),
+		start_month: ym("2027-02"),
+		end_month: None,
+	};
+	let forecaster = Forecaster::new(&book.budget).unwrap();
+	let what_if = scenario("Raise", vec![change]);
+	let known = flows(book).flows;
+	let projection = forecaster.project(date(TODAY), &known, Some(&what_if));
+	projection.unwrap().months[1].scenario_net_income.minor()
+}
+
+#[test]
+fn fc_2_one_deposit_filed_elsewhere_does_not_move_a_paycheck() {
+	let mut book = Book::household();
+	book.category("Bonus", "Income");
+	let latest = *HALF_YEAR.last().unwrap();
+	six_paychecks(&mut book, |month| {
+		vec![(if month == latest { "Bonus" } else { "Paycheck" }, 300_000)]
+	});
+	each_month(&mut book, "Paycheck", 10_000);
+	assert_eq!(next_month(&book), 300_000);
+	assert_eq!(raised(&book, Some("Paycheck")), 30_000);
+	assert_eq!(raised(&book, Some("Bonus")), 0);
+}
+
+#[test]
+fn fc_2_a_split_paycheck_feeds_its_most_common_then_largest_income_envelope() {
+	let mut book = Book::household();
+	book.category("Bonus", "Income");
+	six_paychecks(&mut book, |_| {
+		vec![
+			("Paycheck", 400_000),
+			("Bonus", 50_000),
+			("Electric", -90_000),
+			("Rent", -60_000),
+		]
+	});
+	each_month(&mut book, "Bonus", 10_000);
+	assert_eq!(next_month(&book), 300_000 + 10_000, "Bonus keeps its month");
+	assert_eq!(raised(&book, None), 31_000);
+	assert_eq!(raised(&book, Some("Paycheck")), 30_000);
+}
+
+#[test]
+fn fc_2_a_share_of_the_rent_is_spending_coming_back() {
+	let mut book = Book::household();
+	for month in HALF_YEAR {
+		book.spend("Rent", &format!("{month}-20"), -165_000);
+	}
+	deposit(&mut book, 60_000);
+	assert_eq!(
+		flows(&book).flows[0].kind,
+		FlowKind::Income,
+		"nothing to read"
+	);
+	book.spend("Rent", "2027-01-01", 60_000).bill("Pay");
+	let share = &flows(&book).flows[0];
+	assert_eq!(
+		(&share.kind, share.amount),
+		(&FlowKind::Expense, cents(60_000))
+	);
+	assert_eq!(next_month(&book), 60_000 - 165_000);
+	assert_eq!(raised(&book, None), 0);
+	assert!(projected(&book).possible_double_counts.is_empty());
+
+	book.spend("Paycheck", "2026-12-01", 60_000).bill("Pay");
+	let is_income = |book: &Book| flows(book).flows[0].kind == FlowKind::Income;
+	assert!(is_income(&book), "as many of each");
+	book.spend("Savings", "2026-11-01", 60_000).bill("Pay");
+	assert!(is_income(&book), "savings have no say");
+	book.spend("Rent", "2026-10-01", 60_000).bill("Pay");
+	assert!(!is_income(&book));
+}
