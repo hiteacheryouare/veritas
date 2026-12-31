@@ -62,4 +62,31 @@ struct CardLayoutTests {
 		let whole = size(of: Text("Type").font(.text(.body)), in: width)
 		#expect(label.width >= whole.width - 0.5 && label.height >= whole.height - 0.5, "\(label) for \(whole)")
 	}
+
+	/// Filing money in as a paycheck takes the choices from three to two. The window is never shown.
+	@Test func theTypeKeepsTheKeyboardFocusWhenItsChoicesChange() async throws {
+		let host = NSHostingView(rootView: BillTypeRow(filings: [.bill, .paycheck, .scheduled], selection: .constant(.bill)))
+		let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 512, height: 120), styleMask: [.borderless], backing: .buffered, defer: true)
+		window.isReleasedWhenClosed = false
+		window.contentView = host
+		defer { window.close() }
+		func control(with segments: Int) async throws -> NSSegmentedControl {
+			for _ in 0..<250 {
+				host.layoutSubtreeIfNeeded()
+				if let control = Self.segments(in: host), control.segmentCount == segments { return control }
+				try await Task.sleep(for: .milliseconds(20))
+			}
+			return try #require(nil, "no control with \(segments) segments")
+		}
+		let three = try await control(with: 3)
+		try #require(window.makeFirstResponder(three))
+		host.rootView = BillTypeRow(filings: [.paycheck, .scheduled], selection: .constant(.paycheck))
+		let two = try await control(with: 2)
+		#expect(two === three, "the picker is the same one")
+		#expect(window.firstResponder === two)
+	}
+
+	private static func segments(in view: NSView) -> NSSegmentedControl? {
+		view as? NSSegmentedControl ?? view.subviews.lazy.compactMap(segments).first
+	}
 }
