@@ -25,6 +25,16 @@ struct ShellScreenshotTests {
 		try render(BackupSettingsView(settings: settings) { StorageSettingsView(model: model) }.settingsPage().frame(width: 900, height: 820), named: "settings-backups")
 	}
 
+	@Test func watchingTheBudgetsFolder() async throws {
+		let library = StubLibrary(readOnly: nil, importError: nil, folders: StubFolders())
+		let model = WorkspaceModel(library: library, localSettings: InMemoryBudgetSettings(), format: MoneyFormat(), panels: ScratchPanels())
+		await model.reopen(document: StubLaunch.budgetDocument)
+		try render(StorageSettingsView(model: model).settingsPage().frame(width: 900, height: 620), named: "settings-watch-folder")
+		await model.chooseFolderToWatch()
+		#expect(model.watchedFolderName == "Budgets")
+		try render(StorageSettingsView(model: model).settingsPage().frame(width: 900, height: 620), named: "settings-watch-folder-watching")
+	}
+
 	@Test func failedBackup() async throws {
 		let library = StubLibrary(readOnly: nil, importError: nil, hasFindings: false, backupFails: true)
 		let model = WorkspaceModel(library: library, localSettings: InMemoryBudgetSettings(), format: MoneyFormat())

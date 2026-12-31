@@ -54,10 +54,7 @@ public struct CoreBudgetLibrary: BudgetLibrary {
 
 	public func folderWatchState(for document: URL) -> FolderWatchState {
 		let folder = document.deletingLastPathComponent()
-		switch grants.state(of: folder) {
-		case .watching: return grants.resolve(folder, files: files) == nil ? .unasked : .watching
-		case let state: return state
-		}
+		return grants.resolve(folder, files: files) == nil ? .notWatching : .watching
 	}
 
 	public func grantFolder(_ folder: URL, for document: URL) async throws {
@@ -69,10 +66,6 @@ public struct CoreBudgetLibrary: BudgetLibrary {
 		} catch {
 			throw DocumentError.io("We couldn't keep access to \(folder.lastPathComponent). \(error.localizedDescription) Choose it again to try once more.")
 		}
-	}
-
-	public func declineFolder(for document: URL) {
-		grants.decline(document.deletingLastPathComponent())
 	}
 
 	public func renameBudget(_ session: any BudgetSession, to typed: String) async throws -> URL {

@@ -76,6 +76,23 @@ struct SaveElsewhereTests {
 	}
 
 	@MainActor
+	@Test func savingInANewFolderNeverAsksToWatchIt() async throws {
+		defer { try? FileManager.default.removeItem(at: scratch) }
+		let (model, panels, _) = try await budgetInTheTrash()
+		let away = scratch.appending(path: "Away", directoryHint: .isDirectory)
+		try FileManager.default.createDirectory(at: away, withIntermediateDirectories: true)
+		panels.savesElsewhereAt = away.appending(path: "Household.veritas")
+		await model.saveElsewhere()
+		#expect(model.trouble == nil && model.alert == nil)
+		#expect(model.overview.map { FolderGrants.holds(away, $0.document) } == true)
+		#expect(panels.foldersAsked.isEmpty && model.canWatchFolder, "it can still be chosen")
+
+		await model.chooseFolderToWatch()
+		#expect(model.watchedFolderName == "Away")
+		await model.closeBudget()
+	}
+
+	@MainActor
 	@Test func emptyingTheTrashDuringTheTakeoverChangesWhatItSays() async throws {
 		defer { try? FileManager.default.removeItem(at: scratch) }
 		let (model, panels, binned) = try await budgetInTheTrash()

@@ -9,8 +9,8 @@ import VeritasKit
 /// `-VeritasStubHideDecimals YES`, or `-VeritasStubYnabRegister YES` (the CSV
 /// mapper says the file is a YNAB register). `-VeritasStubConflict YES` opens
 /// the budget with the conflict sheet up, `-VeritasStubLease <device>` has
-/// another Mac's lease on it, and `-VeritasStubFolderGrant YES` asks about
-/// watching its folder (`-VeritasStubWrongFolder YES` picks another folder
+/// another Mac's lease on it, and `-VeritasStubFolderGrant YES` lets
+/// its folder be watched (`-VeritasStubWrongFolder YES` picks another folder
 /// first). `-VeritasStubOtherMacSaves YES` lets the test save the budget
 /// from another Mac (`StubOtherMac`). `StubTroubles` has the failures. The stub keeps
 /// the UI tests independent of fixtures, file panels and the sandbox.
@@ -154,10 +154,6 @@ struct StubLibrary: BudgetLibrary {
 		folders?.state = .watching
 	}
 
-	func declineFolder(for document: URL) {
-		folders?.state = .declined
-	}
-
 	func renameBudget(_ session: any BudgetSession, to name: String) async throws -> URL {
 		if let problem = DocumentNames.renameProblem(name) { throw DocumentError.refused(problem) }
 		guard let stub = session as? StubSession else { throw FfiError.Invalid(message: "Not the stub's budget.") }
@@ -218,7 +214,7 @@ struct StubLibrary: BudgetLibrary {
 /// Whether the stub's folder is watched, across the windows of one launch.
 final class StubFolders: @unchecked Sendable {
 	private let lock = NSLock()
-	private var stored = FolderWatchState.unasked
+	private var stored = FolderWatchState.notWatching
 
 	var state: FolderWatchState {
 		get { lock.withLock { stored } }

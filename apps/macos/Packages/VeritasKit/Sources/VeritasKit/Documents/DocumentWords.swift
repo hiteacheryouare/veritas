@@ -176,10 +176,8 @@ public enum DocumentWords {
 
 	public static let refusedTitle = "We can't open this budget"
 
-	public static let folderQuestion = "Let Veritas watch this folder for copies made on your other Macs?"
 	public static let folderAllow = "Allow"
-	public static let folderDecline = "Don't Allow"
-	public static let watchFolderMenu = "Watch Folder for Copies…"
+	public static let watchFolderMenu = "Watch Budget Folder…"
 
 	public static let renameMenu = "Rename…"
 	public static let renameBudgetMenu = "Rename Budget…"

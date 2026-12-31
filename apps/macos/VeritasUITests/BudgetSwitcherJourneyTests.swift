@@ -23,7 +23,7 @@ final class BudgetSwitcherJourneyTests: XCTestCase {
 		switcher.click()
 		XCTAssertFalse(recentBudget("Household", in: switcher).exists, "the open budget isn't offered again")
 		switcher.menuItems["New Budget…"].click()
-		createBudget(named: "Side business", account: "Business checking", in: app, first: false)
+		createBudget(named: "Side business", account: "Business checking", in: app)
 		XCTAssertTrue(waitUntil { self.text(of: switcher).contains("Side business") }, text(of: switcher))
 
 		switcher.click()
@@ -81,7 +81,7 @@ final class BudgetSwitcherJourneyTests: XCTestCase {
 		let switcher = app.descendants(matching: .any)["budgetSwitcher"]
 		switcher.click()
 		switcher.menuItems["New Budget…"].click()
-		createBudget(named: "Side business", account: "Business checking", in: app, first: false)
+		createBudget(named: "Side business", account: "Business checking", in: app)
 		XCTAssertTrue(waitUntil { self.text(of: switcher).contains("Side business") }, text(of: switcher))
 
 		let file = app.menuBars.menuBarItems["File"]
@@ -144,9 +144,8 @@ final class BudgetSwitcherJourneyTests: XCTestCase {
 	}
 
 	@MainActor
-	/// Every budget in a run is saved to one folder, so only the first is asked about it.
-	private func createBudget(named name: String, account: String, in app: XCUIApplication, first: Bool = true) {
-		app.createBudgetThroughOnboarding(named: name, account: account, balance: "100", asksAboutFolder: first)
+	private func createBudget(named name: String, account: String, in app: XCUIApplication) {
+		app.createBudgetThroughOnboarding(named: name, account: account, balance: "100")
 	}
 
 	/// A recent budget's item in one menu, by its identifier or, where a menu

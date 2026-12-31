@@ -165,7 +165,7 @@ final class OnboardingJourneyTests: XCTestCase {
 		XCTAssertTrue(app.buttons["newBudget"].waitForExistence(timeout: 10))
 		XCTAssertTrue(app.buttons["importFromActual"].exists)
 		app.startBudget(from: "newBudget")
-		app.createBudgetThroughOnboarding(named: "Household", account: "Everyday", balance: "2140.18", asksAboutFolder: false)
+		app.createBudgetThroughOnboarding(named: "Household", account: "Everyday", balance: "2140.18")
 		XCTAssertTrue(app.sidebar("account.new-0").exists)
 		attachScreenshot(of: app, named: "new-budget-opened")
 	}
@@ -213,7 +213,7 @@ final class OnboardingJourneyTests: XCTestCase {
 	func testTheBudgetScreenOffersToFinishAndTheOfferGoesAway() {
 		let app = XCUIApplication.veritas(stub: "empty")
 		app.startBudget(from: "newBudget")
-		app.createBudgetThroughOnboarding(named: "Household", asksAboutFolder: false)
+		app.createBudgetThroughOnboarding(named: "Household")
 		let banner = app.descendants(matching: .any)["setupBanner"]
 		XCTAssertTrue(banner.waitForExistence(timeout: 5))
 		banner.buttons.firstMatch.click()
@@ -351,7 +351,6 @@ final class RealCoreNewBudgetTests: XCTestCase {
 		attachScreenshot(of: app, named: "real-core-3-assigned")
 		next.click()
 
-		app.declineWatchingTheFolder()
 		XCTAssertTrue(app.screen("budget").waitForExistence(timeout: 15))
 		XCTAssertFalse(app.descendants(matching: .any)["setupBanner"].exists, "assigned, so nothing is left to offer")
 		attachScreenshot(of: app, named: "real-core-3-opened")
@@ -416,7 +415,6 @@ final class RealCoreNewBudgetTests: XCTestCase {
 		attachScreenshot(of: app, named: "paycheck-2-assign")
 		next.click()
 
-		app.declineWatchingTheFolder()
 		XCTAssertTrue(app.screen("budget").waitForExistence(timeout: 15))
 		app.sidebar("bills").click()
 		XCTAssertTrue(app.screen("bills").waitForExistence(timeout: 5))
@@ -470,7 +468,6 @@ final class RealCoreNewBudgetTests: XCTestCase {
 		XCTAssertTrue(waitUntil { panel.buttons["Open"].isEnabled })
 		panel.buttons["Open"].click()
 
-		app.declineWatchingTheFolder()
 		XCTAssertTrue(app.screen("budget").waitForExistence(timeout: 15))
 		attachScreenshot(of: app, named: "real-core-imported")
 		XCTAssertTrue(sidebarAccount(named: "Checking", in: app).exists)

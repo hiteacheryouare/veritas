@@ -630,7 +630,6 @@ public protocol BudgetLibrary: Sendable {
 	func folderWatchState(for document: URL) -> FolderWatchState
 	/// Throws `DocumentError.folderMismatch` when `folder` doesn't hold `document`.
 	func grantFolder(_ folder: URL, for document: URL) async throws
-	func declineFolder(for document: URL)
 	/// Renames the budget's file in its folder, and the budget with it.
 	/// Throws `DocumentError.folderNeeded` when the sandbox needs the folder
 	/// granted first, and `.refused` for a name that can't be used or is taken.
@@ -711,8 +710,6 @@ public extension BudgetLibrary {
 	func folderWatchState(for document: URL) -> FolderWatchState { .unavailable }
 
 	func grantFolder(_ folder: URL, for document: URL) async throws {}
-
-	func declineFolder(for document: URL) {}
 
 	func renameBudget(_ session: any BudgetSession, to name: String) async throws -> URL {
 		throw FfiError.Invalid(message: "This library can't rename budgets.")

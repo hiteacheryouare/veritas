@@ -169,7 +169,7 @@ struct DocumentConflictTests {
 		defer { try? FileManager.default.removeItem(at: scratch) }
 		let file = document("Household")
 		let session = try await library.createBudget(Self.household, saveAs: file)
-		#expect(library.folderWatchState(for: file) == .unasked)
+		#expect(library.folderWatchState(for: file) == .notWatching)
 		#expect(!FileManager.default.fileExists(atPath: Lease.url(for: file).path(percentEncoded: false)))
 		#expect(watching.folders.isEmpty)
 		await session.close()
@@ -942,7 +942,7 @@ struct DocumentConflictTests {
 	// MARK: The folder grant
 
 	@MainActor
-	@Test func allowingWithAnotherFolderSaysSoAndAsksAgain() async throws {
+	@Test func pickingAnotherFolderSaysSoAndLeavesThisOneUnwatched() async throws {
 		defer { try? FileManager.default.removeItem(at: scratch) }
 		let file = document("Household")
 		await (try await library.createBudget(Self.household, saveAs: file)).close()
@@ -952,31 +952,62 @@ struct DocumentConflictTests {
 		panels.foldersToWatch = [wrong]
 		let model = WorkspaceModel(library: library, format: MoneyFormat(), panels: panels)
 		await model.openDocument(file)
-		let asked = try #require(model.folderQuestion)
-		#expect(asked.document == file && !asked.mismatch)
-		#expect(asked.title == "Let Veritas watch this folder for copies made on your other Macs?")
+		#expect(model.canWatchFolder && model.watchedFolderName == nil)
 
-		await model.allowFolder(asked)
-		let again = try #require(model.folderQuestion)
-		#expect(again.mismatch)
-		#expect(again.message == "That folder doesn't contain Household.veritas.")
-		#expect(library.folderWatchState(for: file) == .unasked)
+		await model.chooseFolderToWatch()
+		#expect(model.alert?.title == "That folder doesn't contain Household.veritas.")
+		#expect(library.folderWatchState(for: file) == .notWatching)
 		#expect(watching.folders.isEmpty)
+		#expect(model.canWatchFolder, "it can be chosen again")
+		model.alert = nil
 
-		await model.allowFolder(again)
-		#expect(model.folderQuestion == nil)
+		let redrawn = Locked(false)
+		withObservationTracking { _ = model.canWatchFolder } onChange: { redrawn.set(true) }
+		await model.chooseFolderToWatch()
+		#expect(model.alert == nil)
+		#expect(panels.foldersAsked.map(FolderGrants.key) == [documents, documents].map(FolderGrants.key), "the panel starts on the budget's folder")
 		#expect(library.folderWatchState(for: file) == .watching)
+		#expect(redrawn.value && !model.canWatchFolder, "the menu item and Settings follow")
+		#expect(model.watchedFolderName == documents.lastPathComponent)
 		#expect(watching.folders.count == 1)
 		#expect(try lease(of: file).device == "Test Mac")
 		await model.closeBudget()
+
+		await model.openDocument(file)
+		#expect(!model.canWatchFolder && watching.folders.count == 1, "a folder that was chosen once is watched from then on")
+		await model.closeBudget()
+		#expect(!model.canWatchFolder && model.watchedFolderName == nil, "no budget, no folder")
 	}
 
 	@MainActor
-	@Test func aBudgetMadeThroughTheConversationIsAskedAboutItsFolderOnceTheConversationEnds() async throws {
+	@Test func cancellingTheFolderPanelChangesNothing() async throws {
 		defer { try? FileManager.default.removeItem(at: scratch) }
+		let file = document("Household")
+		await (try await library.createBudget(Self.household, saveAs: file)).close()
+		let panels = ScratchPanels(folder: documents)
+		panels.declinesFolder = true
+		let model = WorkspaceModel(library: library, format: MoneyFormat(), panels: panels)
+		await model.openDocument(file)
+		await model.chooseFolderToWatch()
+		#expect(panels.foldersAsked.count == 1 && model.alert == nil)
+		#expect(model.canWatchFolder && library.folderWatchState(for: file) == .notWatching)
+		await model.closeBudget()
+	}
+
+	/// Watching is offered in Settings, the File menu and the palette, and never comes up by itself.
+	@MainActor
+	@Test func openingImportingAndCreatingNeverAskForTheFolder() async throws {
+		defer { try? FileManager.default.removeItem(at: scratch) }
+		let panels = ScratchPanels(folder: documents)
 		let settings = InMemoryBudgetSettings()
 		try settings.rememberBackupFolder(scratch.appending(path: "Backups", directoryHint: .isDirectory))
-		let model = WorkspaceModel(library: library, localSettings: settings, format: MoneyFormat(), panels: ScratchPanels(folder: documents))
+		let model = WorkspaceModel(library: library, localSettings: settings, format: MoneyFormat(), panels: panels)
+		func neverAsked(_ step: String) throws {
+			let file = try #require(model.overview?.document, Comment(rawValue: step))
+			#expect(panels.foldersAsked.isEmpty && model.alert == nil, Comment(rawValue: step))
+			#expect(model.canWatchFolder && library.folderWatchState(for: file) == .notWatching, "\(step): it can still be chosen")
+		}
+
 		model.startNewBudget()
 		let flow = try #require(model.onboarding)
 		await flow.loadCurrencies()
@@ -986,38 +1017,17 @@ struct DocumentConflictTests {
 			steps += 1
 		}
 		try #require(flow.step == .assign)
-		let document = try #require(model.overview?.document)
-		#expect(model.folderQuestion == nil, "never asked over the conversation")
-
 		await flow.skipAssignment()
-		let question = try #require(model.folderQuestion)
-		#expect(question.document == document && !question.mismatch)
-		#expect(library.folderWatchState(for: document) == .unasked)
-		await model.closeBudget()
-	}
-
-	@MainActor
-	@Test func dontAllowIsRememberedForTheFolderAndTheMenuItemAsksAgain() async throws {
-		defer { try? FileManager.default.removeItem(at: scratch) }
-		let file = document("Household")
-		await (try await library.createBudget(Self.household, saveAs: file)).close()
-		let model = WorkspaceModel(library: library, format: MoneyFormat(), panels: ScratchPanels(folder: documents))
-		await model.openDocument(file)
-		let question = try #require(model.folderQuestion)
-		let menuRedrawn = Locked(false)
-		withObservationTracking { _ = model.canWatchFolder } onChange: { menuRedrawn.set(true) }
-		model.declineFolder(question)
-		#expect(library.folderWatchState(for: file) == .declined)
-		#expect(menuRedrawn.value, "the menu item rereads the folder without waiting for a refresh")
+		try neverAsked("creating")
+		let made = try #require(model.overview?.document)
 		await model.closeBudget()
 
-		await model.openDocument(file)
-		#expect(model.folderQuestion == nil, "not asked again")
-		#expect(model.canWatchFolder)
-		model.askToWatchFolder()
-		await model.allowFolder(try #require(model.folderQuestion))
-		#expect(library.folderWatchState(for: file) == .watching)
-		#expect(!model.canWatchFolder)
+		await model.openDocument(made)
+		try neverAsked("opening")
+		await model.closeBudget()
+
+		await model.importActualZip(URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../../../../../../fixtures/synthetic/small.zip").standardizedFileURL)
+		try neverAsked("importing")
 		await model.closeBudget()
 	}
 
@@ -1858,16 +1868,16 @@ struct DocumentConflictTests {
 		let file = scratch.appending(path: "Grants.json")
 		let first = FolderGrants(file: file)
 		let second = FolderGrants(file: file)
-		let granted = scratch.appending(path: "Granted", directoryHint: .isDirectory)
-		let declined = scratch.appending(path: "Declined", directoryHint: .isDirectory)
-		_ = second.state(of: granted)
+		let mine = scratch.appending(path: "Mine", directoryHint: .isDirectory)
+		let theirs = scratch.appending(path: "Theirs", directoryHint: .isDirectory)
+		#expect(second.state(of: mine) == .notWatching)
 
-		try first.grant(granted, bookmark: Data("bookmark".utf8))
-		second.decline(declined)
-		#expect(second.state(of: granted) == .watching)
-		#expect(first.state(of: declined) == .declined)
+		try first.grant(mine, bookmark: Data("bookmark".utf8))
+		try second.grant(theirs, bookmark: Data("another".utf8))
+		#expect(second.state(of: mine) == .watching)
+		#expect(first.state(of: theirs) == .watching)
 		let relaunched = FolderGrants(file: file)
-		#expect(relaunched.state(of: granted) == .watching && relaunched.state(of: declined) == .declined)
+		#expect(relaunched.state(of: mine) == .watching && relaunched.state(of: theirs) == .watching)
 	}
 
 	@Test func aMacWithTheSameNameIsStillAnotherMac() async throws {
@@ -1890,24 +1900,16 @@ struct DocumentConflictTests {
 
 	// MARK: Fix round 1, in real journeys
 
-	@Test func twoWindowsGrantingAndDecliningAtTheSameMomentLoseNothing() throws {
+	@Test func twoWindowsGrantingAtTheSameMomentLoseNothing() throws {
 		defer { try? FileManager.default.removeItem(at: scratch) }
 		let file = scratch.appending(path: "FolderGrants.json")
 		let windows = [FolderGrants(file: file), FolderGrants(file: file)]
 		let folders = (0..<80).map { scratch.appending(path: "Folder \($0)", directoryHint: .isDirectory) }
 		DispatchQueue.concurrentPerform(iterations: folders.count) { index in
-			let window = windows[index % 2]
-			if index % 3 == 0 {
-				window.decline(folders[index])
-			} else {
-				try? window.grant(folders[index], bookmark: Data("bookmark \(index)".utf8))
-			}
+			try? windows[index % 2].grant(folders[index], bookmark: Data("bookmark \(index)".utf8))
 		}
 		let relaunched = FolderGrants(file: file)
-		let wrong = folders.indices.filter { index in
-			relaunched.state(of: folders[index]) != (index % 3 == 0 ? .declined : .watching)
-		}
-		#expect(wrong.isEmpty, "every window's answer is kept")
+		#expect(folders.allSatisfy { relaunched.state(of: $0) == .watching }, "every window's folder is kept")
 	}
 
 	@Test func whenTwoMacsWithOneNameBothHaveTheFileOpenNeitherRemovesTheOthersLease() async throws {
@@ -2263,10 +2265,11 @@ struct DocumentConflictTests {
 		await (try await library.createBudget(Self.household, saveAs: moved)).close()
 		panels.declinesSaveElsewhere = false
 		panels.savesElsewhereAt = moved
-		library.declineFolder(for: moved)
+		try await library.grantFolder(documents, for: moved)
+		#expect(model.folderWatchState == .notWatching)
 		await model.saveElsewhere()
 		#expect(model.overview?.documentNotice == nil)
-		#expect(model.folderWatchState == .declined, "the menu item reads the folder the budget is in now")
+		#expect(model.folderWatchState == .watching, "the menu item reads the folder the budget is in now")
 		#expect(model.alert == nil)
 		#expect(settings.mark(for: try #require(model.overview?.document)) == "g" && model.pins == [.goal(id: "g")], "it's the same budget, so its settings go with it")
 		try await add("Holiday", to: try #require(model.session))

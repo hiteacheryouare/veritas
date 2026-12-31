@@ -67,38 +67,44 @@ final class DocumentConflictJourneyTests: XCTestCase {
 		XCTAssertFalse(app.descendants(matching: .any)["readOnlyBanner"].exists)
 	}
 
+	/// Nothing asks about the folder by itself. Settings offers it for the open budget.
 	@MainActor
-	func testPickingAnotherFolderSaysSoAndAsksAgain() {
+	func testSettingsWatchesTheBudgetsFolderAfterAWrongOne() {
 		let app = XCUIApplication.veritas(stub: "open", ["-VeritasStubFolderGrant", "YES", "-VeritasStubWrongFolder", "YES"])
-		let allow = app.buttons["folderGrant.allow"]
-		XCTAssertTrue(allow.waitForExistence(timeout: 10))
-		XCTAssertTrue(app.staticTexts["Let Veritas watch this folder for copies made on your other Macs?"].exists)
-		attachScreenshot(of: app, named: "folder-grant")
-		allow.click()
+		XCTAssertTrue(app.screen("budget").waitForExistence(timeout: 10))
+		app.screen("budget").click()
+		app.typeKey(",", modifierFlags: .command)
+		let search = app.textFields["settings.search"]
+		XCTAssertTrue(search.waitForExistence(timeout: 5))
+		search.click()
+		search.typeText("watch folder")
+		let result = app.buttons["settings.result.backups.watchFolder"]
+		XCTAssertTrue(result.waitForExistence(timeout: 5))
+		result.click()
+		let choose = app.buttons["settings.watchFolder.choose"]
+		XCTAssertTrue(choose.waitForExistence(timeout: 5))
+		attachScreenshot(of: app, named: "settings-watch-folder")
+		choose.click()
 
 		XCTAssertTrue(app.staticTexts["That folder doesn't contain Household.veritas."].waitForExistence(timeout: 5))
-		app.buttons["folderGrant.allow"].click()
-		XCTAssertTrue(app.buttons["folderGrant.allow"].waitForNonExistence(timeout: 5))
-
-		app.menuBars.menuBarItems["File"].click()
-		XCTAssertFalse(app.menuBars.menuItems["Watch Folder for Copies…"].isEnabled, "already watching")
-		app.typeKey(.escape, modifierFlags: [])
+		app.buttons["errorAlert.close"].click()
+		XCTAssertTrue(app.staticTexts["That folder doesn't contain Household.veritas."].waitForNonExistence(timeout: 5))
+		choose.click()
+		XCTAssertTrue(choose.waitForNonExistence(timeout: 5))
+		XCTAssertTrue(app.staticTexts["Watching Budgets for changes from your other Macs."].exists)
+		attachScreenshot(of: app, named: "settings-watch-folder-watching")
 	}
 
 	@MainActor
-	func testDontAllowLeavesTheMenuItemToAskAgain() {
+	func testTheMenuItemWatchesTheFolderAtOnce() {
 		let app = XCUIApplication.veritas(stub: "open", ["-VeritasStubFolderGrant", "YES"])
-		let deny = app.buttons["folderGrant.deny"]
-		XCTAssertTrue(deny.waitForExistence(timeout: 10))
-		deny.click()
-		XCTAssertTrue(deny.waitForNonExistence(timeout: 5))
-
+		XCTAssertTrue(app.screen("budget").waitForExistence(timeout: 10))
+		let watch = app.menuBars.menuItems["Watch Budget Folder…"]
 		app.menuBars.menuBarItems["File"].click()
-		let watch = app.menuBars.menuItems["Watch Folder for Copies…"]
 		XCTAssertTrue(watch.isEnabled)
 		watch.click()
-		XCTAssertTrue(app.buttons["folderGrant.allow"].waitForExistence(timeout: 5))
-		app.buttons["folderGrant.allow"].click()
-		XCTAssertTrue(app.buttons["folderGrant.allow"].waitForNonExistence(timeout: 5))
+		app.menuBars.menuBarItems["File"].click()
+		XCTAssertFalse(watch.isEnabled, "already watching")
+		app.typeKey(.escape, modifierFlags: [])
 	}
 }

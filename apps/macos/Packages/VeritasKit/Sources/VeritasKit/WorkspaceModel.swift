@@ -111,18 +111,6 @@ public struct PendingLease: Hashable, Identifiable, Sendable {
 	public var detail: String { DocumentWords.leaseDetail(since: since) }
 }
 
-/// "Let Veritas watch this folder for copies made on your other Macs?"
-public struct FolderQuestion: Hashable, Identifiable, Sendable {
-	public let document: URL
-	/// The last folder picked wasn't the document's.
-	public let mismatch: Bool
-
-	public var id: URL { document }
-	public var folder: URL { document.deletingLastPathComponent() }
-	public var title: String { DocumentWords.folderQuestion }
-	public var message: String? { mismatch ? DocumentWords.folderMismatch(document.lastPathComponent) : nil }
-}
-
 /// One window: the budget it has open, where it is, and what it's showing on top.
 @MainActor
 @Observable
@@ -193,7 +181,6 @@ public final class WorkspaceModel {
 	/// A copy waiting on the person's word before it opens.
 	public var pendingCopy: PendingCopy?
 	public var pendingLease: PendingLease?
-	public var folderQuestion: FolderQuestion?
 	public var exportReview: ExportReview?
 	@ObservationIgnored private var reloading: Task<Void, Never>?
 	/// Whether the window shows a sheet or popover of a screen's own, which
@@ -756,7 +743,7 @@ public final class WorkspaceModel {
 			hold(overview.document)
 			recents.opened(name: overview.name, document: overview.document)
 		}
-		askAboutFolderIfNeeded()
+		readFolderWatchState()
 	}
 
 	/// Saves again after a failed save. `quietly` is the window looking for itself, so a
@@ -859,49 +846,34 @@ public final class WorkspaceModel {
 		(backHistory, forwardHistory) = (back, forward)
 	}
 
-	/// Asked the first time a budget opens or is saved in a folder Veritas
-	/// has no grant for, never again once the person says no.
-	func askAboutFolderIfNeeded() {
-		readFolderWatchState()
-		guard phase == .open, readOnly == nil, !isOnboardingActive, folderQuestion == nil, let document = overview?.document else { return }
-		if folderWatchState == .unasked {
-			folderQuestion = FolderQuestion(document: document, mismatch: false)
-		}
-	}
-
 	/// The library keeps the grant, which nothing observes, so the window
-	/// reads it again wherever it can change and the menu follows.
+	/// reads it again wherever it can change, and the menu and Settings follow.
 	private func readFolderWatchState() {
 		folderWatchState = overview.map { library.folderWatchState(for: $0.document) } ?? .unavailable
 	}
 
-	/// File, "Watch Folder for Copies…": the way back after Don't Allow.
-	public var canWatchFolder: Bool {
-		guard phase == .open, readOnly == nil, overview != nil else { return false }
-		return [.unasked, .declined].contains(folderWatchState)
+	private var canEditOpenFile: Bool { phase == .open && readOnly == nil && overview != nil }
+
+	public var canWatchFolder: Bool { canEditOpenFile && folderWatchState == .notWatching }
+
+	/// The open budget's folder by the name Finder shows, while Veritas watches it.
+	public var watchedFolderName: String? {
+		guard canEditOpenFile, folderWatchState == .watching, let document = overview?.document else { return nil }
+		return FileManager.default.displayName(atPath: document.deletingLastPathComponent().path(percentEncoded: false))
 	}
 
-	public func askToWatchFolder() {
-		guard canWatchFolder, let document = overview?.document else { return }
-		folderQuestion = FolderQuestion(document: document, mismatch: false)
-	}
-
-	/// Allow: an open panel already on the folder. A different folder is
-	/// refused and the question comes back; cancelling leaves it for next time.
-	public func allowFolder(_ question: FolderQuestion) async {
-		folderQuestion = nil
-		guard let picked = await panels.folderToWatch(startingAt: question.folder) else { return }
+	/// The person asks for this in Settings, the File menu or the palette. Nothing else does.
+	public func chooseFolderToWatch() async {
+		guard canWatchFolder, let document = overview?.document,
+			let picked = await panels.folderToWatch(startingAt: document.deletingLastPathComponent()) else { return }
 		do {
-			try await library.grantFolder(picked, for: question.document)
-		} catch DocumentError.folderMismatch {
-			folderQuestion = FolderQuestion(document: question.document, mismatch: true)
-			return
+			try await library.grantFolder(picked, for: document)
 		} catch {
 			present(error)
 			return
 		}
 		readFolderWatchState()
-		guard let session, overview.map({ RecentBudgets.key($0.document) }) == RecentBudgets.key(question.document) else { return }
+		guard let session, overview.map({ RecentBudgets.key($0.document) }) == RecentBudgets.key(document) else { return }
 		await session.startWatchingFolder()
 		await refresh()
 	}
@@ -987,12 +959,6 @@ public final class WorkspaceModel {
 			guard case .renamedFileOnly(_, let document) = error else { throw error }
 			return (document, error)
 		}
-	}
-
-	public func declineFolder(_ question: FolderQuestion) {
-		folderQuestion = nil
-		library.declineFolder(for: question.document)
-		readFolderWatchState()
 	}
 
 	func savePins() {
@@ -1498,7 +1464,6 @@ public final class WorkspaceModel {
 			go(to: .screen(.budget))
 		}
 		guard documentWaiting == nil || heldYnabPairs != nil else { return }
-		askAboutFolderIfNeeded()
 		if let held = heldYnabPairs {
 			heldYnabPairs = nil
 			ynabPairs = held
@@ -2663,7 +2628,7 @@ public final class WorkspaceModel {
 		case .renameBudget:
 			startRenamingBudget()
 		case .watchFolder:
-			if canWatchFolder { askToWatchFolder() }
+			Task { await chooseFolderToWatch() }
 		case .checkBudget:
 			showIntegrityReport()
 		case .upgrade:
@@ -2932,7 +2897,7 @@ public final class WorkspaceModel {
 			startMaintenance(of: opened)
 			await settings.connectBackupFolder()
 			await settings.startDailyBackups()
-			askAboutFolderIfNeeded()
+			readFolderWatchState()
 			return true
 		} catch {
 			phase = previousPhase == .open ? .open : .empty
