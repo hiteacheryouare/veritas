@@ -6,7 +6,8 @@ import VeritasKit
 @testable import VeritasMacUI
 
 /// The sidebar is the native list with the system highlight off and the
-/// neutral fill drawn by the current row (the audit's B1).
+/// neutral fill drawn by the current row (the audit's B1). Each row turns off
+/// the highlight of the table it is in, whichever table SwiftUI has built.
 @MainActor
 struct SidebarTests {
 	private func workspace() async -> WorkspaceModel {
@@ -47,66 +48,82 @@ struct SidebarTests {
 		#expect(table.numberOfSelectedRows == 1)
 	}
 
-	@Test func theFinderLeavesAScreensTableAloneUntilTheListsTableExists() {
-		// The reviewer at a9017b6: reopening straight into a register, the register's
-		// table exists before the List's. The finder must wait for the table that spans the List's columns.
+	@Test(arguments: [false, true])
+	func theHighlightStaysOffInAWindowThatIsOrderedIn(dark: Bool) async throws {
+		// Ordering the window in makes SwiftUI build the list's table again, for a moment beside the old one.
+		let workspace = await workspace()
+		let (host, window) = host(workspace)
+		defer { window.close() }
+		let parked = ParkedWindow.park(host, appearance: dark ? .darkAqua : .aqua)
+		defer { parked.remove() }
+		try #require(await until(host) { (tables(in: host).last?.selectedRow ?? -1) >= 0 }, "the list on top has its current row")
+		let table = try #require(tables(in: host).last)
+		try #require(parked.makeFirstResponder(table), "the list takes focus")
+		expectHighlightOff(in: host, table: table, "ordered in, dark \(dark)")
+		let before = table.selectedRow
+		workspace.go(to: .account(id: "savings"))
+		try #require(await until(host) { table.selectedRow >= 0 && table.selectedRow != before }, "the current row moves to Savings")
+		expectHighlightOff(in: host, table: table, "after moving to Savings, dark \(dark)")
+	}
+
+	private func expectHighlightOff(in host: NSView, table: NSTableView, _ step: String) {
+		let all = tables(in: host)
+		#expect(all.allSatisfy { $0.selectionHighlightStyle == .none }, "\(step): every table's highlight is off: \(all.map { $0.selectionHighlightStyle.rawValue })")
+		let rows = table.rows(in: table.visibleRect)
+		let styles = (rows.lowerBound..<rows.upperBound).compactMap { table.rowView(atRow: $0, makeIfNecessary: false)?.selectionHighlightStyle }
+		#expect(!styles.isEmpty && styles.allSatisfy { $0 == .none }, "\(step): its row views agree: \(styles.map { $0.rawValue })")
+		#expect(table.numberOfSelectedRows == 1, "selection is still the list's")
+	}
+
+	/// Waits for `condition` while SwiftUI lays out; long, because a loaded CI runner can stall the main thread.
+	private func until(_ host: NSView, _ condition: () -> Bool) async -> Bool {
+		let end = ContinuousClock.now + .seconds(60)
+		while !condition() {
+			guard ContinuousClock.now < end else { return false }
+			host.layoutSubtreeIfNeeded()
+			try? await Task.sleep(for: .milliseconds(10))
+		}
+		return true
+	}
+
+	@Test func aRowTurnsOffOnlyTheTableItIsIn() {
 		let root = NSView(frame: CGRect(x: 0, y: 0, width: 1000, height: 800))
-		let finder = NoSystemHighlight.Finder(frame: CGRect(x: 0, y: 50, width: 252, height: 750))
-		root.addSubview(finder)
+		let list = Self.scrolledTable(frame: CGRect(x: 0, y: 0, width: 252, height: 800))
 		let register = Self.scrolledTable(frame: CGRect(x: 252, y: 0, width: 748, height: 800))
-		let fullWidth = Self.scrolledTable(frame: root.bounds)
-		root.addSubview(fullWidth.scroll)
+		root.addSubview(list.scroll)
 		root.addSubview(register.scroll)
-		finder.apply()
+		Self.addRow(to: list.table)
+		#expect(list.table.selectionHighlightStyle == .none, "the table the row is in")
 		#expect(register.table.selectionHighlightStyle == .regular, "a screen's table is never touched")
-		#expect(fullWidth.table.selectionHighlightStyle == .regular, "nor one that only covers the List")
-		// The List's scroll view runs under the pinned Settings row, so it's taller than the List.
-		let list = Self.scrolledTable(frame: CGRect(x: 0, y: 0, width: 252, height: 800))
-		root.addSubview(list.scroll)
-		finder.apply()
-		#expect(list.table.selectionHighlightStyle == .none, "the List's table, once it exists")
-		#expect(register.table.selectionHighlightStyle == .regular)
-		#expect(fullWidth.table.selectionHighlightStyle == .regular)
 	}
 
-	@Test func theFinderKeepsTheTableItFoundUntilItGoesAway() throws {
-		let root = NSView(frame: CGRect(x: 0, y: 0, width: 1000, height: 800))
-		let finder = NoSystemHighlight.Finder(frame: CGRect(x: 0, y: 50, width: 252, height: 750))
-		root.addSubview(finder)
-		let list = Self.scrolledTable(frame: CGRect(x: 0, y: 0, width: 252, height: 800))
-		root.addSubview(list.scroll)
-		#expect(finder.listTable() === list.table)
-		let replacement = Self.scrolledTable(frame: list.scroll.frame)
-		root.addSubview(replacement.scroll, positioned: .below, relativeTo: nil)
-		#expect(finder.listTable() === list.table, "a later lookup reuses the table instead of scanning the window again")
-		list.scroll.removeFromSuperview()
-		#expect(finder.listTable() === replacement.table, "a table that left the window is dropped and the window scanned again")
+	@Test func aTableBuiltAgainIsTurnedOffByItsNewRows() {
+		let root = NSView(frame: CGRect(x: 0, y: 0, width: 252, height: 800))
+		let old = Self.scrolledTable(frame: root.bounds)
+		root.addSubview(old.scroll)
+		Self.addRow(to: old.table)
+		let rebuilt = Self.scrolledTable(frame: root.bounds)
+		root.addSubview(rebuilt.scroll)
+		#expect(rebuilt.table.selectionHighlightStyle == .regular, "nothing touches a table before its rows arrive")
+		Self.addRow(to: rebuilt.table)
+		#expect(rebuilt.table.selectionHighlightStyle == .none, "the new table's first row turns it off")
+		#expect(old.table.selectionHighlightStyle == .none)
 	}
 
-	@Test func aZeroWidthOrHiddenListNeverMatches() {
+	@Test func aRowOutsideATableTurnsNothingOff() {
 		let root = NSView(frame: CGRect(x: 0, y: 0, width: 1000, height: 800))
-		let collapsed = NoSystemHighlight.Finder(frame: CGRect(x: 0, y: 50, width: 0, height: 750))
-		root.addSubview(collapsed)
-		let zeroWidth = Self.scrolledTable(frame: CGRect(x: 0, y: 0, width: 0, height: 800))
-		root.addSubview(zeroWidth.scroll)
-		collapsed.apply()
-		#expect(collapsed.listTable() == nil, "a collapsed List matches nothing, not even a table as narrow as it")
-		#expect(zeroWidth.table.selectionHighlightStyle == .regular)
+		let screen = Self.scrolledTable(frame: root.bounds)
+		root.addSubview(screen.scroll)
+		let row = NoRowHighlight.Anchor(frame: CGRect(x: 0, y: 0, width: 252, height: 28))
+		root.addSubview(row)
+		#expect(row.table == nil)
+		#expect(screen.table.selectionHighlightStyle == .regular)
+	}
 
-		let finder = NoSystemHighlight.Finder(frame: CGRect(x: 0, y: 50, width: 252, height: 750))
-		root.addSubview(finder)
-		let hiddenTable = Self.scrolledTable(frame: CGRect(x: 0, y: 0, width: 252, height: 800))
-		hiddenTable.scroll.isHidden = true
-		root.addSubview(hiddenTable.scroll)
-		finder.apply()
-		#expect(finder.listTable() == nil, "a hidden table is never the List's")
-		#expect(hiddenTable.table.selectionHighlightStyle == .regular)
-
-		let list = Self.scrolledTable(frame: CGRect(x: 0, y: 0, width: 252, height: 800))
-		root.addSubview(list.scroll)
-		#expect(finder.listTable() === list.table)
-		finder.isHidden = true
-		#expect(finder.listTable() == nil, "a hidden List matches nothing, even with a table already found")
+	private static func addRow(to table: NSTableView) {
+		let cell = NSView(frame: CGRect(x: 0, y: 0, width: table.bounds.width, height: 28))
+		table.addSubview(cell)
+		cell.addSubview(NoRowHighlight.Anchor(frame: cell.bounds))
 	}
 
 	private static func scrolledTable(frame: CGRect) -> (scroll: NSScrollView, table: NSTableView) {
