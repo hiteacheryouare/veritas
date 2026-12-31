@@ -1,6 +1,7 @@
 import AppKit
 import SwiftUI
 import Testing
+import VeritasCore
 import VeritasDesign
 import VeritasKit
 @testable import VeritasMacUI
@@ -81,6 +82,95 @@ enum PagePictures {
 				await tax.load()
 				let pdf = TaxPDF.data(try #require(tax.document, "the household has a tax summary"))
 				try Picture.write(Picture.pages(pdf, [0, 1, -1], height: 360), named: "tax-pdf", .light)
+			}
+		}
+	]
+
+	nonisolated static let accounts: [WebsitePicture] = [
+		WebsitePicture(name: "budget-months", appearances: [.light, .dark]) {
+			try await PictureHousehold.open { workspace in
+				workspace.chooseMonthCount(3)
+				let screen = BudgetScreenModel(workspace: workspace, month: PictureHousehold.month)
+				await screen.fit(MonthsLayout.fitting(pageWidth: width))
+				await screen.open()
+				let window = Picture.stage(CGSize(width: width, height: 1_000)) {
+					BudgetScreen(workspace: workspace, screen: screen)
+				}
+				defer { window.close() }
+				try await Picture.take("budget-months", [.light, .dark], in: window, crop: .rect(CGRect(x: 0, y: 0, width: width, height: 700)))
+			}
+		},
+		WebsitePicture(name: "register", appearances: [.light, .dark]) {
+			try await PictureHousehold.open { workspace in
+				let checking = try await PictureHousehold.account("Checking", in: workspace)
+				let register = RegisterModel(workspace: workspace, scope: .account(accountId: checking))
+				let window = Picture.stage(CGSize(width: width, height: 1_000)) {
+					AccountRegisterScreen(workspace: workspace, accountID: checking, register: register)
+				}
+				defer { window.close() }
+				try await Picture.take("register", [.light, .dark], in: window, crop: .rect(CGRect(x: 0, y: 0, width: width, height: 760)))
+			}
+		},
+		WebsitePicture(name: "reconcile", appearances: [.light]) {
+			try await PictureHousehold.open { workspace in
+				let checking = try await PictureHousehold.account("Checking", in: workspace)
+				let probe = ReconcileModel(workspace: workspace, accountID: checking)
+				await probe.check(1)
+				let cleared = try #require(probe.result).cleared
+				let reconcile = ReconcileModel(workspace: workspace, accountID: checking)
+				await reconcile.check(cleared)
+				try #require(reconcile.isBalanced)
+				let window = Picture.stage(CGSize(width: width, height: 1_000)) {
+					AccountRegisterScreen(workspace: workspace, accountID: checking, reconcile: reconcile)
+				}
+				defer { window.close() }
+				try await Picture.take("reconcile", [.light], in: window, crop: .rect(CGRect(x: 0, y: 0, width: width, height: 600)))
+			}
+		},
+		WebsitePicture(name: "savings-interest-waiting", appearances: [.light, .dark]) {
+			try await PictureHousehold.open { workspace in
+				let savings = try await PictureHousehold.account("Savings", in: workspace)
+				let window = Picture.stage(CGSize(width: width, height: 1_000)) {
+					AccountRegisterScreen(workspace: workspace, accountID: savings)
+				}
+				defer { window.close() }
+				try await Picture.take("savings-interest-waiting", [.light, .dark], in: window, crop: .rect(CGRect(x: 0, y: 0, width: width, height: 640)))
+			}
+		},
+		WebsitePicture(name: "what-ifs", appearances: [.light]) {
+			try await PictureHousehold.open { workspace in
+				let checking = try await PictureHousehold.account("Checking", in: workspace)
+				let japan = try await PictureHousehold.envelope("Japan Trip", in: workspace)
+				let today: @Sendable () -> String = { PictureHousehold.today }
+				let whatIfs = WhatIfsModel(workspace: workspace, today: today)
+				await whatIfs.load()
+				let trip = NewWhatIf(model: whatIfs)
+				trip.name = "Japan in September"
+				_ = try #require(await trip.save(.oneTime(date: "2027-09-20", accountId: checking, categoryId: japan, amount: -1_500_000)))
+				let raise = NewWhatIf(model: whatIfs)
+				raise.name = "Raise from February"
+				_ = try #require(await raise.save(.incomeChange(accountId: checking, categoryId: nil, change: .percent(percentBp: 500), startMonth: Month(year: 2027, month: 2), endMonth: nil)))
+				let forecast = ForecastModel(workspace: workspace, today: today)
+				await forecast.load()
+				try #require(forecast.projections.count == 3, "the baseline and both what-ifs")
+				let window = Picture.stage(CGSize(width: width, height: 1_300)) {
+					ForecastScreen(workspace: workspace, model: forecast)
+				}
+				defer { window.close() }
+				try await Picture.take("what-ifs", [.light], in: window)
+			}
+		},
+		WebsitePicture(name: "magic-money-connect", appearances: [.light]) {
+			try await PictureHousehold.open { workspace in
+				let bridge = try #require(workspace.bridge)
+				await bridge.turnOn()
+				try #require(bridge.isOn, "access for AI apps is on")
+				let window = Picture.stage(CGSize(width: width, height: 1_100)) {
+					MagicMoneyScreen(workspace: workspace)
+				}
+				defer { window.close() }
+				try await Picture.take("magic-money-connect", [.light], in: window)
+				await bridge.turnOff()
 			}
 		}
 	]

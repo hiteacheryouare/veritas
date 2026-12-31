@@ -12,13 +12,15 @@ import VeritasKit
 enum ScreenPicture {
 	nonisolated static var isAsked: Bool { ProcessInfo.processInfo.environment["VERITAS_PICTURES_ON_SCREEN"] == "1" }
 
-	static let size = CGSize(width: 1_392, height: 1_012)
+	nonisolated static let size = CGSize(width: 1_392, height: 1_012)
 
 	@MainActor final class Stage {
 		let window: NSWindow
+		let workspace: WorkspaceModel
 		let center = TakeoverCenter()
 
 		init(_ workspace: WorkspaceModel, appearance: Picture.Appearance, defaults: UserDefaults) {
+			self.workspace = workspace
 			window = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
 			window.animationBehavior = .none
 			window.isReleasedWhenClosed = false

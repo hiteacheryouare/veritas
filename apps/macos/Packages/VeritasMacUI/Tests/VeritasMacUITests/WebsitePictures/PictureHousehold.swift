@@ -8,7 +8,7 @@ import VeritasKit
 /// real core, in a scratch folder, on Monday, December 14, 2026.
 @MainActor
 enum PictureHousehold {
-	static let today = "2026-12-14"
+	nonisolated static let today = "2026-12-14"
 	static let month = Month(year: 2026, month: 12)
 	static let name = "Our Budget"
 	static let zip = URL(filePath: #filePath)
@@ -27,7 +27,14 @@ enum PictureHousehold {
 			try FileManager.default.copyItem(at: Self.zip, to: zip)
 
 			let (library, panels) = RealBudgets.library(in: scratch)
-			let workspace = WorkspaceModel(library: library, localSettings: InMemoryBudgetSettings(), format: MoneyFormat(), panels: panels, preferences: InMemoryDefaults())
+			let suite = "veritas-pictures-bridge-\(UUID().uuidString)"
+			let bridgeDefaults = try #require(UserDefaults(suiteName: suite))
+			defer { bridgeDefaults.removePersistentDomain(forName: suite) }
+			let workspace = WorkspaceModel(
+				library: library, localSettings: InMemoryBudgetSettings(), format: MoneyFormat(), panels: panels,
+				bridgeRoot: scratch.appending(path: "bridge", directoryHint: .isDirectory), bridgeDefaults: bridgeDefaults,
+				preferences: InMemoryDefaults()
+			)
 			await workspace.importActualZip(zip)
 			do {
 				try #require(workspace.phase == .open)
@@ -40,6 +47,18 @@ enum PictureHousehold {
 				throw error
 			}
 		}
+	}
+
+	static func account(_ name: String, in workspace: WorkspaceModel) async throws -> String {
+		let accounts = AccountsModel(workspace: workspace)
+		await accounts.load()
+		return try #require(accounts.list?.accounts.first { $0.name == name }, "the household has \(name)").id
+	}
+
+	static func envelope(_ name: String, in workspace: WorkspaceModel) async throws -> String {
+		let screen = BudgetScreenModel(workspace: workspace, month: month)
+		await screen.load()
+		return try #require(screen.groups.flatMap(\.envelopes).first { $0.name == name }, "the household has \(name)").id
 	}
 
 	/// What only Veritas keeps, set up the way a person would: account types, loan terms, savings

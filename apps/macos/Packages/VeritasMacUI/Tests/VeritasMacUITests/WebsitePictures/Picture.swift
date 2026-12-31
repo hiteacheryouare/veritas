@@ -9,7 +9,7 @@ import VeritasDesign
 /// to apps/docs/src/assets/screenshots as `<name>-<appearance>.png`.
 @MainActor
 enum Picture {
-	enum Appearance: String, CaseIterable, Sendable {
+	nonisolated enum Appearance: String, CaseIterable, Sendable {
 		case light, dark
 
 		var name: NSAppearance.Name { self == .light ? .aqua : .darkAqua }
@@ -40,12 +40,15 @@ enum Picture {
 		case rect(CGRect)
 		/// The element with this accessibility identifier, and `margin` points around it.
 		case element(String, margin: CGFloat = 0)
+		/// The dialog card over the scrim, found where the drawing turns lighter than the scrim.
+		case card
 
 		@MainActor func rect(in view: NSView) throws -> CGRect {
 			switch self {
 			case .whole: view.bounds
 			case .rect(let rect): rect
 			case .element(let identifier, let margin): try Picture.frame(of: identifier, in: view).insetBy(dx: -margin, dy: -margin).intersection(view.bounds)
+			case .card: view.bounds
 			}
 		}
 	}
@@ -67,7 +70,12 @@ enum Picture {
 			window.window.appearance = NSAppearance(named: appearance.name)
 			await window.settle(0.3)
 			let rect = try crop.rect(in: window.host)
-			try write(await settled(window.host, in: rect), named: name, appearance)
+			let drawn = try await settled(window.host, in: rect)
+			if case .card = crop {
+				try write(ScreenPicture.crop(drawn, to: try card(in: drawn)), named: name, appearance)
+			} else {
+				try write(drawn, named: name, appearance)
+			}
 		}
 	}
 
@@ -108,6 +116,32 @@ enum Picture {
 		try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
 		let png = try #require(bitmap.representation(using: .png, properties: [:]))
 		try png.write(to: folder.appending(path: "\(name)-\(appearance.rawValue).png"))
+	}
+
+	/// The dialog card's frame in points: scanning out from the middle, the card is where the
+	/// drawing is lighter than the scrim in the corner. Its shadow is darker, so it's left out.
+	static func card(in bitmap: NSBitmapImageRep) throws -> CGRect {
+		func brightness(_ x: Int, _ y: Int) -> CGFloat {
+			guard let color = bitmap.colorAt(x: x, y: y)?.usingColorSpace(.deviceRGB) else { return 0 }
+			return (color.redComponent + color.greenComponent + color.blueComponent) / 3
+		}
+		let scrim = brightness(2, 2)
+		func lifted(_ x: Int, _ y: Int) -> Bool { brightness(x, y) - scrim > 0.04 }
+		let (width, height) = (bitmap.pixelsWide, bitmap.pixelsHigh)
+		let midX = width / 2
+		let top = try #require((0..<height).first { lifted(midX, $0) }, "a card is drawn")
+		let bottom = try #require((0..<height).last { lifted(midX, $0) })
+		let midY = (top + bottom) / 2
+		let left = try #require((0..<width).first { lifted($0, midY) })
+		let right = try #require((0..<width).last { lifted($0, midY) })
+		return CGRect(x: CGFloat(left), y: CGFloat(top), width: CGFloat(right - left + 1), height: CGFloat(bottom - top + 1)).applying(CGAffineTransform(scaleX: 1 / scale, y: 1 / scale))
+	}
+
+	/// A view at `width` and the height it asks for.
+	static func fitted(width: CGFloat, @ViewBuilder content: () -> some View) -> TakeoverWindow {
+		let view = content()
+		let probe = NSHostingView(rootView: view.frame(width: width).veritasRootTint())
+		return stage(CGSize(width: width, height: probe.fittingSize.height)) { view.frame(width: width) }
 	}
 
 	/// Pages of a PDF side by side, each `height` points tall, as one light picture.

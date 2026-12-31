@@ -1,6 +1,7 @@
 import AppKit
 import SwiftUI
 import Testing
+import VeritasDesign
 import VeritasKit
 import VeritasTestSupport
 @testable import VeritasMacUI
@@ -13,6 +14,9 @@ struct WebsiteWindowPictureTests {
 	struct Window: Sendable, CustomTestStringConvertible {
 		let name: String
 		let screen: Screen
+		var appearances: [Picture.Appearance] = [.light, .dark]
+		/// In the window's points, top-left origin. Nil keeps the whole window.
+		var crop: CGRect? = nil
 		var prepare: @MainActor @Sendable (ScreenPicture.Stage) async throws -> Void = { _ in }
 
 		var testDescription: String { name }
@@ -29,8 +33,20 @@ struct WebsiteWindowPictureTests {
 		Window(name: "automations", screen: .automations),
 		Window(name: "dashboard", screen: .reports),
 		Window(name: "net-profit", screen: .netProfit),
-		Window(name: "sankey", screen: .sankey)
+		Window(name: "sankey", screen: .sankey),
+		Window(name: "palette", screen: .budget, appearances: [.light], crop: paletteArea) { stage in
+			stage.workspace.isPaletteShown = true
+			try await stage.settle()
+			let field = try #require(stage.window.firstResponder as? NSTextView, "the palette's field has the keys")
+			field.insertText("sav", replacementRange: field.selectedRange())
+		}
 	]
+
+	/// The palette sits a fifth of the way down the window, centered.
+	nonisolated static let paletteArea = CGRect(
+		x: (ScreenPicture.size.width - Size.palette) / 2 - 24, y: ScreenPicture.size.height * 0.2 - 24,
+		width: Size.palette + 48, height: 400
+	)
 
 	@Test(.enabled(if: ScreenPicture.isAsked), arguments: windows)
 	func picture(_ window: Window) async throws {
@@ -47,7 +63,8 @@ struct WebsiteWindowPictureTests {
 				try await stage.settle()
 				try await window.prepare(stage)
 				try await stage.settle()
-				try Picture.write(try await ScreenPicture.capture(stage.window), named: window.name, appearance)
+				let whole = try await ScreenPicture.capture(stage.window)
+				try Picture.write(try window.crop.map { try ScreenPicture.crop(whole, to: $0) } ?? whole, named: window.name, appearance)
 			}
 		}
 	}
