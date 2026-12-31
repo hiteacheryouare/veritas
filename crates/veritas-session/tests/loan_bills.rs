@@ -1874,6 +1874,37 @@ fn a_bank_row_for_the_whole_loan_payment_is_offered_whoever_it_names() {
 }
 
 #[test]
+fn imp_e24_a_match_from_before_the_file_keeps_the_rows_bill_offer() {
+	let mut book = home();
+	book.today = day("2027-01-02");
+	let earlier = "Date,Payee,Amount,Account\n2026-12-30,Card payment,-2040.00,Checking\n";
+	let (earlier, _) = book.csv_file(earlier, &["checking"]);
+	book.import(&earlier).unwrap();
+	let mut file = book.bank_file(&[("2027-01-01", -204_000, "Somebody else")]);
+	let shown = veritas_session::import::preview(
+		book.data(),
+		veritas_session::import::Source {
+			bytes: &file.bytes,
+			file_name: &file.file_name,
+		},
+		&file.account,
+		0,
+		&file.options,
+		book.today,
+	)
+	.unwrap();
+	let status = &shown.review.rows[0].status;
+	assert!(
+		matches!(status, veritas_providers::RowStatus::Matched { .. }) && status.is_new(),
+		"{status:?}"
+	);
+	assert_eq!(shown.offers.len(), 1);
+	file.choices = vec![choice(&shown.offers[0])];
+	book.import(&file).unwrap();
+	assert_eq!(book.left("home", "2027-01-31"), 0);
+}
+
+#[test]
 fn whole_loan_payments_in_one_file_each_pay_their_own_date() {
 	let due = ["2027-01-01", "2027-02-01", "2027-03-01"];
 	let mut rows = due.map(|date| (date, -204_000, "First Lender"));
