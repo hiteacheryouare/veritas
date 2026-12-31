@@ -659,7 +659,7 @@ impl<B: Backend> Session<B> {
 			return Err(match std::fs::remove_dir_all(budget_dir) {
 				Ok(()) => error,
 				Err(left) => CoreError::Io(format!(
-					"The import stopped ({}), and we couldn't clear away the part it had already made ({}). It doesn't show up anywhere in Veritas and only takes up space on this Mac, so you can import the files again.",
+					"The import stopped ({}), and we couldn't clear away the part it had already made ({}). You can import the files again.",
 					error.plain(),
 					file_reason(&left)
 				)),

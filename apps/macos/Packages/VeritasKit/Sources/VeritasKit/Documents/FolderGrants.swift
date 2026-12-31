@@ -3,22 +3,19 @@ import Foundation
 /// Whether Veritas may watch a document's folder for copies made on other
 /// Macs (D85 section 4, Seeing the folder).
 public enum FolderWatchState: Hashable, Sendable {
-	case unasked
+	case notWatching
 	case watching
-	case declined
 	/// The library has no folders to watch, as the stub's doesn't.
 	case unavailable
 }
 
 /// One grant per folder: a security-scoped, app-scope bookmark, kept in a
-/// JSON file beside the working copies. Don't Allow is kept here too, so
-/// the folder isn't asked about again. Every window has its own instance,
+/// JSON file beside the working copies. Every window has its own instance,
 /// so each read goes to the file, and each change is made to what the file
 /// holds then, under a lock every window takes.
 public final class FolderGrants: Sendable {
 	private struct Stored: Codable, Sendable {
 		var granted: [String: Data] = [:]
-		var declined: Set<String> = []
 	}
 
 	public let file: URL
@@ -33,10 +30,7 @@ public final class FolderGrants: Sendable {
 	}
 
 	public func state(of folder: URL) -> FolderWatchState {
-		let key = Self.key(folder)
-		let stored = load()
-		if stored.granted[key] != nil { return .watching }
-		return stored.declined.contains(key) ? .declined : .unasked
+		load().granted[Self.key(folder)] == nil ? .notWatching : .watching
 	}
 
 	/// The granted folder as its bookmark resolves now, `nil` without a grant
@@ -52,18 +46,7 @@ public final class FolderGrants: Sendable {
 
 	public func grant(_ folder: URL, bookmark: Data) throws {
 		let key = Self.key(folder)
-		try update {
-			$0.granted[key] = bookmark
-			$0.declined.remove(key)
-		}
-	}
-
-	public func decline(_ folder: URL) {
-		let key = Self.key(folder)
-		try? update {
-			guard $0.granted[key] == nil else { return }
-			$0.declined.insert(key)
-		}
+		try update { $0.granted[key] = bookmark }
 	}
 
 	public var grantedFolders: [String] {

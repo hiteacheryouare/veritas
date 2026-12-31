@@ -245,7 +245,7 @@ None of these are in the `.veritas` file or any export.
 
 ### 6.1 Actual
 
-- **EXA-13** The Actual export uses the review YNAB and OFX already use (`ExportReview`, `WorkspaceModel.swift:27-45`). The core returns the lines, as `ExportedFile.losses` does. A line shows only when the budget has that thing. The automatic backup doesn't ask; Settings, where backups are turned on, says the same things once.
+- **EXA-13** The Actual export uses the review YNAB and OFX already use (`ExportReview`, `WorkspaceModel.swift:27-45`). The core returns the lines, as `ExportedFile.losses` does. A line shows only when the budget has that thing. The automatic backup doesn't ask, and Settings doesn't repeat the list (Ryan, 2026-12-30).
 
 Built in `vp/contents.rs` (`actual_export_review`). A paragraph shows only when the budget has something for it, and it names only what the budget has. No word in a paragraph agrees with the number of things it names, so one item reads as well as nine.
 
@@ -302,10 +302,6 @@ Pictures are those of accounts, of bills and of credit and debit cards. With onl
 **Not in the file** (`StaysOnThisMac`), only when this Mac still keeps statement packets for the budget. Opening a budget moves them into it (7.1), so that's one we could only open read-only:
 
 > Your statement packets aren't in the file, and neither are the settings kept on this Mac, like the backup folder and what your AI app can see.
-
-**Settings › Backups, under Back Up Now** (`BackupWords.contents`), always shown, so it holds for a budget with none of these:
-
-> Each backup is a .veritas copy of the budget and an Actual export of it, and both include any suggestions from your AI app, pictures you uploaded, saved CSV mappings, statement packets and the cards in your Wallet. Gift and transit card numbers, PINs and card pictures go only into the .veritas copy, where the numbers and PINs are encrypted. Settings kept on this Mac aren't backed up.
 
 ### 6.2 The others
 

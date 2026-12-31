@@ -139,7 +139,7 @@ final class ReportsJourneyTests: XCTestCase {
 		name.typeText("Groceries YTD")
 		XCTAssertFalse(sheet.buttons["filters.add"].exists, "filters start folded under More Options")
 		sheet.buttons["cardEditor.more"].click()
-		sheet.buttons["filters.add"].reveal(in: sheet).click()
+		sheet.buttons["filters.add"].reveal(in: sheet.scrollViews.firstMatch).click()
 		let value = sheet.textFields["filters.value"]
 		value.click()
 		value.typeText("Groceries")
@@ -236,7 +236,7 @@ final class ReportsJourneyTests: XCTestCase {
 		XCTAssertFalse(app.buttons["filters.add"].exists, "filters start folded under More Options")
 		app.buttons["customReport.more"].click()
 		let report = app.descendants(matching: .any)["sheet.reportEditor"]
-		app.buttons["filters.add"].reveal(in: report).click()
+		app.buttons["filters.add"].reveal(in: report.scrollViews.firstMatch).click()
 		let value = app.textFields["filters.value"]
 		value.click()
 		value.typeText("Dining out")

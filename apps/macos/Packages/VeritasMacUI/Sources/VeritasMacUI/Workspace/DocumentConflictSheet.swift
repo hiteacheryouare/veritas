@@ -91,19 +91,5 @@ extension View {
 			}
 			.accessibilityIdentifier("lease.readOnly")
 		}
-		.takeoverConfirm(
-			item: $model.folderQuestion,
-			title: \.title,
-			message: \.message,
-			cancelTitle: nil
-		) { question in
-			ConfirmButton(DocumentWords.folderDecline) { model.declineFolder(question) }
-				.confirmSecondary()
-				.accessibilityIdentifier("folderGrant.deny")
-			ConfirmButton(DocumentWords.folderAllow) {
-				Task { await model.allowFolder(question) }
-			}
-			.accessibilityIdentifier("folderGrant.allow")
-		}
 	}
 }

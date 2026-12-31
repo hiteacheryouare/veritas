@@ -600,8 +600,11 @@ public protocol BudgetLibrary: Sendable {
 	func open(document: URL) async throws -> any BudgetSession
 	/// Opens a copy as a separate budget with an id of its own.
 	func openCopy(document: URL) async throws -> any BudgetSession
-	/// Each of these saves the new budget to `document` before returning.
-	func importActualZip(_ zip: URL, saveAs document: URL) async throws -> any BudgetSession
+	/// Reads an export into a budget that isn't saved yet.
+	func readActualZip(_ zip: URL) async throws -> any BudgetDraft
+	/// Makes a budget that isn't saved yet, for an import to fill.
+	func draftBudget(_ budget: NewBudget) async throws -> any BudgetDraft
+	/// Saves the new budget to `document` before returning.
 	func createBudget(_ budget: NewBudget, saveAs document: URL) async throws -> any BudgetSession
 	func currencies() async throws -> [CurrencyOption]
 	/// Reads an amount the way every amount field does, arithmetic included.
@@ -611,7 +614,7 @@ public protocol BudgetLibrary: Sendable {
 	func trashBudget(document: URL, settings: any LocalBudgetSettings) async throws
 	/// What a YNAB export would become, under the choices so far. There is no budget yet, so this isn't a session call.
 	func ynabPreview(_ request: YnabRequest) async throws -> YnabPreview
-	func createYnabBudget(name: String, request: YnabRequest, saveAs document: URL) async throws -> any BudgetSession
+	func readYnab(name: String, request: YnabRequest) async throws -> any BudgetDraft
 	/// Hands over every budget whose file moved while no window had it open,
 	/// all together, so two budgets that swapped names swap settings too.
 	func followMoves(_ move: @escaping @Sendable ([BudgetMove]) -> Void) async
@@ -630,7 +633,6 @@ public protocol BudgetLibrary: Sendable {
 	func folderWatchState(for document: URL) -> FolderWatchState
 	/// Throws `DocumentError.folderMismatch` when `folder` doesn't hold `document`.
 	func grantFolder(_ folder: URL, for document: URL) async throws
-	func declineFolder(for document: URL)
 	/// Renames the budget's file in its folder, and the budget with it.
 	/// Throws `DocumentError.folderNeeded` when the sandbox needs the folder
 	/// granted first, and `.refused` for a name that can't be used or is taken.
@@ -691,7 +693,15 @@ public extension BudgetLibrary {
 		throw FfiError.Invalid(message: "This library can't read a YNAB export.")
 	}
 
-	func createYnabBudget(name: String, request: YnabRequest, saveAs document: URL) async throws -> any BudgetSession {
+	func draftBudget(_ budget: NewBudget) async throws -> any BudgetDraft {
+		throw FfiError.Invalid(message: "This library can't make a budget to import into.")
+	}
+
+	func readActualZip(_ zip: URL) async throws -> any BudgetDraft {
+		throw FfiError.Invalid(message: "This library can't import an Actual export.")
+	}
+
+	func readYnab(name: String, request: YnabRequest) async throws -> any BudgetDraft {
 		throw FfiError.Invalid(message: "This library can't import a YNAB export.")
 	}
 
@@ -711,8 +721,6 @@ public extension BudgetLibrary {
 	func folderWatchState(for document: URL) -> FolderWatchState { .unavailable }
 
 	func grantFolder(_ folder: URL, for document: URL) async throws {}
-
-	func declineFolder(for document: URL) {}
 
 	func renameBudget(_ session: any BudgetSession, to name: String) async throws -> URL {
 		throw FfiError.Invalid(message: "This library can't rename budgets.")

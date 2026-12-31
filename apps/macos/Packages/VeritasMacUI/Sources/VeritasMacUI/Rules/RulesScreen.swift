@@ -139,7 +139,7 @@ private struct RuleRow: View {
 		.containerMenu {
 			if case .editable = rule.access { editableMenu }
 		}
-		.takeoverConfirm("Delete this rule?", isPresented: $confirmsDelete, message: "Transactions it already changed keep those changes.") {
+		.takeoverConfirm("Delete this rule?", isPresented: $confirmsDelete) {
 			ConfirmButton("Delete Rule", role: .destructive) {
 				Task {
 					if await model.delete(rule.id) {

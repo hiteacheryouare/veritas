@@ -3,10 +3,10 @@ import VeritasCore
 import VeritasKit
 
 struct JoinedSentenceWordsTests {
-	private static func csv(rows: UInt32, added: UInt32, importedBefore: UInt32 = 0, matched: UInt32 = 0) -> CsvSummary {
+	private static func csv(rows: UInt32, added: UInt32, importedBefore: UInt32 = 0, matched: UInt32 = 0, imported: UInt32 = 0) -> CsvSummary {
 		CsvSummary(
 			rowsInFile: rows, added: added, importedBefore: importedBefore, repeatedIds: 0, matchedLeftOut: matched,
-			linked: 0, notSelected: 0, notImported: 0, moneyIn: 0, moneyOut: 5_000
+			linked: 0, notSelected: 0, notImported: 0, moneyIn: 0, moneyOut: 5_000, importedLeftOut: imported
 		)
 	}
 
@@ -23,6 +23,57 @@ struct JoinedSentenceWordsTests {
 			"This file has 12 rows, and we'll add 10 of them.",
 			"We're leaving out 1 that was imported before and 1 that matches an entry you made."
 		])
+	}
+
+	@Test func aCsvPlanCountsMatchesToEarlierImportsOnTheirOwn() {
+		func leftOut(before: UInt32 = 0, matched: UInt32 = 0, imported: UInt32 = 0) -> String? {
+			CsvWords.planLines(Self.csv(rows: 12, added: 5, importedBefore: before, matched: matched, imported: imported), format: MoneyFormat())[1]
+		}
+		#expect(leftOut(imported: 1) == "We're leaving out 1 that matches a transaction from an earlier import.")
+		#expect(leftOut(matched: 1, imported: 3) == "We're leaving out 1 that matches an entry you made and 3 that match transactions from earlier imports.")
+		#expect(leftOut(before: 2, matched: 1, imported: 1)
+			== "We're leaving out 2 that were imported before, 1 that matches an entry you made and 1 that matches a transaction from an earlier import.")
+	}
+
+	@Test func importSummariesKeepLinksToEarlierImportsApart() {
+		#expect(ImportWords.summary(adding: 0, linking: 0, linkingToImported: 1) == "Links 1 to a transaction from an earlier import.")
+		#expect(ImportWords.summary(adding: 0, linking: 1, linkingToImported: 2)
+			== "Links 1 to a transaction you entered and 2 to transactions from earlier imports.")
+		#expect(ImportWords.summary(adding: 4, linking: 0, matchedLeftOut: 1, importedLeftOut: 2)
+			== "Adds 4 transactions, leaving out 1 that matches an entry you made and 2 that match transactions from earlier imports.")
+		#expect(ImportWords.summary(adding: 0, linking: 0, importedLeftOut: 1) == "1 row matches a transaction from an earlier import and is left out.")
+		#expect(ImportWords.matchedLeftOut(0, imported: 4) == "4 rows match transactions from earlier imports and are left out.")
+		#expect(ImportWords.matchedLeftOut(3, imported: 1)
+			== "We're leaving out 3 rows that match entries you made and 1 that matches a transaction from an earlier import.")
+		#expect(CsvWords.summary(added: 1, linked: 3, toImported: 1)
+			== "Adds 1 transaction and links 2 to transactions you entered and 1 to a transaction from an earlier import.")
+	}
+
+	@Test func aMatchedRowSaysWhereTheOneAlreadyHereCameFrom() {
+		func line(_ others: UInt32, payee: String? = "Fernwood Market", notes: String? = nil, reconciled: Bool = false, imported: Bool = false, called: String? = nil) -> String {
+			let existing = ImportExistingRow(
+				transactionId: "a", date: "2026-01-10", amount: -4_250, payee: payee, notes: notes, reconciled: reconciled, imported: imported, importedPayee: called
+			)
+			return ImportWords.already(existing, others: others, format: MoneyFormat())
+		}
+		let amount = MoneyFormat().currency(-4_250)
+		#expect(line(0) == "Yours: 2026-01-10, \(amount), Fernwood Market.")
+		#expect(line(1) == "Yours: 2026-01-10, \(amount), Fernwood Market. 1 other also fits.")
+		#expect(line(2, payee: nil, notes: "weekly shop", reconciled: true)
+			== "Yours: 2026-01-10, \(amount), weekly shop. It's reconciled, so linking changes nothing else about it. 2 others also fit.")
+		#expect(line(1, notes: "weekly shop", imported: true, called: "CARD PURCHASE FERNWOOD")
+			== "From an earlier import: 2026-01-10, \(amount), Fernwood Market, weekly shop. The earlier file called it “CARD PURCHASE FERNWOOD”. 1 other also fits.")
+	}
+
+	@Test func theHeadingOverMatchesNamesTheirKind() {
+		func existing(_ imported: Bool) -> ImportExistingRow {
+			ImportExistingRow(transactionId: "a", date: "2026-01-10", amount: -1, payee: nil, notes: nil, reconciled: false, imported: imported)
+		}
+		#expect(ImportWords.matchedHeading([existing(false)]) == "These look like transactions you entered")
+		#expect(ImportWords.matchedHeading([existing(true), existing(true)]) == "These look like transactions from earlier imports")
+		#expect(ImportWords.matchedHeading([existing(true), existing(false)]) == "These look like transactions already in this account")
+		#expect(ImportWords.link(to: existing(false)) == "Link to your entry")
+		#expect(ImportWords.link(to: existing(true)) == "Link to the imported one")
 	}
 
 	@Test func aCsvPlanThatAddsNothingSaysSoAndShowsNoTotals() {
@@ -48,25 +99,32 @@ struct JoinedSentenceWordsTests {
 		#expect(plan == ["The register file has 3 rows, and we won't import any of them. We'll create 1 account and 1 envelope."])
 	}
 
-	@Test func aKindChangeReadsTheSameForOneMoveOrMany() {
-		let one = MigrationKindChange(rows: 2, transfers: 1, amount: 38_550, purchases: 1, kind: .debtPrincipal)
-		#expect(UpgradeWords.kindChange(one, format: MoneyFormat(), reverting: false)
-			== "1 move of 385.50 between accounts will count as debt paydown instead of spending, and 1 purchase will be flagged as misfiled.")
-		let many = MigrationKindChange(rows: 5, transfers: 3, amount: 115_650, purchases: 2, kind: .savings)
-		#expect(UpgradeWords.kindChange(many, format: MoneyFormat(), reverting: true)
-			== "3 moves between accounts, 1,156.50 in all, will count as spending again instead of savings, and 2 purchases will no longer be flagged as misfiled.")
+	/// docs/finance/migration.md MIG-5.4.
+	@Test func aKindChangeSaysEveryChangeInTheRow() {
+		func words(rows: UInt32, transfers: UInt32, amount: Int64 = 0, purchases: UInt32 = 0, kind: CategoryKind = .debtPrincipal) -> String {
+			UpgradeWords.kindChange(MigrationKindChange(rows: rows, transfers: transfers, amount: amount, purchases: purchases, kind: kind), format: MoneyFormat())
+		}
+		#expect(words(rows: 12, transfers: 12, amount: 300_000) == "12 past moves ($3,000.00) will count as debt paydown instead of spending, in past reports too.")
+		#expect(words(rows: 1, transfers: 1, amount: 25_000, kind: .savings) == "1 past move ($250.00) will count as savings instead of spending, in past reports too.")
+		#expect(words(rows: 14, transfers: 10, amount: 300_000, purchases: 3)
+			== "10 past moves ($3,000.00) will count as debt paydown instead of spending, in past reports too. 3 purchases will be flagged as misfiled. 14 entries will change.")
+		#expect(words(rows: 1, transfers: 0, purchases: 1) == "1 purchase will be flagged as misfiled, in past reports too.")
+		#expect(words(rows: 4, transfers: 0) == "4 entries will change, in past reports too.")
 	}
 
-	@Test func aKindChangeCountsEntriesOnlyWhenOthersChangeToo() {
+	@Test func aRevertedKindReadsTheSameForOneMoveOrMany() {
+		let format = MoneyFormat()
+		let one = MigrationKindChange(rows: 2, transfers: 1, amount: 38_550, purchases: 1, kind: .debtPrincipal)
+		#expect(UpgradeWords.kindRevert(one, format: format)
+			== "1 move of 385.50 between accounts will count as spending again instead of debt paydown, and 1 purchase will no longer be flagged as misfiled.")
+		let many = MigrationKindChange(rows: 5, transfers: 3, amount: 115_650, purchases: 2, kind: .savings)
+		#expect(UpgradeWords.kindRevert(many, format: format)
+			== "3 moves between accounts, 1,156.50 in all, will count as spending again instead of savings, and 2 purchases will no longer be flagged as misfiled.")
 		let others = MigrationKindChange(rows: 4, transfers: 2, amount: 77_100, purchases: 0, kind: .debtPrincipal)
-		#expect(UpgradeWords.kindChange(others, format: MoneyFormat(), reverting: false)
-			== "4 entries will change: 2 moves between accounts, 771.00 in all, will count as debt paydown instead of spending.")
+		#expect(UpgradeWords.kindRevert(others, format: format)
+			== "4 entries will change: 2 moves between accounts, 771.00 in all, will count as spending again instead of debt paydown.")
 		let single = MigrationKindChange(rows: 1, transfers: 0, amount: 0, purchases: 0, kind: .debtPrincipal)
-		#expect(UpgradeWords.kindChange(single, format: MoneyFormat(), reverting: false) == "1 entry will change.")
-		let purchases = MigrationKindChange(rows: 3, transfers: 0, amount: 0, purchases: 3, kind: .savings)
-		#expect(UpgradeWords.kindChange(purchases, format: MoneyFormat(), reverting: false) == "3 purchases will be flagged as misfiled.")
-		let purchase = MigrationKindChange(rows: 1, transfers: 0, amount: 0, purchases: 1, kind: .savings)
-		#expect(UpgradeWords.kindChange(purchase, format: MoneyFormat(), reverting: true) == "1 purchase will no longer be flagged as misfiled.")
+		#expect(UpgradeWords.kindRevert(single, format: format) == "1 entry will change.")
 	}
 
 	@Test func aNameThatEndsASentenceKeepsItsOwnMark() {
@@ -87,7 +145,7 @@ struct JoinedSentenceWordsTests {
 
 	@Test func aRevertWhoseEntriesAreAllGoneSaysNothingChanges() {
 		let none = MigrationKindChange(rows: 0, transfers: 0, amount: 0, purchases: 0, kind: .debtPrincipal)
-		#expect(UpgradeWords.kindChange(none, format: MoneyFormat(), reverting: true) == "No entries will change.")
+		#expect(UpgradeWords.kindRevert(none, format: MoneyFormat()) == "No entries will change.")
 	}
 
 	@Test func aGoalsLinesCoverEachMixOfPaceAndReachedMonth() {

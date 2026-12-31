@@ -224,7 +224,7 @@ final class SettingsAndReportJourneyTests: XCTestCase {
 		XCTAssertTrue(appearance.waitForExistence(timeout: 5))
 		appearance.radioButtons["Dark"].click()
 		attachScreenshot(of: app, named: "settings-appearance-dark")
-		appearance.radioButtons["Like the system"].click()
+		appearance.radioButtons["Match system"].click()
 	}
 
 	@MainActor

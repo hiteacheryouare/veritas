@@ -87,16 +87,8 @@ struct StatementsScreen: View {
 
 private extension StatementsScreen {
 	func paper(_ document: StatementDocument) -> some View {
-		VStack(alignment: .leading, spacing: Spacing.s3) {
-			StatementPaper(document: document, format: model.format, drillable: model.drillableLines) { line in
-				drilldown = model.drilldown(line)
-			}
-			Details(.statement, identifier: "statements.details") {
-				Text(StatementWords.covers(model.kind))
-					.foregroundStyle(.textSecondary)
-					.fixedSize(horizontal: false, vertical: true)
-					.padding(.top, Spacing.s2)
-			}
+		StatementPaper(document: document, format: model.format, drillable: model.drillableLines) { line in
+			drilldown = model.drilldown(line)
 		}
 		.frame(width: PaperMetrics.width)
 		.frame(minWidth: 0, maxWidth: .infinity)

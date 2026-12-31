@@ -58,7 +58,7 @@ public enum YnabWords {
 	public static let cancelButton = "Cancel"
 	public static let backButton = "Back"
 	public static let continueButton = "Continue"
-	public static let createButton = "Create Budget"
+	public static let importButton = "Import"
 
 	public static let pairsHeading = "These look like money moved between accounts"
 	public static let makeSelected = "Mark as Move Money"

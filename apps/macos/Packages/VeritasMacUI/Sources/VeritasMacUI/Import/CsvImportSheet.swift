@@ -88,7 +88,7 @@ struct CsvImportSheet: View {
 	@ViewBuilder private var footer: some View {
 		Group {
 			if model.step == .review {
-				Text(CsvWords.summary(added: model.added, linked: model.linked))
+				Text(CsvWords.summary(added: model.added, linked: model.linked, toImported: model.linkedToImported))
 					.foregroundStyle(.textSecondary)
 					.accessibilityIdentifier("csv.summary")
 			}

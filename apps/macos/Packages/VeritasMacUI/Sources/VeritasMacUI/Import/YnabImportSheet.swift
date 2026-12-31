@@ -72,7 +72,7 @@ struct YnabImportSheet: View {
 					.accessibilityIdentifier("ynab.back")
 			}
 			if model.step == .review {
-				Button(YnabWords.createButton) {
+				Button(YnabWords.importButton) {
 					guard !press.isStillArriving() else { return }
 					Task { await model.create() }
 				}

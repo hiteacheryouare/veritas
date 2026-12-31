@@ -107,7 +107,7 @@ public enum WalletWords {
 	public static let putAwayConfirm = "Put Away"
 	public static func putAwayTitle(_ name: String, deletes: Bool) -> String { deletes ? "Delete \(name)?" : "Put \(name) away?" }
 	public static func putAwayMessage(deletes: Bool) -> String {
-		deletes ? "It has no transactions, so this deletes it, along with any number or PIN saved on it." : "It leaves the sidebar for Used up on the Wallet page and keeps its history."
+		deletes ? "It has no transactions, so this deletes it, along with any number or PIN saved on it." : "It moves from the sidebar to Used up on the Wallet page."
 	}
 	public static func didPutAway(_ name: String, deletes: Bool) -> String { deletes ? "Deleted \(name)" : "Put away \(name)" }
 

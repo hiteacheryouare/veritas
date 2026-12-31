@@ -23,10 +23,12 @@ use debt::*;
 use veritas_domain::{
 	AccountId, AccountInterest, AccountLabel, AccountMeta, BudgetData, CategoryId, CivilDate,
 	CoreError, HeldDays, InterestPeriod, InterestPeriodRow, LoanMethod, Money, PayeeId,
-	PeriodStatus, RateBasis, Row, ScheduleId, SpanReason, Transaction, TransactionId, day_after,
+	PeriodStatus, RateBasis, Row, ScheduleId, SpanReason, SplitRole, Transaction, TransactionId,
+	day_after,
 };
+use veritas_forecast::{FlowKind, Forecaster};
 use veritas_rules::{
-	Bill, InterestBook, LinkedRows, LoanFacts, LoanQuestion, Rest, RuleBook, WholePayment,
+	Bill, BillDate, InterestBook, LinkedRows, LoanFacts, LoanQuestion, Rest, RuleBook, WholePayment,
 };
 use veritas_session::interest::{
 	self, BillSwitch, ChargedOnAdded, LoanChange, LoanDetails, Paying, RateEntry, SpanEntry,
@@ -889,6 +891,348 @@ fn its_bill_pauses_and_resumes_with_it() {
 	book.undo();
 	assert_eq!(paused(&book), Some(false));
 	assert!(book.data().account_interest.is_empty());
+}
+
+/// The same bill as Actual keeps it when it was made on the loan.
+fn kept_on_the_loan(start: &str, amount: i64) -> Bill {
+	Bill {
+		account: Some(loan()),
+		payee: Some(PayeeId::new("to-checking")),
+		category: None,
+		..loan_bill(start, -amount)
+	}
+}
+
+#[test]
+fn a_bill_kept_on_the_loan_pauses_and_resumes_with_it() {
+	let mut book = owing("2027-01-10", AccountLabel::StudentLoan, 1_200_000);
+	book.add("due", &kept_on_the_loan("2027-02-01", 20_000));
+	let paused = |book: &Book| form(book).bill.map(|bill| bill.paused);
+	assert_eq!(paused(&book), Some(false));
+	save(&mut book, |details| {
+		details.rate_e8 = Some(RATE);
+		details.paying = not_since("2027-01-10");
+		details.bill = BillSwitch::Pause;
+	});
+	assert_eq!(paused(&book), Some(true));
+	save(&mut book, |details| {
+		details.paying = paying_from("2027-02-01");
+		details.bill = BillSwitch::Resume;
+	});
+	assert_eq!(paused(&book), Some(false));
+}
+
+/// forecasting.md FC-2, Kept on the loan: it is one whole transfer, and only a
+/// loan whose interest is added to its balance gets any.
+#[test]
+fn a_bill_kept_on_the_loan_is_forecast_as_it_posts() {
+	let after = |tracked: bool, span: Option<SpanEntry>| {
+		let mut book = owing("2027-01-01", AccountLabel::PersonalLoan, 1_200_000);
+		book.found(|data: &BudgetData| {
+			let meta = AccountMeta {
+				loan_payment: Some(cents(40_000)),
+				loan_payment_day: Some(1),
+				..data.account_meta[&loan()].clone()
+			};
+			vec![Row::AccountMeta(veritas_domain::AccountMetaRow {
+				account: loan(),
+				meta,
+			})]
+		});
+		if tracked {
+			save(&mut book, |details| {
+				details.rate_e8 = Some(6_000_000);
+				details.method = LoanMethod::Monthly;
+				details.payment_day = Some(1);
+				details.last_payment = Some(day("2026-12-31"));
+			});
+		}
+		if span.is_some() {
+			set_span(&mut book, None, span).unwrap();
+		}
+		book.add("due", &kept_on_the_loan("2027-02-01", 40_000));
+		let coming = Forecaster::new(book.data())
+			.unwrap()
+			.scheduled_flows(book.today, day("2027-02-01"))
+			.unwrap();
+		assert!(coming.unforecast.is_empty(), "{:?}", coming.unforecast);
+		let (mut checking, mut debt) = (500_000, -1_200_000);
+		for flow in coming.flows {
+			let amount = flow.amount.minor();
+			if flow.account == loan() {
+				debt += amount;
+			}
+			if let FlowKind::Transfer { counterpart } = flow.kind {
+				assert_eq!(counterpart, AccountId::new("checking"));
+				checking -= amount;
+			}
+		}
+		(checking, debt, checking + debt)
+	};
+	let whole = SpanEntry {
+		reason: SpanReason::WholeTransfers,
+		..stretch("2027-01-01", None)
+	};
+	assert_eq!(after(false, None), (460_000, -1_160_000, -700_000));
+	assert_eq!(after(true, None), (460_000, -1_160_000, -700_000));
+	assert_eq!(after(true, Some(whole)), (460_000, -1_166_000, -706_000));
+}
+
+/// Owes 1200000 at 6% with 40000 due on the `due`th, its last payment made on
+/// December 1.
+fn with_a_stored_payment(due: u8, label: AccountLabel, tracked: bool) -> Book {
+	let mut book = Book::with("2026-12-30", |data| {
+		let meta = AccountMeta {
+			label: Some(label.code().to_owned()),
+			loan_payment: Some(cents(40_000)),
+			loan_payment_day: Some(due),
+			..AccountMeta::default()
+		};
+		let rate_bps = Some(600);
+		add_loan(data, "debt", 1_234_000, Lent { meta, rate_bps });
+	});
+	pay(&mut book, "2026-12-01", 40_000, 6_000);
+	if tracked {
+		save(&mut book, |details| {
+			details.rate_e8 = Some(6_000_000);
+			details.method = LoanMethod::Monthly;
+			details.payment_day = Some(due);
+		});
+	}
+	book
+}
+
+fn once(date: &str, amount: i64) -> Bill {
+	Bill {
+		date: BillDate::Once(day(date)),
+		..loan_bill(date, amount)
+	}
+}
+
+/// What leaves checking from January through March, and what the loan owes then.
+fn quarter(book: &Book) -> ([i64; 3], i64) {
+	let through = day("2027-03-31");
+	let coming = Forecaster::new(book.data()).unwrap();
+	let coming = coming.scheduled_flows(book.today, through).unwrap();
+	assert!(coming.unforecast.is_empty(), "{:?}", coming.unforecast);
+	assert!(coming.loans.len() <= 1, "listed once: {:?}", coming.loans);
+	let rows = book.data().transactions.values();
+	let mut cash = [0; 3];
+	let mut left = 0;
+	for row in rows.filter(|row| row.date <= book.today) {
+		let in_quarter = row.date >= day("2027-01-01") && row.split != SplitRole::Parent;
+		if row.account == loan() {
+			left -= row.amount.minor();
+		} else if in_quarter {
+			cash[row.date.month() as usize - 1] -= row.amount.minor();
+		}
+	}
+	for flow in coming.flows {
+		let amount = flow.amount.minor();
+		let from_loan = flow.account == loan();
+		if let FlowKind::Transfer { .. } = flow.kind {
+			left -= amount.abs();
+		} else if from_loan {
+			left -= amount;
+			continue;
+		}
+		cash[flow.date.month() as usize - 1] += amount.abs();
+	}
+	(cash, left)
+}
+
+/// Fred's examples for forecasting.md FC-2, A payment already in the month.
+#[test]
+fn a_one_time_payment_is_a_months_payment_only_at_its_exact_amount() {
+	let cases = [
+		(None, [40_000; 3], 1_097_489),
+		(Some(("2027-01-01", 40_000)), [40_000; 3], 1_097_489),
+		(
+			Some(("2027-01-10", 10_000)),
+			[50_000, 40_000, 40_000],
+			1_087_389,
+		),
+		(
+			Some(("2027-01-01", 40_500)),
+			[80_500, 40_000, 40_000],
+			1_056_584,
+		),
+	];
+	for (extra, cash, left) in cases {
+		let mut book = with_a_stored_payment(1, AccountLabel::PersonalLoan, false);
+		if let Some((date, amount)) = extra {
+			book.add("extra", &once(date, amount));
+		}
+		assert_eq!(quarter(&book), (cash, left), "{extra:?}");
+	}
+}
+
+/// The forecast works out the one-time payment first, so one after the stored
+/// payment takes that month's interest. The loan is then under 1.00 from what
+/// its own entries come to.
+#[test]
+fn a_tracked_loans_one_time_payment_comes_to_what_its_entries_would() {
+	for (date, amount, first) in [
+		("2027-01-10", 10_000, 40_000),
+		("2027-01-01", 40_500, 40_000),
+		("2027-01-01", 40_000, 0),
+	] {
+		let mut planned = with_a_stored_payment(1, AccountLabel::PersonalLoan, true);
+		planned.add("extra", &once(date, amount));
+		let mut entered = with_a_stored_payment(1, AccountLabel::PersonalLoan, true);
+		entered.today = day("2027-01-10");
+		if first > 0 {
+			pay(&mut entered, "2027-01-01", first, 6_000);
+			pay(&mut entered, date, amount, 0);
+		} else {
+			pay(&mut entered, date, amount, 6_000);
+		}
+		let (planned, entered) = (quarter(&planned), quarter(&entered));
+		assert_eq!(planned.0, entered.0, "{date} {amount}");
+		let apart = (planned.1 - entered.1).abs();
+		assert!(apart < 100, "{date} {amount}: {planned:?} {entered:?}");
+	}
+}
+
+#[test]
+fn posting_a_one_time_payment_leaves_the_forecast_where_it_was() {
+	for tracked in [false, true] {
+		for (amount, cash) in [
+			(10_000, [50_000, 40_000, 40_000]),
+			(40_000, [40_000; 3]),
+			(40_500, [80_500, 40_000, 40_000]),
+		] {
+			let mut book = with_a_stored_payment(20, AccountLabel::PersonalLoan, tracked);
+			book.today = day("2027-01-09");
+			book.add("extra", &once("2027-01-15", amount));
+			let before = quarter(&book);
+			assert_eq!(before.0, cash, "{amount}, tracked {tracked}");
+			book.today = day("2027-01-15");
+			book.pay("extra", -amount, "2027-01-15", Rest::ThatsAll);
+			let rows = book.data().transactions.values();
+			let posted = rows.filter(|row| row.date == day("2027-01-15"));
+			assert!(posted.count() > 0, "it posted");
+			assert_eq!(quarter(&book), before, "{amount}, tracked {tracked}");
+		}
+	}
+}
+
+/// One no bigger than the interest and escrow due pays no principal.
+#[test]
+fn posting_a_one_time_payment_of_interest_alone_leaves_the_forecast_where_it_was() {
+	for tracked in [false, true] {
+		for (amount, escrow) in [(3_000, 0), (10_000, 5_000)] {
+			let mut book = with_a_stored_payment(20, AccountLabel::Mortgage, tracked);
+			if escrow > 0 {
+				let mut last = draft("2026-12-20", 40_000, 6_000);
+				last.parts.escrow = cents(escrow);
+				last.escrow_category = Some(CategoryId::new("escrow"));
+				book.act(|data, today, clock| {
+					let rules = RuleBook::new(data);
+					loans::record_payment(data, &last, &rules, today, clock).map(|(rows, _)| rows)
+				})
+				.unwrap();
+			}
+			book.today = day("2027-01-15");
+			book.add("extra", &once("2027-01-15", amount));
+			let before = quarter(&book);
+			let case = format!("{amount}, tracked {tracked}");
+			assert_eq!(before.0, [40_000 + amount, 40_000, 40_000], "{case}");
+			book.pay("extra", -amount, "2027-01-15", Rest::ThatsAll);
+			let rows = book.data().transactions.values();
+			let mut paid = rows.filter(|row| row.date == book.today && row.account == loan());
+			assert!(paid.next().is_none(), "none of it is principal, {case}");
+			assert_eq!(quarter(&book), before, "{case}");
+		}
+	}
+}
+
+/// It goes with the part already paid, so an old date's leaves the months to
+/// come whole, and a late one's isn't split between two of them.
+#[test]
+fn the_rest_of_a_stopped_bills_date_is_for_the_month_its_first_part_was() {
+	for (due, paid, today, first) in [
+		("2026-10-15", "2026-10-15", "2026-12-30", 40_000),
+		("2026-12-15", "2027-01-10", "2027-01-10", 0),
+	] {
+		let mut book = with_a_stored_payment(15, AccountLabel::PersonalLoan, false);
+		book.today = day(paid);
+		book.add_since(due, "due", &loan_bill(due, 40_000));
+		book.pay("due", -25_000, paid, Rest::StillDue);
+		book.act(|data, _, _| {
+			veritas_session::bills::end_bill(data, &ScheduleId::new("due"), true)
+		})
+		.unwrap();
+		book.today = day(today);
+		let coming = Forecaster::new(book.data()).unwrap();
+		let coming = coming
+			.scheduled_flows(book.today, day("2027-02-28"))
+			.unwrap();
+		let on = |date: &str| {
+			let flows = coming.flows.iter().filter(|flow| flow.date == day(date));
+			flows.map(|flow| -flow.amount.minor()).sum::<i64>()
+		};
+		assert_eq!(on(due), 15_000, "{due}");
+		assert_eq!(on("2027-01-15"), first, "{due}");
+		assert_eq!(on("2027-02-15"), 40_000, "{due}");
+	}
+}
+
+/// Actual keeps a transfer's schedule on either side, and posts it with no
+/// envelope on the budget's.
+#[test]
+fn posting_a_one_time_payment_kept_on_the_loan_leaves_the_forecast_where_it_was() {
+	for (amount, cash) in [
+		(10_000, [50_000, 40_000, 40_000]),
+		(40_000, [40_000; 3]),
+		(40_500, [80_500, 40_000, 40_000]),
+	] {
+		let mut book = with_a_stored_payment(20, AccountLabel::PersonalLoan, false);
+		book.today = day("2027-01-15");
+		let extra = Bill {
+			date: BillDate::Once(day("2027-01-15")),
+			..kept_on_the_loan("2027-01-15", amount)
+		};
+		book.add("extra", &extra);
+		let before = quarter(&book);
+		assert_eq!(before.0, cash, "{amount}");
+		book.pay("extra", amount, "2027-01-15", Rest::ThatsAll);
+		let rows = book.data().transactions.values();
+		let mut posted = rows.filter(|row| row.date == book.today && row.account != loan());
+		assert!(posted.next().unwrap().category.is_none());
+		assert_eq!(quarter(&book), before, "{amount}");
+	}
+}
+
+/// FC-2: what is left of a date after its bill stops is part of that month's
+/// stored payment.
+#[test]
+fn the_rest_of_a_stopped_bills_date_is_counted_once() {
+	for tracked in [false, true] {
+		for paused in [true, false] {
+			let mut book = with_a_stored_payment(15, AccountLabel::PersonalLoan, tracked);
+			book.add("due", &loan_bill("2027-01-15", 40_000));
+			let going_on = quarter(&book);
+			book.today = day("2027-01-10");
+			book.pay("due", -25_000, "2027-01-10", Rest::StillDue);
+			book.act(|data, _, _| {
+				veritas_session::bills::end_bill(data, &ScheduleId::new("due"), paused)
+			})
+			.unwrap();
+			let case = format!("paused {paused}, tracked {tracked}");
+			assert_eq!(quarter(&book).0, [40_000; 3], "{case}");
+			assert_eq!(quarter(&book), going_on, "{case}");
+		}
+	}
+}
+
+#[test]
+fn a_cards_one_time_payment_leaves_its_stored_ones() {
+	for (amount, cash) in [(40_000, [40_000; 3]), (10_000, [50_000, 40_000, 40_000])] {
+		let mut book = with_a_stored_payment(1, AccountLabel::CreditCard, false);
+		book.add("extra", &once("2027-01-01", amount));
+		assert_eq!(quarter(&book).0, cash, "{amount}");
+	}
 }
 
 /// Each row a save changes, with its date and amount before and after.

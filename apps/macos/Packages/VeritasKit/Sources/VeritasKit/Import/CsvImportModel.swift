@@ -90,6 +90,7 @@ public final class CsvImportModel: Identifiable {
 	public var saveChoice = SaveChoice.saveAsNew
 
 	@ObservationIgnored private let workspace: WorkspaceModel
+	@ObservationIgnored private let openYnabImport: @MainActor () -> Void
 	@ObservationIgnored private let file: Data
 	@ObservationIgnored private let readToday: () -> String
 	@ObservationIgnored private var batch = ""
@@ -99,8 +100,9 @@ public final class CsvImportModel: Identifiable {
 	@ObservationIgnored private var generation = 0
 	@ObservationIgnored private let debounce: Duration
 
-	public init(workspace: WorkspaceModel, file: Data, fileName: String, source: Source, today: @autoclosure @escaping () -> String = WorkspaceModel.today(), debounce: Duration = .milliseconds(200)) {
+	public init(workspace: WorkspaceModel, file: Data, fileName: String, source: Source, today: @autoclosure @escaping () -> String = WorkspaceModel.today(), debounce: Duration = .milliseconds(200), openYnabImport: (@MainActor () -> Void)? = nil) {
 		self.workspace = workspace
+		self.openYnabImport = openYnabImport ?? { workspace.closeCsvSheetForYnabImport() }
 		self.debounce = debounce
 		self.file = file
 		self.fileName = fileName
@@ -135,7 +137,7 @@ public final class CsvImportModel: Identifiable {
 
 	/// CSV-9.7: the dedicated import reads a YNAB register whole. This sheet closes, then File, "Import from YNAB…" opens.
 	public func importFromYnabInstead() {
-		workspace.closeCsvSheetForYnabImport()
+		openYnabImport()
 	}
 
 	// MARK: Mapper
@@ -539,6 +541,7 @@ public final class CsvImportModel: Identifiable {
 
 	public var added: Int { Int(preview?.summary.added ?? 0) }
 	public var linked: Int { Int(preview?.summary.linked ?? 0) }
+	public var linkedToImported: Int { Int(preview?.summary.linkedToImported ?? 0) }
 
 	/// The core's "This file is already imported. …", while the value field
 	/// still holds what the file gave it.

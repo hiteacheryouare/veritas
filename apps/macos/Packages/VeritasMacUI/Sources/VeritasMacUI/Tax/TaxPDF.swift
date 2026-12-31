@@ -151,14 +151,22 @@ enum TaxPDF {
 	private static func summaryRow(_ bucket: TaxDocument.Bucket) -> Block {
 		let font = StatementPDF.font(11)
 		let noteFont = StatementPDF.font(9.5)
-		let noteHeight = lineHeight(noteFont) + 1
-		return Block(height: lineHeight(font) + CGFloat(bucket.notes.count) * noteHeight + 6, keepsWithNext: false) { y in
+		let alignment = NSMutableParagraphStyle()
+		alignment.alignment = .right
+		let notes = bucket.notes.map { note in
+			let string = NSAttributedString(string: note, attributes: [.font: noteFont, .foregroundColor: secondary, .paragraphStyle: alignment])
+			return (string: string, height: wrappedHeight(string, width: contentWidth) + 1)
+		}
+		let notesHeight = notes.reduce(0) { $0 + $1.height }
+		return Block(height: lineHeight(font) + notesHeight + 6, keepsWithNext: false) { y in
 			let top = y + 3
 			text(bucket.name, font: font, color: ink, in: CGRect(x: side, y: top, width: 260, height: lineHeight(font)))
 			trailing(bucket.count, font: font, color: ink, right: width - side - 130, y: top)
 			trailing(bucket.total, font: font, color: ink, right: width - side, y: top)
-			for (index, note) in bucket.notes.enumerated() {
-				trailing(note, font: noteFont, color: secondary, right: width - side, y: top + lineHeight(font) + 1 + CGFloat(index) * noteHeight)
+			var noteTop = top + lineHeight(font) + 1
+			for note in notes {
+				note.string.draw(with: CGRect(x: side, y: noteTop, width: contentWidth, height: note.height), options: .usesLineFragmentOrigin)
+				noteTop += note.height
 			}
 		}
 	}
@@ -206,7 +214,7 @@ enum TaxPDF {
 		let font = StatementPDF.font(10)
 		let indent: CGFloat = bullet ? 12 : 0
 		let string = NSAttributedString(string: value, attributes: [.font: font, .foregroundColor: color])
-		let textHeight = ceil(string.boundingRect(with: CGSize(width: contentWidth - indent, height: .greatestFiniteMagnitude), options: .usesLineFragmentOrigin).height)
+		let textHeight = wrappedHeight(string, width: contentWidth - indent)
 		return Block(height: textHeight + 6, keepsWithNext: keepsWithNext) { y in
 			if bullet {
 				text("\u{2022}", font: font, color: color, in: CGRect(x: side, y: y + 2, width: indent, height: lineHeight(font)))
@@ -273,6 +281,10 @@ enum TaxPDF {
 		path.lineWidth = 0.5
 		ink.withAlphaComponent(PaperMetrics.ruleOpacity).setStroke()
 		path.stroke()
+	}
+
+	private static func wrappedHeight(_ string: NSAttributedString, width: CGFloat) -> CGFloat {
+		ceil(string.boundingRect(with: CGSize(width: width, height: .greatestFiniteMagnitude), options: .usesLineFragmentOrigin).height)
 	}
 
 	private static func lineHeight(_ font: NSFont) -> CGFloat {

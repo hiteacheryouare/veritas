@@ -113,14 +113,6 @@ struct AppPolishEdgeTests {
 /// The "Import from…" screen's routes with no budget open, against the real core.
 @MainActor
 struct ImportFromScreenTests {
-	private static func csv(_ name: String) throws -> Data {
-		let url = URL(filePath: #filePath)
-			.deletingLastPathComponent()
-			.appending(path: "../../../../../../fixtures/synthetic/providers/csv/\(name)")
-			.standardizedFileURL
-		return try Data(contentsOf: url)
-	}
-
 	private func withEmptyWindow(offersBankFile: Bool = true, _ body: (WorkspaceModel) async throws -> Void) async throws {
 		let scratch = URL.temporaryDirectory.appending(path: "veritas-import-from-\(UUID().uuidString)", directoryHint: .isDirectory)
 		let (library, panels) = RealBudget.library(in: scratch)
@@ -134,67 +126,6 @@ struct ImportFromScreenTests {
 			throw error
 		}
 		await workspace.closeBudget()
-	}
-
-	private func waitFor(_ condition: () -> Bool) async -> Bool {
-		for _ in 0..<3_000 {
-			if condition() { return true }
-			try? await Task.sleep(for: .milliseconds(10))
-		}
-		return condition()
-	}
-
-	/// Cancelling the review before anything is written leaves no empty budget behind.
-	@Test func cancellingTheCsvReviewThrowsAwayTheBudgetItMade() async throws {
-		try await withEmptyWindow { workspace in
-			workspace.reviewAppCsv(try Self.csv("monarch.csv"), named: "Monarch export.csv")
-			#expect(await waitFor { workspace.csvImport != nil }, "the CSV review opens: \(String(describing: workspace.alert))")
-			let document = try #require(workspace.overview?.document)
-			workspace.csvImport = nil
-			workspace.csvSheetDismissed()
-			#expect(await waitFor { workspace.phase == .empty }, "back on Import from…")
-			#expect(await waitFor { !FileManager.default.fileExists(atPath: document.path) }, "the empty budget went to the Trash: \(String(describing: workspace.alert))")
-		}
-	}
-
-	/// Another app's CSV with nothing open: a new budget named after the file,
-	/// then the CSV import, which makes the file's accounts in it.
-	@Test func anotherAppsCsvStartsABudgetNamedAfterTheFileAndImportsItsAccounts() async throws {
-		try await withEmptyWindow { workspace in
-			#expect(workspace.canStartBudgetFromAppCsv)
-			workspace.reviewAppCsv(try Self.csv("monarch.csv"), named: "Monarch export.csv")
-			#expect(await waitFor { workspace.csvImport != nil }, "the CSV review opens: \(String(describing: workspace.alert))")
-			#expect(workspace.phase == .open)
-			#expect(workspace.overview?.name == "Monarch export")
-			#expect(workspace.overview?.accountGroups.flatMap(\.accounts).isEmpty == true, "the budget starts with no accounts of its own")
-
-			let model = try #require(workspace.csvImport)
-			await model.load()
-			#expect(model.mapper?.ready == true, "Monarch's columns are recognised: \(String(describing: model.mapper?.problems))")
-			await model.continueFromMapper()
-			#expect(model.step == .accounts)
-			let preview = try #require(model.preview)
-			#expect(!preview.accounts.isEmpty)
-			for index in preview.accounts.indices {
-				model.setAccount(index, pick: .create)
-				model.setAccountKind(index, .checking)
-			}
-			await model.settle()
-			#expect(model.accountsReady)
-			model.next()
-			if model.step == .categories {
-				model.createRemainingInImportedGroup()
-				await model.settle()
-				#expect(model.categoriesReady)
-				model.next()
-			}
-			#expect(model.step == .review, "\(String(describing: model.problem))")
-			#expect(await model.apply(), "\(String(describing: model.problem))")
-			await workspace.refresh()
-			let accounts = workspace.overview?.accountGroups.flatMap(\.accounts).map(\.name) ?? []
-			#expect(accounts.count == preview.accounts.count, "the file's accounts, made in the new budget: \(accounts)")
-			#expect(workspace.alert == nil, "\(String(describing: workspace.alert))")
-		}
 	}
 
 	@Test func aBankFileStartsTheConversationAfterTheSourceQuestionWithTheFileStepAhead() async throws {

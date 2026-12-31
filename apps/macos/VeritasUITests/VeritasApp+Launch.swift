@@ -62,10 +62,18 @@ extension XCUIApplication {
 		next.click()
 	}
 
+	/// Goes on from the save step, which the tests' launch answers without the panel.
+	func saveNewBudget(file: StaticString = #filePath, line: UInt = #line) {
+		let save = buttons["onboarding.save"]
+		XCTAssertTrue(save.waitForExistence(timeout: 10), "the save step", file: file, line: line)
+		XCTAssertTrue(save.waitForEnabled(), "Save", file: file, line: line)
+		save.click()
+	}
+
 	/// Walks New Budget's conversation, which opens on the experience question,
 	/// with the quickest answers, to the Budget screen.
 	/// `account` renames the first account row; the rest of the answers are the defaults.
-	func createBudgetThroughOnboarding(named name: String, account: String? = nil, balance: String? = nil, currency: String? = nil, asksAboutFolder: Bool = true, timeout: TimeInterval = 15) {
+	func createBudgetThroughOnboarding(named name: String, account: String? = nil, balance: String? = nil, currency: String? = nil, timeout: TimeInterval = 15) {
 		let next = buttons["onboarding.continue"]
 		let experienced = buttons["onboarding.experience.experienced"]
 		XCTAssertTrue(experienced.waitForExistence(timeout: 10), "experience")
@@ -102,24 +110,12 @@ extension XCUIApplication {
 			field.typeText(balance)
 		}
 		next.click()
+		saveNewBudget()
 		XCTAssertTrue(buttons["onboarding.envelope.Rent"].waitForExistence(timeout: timeout), "envelopes")
 		next.click()
 		XCTAssertTrue(buttons["onboarding.later"].waitForExistence(timeout: timeout), "assign")
 		buttons["onboarding.later"].click()
-		// A new budget asks about watching its folder as onboarding ends (D85
-		// section 4), over the page. A stub library without folder grants has no folder to ask about.
-		if asksAboutFolder {
-			declineWatchingTheFolder(timeout: timeout)
-		}
 		XCTAssertTrue(screen("budget").waitForExistence(timeout: timeout), "\(name) opens")
-	}
-
-	/// A budget that's new to this Mac asks about watching its folder, over the page.
-	func declineWatchingTheFolder(timeout: TimeInterval = 15) {
-		let deny = buttons["folderGrant.deny"]
-		XCTAssertTrue(deny.waitForExistence(timeout: timeout), "a budget new to this Mac asks about watching its folder")
-		deny.click()
-		XCTAssertTrue(deny.waitForDisappearance(), "the folder question closes")
 	}
 
 	/// The words an element reads, whether the system put them in its label or its value,

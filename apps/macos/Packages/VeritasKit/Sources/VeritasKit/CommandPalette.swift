@@ -47,7 +47,7 @@ public enum PaletteCommand: String, CaseIterable, Sendable {
 		case .importAppCsv: "Import a CSV from Another App"
 		case .csvMappings: "Saved CSV Mappings"
 		case .renameBudget: "Rename Budget"
-		case .watchFolder: "Watch Folder for Copies"
+		case .watchFolder: "Watch Budget Folder"
 		case .checkBudget: "Check Budget for Problems"
 		case .upgrade: "Upgrade to Veritas Features"
 		case .closeBudget: "Close Budget"
@@ -66,6 +66,7 @@ public enum PaletteCommand: String, CaseIterable, Sendable {
 		case .copySnapshot: ["Copy snapshot for AI", "Share with an AI", "Export for AI"]
 		case .pasteAIReply: ["Paste a reply"]
 		case .reviewSuggestions: ["Proposals"]
+		case .watchFolder: ["Watch Folder for Copies"]
 		case .checkBudget: ["Budget check", "Integrity report"]
 		default: []
 		}

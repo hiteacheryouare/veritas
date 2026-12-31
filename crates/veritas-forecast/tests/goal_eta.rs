@@ -88,6 +88,12 @@ fn fc_6_e_2_range_from_optimistic_to_pessimistic() {
 }
 
 #[test]
+fn fc_6_e_19_a_range_of_one_month_is_one_month() {
+	let book = laptop_book(&[("2026-10", 20000), ("2026-11", 20000), ("2026-12", 20000)]);
+	assert_eq!(eta(&book, 112000, None).text(), "Around March 2027");
+}
+
+#[test]
 fn fc_6_e_3_nothing_being_added() {
 	let book = laptop_book(&[("2026-10", 0), ("2026-11", 0), ("2026-12", 0)]);
 	let result = eta(&book, 112000, None);

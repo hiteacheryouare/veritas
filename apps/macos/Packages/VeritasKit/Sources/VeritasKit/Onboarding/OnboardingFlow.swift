@@ -2,11 +2,32 @@ import Foundation
 import Observation
 import VeritasCore
 
-/// What an import found, for the person to confirm before going on.
-public struct ImportSummary: Hashable, Sendable {
-	public let accounts: Int
-	public let envelopes: Int
+/// What an import found, as the save step says it and the preview draws it.
+public struct ImportedBudget: Hashable, Sendable {
+	public let name: String
+	public let overview: BudgetOverview
+	/// `nil` when the month couldn't be read. The budget can still be saved.
+	public let sheet: BudgetMonth?
+	/// The ones still going, as the core files them (BL-7). Scheduled transactions aren't counted.
 	public let bills: Int
+	public let paychecks: Int
+
+	public var accounts: Int { overview.accounts.filter { !$0.isInactive }.count }
+	public var envelopes: Int {
+		sheet?.groups.filter { !$0.isIncome && !$0.hidden }.reduce(0) { $0 + $1.envelopes.filter { !$0.hidden }.count } ?? 0
+	}
+
+	/// `fallback` is the file's name, for an export whose budget has none.
+	init(reading session: any BudgetSession, named fallback: String) async throws {
+		let today = WorkspaceModel.today()
+		overview = try await session.overview()
+		sheet = try? await session.budgetMonth(BudgetScreenModel.currentMonth(), today: today)
+		let current = ((try? await session.bills(today: today)) ?? []).filter { !$0.isEnded }
+		bills = current.filter { $0.filing == .bill }.count
+		paychecks = current.filter { $0.filing == .paycheck }.count
+		let own = overview.name?.trimmingCharacters(in: .whitespaces) ?? ""
+		name = own.isEmpty ? fallback : own
+	}
 }
 
 /// The conversation that takes over the window to set a budget up: where the
@@ -22,8 +43,10 @@ public final class OnboardingFlow: Identifiable {
 		case newBudget
 		/// The Budget screen's offer to place the first month's money.
 		case finishSetup
-		/// A budget is coming in from a file, and the experience question hasn't been answered on this Mac.
+		/// A Veritas budget is opening, and the experience question hasn't been answered on this Mac.
 		case bringing
+		/// An export chosen from the File menu, a drop or the first screen. It starts on the save step.
+		case importing
 	}
 
 	public enum Outcome: Hashable, Sendable {
@@ -33,7 +56,7 @@ public final class OnboardingFlow: Identifiable {
 		case landed
 		/// Ended with a budget but without the first assignment.
 		case setUpLater
-		/// The experience question was answered or closed, and the budget from the file is open.
+		/// The budget from the file is open, and the window goes to the page it was on.
 		case brought
 	}
 
@@ -41,17 +64,20 @@ public final class OnboardingFlow: Identifiable {
 		case hello
 		case source
 		case importFile
-		case ready
 		case experience
 		case lesson
 		case basics
 		case income
 		case paycheckSavings
 		case accounts
+		/// Where the budget's file goes. Nothing is made before it, and there is no Back past it.
+		case save
 		case envelopes
 		case bankFile
 		/// Where backups go. Skipping it leaves a banner asking until a folder is set.
 		case backups
+		/// What an import can set up. It's there only when there's something to put on it.
+		case upgrade
 		case assign
 	}
 
@@ -81,6 +107,8 @@ public final class OnboardingFlow: Identifiable {
 	public let lesson = BudgetLesson()
 	public let picks = EnvelopePicks()
 	public private(set) var assign: AssignModel?
+	/// The upgrade page's list, once the budget is saved and there's something on it (MIG-1.1).
+	public private(set) var upgrade: UpgradeModel?
 	public private(set) var step: Step
 	public var source = Source.fresh
 	public var experience = Experience.new
@@ -95,17 +123,26 @@ public final class OnboardingFlow: Identifiable {
 	public private(set) var paydayProblem: String?
 	/// The paycheck bill the core made from the answer (docs/finance/bills.md BL-5), once the budget exists.
 	public private(set) var paycheckBill: BillSummary?
-	public private(set) var found: ImportSummary?
-	/// The line the ready screen says about the month that was imported.
-	public private(set) var readyLine: String?
+	/// The budget an import read, until it's saved and after.
+	public private(set) var found: ImportedBudget?
+	/// The file is being read. Back and Close still work, and stop it.
+	public private(set) var isReading = false
+	/// A file just read is filling the preview. It fills once for each file, and going on cuts it short.
+	public private(set) var isArriving = false
+	/// Why the file couldn't be read, shown where it was dropped.
+	public private(set) var readFailure: ErrorAlert?
+	/// Why the budget couldn't be saved. Save can go somewhere else, or Try Again to the same place.
+	public private(set) var saveFailure: ErrorAlert?
 	public private(set) var isWorking = false
 	/// The name of the file a budget is coming in from.
 	public let bringing: String?
 	/// The experience question is answered and the budget is still coming in.
 	public private(set) var isWaitingForBudget = false
+	/// The transfer pairs of a YNAB import are showing over the step, before the upgrade page.
+	private var isWaitingForPairs = false
 
 	/// The flow is working, or the workspace is opening a budget for it, such as a retry from the error alert.
-	public var isBusy: Bool { isWorking || workspace.phase == .working || workspace.isImportingBudget }
+	public var isBusy: Bool { isWorking || isWaitingForPairs || upgrade?.isApplying == true || workspace.phase == .working || workspace.isImportingBudget }
 	public private(set) var problem: String?
 	/// A budget exists, so the steps that made it can't be walked back through.
 	public private(set) var hasBudget = false
@@ -125,17 +162,26 @@ public final class OnboardingFlow: Identifiable {
 	/// Another window can answer it meanwhile, and a step can't leave the path while it shows.
 	private let asksExperience: Bool
 
+	public typealias Reading = @MainActor () async throws -> any BudgetDraft
+
 	@ObservationIgnored private let workspace: WorkspaceModel
 	@ObservationIgnored private let library: any BudgetLibrary
+	@ObservationIgnored private var reading: Task<any BudgetDraft, any Error>?
+	@ObservationIgnored private var saving: Task<WorkspaceModel.FirstSave, Never>?
+	/// The last file that filled the preview.
+	@ObservationIgnored private var arrivedFile: AnyHashable?
+	/// What an import read, until it's saved.
+	@ObservationIgnored private var draft: (any BudgetDraft)?
+	/// What a new budget will be made from, once the accounts are answered.
+	private var newBudget: NewBudget?
+	/// Where the last try to save went, for Try Again.
+	@ObservationIgnored private var saveLocation: URL?
 	/// Observed: `canGoBack` reads it.
 	private var history: [Step] = []
-	/// The one budget this flow made or imported. It only trashes, hides envelopes in or assigns into that one.
+	/// The one budget this flow made or imported. It only hides envelopes in or assigns into that one.
 	@ObservationIgnored private var ownedDocument: URL?
-	/// The budget that was open when New Budget started, so turning an import down can bring it back.
-	@ObservationIgnored private var previousDocument: URL?
 	@ObservationIgnored private var depositAccountID: String?
 	@ObservationIgnored private var heldBankFile: (data: Data, name: String)?
-	private var didImport = false
 	private var pickedSheet: BudgetMonth?
 	@ObservationIgnored private var isAdvancing = false
 	/// The person answered the experience question. It's kept once the flow finishes.
@@ -154,31 +200,41 @@ public final class OnboardingFlow: Identifiable {
 		case .firstLaunch, .newBudget: .hello
 		case .finishSetup: .assign
 		case .bringing: .experience
+		case .importing: .save
 		}
 		hasBudget = entry == .finishSetup
-		let open = workspace.phase == .open ? workspace.overview?.document : nil
-		if entry == .finishSetup {
-			ownedDocument = open
-		} else {
-			previousDocument = open
-		}
+		if entry == .finishSetup, workspace.phase == .open { ownedDocument = workspace.overview?.document }
 	}
 
 	public static func sources(offeringBankFile: Bool) -> [Source] {
 		Source.allCases.filter { $0 != .bankFile || offeringBankFile }
 	}
 
-	/// How the open budget writes money, for the preview.
-	public var format: MoneyFormat { workspace.format }
-
-	/// The accounts of the budget this flow made, as the sidebar groups them.
-	public var createdAccountGroups: [SidebarGroup]? {
-		ownsOpenBudget ? workspace.overview?.accountGroups : nil
+	/// What the budget is called so far.
+	public var budgetName: String {
+		if let name = found?.name ?? bringing { return name }
+		let typed = setup.name.trimmingCharacters(in: .whitespaces)
+		return typed.isEmpty ? NewBudgetSetup.defaultName : typed
 	}
 
-	/// The first month of the budget this flow made, as the core last read it.
+	/// How many accounts the save step says the budget has.
+	public var accountCount: Int {
+		if let found { return found.accounts }
+		guard let newBudget else { return 0 }
+		return newBudget.accounts.count + (newBudget.hasRetirementPlan ? 1 : 0) + (newBudget.hasHealthSavingsAccount ? 1 : 0)
+	}
+
+	/// How the budget in the preview writes money.
+	public var format: MoneyFormat { hasBudget ? workspace.format : found?.overview.format ?? workspace.format }
+
+	/// The accounts of the budget this flow made or read, as the sidebar groups them.
+	public var createdAccountGroups: [SidebarGroup]? {
+		ownsOpenBudget ? workspace.overview?.accountGroups : found?.overview.accountGroups
+	}
+
+	/// This month in the budget this flow made or read, as the core last read it.
 	public var previewSheet: BudgetMonth? {
-		guard ownsOpenBudget else { return nil }
+		guard ownsOpenBudget else { return hasBudget ? nil : found?.sheet }
 		return assign?.sheet ?? pickedSheet
 	}
 
@@ -196,26 +252,18 @@ public final class OnboardingFlow: Identifiable {
 		return true
 	}
 
-	/// The file of a budget that just opened, or `nil` when the open failed and the old one is still showing.
-	private func newlyOpenedDocument(since before: URL?) -> URL? {
-		guard workspace.phase == .open, let now = workspace.overview?.document else { return nil }
-		guard now.standardizedFileURL != before?.standardizedFileURL else { return nil }
-		return now
-	}
-
 	/// The steps this person will see, given what they have answered so far.
 	public var path: [Step] {
 		if entry == .finishSetup { return [.assign] }
 		if entry == .bringing { return [.experience] }
-		var path: [Step] = [.hello, .source]
 		let backups: [Step] = asksForBackupFolder ? [.backups] : []
-		if isImport {
-			let experience: [Step] = asksExperience ? [.experience] : []
-			return path + [.importFile] + experience + backups + [.ready]
-		}
+		let upgrades: [Step] = upgrade == nil ? [] : [.upgrade]
+		if entry == .importing { return [.save] + backups + upgrades }
+		var path: [Step] = [.hello, .source]
+		if isImport { return path + [.importFile, .save] + backups + upgrades }
 		path.append(.experience)
 		if experience != .experienced { path.append(.lesson) }
-		path += [.basics, .income, .paycheckSavings, .accounts, .envelopes]
+		path += [.basics, .income, .paycheckSavings, .accounts, .save, .envelopes]
 		if source == .bankFile { path.append(.bankFile) }
 		path += backups
 		path.append(.assign)
@@ -223,7 +271,7 @@ public final class OnboardingFlow: Identifiable {
 	}
 
 	/// The budget comes from another app's export, whole.
-	public var isImport: Bool { entry == .bringing || source == .actual || source == .ynab }
+	public var isImport: Bool { entry == .bringing || entry == .importing || source == .actual || source == .ynab }
 
 	/// How far along the path the person is, 0 to 1.
 	public var progress: Double {
@@ -242,14 +290,15 @@ public final class OnboardingFlow: Identifiable {
 		guard !isBusy else { return false }
 		switch step {
 		case .basics: return setup.hasValidName && setup.canCreate
-		case .importFile: return found != nil
+		case .importFile: return false
+		case .save: return found != nil || newBudget != nil
 		default: return true
 		}
 	}
 
 	public var isLastStep: Bool { path.last == step }
 
-	private static let makesTheBudget: Set<Step> = [.hello, .source, .importFile, .ready, .experience, .lesson, .basics, .income, .paycheckSavings, .accounts]
+	private static let makesTheBudget: Set<Step> = [.hello, .source, .importFile, .experience, .lesson, .basics, .income, .paycheckSavings, .accounts, .save]
 
 	public func loadCurrencies() async {
 		await setup.loadCurrencies()
@@ -268,7 +317,11 @@ public final class OnboardingFlow: Identifiable {
 			guard await checkPaycheck() else { return }
 			moveOn()
 		case .accounts:
-			await createBudget()
+			await takeAnswers()
+		case .save:
+			isArriving = false
+			guard let document = await workspace.saveLocation(for: budgetName) else { return }
+			await save(to: document)
 		case .envelopes:
 			await applyPicks()
 		case .bankFile:
@@ -277,8 +330,11 @@ public final class OnboardingFlow: Identifiable {
 		case .assign:
 			guard await assign?.commitAll() != false else { return }
 			finish(assign?.isAllAssigned == true ? .landed : .setUpLater)
-		case .ready:
-			finish(.landed)
+		case .backups:
+			await moveToUpgrade()
+		case .upgrade:
+			guard requireOwnBudget(), await upgrade?.setUp() != false else { return }
+			finishImport()
 		case .source where source.opensFilePanel:
 			finish(.dismissed)
 			workspace.start(from: source)
@@ -300,9 +356,39 @@ public final class OnboardingFlow: Identifiable {
 	}
 
 	/// "Skip for now": the budget is made without a backup folder.
-	public func skipBackupFolder() {
-		guard step == .backups, !isBusy else { return }
+	public func skipBackupFolder() async {
+		guard step == .backups, !isBusy, !isAdvancing else { return }
+		isAdvancing = true
+		defer { isAdvancing = false }
+		await moveToUpgrade()
+	}
+
+	/// "Skip" on the upgrade page: nothing on it is set up, and Budget › Upgrade to Veritas Features… still has it.
+	public func skipUpgrade() {
+		guard step == .upgrade, !isBusy else { return }
+		finishImport()
+	}
+
+	/// An import ends on the upgrade page, with its transfer pairs answered first. The step before it stays up until
+	/// the list is ready. Every other budget, and an import with nothing to set up, just moves on.
+	private func moveToUpgrade() async {
+		if isImport, upgrade == nil, ownsOpenBudget {
+			guard !workspace.showHeldPairs() else {
+				isWaitingForPairs = true
+				return
+			}
+			isWorking = true
+			defer { isWorking = false }
+			upgrade = await workspace.upgradePage()
+		}
 		moveOn()
+	}
+
+	/// The transfer pairs sheet closed.
+	func pairsAnswered() async {
+		guard isWaitingForPairs else { return }
+		isWaitingForPairs = false
+		await moveToUpgrade()
 	}
 
 	/// "I'll do this later": ends with the budget made and the first assignment left for the Budget screen.
@@ -318,7 +404,10 @@ public final class OnboardingFlow: Identifiable {
 	public func goBack() async {
 		guard canGoBack, let previous = history.popLast() else { return }
 		problem = nil
+		saveFailure = nil
+		readFailure = nil
 		step = previous
+		await abandon()
 	}
 
 	/// Leaving early. With a budget made, the first assignment is left for the Budget screen.
@@ -329,9 +418,11 @@ public final class OnboardingFlow: Identifiable {
 			return answered()
 		}
 		guard !isBusy else { return }
-		if isImport, step == .experience { choose(experience: .some) }
-		guard hasBudget, entry != .finishSetup else { return finish(.dismissed) }
-		finish(didImport ? .landed : .setUpLater)
+		guard hasBudget, entry != .finishSetup else {
+			Task { await abandon() }
+			return finish(.dismissed)
+		}
+		if isImport { finishImport() } else { finish(.setUpLater) }
 	}
 
 	public func choose(source: Source) {
@@ -375,13 +466,81 @@ public final class OnboardingFlow: Identifiable {
 	// MARK: Import
 
 	public func importActualZip(_ zip: URL) async {
-		guard step == .importFile, !isBusy else { return }
-		isWorking = true
-		defer { isWorking = false }
-		let before = workspace.overview?.document
-		let finish: @MainActor () async -> Void = { [weak self] in await self?.finishImport(since: before) }
-		await workspace.importActualZip(zip, then: finish)
-		await finish()
+		guard step == .importFile, source == .actual else { return }
+		await readForDropArea(workspace.readingActualZip(zip), from: zip)
+	}
+
+	private func readForDropArea(_ reading: @escaping Reading, from file: AnyHashable) async {
+		if let error = await read(reading, from: file) { show(readError: error) }
+	}
+
+	/// Reads the file and shows what it holds on the save step. Gives back why it couldn't, unless the person stopped it.
+	func read(_ reading: @escaping Reading, from file: AnyHashable) async -> (any Error)? {
+		guard !isBusy, !isReading else { return nil }
+		readFailure = nil
+		isReading = true
+		let task = Task { try await reading() }
+		self.reading = task
+		let result = await task.result
+		let imported: ImportedBudget
+		do {
+			let draft = try result.get()
+			guard !task.isCancelled else {
+				await draft.discard()
+				return nil
+			}
+			do {
+				imported = try await ImportedBudget(reading: draft.session, named: bringing ?? NewBudgetSetup.defaultName)
+			} catch {
+				await draft.discard()
+				throw error
+			}
+			guard !task.isCancelled else {
+				await draft.discard()
+				return nil
+			}
+			self.draft = draft
+		} catch {
+			guard !task.isCancelled else { return nil }
+			isReading = false
+			self.reading = nil
+			return error
+		}
+		isReading = false
+		self.reading = nil
+		found = imported
+		isArriving = arrivedFile != file
+		arrivedFile = file
+		if step == .importFile { moveOn() }
+		return nil
+	}
+
+	private func show(readError error: any Error) {
+		let operation = WorkspaceModel.operation(reading: source)
+		switch ErrorPresentation(error, during: operation).withoutField {
+		case .alert(let alert): readFailure = alert
+		default: workspace.present(error, during: operation)
+		}
+	}
+
+	/// The preview is full.
+	public func arrived() { isArriving = false }
+
+	/// Stops a read under way and takes away what was read but never saved.
+	func abandon() async {
+		reading?.cancel()
+		reading = nil
+		isReading = false
+		isArriving = false
+		// A save under way finishes first, with the paycheck a new budget gets: the copy it's writing from is the draft.
+		switch await saving?.value {
+		case .opened, .savedOnly: draft = nil
+		case .declined, .failed, nil: break
+		}
+		let unsaved = draft
+		draft = nil
+		if !hasBudget { found = nil }
+		await unsaved?.discard()
 	}
 
 	/// Opens the file picker. The window hands the chosen files back through `reviewYnabFiles`.
@@ -396,71 +555,85 @@ public final class OnboardingFlow: Identifiable {
 	}
 
 	private var canTakeYnabFiles: Bool {
-		step == .importFile && source == .ynab && !isBusy && !didImport
+		step == .importFile && source == .ynab && !isBusy && !isReading
 	}
 
-	/// The YNAB sheet asks the questions the basics step would, and makes the budget. Closing it returns to the source question.
+	/// The YNAB sheet asks the questions the basics step would. Closing it returns to the source question.
 	public func reviewYnabFiles(_ files: [YnabFile]) {
 		guard canTakeYnabFiles else { return }
-		let before = workspace.overview?.document
+		readFailure = nil
 		workspace.reviewYnabFiles(
 			files,
-			then: { [weak self] in await self?.finishImport(since: before) },
+			answered: { [weak self, workspace] request, name in await self?.readForDropArea(workspace.readingYnab(request, named: name), from: request.files) },
 			cancelled: { [weak self] in self?.returnToSource() }
 		)
 	}
 
 	private func returnToSource() {
-		guard step == .importFile, !hasBudget, let previous = history.popLast() else { return }
+		guard step == .importFile, let previous = history.popLast() else { return }
 		step = previous
 	}
 
-	/// Takes the budget the import opened as this flow's own. A retry from the error alert arrives here too.
-	private func finishImport(since before: URL?) async {
-		guard step == .importFile, !didImport, let imported = newlyOpenedDocument(since: before) else { return }
-		isWorking = true
-		defer { isWorking = false }
-		ownedDocument = imported
-		didImport = true
-		hasBudget = true
-		found = await summarize()
-		readyLine = await readyLineForImport()
+	// MARK: Save
+
+	/// Saves to the place the last try went, without the panel.
+	public func retrySave() async {
+		guard step == .save, canContinue, !isAdvancing, let saveLocation else { return }
+		isAdvancing = true
+		defer { isAdvancing = false }
+		await save(to: saveLocation)
 	}
 
-	/// "Choose a different file": the budget just read is sent to the Trash, not kept beside the next.
-	/// The budget that was open before New Budget started comes back.
-	public func discardImport() async {
-		guard !isBusy, didImport, ownsOpenBudget else { return }
+	private func save(to document: URL) async {
 		isWorking = true
 		defer { isWorking = false }
-		await workspace.discardOpenBudget()
-		hasBudget = false
-		didImport = false
-		ownedDocument = nil
-		found = nil
-		readyLine = nil
-		if let previousDocument {
-			await workspace.reopen(document: previousDocument)
+		saveFailure = nil
+		saveLocation = document
+		let task = Task { [workspace, draft, newBudget, library] in
+			let deposit = await paycheckAmount()
+			let outcome = await workspace.firstSave {
+				if let draft { return try await draft.save(to: document) }
+				guard let newBudget else { throw CancellationError() }
+				return try await library.createBudget(newBudget, saveAs: document)
+			}
+			// A window that closes now waits for the rest of what was typed too.
+			if case .opened = outcome { await finishSaving(depositing: deposit) }
+			return outcome
+		}
+		saving = task
+		let outcome = await task.value
+		saving = nil
+		switch outcome {
+		case .declined: return
+		case .failed(let error): return show(saveError: error)
+		case .savedOnly: return finish(.dismissed)
+		case .opened: break
+		}
+		if asksForBackupFolder || !isImport { moveOn() } else { await moveToUpgrade() }
+	}
+
+	private func finishSaving(depositing deposit: Int64?) async {
+		draft = nil
+		ownedDocument = workspace.overview?.document
+		hasBudget = true
+		if isImport {
+			pickedSheet = found?.sheet
+			await workspace.followUpImport()
+		} else {
+			await finishCreating(depositing: deposit)
 		}
 	}
 
-	private func summarize() async -> ImportSummary? {
-		guard let overview = workspace.overview else { return nil }
-		let today = WorkspaceModel.today()
-		let sheet = await workspace.budgetMonth(BudgetScreenModel.currentMonth())
-		let bills = await workspace.report { try await $0.bills(today: today) }?.count ?? 0
-		return ImportSummary(
-			accounts: overview.accountGroups.reduce(0) { $0 + $1.accounts.count },
-			envelopes: sheet?.groups.filter { !$0.isIncome && !$0.hidden }.reduce(0) { $0 + $1.envelopes.filter { !$0.hidden }.count } ?? 0,
-			bills: bills
-		)
-	}
-
-	private func readyLineForImport() async -> String? {
-		let month = BudgetScreenModel.currentMonth()
-		guard let sheet = await workspace.budgetMonth(month) else { return nil }
-		let name = month.date()?.formatted(.dateTime.month(.wide)) ?? ""
-		return OnboardingWords.Ready.line(toBudget: workspace.format.currency(abs(sheet.toBudget)), month: name, isAssigned: sheet.toBudget == 0, isOver: sheet.toBudget < 0)
+	private func show(saveError error: any Error) {
+		// A message with no title of its own, such as a folder in the Trash, is the whole note.
+		if let error = error as? DocumentError {
+			saveFailure = ErrorAlert(title: error.message)
+			return
+		}
+		switch ErrorPresentation(error, during: .saving).withoutField {
+		case .alert(let alert): saveFailure = alert
+		default: workspace.present(error, during: .saving)
+		}
 	}
 
 	// MARK: Setup
@@ -540,24 +713,17 @@ public final class OnboardingFlow: Identifiable {
 		type.group == .cash || type.group == .credit
 	}
 
-	private func createBudget() async {
+	/// Puts the answers together. Nothing is made until the save step.
+	private func takeAnswers() async {
 		isWorking = true
 		defer { isWorking = false }
 		guard let budget = await setup.budget() else { return }
-		let amount = await paycheckAmount()
-		let before = workspace.overview?.document
-		let finish: @MainActor () async -> Void = { [weak self] in await self?.finishCreating(since: before, depositing: amount) }
-		await workspace.createBudget(budget, then: finish)
-		await finish()
+		newBudget = budget
+		moveOn()
 	}
 
-	/// Takes the budget that was just created as this flow's own and moves on. A retry from the error alert arrives here too.
-	private func finishCreating(since before: URL?, depositing amount: Int64?) async {
-		guard step == .accounts, !hasBudget, let created = newlyOpenedDocument(since: before) else { return }
-		isWorking = true
-		defer { isWorking = false }
-		ownedDocument = created
-		hasBudget = true
+	/// The paycheck and the starter envelopes, once the new budget is open.
+	private func finishCreating(depositing amount: Int64?) async {
 		depositAccountID = await depositAccount()
 		if let amount {
 			_ = await workspace.perform(.createPaycheckBill(amount: amount, cadence: cadence, accountId: depositAccountID, nextPayday: paydayStillGood))
@@ -565,7 +731,6 @@ public final class OnboardingFlow: Identifiable {
 				.first { $0.isIncome && $0.name == OnboardingWords.paycheckBillName }
 		}
 		await loadPicks()
-		moveOn()
 	}
 
 	private func loadPicks() async {
@@ -667,13 +832,22 @@ public final class OnboardingFlow: Identifiable {
 
 	private func moveOn() {
 		let path = path
-		guard let index = path.firstIndex(of: step), index + 1 < path.count else { return }
+		guard let index = path.firstIndex(of: step) else { return }
+		guard index + 1 < path.count else {
+			if isImport { finishImport() }
+			return
+		}
 		history.append(step)
 		step = path[index + 1]
 		if step == .bankFile, let held = heldBankFile {
 			heldBankFile = nil
 			reviewBankFile(held.data, named: held.name)
 		}
+	}
+
+	private func finishImport() {
+		if !choseExperience { workspace.rememberImported() }
+		finish(entry == .importing ? .brought : .landed)
 	}
 
 	private func finish(_ outcome: Outcome) {

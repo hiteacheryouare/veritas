@@ -210,12 +210,22 @@ fn a_loan_whose_schedule_is_paid_is_not_paid_again_from_its_own_day() {
 	};
 	book.add("car", &car);
 	link_loan_payment(&mut book, "last-month", "car", 35_000, "2026-11-30");
-	assert_eq!(
-		of(&book, "car", "2027-03-31"),
-		dates(&[("2026-12-30", -35_000)])
-	);
+	let after = [
+		("2027-01-30", -35_000),
+		("2027-02-28", -35_000),
+		("2027-03-30", -35_000),
+	];
+	let mut before = vec![("2026-12-30", -35_000)];
+	before.extend(after);
+	let all = |book: &Book| -> Vec<(String, i64)> {
+		let flows = flows(book, "2027-03-31").into_iter();
+		flows
+			.map(|flow| (flow.date.to_string(), flow.amount.minor()))
+			.collect()
+	};
+	assert_eq!(all(&book), dates(&before));
 	link_loan_payment(&mut book, "car", "car", 35_000, "2026-12-28");
-	assert_eq!(flows(&book, "2027-03-31"), []);
+	assert_eq!(all(&book), dates(&after));
 }
 
 #[test]

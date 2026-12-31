@@ -23,7 +23,7 @@ use veritas_domain::{
 	Posting, RateBasis, Row, SavingsCompounding, SpanReason, SplitRole, Transaction, TransactionId,
 	UnpaidFigure,
 };
-use veritas_providers::{ImportOptions, InterestFigure, RowAction, RowStatus};
+use veritas_providers::{ImportOptions, InterestFigure, MatchedFrom, RowAction, RowStatus};
 use veritas_rules::{InterestBook, LinkedRows};
 use veritas_session::import::{Choice, Preview, Source, TransactionImport, preview};
 use veritas_session::interest::{self, SavingsSettings};
@@ -361,6 +361,52 @@ fn a_second_interest_line_is_added_beside_the_first() {
 		status(&book, SAVINGS, &later),
 		RowStatus::Interest(row) if matches!(row.now, InterestFigure::Banks(Some(_)))
 	));
+}
+
+/// The -99.00 on the 25th puts January 31 inside the second file's dates.
+#[test]
+fn imp_e23_interest_another_file_brought_is_matched_and_counted_once() {
+	let mut book = bank(Posting::Auto);
+	let first = "!Type:Bank\nD01/31/2027\nT36.71\nPInterest paid\n^\n";
+	let command = TransactionImport {
+		bytes: first.as_bytes().to_vec(),
+		file_name: "bank.qif".to_owned(),
+		account: id(SAVINGS),
+		statement: 0,
+		options: ImportOptions::default(),
+		choices: Vec::new(),
+		mark_cleared: false,
+		confirm_currency: true,
+		today: book.today,
+		now_ms: 5.0,
+		batch: "qif".to_owned(),
+		value: None,
+	};
+	book.import(&command).unwrap();
+	assert_eq!(rows(&book, SAVINGS), [income("2027-01-31", 3671, true)]);
+
+	let second = file(&[
+		("DEBIT", "2027-01-25", "-99.00", "Shop"),
+		("INT", "2027-01-31", "36.71", "FIRST BANK"),
+		("CREDIT", "2027-02-01", "50.00", "Refund"),
+	]);
+	let shown = look(&book, SAVINGS, &second);
+	assert!(
+		matches!(
+			shown.review.rows[1].status,
+			RowStatus::Matched {
+				from: MatchedFrom::Imported {
+					in_file_dates: true
+				},
+				..
+			}
+		),
+		"{:?}",
+		shown.review.rows[1].status
+	);
+	bring(&mut book, SAVINGS, &second, &[]).unwrap();
+	let amounts: Vec<i64> = rows(&book, SAVINGS).iter().map(|row| row.1).collect();
+	assert_eq!(amounts, [-9_900, 3_671, 5_000]);
 }
 
 #[test]

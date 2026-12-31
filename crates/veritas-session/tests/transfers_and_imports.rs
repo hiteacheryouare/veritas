@@ -428,6 +428,21 @@ fn imp_6_9_a_qif_link_keeps_the_bank_id_actual_has_and_an_ofx_link_replaces_it()
 		link(),
 		false,
 	);
+	let mut moved = data.clone();
+	let from_savings = ImportSource {
+		account: AccountId::new("sav"),
+		..from_actual
+	};
+	moved
+		.import_sources
+		.insert(id.clone(), from_savings.clone());
+	let planned = other.plan(&moved).unwrap();
+	put(&mut moved, planned);
+	assert_eq!(
+		moved.import_sources[&id], from_savings,
+		"moved from savings"
+	);
+
 	let planned = other.plan(&data).unwrap();
 	put(&mut data, planned);
 	assert_eq!(data.import_sources[&id].external_id.as_deref(), Some("S-9"));

@@ -13,7 +13,7 @@ enum AppearanceSetting: String, CaseIterable {
 
 	var title: String {
 		switch self {
-		case .system: "Like the system"
+		case .system: "Match system"
 		case .light: "Light"
 		case .dark: "Dark"
 		}
