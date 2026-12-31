@@ -1,0 +1,48 @@
+---
+import coinSvg from "../../../../../../design/brand/svg/coin.svg?raw";
+import { guillocheRing, lace, rosette } from "../../../lib/engrave.ts";
+
+interface Props {
+  class?: string;
+}
+
+const coin = coinSvg.match(/ d="([^"]+)"/)![1];
+const body = { x: 24, y: 40, w: 672, h: 400 };
+const tip = { x: 360, y: 258 };
+const hatch = Array.from({ length: 40 }, (_, i) => lace(body.w, body.y + 6 + i * 10, 2.2, 84, 1)[0]);
+const seal = { r: 70, coin: 80 };
+const ring = guillocheRing(tip.x, tip.y, seal.r - 8, 5, 30, 6);
+const rose = rosette(tip.x, tip.y, seal.r - 16, 10, 9);
+---
+
+<svg class:list={["envelope", Astro.props.class]} viewBox="0 0 720 470" aria-hidden="true" focusable="false">
+  <defs>
+    <clipPath id="envelope-body">
+      <rect x={body.x} y={body.y} width={body.w} height={body.h} rx="8" />
+    </clipPath>
+  </defs>
+  <rect class="paper" x={body.x} y={body.y} width={body.w} height={body.h} rx="8" />
+  <g class="hatch" clip-path="url(#envelope-body)" transform={`translate(${body.x} 0)`}>{hatch.map((d) => <path d={d} />)}</g>
+  <path class="fold" d={`M${body.x} ${body.y + body.h}L${tip.x - 70} ${tip.y + 10}M${body.x + body.w} ${body.y + body.h}L${tip.x + 70} ${tip.y + 10}`} />
+  <path class="flap" d={`M${body.x} ${body.y + 4}L${tip.x} ${tip.y}L${body.x + body.w} ${body.y + 4}Z`} />
+  <rect class="edge" x={body.x} y={body.y} width={body.w} height={body.h} rx="8" />
+  <rect class="inset" x={body.x + 14} y={body.y + 14} width={body.w - 28} height={body.h - 28} rx="3" />
+  <circle class="seal" cx={tip.x} cy={tip.y} r={seal.r} />
+  <g class="seal-lines">{ring.map((d) => <path d={d} />)}{rose.map((d) => <path d={d} />)}</g>
+  <circle class="plate" cx={tip.x} cy={tip.y} r={seal.coin / 2 + 6} />
+  <path class="coin" d={coin} transform={`translate(${tip.x - seal.coin / 2} ${tip.y - seal.coin / 2}) scale(${seal.coin / 64})`} />
+</svg>
+
+<style>
+  .envelope { display: block; width: 100%; height: auto; }
+  .paper { fill: var(--sheet); }
+  .hatch path { fill: none; stroke: var(--engrave); stroke-width: 0.6; opacity: 0.28; }
+  .flap { fill: var(--sheet-deep); stroke: var(--engrave); stroke-width: 1.6; stroke-linejoin: round; }
+  .fold { fill: none; stroke: var(--engrave); stroke-width: 1.2; opacity: 0.6; }
+  .edge { fill: none; stroke: var(--engrave); stroke-width: 2; }
+  .inset { fill: none; stroke: var(--engrave); stroke-width: 0.8; stroke-dasharray: 1 4; stroke-linecap: round; opacity: 0.7; }
+  .seal { fill: var(--seal); }
+  .seal-lines path { fill: none; stroke: var(--seal-line); stroke-width: 0.6; }
+  .plate { fill: var(--seal); stroke: var(--seal-line); stroke-width: 1.5; }
+  .coin { fill: var(--seal-coin); }
+</style>

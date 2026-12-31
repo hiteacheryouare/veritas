@@ -3,13 +3,17 @@ import mdx from "@astrojs/mdx";
 import { defineConfig, fontProviders } from "astro/config";
 
 const projectRoot = fileURLToPath(new URL(".", import.meta.url));
-const brandSvg = fileURLToPath(new URL("../../design/brand/svg", import.meta.url));
+const brand = fileURLToPath(new URL("../../design/brand", import.meta.url));
+const base = "/veritas";
 
 export default defineConfig({
   site: "https://hiteacheryouare.github.io",
-  base: "/veritas",
+  base,
   integrations: [mdx()],
   trailingSlash: "always",
+  redirects: {
+    "/guide/rules/": `${base}/guide/automations/#rules`,
+  },
   fonts: [
     {
       provider: fontProviders.local(),
@@ -24,6 +28,6 @@ export default defineConfig({
     },
   ],
   vite: {
-    server: { fs: { allow: [projectRoot, brandSvg] } },
+    server: { fs: { allow: [projectRoot, brand] } },
   },
 });

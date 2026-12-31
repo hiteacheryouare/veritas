@@ -64,6 +64,14 @@ struct ContrastTests {
 				pairs.append(Pair(name: "\(textName) on the sidebar, \(mode)", foreground: text.value(dark: dark), background: sidebar, use: .text))
 				pairs.append(Pair(name: "\(textName) on the selected sidebar row, \(mode)", foreground: text.value(dark: dark), background: sidebarSelected, use: .text))
 			}
+			// A selected row in a dialog's list or table is surface-selected over its card or over the dialog.
+			// On the dialog a selected row's words are text-primary; the other inks fall under 4.5:1 there in dark.
+			for (surfaceName, token) in [("grouped", ColorToken.surfaceGrouped), ("raised", .surfaceRaised)] {
+				let selected = Contrast.over(ColorToken.surfaceSelected.value(dark: dark), token.value(dark: dark))
+				for (textName, text) in textTokens where surfaceName == "grouped" || textName == "text-primary" {
+					pairs.append(Pair(name: "\(textName) on a selected row over \(surfaceName), \(mode)", foreground: text.value(dark: dark), background: selected, use: .text))
+				}
+			}
 			// RuleApplySheet tints a row that changes a reconciled balance with money-low at 8%.
 			for (surfaceName, token) in [("raised", ColorToken.surfaceRaised), ("window", .surfaceWindow)] {
 				let tinted = Contrast.over(Self.tint(ColorToken.moneyLow.value(dark: dark), 0.08), token.value(dark: dark))

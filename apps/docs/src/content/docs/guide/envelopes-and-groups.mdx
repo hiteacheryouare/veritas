@@ -1,21 +1,23 @@
 ---
 title: Envelopes and groups
-description: Add, rename, reorder and hide envelopes and groups, keep notes on them, and retire an envelope without losing its history.
+description: Add, rename, reorder and hide envelopes and groups, keep notes on them, and close an envelope you're done with without losing its history.
 section: guide
 group: budget
 order: 4
 updated: 2026-12-28
 faq:
   - q: What's the difference between hiding and archiving an envelope?
-    a: Hide is a switch you can flip back any time, and a hidden envelope keeps its money, which still counts in your budget. Archive is for an envelope you're done with. One at zero is archived straight away, and one that still holds money or is overspent opens the Close dialog first, so nothing is hidden with a balance in it. Either way every transaction and past month stays where it was, so your reports read the same.
+    a: Hide is a switch you can flip back any time, and a hidden envelope keeps its money, which still counts in your budget. Archive is for an envelope you're done with. One with nothing in it this month and nothing budgeted later is archived straight away, and anything else opens the Close dialog first, so its money goes somewhere before it's put away. Either way every transaction and past month stays as it was.
   - q: What happens to the money in an envelope I close?
-    a: It goes where you choose, as budget moves in this month. That can be To Budget, another envelope, or several of them at once. If the envelope is overspent, you choose where to cover it from instead. Undo puts it all back right after.
+    a: It moves where you choose, as budget, in the current month. That can be To Budget, another envelope, or several of them at once. If the envelope is overspent, you choose where to cover it from instead. Undo puts it all back right after.
+  - q: How do I bring back an envelope I closed?
+    a: Choose View › Show Hidden Envelopes, right-click the envelope and choose Show. It comes back with all of its history. The budget you moved out when you closed it stays where you sent it, so move it back with Move budget if you want it.
   - q: Can I delete an envelope for good?
     a: Only if you move its history somewhere first. An envelope with no transactions and no budget deletes straight away. One with history offers to close it instead, or to choose another envelope to take its transactions and budget before it's deleted.
   - q: Can I add an envelope to the income group?
-    a: Not from the Budget screen. Income envelopes receive money rather than hold it, so the income group's menu doesn't offer New Envelope…. Budgets imported from Actual or YNAB bring their income envelopes with them.
+    a: Not from the Budget screen. Income envelopes receive money rather than hold it, so the income group's menu doesn't offer New Envelope…, and Budget › Add Envelope… doesn't list it.
   - q: Do hidden envelopes show up in reports?
-    a: Yes. Hidden and archived envelopes stay in every report and are marked as hidden, because the money really was spent there.
+    a: Yes. Hiding or archiving an envelope never takes its spending out of a report, because the money really was spent there.
 related:
   - guide/budget-a-month
   - guide/move-budget
@@ -23,108 +25,106 @@ related:
   - guide/working-with-actual
 ---
 
-The envelopes you start with are a guess. A month or two in, you'll know which ones you never use, which ones should be split in two, and which ones belong together. This article covers changing the shape of your budget: adding, renaming, moving, hiding and retiring envelopes and the groups that hold them.
+The envelopes you start with are a guess. A month or two in, you'll know which ones you never use, which ones should be split in two, and which ones belong together.
 
-Almost everything here lives in two context menus. Right-click an envelope's name for the envelope's menu, or right-click a group's heading for the group's.
+Almost everything here lives in two menus. Right-click an envelope's name for the envelope's menu, or right-click a group's heading for the group's. Each also has a ⋯ button that appears when you point at the row.
 
 ## Add a group or an envelope
 
-To add a group, press **New Group** under the last group on the Budget screen, type a name and press **Add Group**. The new group goes at the bottom.
+To add a group, press **New Group** under the last group on the Budget screen, type a name and press **Add Group**. The new group goes after all the others.
 
-To add an envelope, right-click the group it belongs in and choose **New Envelope…**. Type a name and press **Add Envelope**. It joins the end of that group with nothing budgeted.
+To add an envelope, right-click the group it belongs in and choose **New Envelope…**, then type a name and press **Add Envelope**. It goes at the top of that group with nothing budgeted, which is where Actual Budget puts a new one too, and you can drag it lower from there.
 
-Groups are only for organizing. They don't hold money of their own, and the Budget screen shows each group's totals so you can see a whole area of spending at once. Common setups group by how often a cost comes up (Monthly bills, Everyday, Once in a while) or by what it's for (Home, Car, Kids). Use whichever makes the screen easier for you to read.
+Budget › Add Envelope… and Budget › Add Group… in the menu bar do the same from anywhere on the Budget screen. Add Envelope… puts the envelope in the group of the envelope you have selected, and asks which group when nothing is selected.
 
-<Screenshot name="envelope-menu" alt="An envelope's context menu with Edit Budgeted Amount, Roll Over Overspending, Add Note, Move Up, Move Down, Rename, Change Emoji, Tax Bucket, Turn into Goal, Hide and Delete." />
+Groups are only for organizing. They don't hold money of their own, and each group's heading shows its totals so you can see a whole area of spending at once. Common setups group by how often a cost comes up (Monthly bills, Everyday, Once in a while) or by what it's for (Home, Car, Kids). Use whichever makes the screen easier for you to read.
 
 ## Rename, emoji and order
 
-Choose **Rename…** from an envelope's menu, or **Rename Group…** from a group's, to change a name. The new name shows everywhere straight away, including in past transactions and reports, because they point to the envelope rather than copying its name.
+Choose **Rename…** from an envelope's menu, or **Rename Group…** from a group's, to change a name. The new name shows everywhere straight away, including in past transactions and reports. Two envelopes in the same group can't share a name.
 
-**Change Emoji…** puts an emoji in front of the envelope's name. It's a quick way to spot an envelope in a long list.
+**Change Emoji…** puts an emoji in front of the envelope's name, which makes it easier to spot in a long list.
 
 **Tax Bucket** puts the envelope's transactions in one of the tax summary's totals, such as Medical or Charitable giving, or **None** to leave it out. [Statements and the tax summary](../statements-and-tax/#choose-the-buckets) explains how buckets and tags count.
 
-To change the order, drag an envelope up or down. Drop it on another group to move it there. Groups drag the same way by their headings. If you'd rather not drag, **Move Up** and **Move Down** in the envelope's menu move it one place at a time.
+To change the order, drag an envelope up or down, or drop it on another group's heading to move it to the top of that group. Groups drag the same way by their headings. If you'd rather not drag, **Move Up** and **Move Down** in the envelope's menu move it one place at a time within its group.
 
 Order matters for one thing beyond looks: Assign to Underfunded fills envelopes from the top down, so the envelopes you'd want covered first belong near the top.
 
 ## Collapse groups
 
-Click a group's heading to collapse it so only its totals show, or <kbd>⌥</kbd>-click to collapse or expand every group at once. The group's menu has **Collapse Group** and **Collapse All Groups**, and the matching Expand commands once they're collapsed. This is handy when you're working on one area and want the rest out of the way.
+Click a group's heading to collapse it so only its totals show, or <kbd>⌥</kbd>-click to collapse or expand every group at once. The group's menu has **Collapse Group** and **Collapse All Groups**, which read Expand once the group is collapsed, and the Budget menu has **Collapse All Groups** and **Expand All Groups** too. If you'd like every budget to open with its groups folded, turn on Settings › Budget screen › **Start with groups collapsed**.
 
 ## Notes
 
-Envelopes and groups can each carry a note, which is a good place for the reason behind an amount ("Car insurance renews in June, $612") or for a reminder of what belongs in the envelope.
+Envelopes and groups can each carry a note, which is a good place for the reason behind an amount or for a reminder of what belongs in the envelope.
 
-Choose **Add Note…** from the menu, write the note and press **Save Note**. A note icon appears next to the name. Point at it to read the note, and click it to edit. Notes accept the same Markdown as Actual Budget, so lists, bold text and links all work, and Actual shows the same notes if you open the budget there.
+Choose **Add Note…** from the menu, write the note and press **Save Note**. A note mark appears next to the name. Point at it to read the note, and click it to edit. Notes use the same Markdown as Actual Budget's, so lists, bold text and links all work. To remove a note, clear its text and save.
 
 ## Hide an envelope or a group
 
 Choose **Hide** from an envelope's menu, or **Hide Group** from a group's, when you don't want to see it every day. A hidden envelope keeps its money and its history. Its budget still counts in Budgeted, and anything spent from it still shows in reports.
 
-To see hidden envelopes again, choose View › Show Hidden Envelopes (<kbd>⇧</kbd><kbd>⌘</kbd><kbd>H</kbd>). They appear in their places, drawn faded, and you can choose **Show** from the menu to bring one back for good.
+To see hidden envelopes again, choose View › Show Hidden Envelopes (<kbd>⇧</kbd><kbd>⌘</kbd><kbd>H</kbd>). They appear in their places, drawn faded, and **Show** or **Show Group** in the menu brings one back for good.
 
-Hidden envelopes are left out of Assign to Underfunded. The To Budget popover says how many it skipped, so a hidden envelope doesn't quietly stay short.
+Hidden envelopes are left out of Assign to Underfunded, and the To Budget popover says how many it skipped, so a hidden envelope doesn't quietly stay short.
 
 ## Close an envelope you're done with
 
-An envelope you've stopped using rarely sits at exactly zero. There's usually something left in it, like the $85.00 still in Hobbies after you gave up pottery, or it's a few dollars overspent from one last purchase. Closing deals with that balance and then archives the envelope, which hides it from the budget and leaves every transaction and past month as it was.
+An envelope you've stopped using rarely sits at exactly zero. There's usually something left in it after you've given up a hobby, or it's a few dollars overspent from one last purchase. Closing deals with that balance and then archives the envelope, which hides it from the budget and leaves every transaction and past month as it was.
 
-Choose **Close Envelope…** from the envelope's menu, or select the envelope and choose Budget › **Close Envelope…** in the menu bar. **Archive**, just below it in the envelope's menu, does the same thing whenever the envelope isn't at zero. It only archives straight away, with an **Undo** button in the toast, when the envelope holds nothing this month and has nothing budgeted in later months.
+Choose **Close Envelope…** from the envelope's menu, or select the envelope and choose Budget › **Close Envelope…** in the menu bar. **Archive**, just below it in the menu, opens the same dialog unless there's nothing to deal with. When the envelope holds nothing this month and has nothing budgeted in later months, Archive archives it straight away, and the toast that says so has an **Undo** button.
+
+Closing always works on the current month, whichever month you happen to be looking at, because that's where the envelope's money is now.
+
+<Screenshot name="close-envelope" alt="The Close dialog for an envelope with money left, showing Left over, two rows under Where it goes with the first reading the rest, each with its figure before and after, and the Close Envelope button." />
 
 ### Share out what's left
 
 The dialog opens ready to go. It shows what's **Left over** and, under **Where it goes**, one row that sends all of it to To Budget, so you can press **Close Envelope** at once if that's what you want.
 
-To split it up, press **Add an Envelope** and choose where the next part goes. Every row after the first takes an amount you type, and the first row always takes whatever the others don't, so the rows add up to the leftover on their own. Say you send 60.00 of Hobbies' 85.00 to Groceries: the first row drops to 25.00 and reads **the rest**. Amount fields accept arithmetic, so typing `85/2` works, and pressing <kbd>Return</kbd> in one adds another row.
+To split it up, press **Add an Envelope** and choose where the next part goes. Every row after the first takes an amount you type, and the first row always takes whatever the others don't, so the rows add up to the leftover on their own. Once there's more than one row, the first one reads **the rest**. Amount fields accept arithmetic, and pressing <kbd>Return</kbd> in one adds another row.
 
-Each row can be To Budget or any envelope you can see in the budget except income envelopes and the one you're closing, and each can appear only once. Under every row is its figure before and after, such as "Available 212.40 → 272.40" for Groceries. **Split Evenly** appears once there are two rows and divides the leftover between them, with any odd cent going to the first rows, so 100.00 across three rows becomes 33.34, 33.33 and 33.33. If the rows you've typed come to more than there is, the dialog says by how much and **Close Envelope** stays dimmed until they fit.
+Each row can be To Budget or any envelope that isn't hidden or used for income, other than the one you're closing, and each place can appear only once. Under every row is its figure before and after, so you can see what each envelope ends up with. **Split Evenly** appears once there are two rows and divides the leftover between them, with any odd cent going to the first rows. If the rows you've typed come to more than there is, the dialog says by how much, and **Close Envelope** stays dimmed until they fit.
 
 ### Cover a negative balance
 
-If the envelope is overspent, the dialog turns around. The figure at the top reads **Overspent**, the section asks **Where it comes from**, and each row takes budget from To Budget or another envelope to bring this one back to zero. The rows work the same way, so you can take 20.00 from Dining Out and let To Budget cover the rest.
+If the envelope is overspent, the dialog turns around. The figure at the top reads **Overspent**, the section is **Where it comes from**, and each row takes budget from To Budget or another envelope to bring this one back to zero. The rows work the same way, so you can take part of it from one envelope and let To Budget cover the rest.
 
-The dialog warns but never stops you. A row that would leave another envelope overspent says "This leaves Dining Out overspent by $6.50.", and one that would push To Budget below zero says you'd be overbudgeted and by how much. You decide whether that's fine.
+The dialog warns but never stops you. A row that would leave another envelope overspent says so and by how much, and one that would push To Budget below zero says you'd be overbudgeted and by how much. You decide whether that's fine.
 
 ### Budget already set in later months
 
-If you've already budgeted to this envelope in months after this one, the dialog says how much and in how many months, for example "$80.00 is already budgeted here in 2 later months." That budget stays in the closed envelope unless you tick **Move it to** and choose a place, which is To Budget unless there's just one row, in which case it's that row's place. It's worth a look, because money left in a hidden envelope is easy to forget.
+If you've already budgeted to this envelope in months after this one, the dialog says how much and in how many later months, and that it stays in the closed envelope unless you move it. Tick **Move it to** and choose a place to take it with you. The place starts as To Budget, or as the row's place when there's only one row. It's worth a look, because money left in a hidden envelope is easy to forget.
 
-The dialog also warns when spending you've already entered for a later month would leave the envelope overspent then, and it lists any rules, bills, paychecks or scheduled transactions that still put transactions in the envelope. Closing doesn't change those, so from then on they'll file into a hidden envelope until you edit them.
+The dialog also warns when spending you've already entered for a later month would leave the envelope overspent then. And when rules, bills, paychecks or scheduled transactions still put transactions in this envelope, it says how many. Click that line to list them. Closing doesn't change them, so from then on they'll put transactions in a hidden envelope until you edit them.
 
 ### After you close it
 
-The whole close is one step on Edit › Undo, named **Close Envelope**, and the toast that says "Closed Hobbies" has an **Undo** button too. Undo brings back the money and the envelope together. Showing the envelope again later with **Show** brings back only the envelope: the budget you moved out stays where you sent it.
+The whole close is one step on Edit › Undo, named Close Envelope, and the toast that says the envelope was closed has an **Undo** button too. Undo brings back the money and the envelope together. Showing the envelope again later with **Show** brings back only the envelope, and the budget you moved out stays where you sent it.
 
-No transaction is written, edited or moved. Months before this one keep every figure, and reports still show the envelope's spending under its own name. Each row adds a line to this month's note saying what moved where, the same note Actual Budget writes when you move budget.
+No transaction is written, edited or moved. Months before this one keep every figure, and reports still show the envelope's spending under its own name.
 
-Income envelopes have no balance to share, so **Archive** on one just archives it.
+An income envelope has no balance to share, so **Archive** on one just archives it. An envelope that belongs to a goal opens the dialog every time, and closing it closes the goal too, as [Goals](../goals/) explains.
 
 ### Archived envelopes that aren't at zero
 
-A transaction can still land in an envelope after it's archived, and budgets imported from elsewhere can hold envelopes that were archived with money still in them. Veritas lists these under the budget, below **New Group**, in a section called "Archived envelopes that aren't at zero", each with its amount. Press **Close…** beside one to open the same dialog and bring it to zero without showing the envelope again.
-
-## Cover overspending from several envelopes
-
-The usual way to cover an overspent envelope is the **Cover** popover, which takes one source and is explained in [Move budget and cover overspending](../move-budget/#cover-an-overspent-envelope). When one envelope can't spare enough, press **Split…** in that popover. It opens the same dialog, titled "Cover overspending in Dining Out", with the shortfall already filled in from the source you'd picked.
-
-Add rows the same way as when closing, then press **Cover**. The rows always add up to the whole shortfall, so the envelope ends the month at exactly zero, and nothing is archived. Only that month's budget is edited. There's one difference from the popover worth knowing: the popover takes no more than a source has, but a row in Split… moves exactly what you typed, even if that leaves the source overspent, and says so under the row first. The cover is one step on Edit › Undo, **Cover Overspending**.
+A transaction can still land in an envelope after it's archived, and budgets imported from elsewhere can hold envelopes that were archived with money still in them. Veritas lists these under the budget, below **New Group**, in a section called "Archived envelopes that aren't at zero", each with what it holds this month. Press **Close…** beside one to open the same dialog and bring it to zero without showing the envelope again.
 
 ## Delete an envelope
 
 Choose **Delete…** from an envelope's menu. What happens next depends on whether it has a history.
 
-If the envelope has no transactions and has never had money budgeted, Veritas asks "Delete Groceries? It has no transactions or budget." and deletes it when you confirm.
+If the envelope has no transactions and has never had money budgeted, Veritas asks first, as in "Delete Groceries?", and **Delete Envelope** removes it. The toast that follows has an **Undo** button.
 
-If it has any history, deleting it would change your past. Every transaction in it would need somewhere to go, and the budget amounts it held would disappear from old months. So Veritas offers to close it instead, with a count such as "It has 214 transactions and budget in 18 months. Closing hides the envelope and keeps that history." **Close Envelope…** is the first choice and opens the dialog above. For an income envelope the choice is **Archive**.
+If it has any history, deleting it would change your past. Every transaction in it would need somewhere to go, and the budget it held would disappear from old months. So Veritas offers to close it instead, and says how many transactions it has and in how many months it held budget. **Close Envelope…** is the main choice and opens the dialog above. For an income envelope the choice is **Archive**.
 
-If you really do want it gone, choose **Delete and Move History…** instead. Pick the envelope that should take its transactions and budget under Move to, turn on the switch that says you understand it will be deleted for good, and press **Delete and Move History**. If the move would change which tax bucket some of that spending counts in, the sheet warns you before you commit.
+If you really do want it gone, choose **Delete and Move History…** instead. Choose the envelope that should take its transactions and budget under **Move to**, tick the box that says you're deleting it for good, and press **Delete and Move History**. If the move would change which tax bucket some of that spending counts in, the sheet warns you before you commit.
 
 <Tip>
-Deleting with Delete and Move History… re-files every transaction in the old envelope. Months you've already reconciled or reported on will show that spending under the new envelope from then on. Closing is almost always the better choice, and it's the one Veritas puts first.
+Delete and Move History… files every transaction from the old envelope under the new one. Months you've already reconciled or reported on will show that spending under the new envelope from then on. Closing is almost always the better choice, and it's the one Veritas offers first.
 </Tip>
 
 ## Turn an envelope into a goal
 
-An envelope you're filling toward a total, like a new laptop or a trip, can become a goal. Choose **Turn into Goal…**, set the target amount and, if you like, a date. The envelope keeps its history and budget, and Veritas starts showing progress and a monthly suggestion. The [goals article](../goals/) covers the rest.
+An envelope you're filling toward a total, like a new laptop or a trip, can become a goal. Choose **Turn into Goal…**, set the **Target** and, if you want one, a **Target date**, then press **Turn into Goal**. The envelope keeps its history and budget, and Veritas starts showing its progress and a monthly suggestion. The [goals article](../goals/) covers the rest.

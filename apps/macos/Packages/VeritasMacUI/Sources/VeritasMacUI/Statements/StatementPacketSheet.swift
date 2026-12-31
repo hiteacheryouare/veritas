@@ -63,7 +63,8 @@ struct StatementPacketSheet: View {
 				.onDelete(perform: model.isReadOnly ? nil : { offsets in offsets.map { model.packet.pages[$0].id }.forEach(model.remove) })
 				fixed("Back page")
 			}
-			.listStyle(.sidebar)
+			.listStyle(.inset)
+			.scrollContentBackground(.hidden)
 			.onDeleteCommand { if !model.isReadOnly, let id = model.selection { model.remove(id) } }
 			.accessibilityIdentifier("statements.packet.pages")
 			Divider()
@@ -82,6 +83,7 @@ struct StatementPacketSheet: View {
 	private func fixed(_ title: String) -> some View {
 		Label(title, systemImage: "doc")
 			.foregroundStyle(.textTertiary)
+			.listRowSeparator(.hidden)
 			.selectionDisabled()
 			.moveDisabled(true)
 			.deleteDisabled(true)
@@ -90,7 +92,9 @@ struct StatementPacketSheet: View {
 	private func row(_ page: PacketPage) -> some View {
 		Label(model.isMissing(page) ? "\(page.title) (missing)" : page.title, systemImage: Self.symbol(page))
 			.lineLimit(1)
-			.foregroundStyle(model.isMissing(page) ? Color.textSecondary : Color.textPrimary)
+			.foregroundStyle(model.isMissing(page) && model.selection != page.id ? Color.textSecondary : Color.textPrimary)
+			.modifier(CurrentRowFill(isCurrent: model.selection == page.id))
+			.listRowSeparator(.hidden)
 			.accessibilityIdentifier("statements.packet.page.\(page.id)")
 	}
 

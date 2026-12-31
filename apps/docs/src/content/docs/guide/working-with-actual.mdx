@@ -4,12 +4,12 @@ description: How Veritas and Actual Budget share one file format, what each app 
 section: guide
 group: data
 order: 2
-updated: 2026-12-27
+updated: 2026-12-28
 faq:
   - q: Can Veritas and Actual edit the same budget at the same time?
     a: No. They don't sync with each other. You work in one app, export, and import into the other. Each import makes a new budget, so the safest habit is to treat whichever app you're using as the one true copy until you switch.
   - q: Do I lose anything going back to Actual?
-    a: Nothing Actual stores. Veritas-only details, like an account's type or a what-if, are kept inside the export where Actual doesn't look. A few, like a goal's target date and a loan's rate, also get a line in the note so you can read them in Actual. They all come back when you import the file into Veritas again.
+    a: Nothing Actual stores. Veritas-only details, like an account's type or a what-if, are kept inside the export where Actual doesn't look. A few, like a goal's target date and a loan's rate, also get a line in the note so you can read them in Actual. They all come back when you import the file into Veritas again. The one exception is your gift and transit card numbers, PINs and pictures, which never go into an export, so you add those back.
   - q: Do I need Actual installed to use Veritas?
     a: No. Veritas stands on its own. Actual's format is simply the one it reads and writes, so you're never locked in.
 related:
@@ -17,6 +17,7 @@ related:
   - guide/export
   - guide/bills
   - guide/goals
+  - guide/wallet
 ---
 
 Veritas reads and writes Actual Budget's file format. That means a budget can start in Actual and move to Veritas, start in Veritas and move to Actual, or go back and forth, and the numbers stay the same in both. The budget math is Actual's, checked against Actual's own code, so To Budget, every envelope's Available and every carryover agree to the cent.
@@ -29,13 +30,13 @@ In Actual, open the budget list, choose **Import file**, then **Actual**, and pi
 
 ## Moving it back
 
-To bring the budget back to Veritas after working in Actual, export from Actual again and import the new .zip into Veritas, the same as [the first time](../import-from-actual/). Each import creates a new budget, so you'll want to keep track of which copy is current. Archive or delete the old one once you're happy with the new import.
+To bring the budget back to Veritas after working in Actual, export from Actual again and import the new .zip into Veritas, the same as [the first time](../import-from-actual/). Each import creates a new budget, so you'll want to keep track of which copy is current.
 
-If you changed something in Actual that Veritas keeps its own record of, a box titled **What changed in Actual** lists each change by name and what we did about it. A new amount on a goal's #goal line becomes its target. A closed goal whose envelope you showed again reopens, and an archived envelope you showed again is no longer archived. A bill you restarted isn't paused any more, and a bill you renamed takes the new name. A tag you renamed keeps its tax bucket. When we can't use a change, like a #goal line we can't read, the box says so and what we kept instead.
+If you changed something in Actual that Veritas keeps its own record of, a box titled **What changed in Actual** lists each change by name and what we did about it. A new amount on a goal's #goal line becomes its target. A closed goal whose envelope you showed again reopens, and an archived envelope you showed again is no longer archived. A bill you restarted isn't paused any more, and a bill you renamed takes the new name. A tag you renamed keeps its tax bucket. When we can't use a change, like a #goal line we can't read, the box says so and what we kept instead. If a transaction on a gift or transit card was deleted, split or moved off the card in Actual, the box says how much budget stayed where it was and what Move Budget can move to match it. We leave the budget as Actual had it.
 
 ## What each app sees
 
-Everything Actual stores goes both ways without change. Veritas adds things Actual doesn't have, and keeps them inside the same file in tables of its own. Actual ignores those tables but keeps them, so they survive a trip through Actual and come back when you import into Veritas again.
+Everything Actual stores goes both ways without change. Veritas adds things Actual doesn't have and keeps them inside the same file, where Actual leaves them alone, so they survive a trip through Actual and come back when you import into Veritas again.
 
 Unless you switch off **Add notes for Actual** when you export, a few of those details also show in Actual, as a line starting with "Veritas:" at the end of a note.
 
@@ -44,11 +45,15 @@ Unless you switch off **Add notes for Actual** when you export, a few of those d
 | Envelopes and groups | Categories and category groups |
 | Move budget | A budget transfer between categories, with Actual's usual note |
 | Move money | A transfer between accounts |
-| Bills | Schedules. One with no name in Actual gets its Veritas name. Bills with extra settings Veritas can't edit keep them unchanged |
+| Bills, paychecks and scheduled transactions | Schedules. One with no name in Actual gets its Veritas name. Ones with extra settings Veritas can't edit keep them unchanged |
 | Goals | Categories in a Goals group. The target is a `#goal` line or part of the note's "Veritas:" line, which also gives the date. Status and archive are Veritas's |
 | Account types and loan details | On budget or off budget, with a loan's rate, lender, payment and payment day on the note's "Veritas:" line |
 | Asset values | An ordinary transaction for each change in value, noted "Veritas value update", so the balance matches |
 | Savings and debt paydown envelopes, tax buckets | A "Veritas:" line in the envelope's note. Tags that count toward a tax bucket show nothing |
+| Gift cards, and transit cards that keep a balance | On-budget accounts. A put-away card is a closed account |
+| Money set aside for a card | Budget moved between categories, with Actual's usual note |
+| Update Balance on a card | An ordinary transaction in the card's envelope, with the note "Card balance updated" |
+| Credit and debit cards, transit cards counted when loaded | Nothing. Their accounts and transactions are unchanged |
 | What-ifs, statement packets, report cards, Wrapped | Nothing. Actual has no screen for them |
 
 Because asset values travel as real transactions, an account's balance is the same in both apps. If you add or change transactions in that account while in Actual, Veritas reads the new balance as the value on that date when you import it again.
@@ -67,7 +72,7 @@ Veritas protects files it can't safely change by opening them read-only, with a 
 
 ## Keeping up with Actual
 
-Actual releases a new version about once a month, and sometimes its file format changes. Veritas is updated to follow those releases. Until your copy of Veritas catches up, a budget from a newer Actual opens read-only. A budget saved by a much older Actual asks you to open it in a newer Actual and export again before importing.
+Actual releases new versions regularly, and sometimes its file format changes. Veritas is updated to follow those releases. Until your copy of Veritas catches up, a budget from a newer Actual opens read-only. A budget saved by a much older Actual asks you to open it in a newer Actual and export again before importing.
 
 ## Backups that both apps can read
 

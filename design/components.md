@@ -384,6 +384,12 @@ The system keeps open and save panels, the quit-time prompt and permission promp
 - Section rows drag to reorder (`.onMove`), with a context menu: Move Up, Move Down, Hide from Sidebar. See `layouts.md` §8.
 - The budget switcher's context menu starts with Rename…, which edits the name in place.
 
+## Selectable lists
+
+- Only the main sidebar uses `.listStyle(.sidebar)`. A `List` in a dialog or on a page is `.inset` with `.scrollContentBackground(.hidden)`, so its surface shows through, and its rows hide their separators.
+- A selectable `List` or `Table` marks its current rows the way the sidebar does, and never relies on the system highlight. Every row carries `NoRowHighlight`, which turns off the highlight of the table the row is in, so a table SwiftUI builds again is turned off by its own new rows. A `List` row draws `CurrentRowFill`; a `Table` draws `TableRowFill` from its first column, across the whole row less 10 pt at each end, taking the row's width from the table so a scroll bar is allowed for. Several rows can be selected at once, and each takes the fill (`SelectedListRowTests`). A selectable table has no stripes (`.alternatingRowBackgrounds(.disabled)`): they sit too close to the fill. The statement packet's pages, Open Budget's list and the payees table do this.
+- Rows keep their own ink. On `surface-raised`, a dialog's own surface, a selected row's words are `text-primary`: `text-secondary`, the money inks and the accent are under 4.5:1 there in dark. On `surface-grouped`, a card, `text-secondary` reads on the fill.
+
 ## Accent picker
 
 Settings › Appearance. Sixteen swatches in two rows of eight, 28 circles, `space-3` apart, each showing its fill; the selected one has a 2 pt `accent.ring` 2 pt outside. The preset's name under the grid in body. The Custom swatch opens the system `ColorPicker` (no opacity) and shows the derived fill and ink as a real `.primary` button, a `.ghost` button and a link, in light and dark side by side. Hovering a swatch previews the window in it.

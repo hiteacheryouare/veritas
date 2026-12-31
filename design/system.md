@@ -52,7 +52,7 @@ Every tone has these nine slots, in light and dark.
 | `ring` | Focus and selection ring in that tone | 3:1 on every surface |
 | `mark` | A chart line or a small graphic | 3:1 on window, grouped and raised |
 
-The accent has a tenth: `soft`, its ink at 10% (light) or 14% (dark), for selected rows and question bubbles.
+The accent has a tenth: `soft`, its ink at 10% (light) or 14% (dark), for the selected rows of the register, envelopes and the ⌘K palette, choice tiles and question bubbles.
 
 ### The six tones
 
@@ -89,6 +89,8 @@ Elevation is a ramp of solid surfaces plus hairlines. Glass is a separate layer 
 | 2 | `surface-field` | Text and amount fields |
 | Floating | Liquid Glass (system) | Toolbar, sidebar, floating controls, palette shell |
 | Over everything | `surface-scrim` + `blur-scrim` | Behind a takeover dialog |
+
+A selected row in the sidebar, or in a list or table in a dialog, is neutral `surface-selected` with the row's own words, `text-primary` on `surface-raised`. The register, envelope rows, choice tiles and the ⌘K palette keep `accent.soft`.
 
 ### Where Liquid Glass is used
 

@@ -1,0 +1,84 @@
+---
+title: A home or car and the loan on it
+description: Record a home or car you bought with a loan or already own, see what you own of it outright on a Reports card, and keep escrow straight.
+section: guide
+group: accounts
+order: 9
+updated: 2026-12-28
+faq:
+  - q: Is my down payment spending?
+    a: No. It's still your money, now in the house. It moves from checking to the House account, filed in your Savings envelope, so Reports counts it as savings.
+  - q: Is the mortgage money income?
+    a: No. The lender paid the seller, so the loan moves from the Mortgage account to the House account. Both are off budget, so it never reaches To Budget or an envelope.
+  - q: Is an escrow refund income?
+    a: No. Add it as a deposit in the same envelope your escrow payments come from, and it lowers your spending there.
+  - q: Why is my car's card below zero?
+    a: You owe more on the loan than the value you last entered for the car. The figure comes up as you pay the loan down or enter a higher value, and it falls when you enter a lower one, which is the usual direction for a car.
+related:
+  - guide/loans-and-assets
+  - guide/loan-bills
+  - guide/move-money
+  - guide/reports
+  - guide/accounts
+---
+
+Closing day on a house puts a lot of money in motion at once. The down payment leaves checking, the lender pays the seller a sum that never passes through your hands, and a page of costs gets settled at the table. All of it goes into Veritas with two accounts and Move money, and afterward one card on the Reports dashboard shows how much of the house you own outright. A car you buy with a loan goes in the same way.
+
+## Set up a home you're buying with a loan
+
+Every figure here comes from your closing statement. Say the house costs 360,000.00, you put 40,000.00 down, the mortgage covers the other 320,000.00, and you pay 6,000.00 in closing costs.
+
+1. **Add the two accounts.** On the Accounts screen, press **New Account** once for an account of the type **House** and once for one of the type **Mortgage**. Leave **Balance today** and **Owed today** at 0, because the next two steps put the money in. Both types start off budget, so neither touches your envelopes.
+2. **Move the down payment.** Choose **Transactions › Move Money…** with checking as From and House as To, type 40,000.00, and set the date to closing day. The money is leaving your budget, so the sheet asks **What is this money for?**, and **Saving or investing** files it in your Savings envelope. The down payment is still your money in a different place, so it comes out of what Savings holds instead of counting as spending. Earnest money you paid when the seller accepted your offer is part of the down payment: move it the same way, dated the day you paid it, and move only the rest at closing.
+3. **Record the loan paying the seller.** Open Move Money again with Mortgage as From and House as To, and type 320,000.00. The lender sent that money straight to the seller, and with both accounts off budget the sheet doesn't ask about an envelope. Mortgage now shows 320,000.00 owed, and House holds the 360,000.00 you paid.
+4. **Record the closing costs.** Add a 6,000.00 payment from checking with **Transactions › Add Transaction…**, in whichever envelope you budgeted for them. Interest paid at closing and a first deposit into escrow are spending too, and you can [split the payment](../transactions/#split-a-transaction) so they land in your interest and escrow envelopes.
+5. **Enter what the home is worth.** Open House, press **Update Value…** and type its value, say 365,000.00 from the appraisal, dated closing day or later. The sheet shows a change in value of +5,000.00 over what you paid.
+
+If one wire from checking paid the down payment and the closing costs together, record it as one split payment in place of steps 2 and 4: a line to House for the down payment, filed in Savings, and a line for the costs.
+
+### What your books show afterward
+
+In Reports, Where your money went counts the 40,000.00 down payment as Savings and the 6,000.00 of closing costs as Spending, and Net profit counts the costs as Expenses. Debt paydown is 0, because nothing has gone toward the mortgage yet. Net cash flow for the month is -46,000.00, everything that left checking.
+
+Your net worth comes out 1,000.00 lower. Checking is down 46,000.00, the house adds 365,000.00 and the mortgage takes away 320,000.00. The 5,000.00 change in value is part of that sum, and it's never counted as income.
+
+### Buy a car with a loan
+
+A car uses a **Vehicle** account and an **Auto loan** account. The down payment moves from checking to Vehicle in Savings, the loan moves from Auto loan to Vehicle, and **Update Value…** records what the car is worth. Taxes and fees you pay at the dealership are spending, like closing costs.
+
+When the dealer adds the taxes and fees to the loan instead, only part of the loan paid for the car. Move that part to Vehicle and record the rest as a [fee added to a loan](../refinance-or-move-a-loan/#borrow-more-or-add-a-fee-to-a-loan). Say the car costs 30,000.00, you put 6,000.00 down, and the 26,000.00 loan includes 2,000.00 of taxes. Move 24,000.00 from Auto loan to Vehicle, then add a deposit of 0.00 in checking, split into 2,000.00 from Auto loan and -2,000.00 in the envelope you keep for the taxes, and move 2,000.00 of budget from Loan Principal to that envelope. Vehicle holds the 30,000.00 you paid and Auto loan owes 26,000.00, and that month shows 2,000.00 of Expenses and a Debt paydown of -2,000.00. Closing costs added to a mortgage work the same way.
+
+Type the mortgage's interest rate when you add it in step 1, and [Loan details](../loans-and-assets/#loan-details) opens next, so Veritas keeps track of its interest. A new mortgage asks there for **First payment due**, which is on your closing papers. The interest you paid at closing covers the rest of the month you closed in, so a mortgage that closes on March 10 with its first payment due May 1 carries one month's interest on that payment. Then give the loan a [bill that pays it](../loan-bills/), so each monthly payment splits into principal, interest and escrow.
+
+## A home you already own
+
+When the house was yours before you started keeping books in Veritas, there's no purchase to record. Add the House account with what it's worth today in **Balance today**, and the Mortgage with what your latest statement says you owe in **Owed today**, typed as a positive number. Each becomes its account's starting balance, dated today, and neither is income or money you borrowed, because they record what you already had.
+
+## See what you own outright
+
+The Net worth card counts every account in your budget. A second Net worth card that looks only at House and Mortgage shows the home by itself: what it's worth, less what you still owe on it.
+
+On the Dashboard tab of **Reports**, press **Add Card** in the toolbar, choose **Accounts** in the gallery's sidebar and pick **Net worth**. If it says **Already on this page**, that's the card for your whole budget, and you can still add this one. Press **Customize…** instead of Add Card so you can set the card up first, and type Home in **Name**. Then open **More Options** and press **Add Filter**. The new filter starts on Notes, so set its two pop-ups to **Account** and **one of**, and use **Add** to pick House and then Mortgage. **Add Card** puts it on the page.
+
+In the example, Home reads 45,000.00, the 365,000.00 house less the 320,000.00 mortgage. Point at the line for any date to see its figures: **Positive balances** is the home's value, **Negative balances** is what's owed on it, and **Balance of matching rows** is the difference. A filtered card uses those names in place of Assets, Liabilities and Net worth, including when you open it full size. To draw the house and the mortgage as separate areas instead of one line, choose **By account** in **Show**.
+
+The [balance sheet](../statements-and-tax/#the-four-statements) keeps the two apart, with the house in full among what you own and the mortgage in full among what you owe.
+
+A few things change what the card shows:
+
+- **A second mortgage or a home equity line** is owed against the same house, so it belongs on the card. Choose **Edit…** from the card's **⋯** menu and use **Add** in its Account filter to include it.
+- **A car can read below zero.** The same card with Vehicle and Auto loan, named Car, shows how much of the car you own. While you owe more on the loan than the car is worth, the figure sits below zero and turns red. It climbs as the loan comes down and falls each time you enter a lower value for the car.
+- **The card is only as current as the last value you typed.** The mortgage comes down with every payment, but the home's value stays where you last set it until you use Update Value… again. A House account you add in Veritas asks for a new value once a year, which you can change with its [Update every](../loans-and-assets/#value-history-and-reminders) setting.
+- **A home kept on budget throws off To Budget**, because its value counts as money your envelopes could spend. If the account for your home or car is listed under On budget on the Accounts screen, choose **Move Off Budget** from its menu, as [Move an account on or off budget](../accounts/#move-an-account-on-or-off-budget) describes.
+
+## Escrow and mortgage insurance
+
+Most mortgage payments carry escrow, money the servicer holds to pay your property tax and homeowners' insurance. On a [bill that pays the mortgage](../loan-bills/), each payment's escrow line is spending in your escrow envelope, Mortgage Escrow if Veritas made it for you. When the servicer pays the tax bill out of escrow, there's nothing to record, because that money already counted when it left checking.
+
+Once a year the servicer reviews escrow, and its letter can bring any of these:
+
+- **A shortage you pay all at once** is spending. Add a payment from checking to the servicer in your escrow envelope, say 400.00.
+- **A surplus they refund** goes back into the same envelope. Add the check as a **Deposit** in Mortgage Escrow, say 250.00, and it lowers your escrow spending rather than counting as income. The 250.00 also adds to what Mortgage Escrow has available, so [move budget](../move-budget/) from there if you'd rather use it elsewhere. A refund that comes after you pay off, refinance or sell is recorded the same way.
+- **A new monthly payment** means changing the bill's amount. Choose **Edit…** from the bill card's **⋯** menu and type the new figure in **Amount**. The next date then waits for you to press **Mark Paid…** and type the new escrow from the servicer's letter, as [A home loan with escrow](../loan-bills/#a-home-loan-with-escrow) explains.
+
+Mortgage insurance is an expense, however your servicer bills it. When your statement includes it in escrow, it's already part of the Escrow line. When the statement lists it separately, give the bill a split line for it with an envelope of its own, the way [one bill for several loans](../loan-bills/#one-bill-for-several-loans) adds homeowners' association dues beside a mortgage.

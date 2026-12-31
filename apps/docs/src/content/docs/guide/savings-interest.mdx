@@ -1,0 +1,121 @@
+---
+title: Interest on a savings account
+description: Give a savings account its rate, decide whether Veritas asks before adding each month's interest, and take your bank's own figure when it arrives.
+section: guide
+group: accounts
+order: 6
+updated: 2026-12-28
+faq:
+  - q: Does Veritas add interest to my credit card?
+    a: No. Veritas doesn't calculate or add interest on credit cards. When your statement charges interest, record it as a transaction in the card's register, in the envelope you want it to come out of.
+  - q: Should I type the APY or the interest rate?
+    a: Whichever your bank shows. Savings accounts usually advertise the APY, which is what a year of interest comes to once it compounds. If your statement gives an interest rate instead, choose Interest rate beside the field and say how it compounds.
+  - q: What happens to a month I skip?
+    a: Nothing is recorded for it, and Veritas doesn't offer it again. When the bank paid something different from our figure, use Edit… instead, so the month has the right amount.
+  - q: Does the forecast count the interest my savings will earn?
+    a: Not as a figure of its own. Interest that arrives in an on-budget account is income, so the months you've already recorded are part of the income the forecast expects. Interest in an off-budget account isn't projected.
+related:
+  - guide/accounts
+  - guide/import-bank-file
+  - guide/reconcile
+  - guide/statements-and-tax
+  - guide/loans-and-assets
+  - guide/wallet
+---
+
+Your savings account pays a little interest every month, and until you record it, the register drifts a little further from your bank's balance. Give the account its rate, and when interest day comes round, Veritas works out about how much it should be and asks before adding it, or adds it by itself if you'd rather. When your bank's own interest line comes in with a bank file, it takes the place of ours.
+
+## Which accounts can earn interest
+
+A savings account shows **Add a Rate…** beside its balance. A checking or cash account, or an off-budget account that holds money, can earn interest too: choose **Add a Rate…** from its **⋯** menu. A loan's rate lives in [Loan details](../loans-and-assets/#loan-details) instead.
+
+Veritas doesn't add interest to credit cards, gift cards or transit cards, or to an account whose balance comes from Update Value. Interest your card charges goes in from the statement as a transaction, like any other charge.
+
+A new **Savings** account also has a **Rate** field on the New Account sheet. A rate given there asks you each month, on the last day of the month, until you change either in **Interest Settings…**.
+
+## Set the rate
+
+**Add a Rate…** opens a sheet named for the account, such as **Interest on Savings**. Type the rate your bank shows into **Rate** and choose **APY** or **Interest rate** beside it. Most banks advertise the APY. If your statement gives an interest rate instead, choose Interest rate, and the sheet asks whether **Interest compounds** **Every day** or **When it's paid** and shows the APY under the field.
+
+**On interest day** decides what happens each month. **Ask me**, where every account starts, puts the month's interest in front of you to add, change or skip, and **Add it** records it without asking.
+
+**More Options** holds the settings Veritas fills in for you:
+
+- **Interest arrives**, **Every month** or **Every 3 months**.
+- **Last arrived on**, the date of the last interest payment on your statement. Its day of the month becomes the day interest arrives, and a month's last day or last weekday means the last day of every month. It starts on the most recent month-end. To catch up on interest you never recorded, choose an earlier date: with Ask me the months since then wait for you, and with Add it they're added as soon as you save, in one step you can undo, apart from any that [ask first](#add-it-without-asking).
+- **Goes to**, for an on-budget account: the income envelope the interest is filed in. Veritas starts it on your Interest envelope when you have one, and you choose one when you don't.
+
+Press **Turn On Interest**, and the rate appears beside the balance.
+
+## When interest day comes
+
+Once interest day has passed, the month waits under **Needs you** on the account's page as **October's interest**, with the rate and the days it covers under it and our figure beside it, marked "about". The Accounts screen lists it too, and the sidebar counts the months waiting.
+
+- **Add** records our figure as a transaction dated on interest day, with the payee Interest and, on budget, your Goes to envelope. It's uncleared, and the register's Notes column marks it **Estimate** until you clear it, change its amount or your bank's figure replaces it.
+- **Edit…** is for when you know the real figure. Change **Received on** or **Amount** to what your statement says and press **Add**.
+- **Skip** records nothing, and that month isn't offered again.
+
+Adding shows a toast with **Undo**, and Edit › Undo takes back any of the three. The row's **⋯** menu has **Always Add It**, which switches the account to Add it, and **Change Rate…**.
+
+### Several months waiting
+
+Months wait oldest first, and only the oldest has buttons, because each month earns on the balance the one before it left. **Add All** at the top of Needs you, as in **Add All 3**, adds them in order with one toast and one Undo. **Add All Interest** on the Accounts screen does the same for every account.
+
+When five or more months wait, the page shows the first three and one more row for the rest, such as **3 more months of interest**, with their total and **Show Them**. A month that asks you a question is never folded into that row.
+
+<Screenshot name="savings-interest-waiting" alt="A savings account's page with Add All 6 above Needs you, three months of interest each with its rate and dates, Skip, Edit… and Add on the first, and a row for 3 more months with Show Them." wide />
+
+### Add it without asking
+
+With **On interest day** set to **Add it**, each month is recorded once its interest day has passed, when you open the budget or while it's open, and a toast says so, as in "Added November's interest", or "Added interest for 3 months" after a gap. Months that were already waiting when you switched stay waiting until you answer them, and the months after them follow once you do.
+
+Two kinds of month still ask, because adding them could count the interest twice, and **Add All** stops at the first of them:
+
+- **A transaction that could be the interest.** When the register already has a deposit near interest day that looks like interest, the row asks **Is this October's interest?** with that deposit's payee, amount and date. **Yes, That's It** makes the deposit the month's interest and moves it into your Goes to envelope. The button that starts **No, Add** adds ours beside it.
+- **A month you've reconciled past.** The row says "You've reconciled past" a date, "so this may already be in your balance." Check your statement before you add it.
+
+When interest that's due can't be added, a notice says "We couldn't add the interest that's due, so your balances may be missing some. We'll try again every few minutes.", with **Show Accounts**. When one account is the cause, the notice names it, as in "We aren't adding interest to Savings because one of its amounts is too large for us to work with.", and asks you to look through its transactions for one that was typed or imported wrong, with **Show Account** to take you there. If an account's interest can't be worked out at all, its page says "We couldn't work out this account's interest." where its months would wait, and the Accounts screen says "Part of this page didn't load". **Try Again** on either works it out again.
+
+## When your bank's figure arrives
+
+When you [import a bank file](../import-bank-file/#interest-from-your-bank), Veritas looks for the month's interest in it: a line dated from 3 days before to 7 days after interest day that the bank marked as interest, that says "interest" in its payee or memo, or whose payee your interest came from before. If our estimate is in the register, the bank's line takes it over with the bank's amount and date, cleared. If the month is still waiting, the line comes in as that month's interest, in your Goes to envelope on budget. When the amounts differ, or the review isn't sure a line is the interest, it asks under **Is this the interest?**, and the [import article](../import-bank-file/#interest-from-your-bank) explains each choice.
+
+A line with none of those signs, and more than 50 cents and more than 10% away from our figure, isn't recognized. If our figure is already in, or you add the month afterwards, both stay in the register. While the month is still waiting, right-click the bank's line and choose **Mark as Interest**, which takes a single deposit dated from 3 days before to 7 days after an interest day that has no interest yet. If ours is already in, delete it first, then mark the bank's. Either way, the bank's line moves into your Goes to envelope.
+
+### How close our figure was
+
+Once a bank's figure has replaced ours, **Details** under the balance says how far off we were, as in **October's estimate** "0.03 lower than your bank's". With the right rate and interest day, our figure should land within a few cents. A new account's first month can come out well low, because we count only the days since its starting balance. A bigger gap later comes from a rate change you haven't entered, a deposit the bank held before it earned, a payment on a different day, or different rates on different parts of the balance. In a currency without decimals, our figure is a whole number, and the 50 cents above becomes 50 units.
+
+## When the rate changes
+
+Click the rate beside the balance, or choose **Change Rate…** from a waiting row's ⋯ menu. Type the new **Rate** and set **From** to today or to **A date**, the day the bank says the new rate started. A future rate takes over on its day.
+
+Months still waiting change to the new rate straight away. A month already added whose figure is still an Estimate asks again, as in **September's interest now comes to 41.10**, and so does one where you backdate a deposit or edit a transaction. **Use** takes the new figure, and **Keep** makes the recorded one yours so that month doesn't ask again. They're listed oldest first, with five or more folded into a row such as **3 more months of interest now come to different amounts**. A month you've cleared, reconciled, edited, or given the bank's figure keeps its figure.
+
+**All Rates…** at the bottom of the rate popover lists every rate with the dates it covers. Each has **Edit Rate…** and **Delete Rate…** in its ⋯ menu, and **Add a Rate…** adds one. Deleting the only rate turns interest off for the account.
+
+## Find the rate when you don't know it
+
+With APY chosen and the field empty, a monthly account's sheet offers **Don't Know the Rate?** under Rate. **Find the rate** takes today's **Balance**, the day it's **On**, and the day to **Ask again on**, which starts 30 days later. Move that to the day after your bank next pays interest and press **Ask Again on**. Until then, the account shows **Find It Now…** where the rate would be.
+
+On that day, Needs you asks **What's the balance now?**, and **Enter Balance…** takes the balance from your bank. **Interest your bank paid** fills in with whatever the balance grew by beyond your register. If your statement's interest line says otherwise, type its figure, because a deposit missing from the register would look like interest. **Work It Out** gives the rate, as in "Savings earns about 4.40% APY", and **Use** saves it as the account's rate. The interest your bank just paid isn't in the register yet, so add it from your statement or a bank file.
+
+If no interest has arrived since the first balance, the sheet says when to try again, and a rate above 15% comes with a warning to check both balances.
+
+## Turn interest off, close the account or move it
+
+Switching off **Keep track of interest** in **Interest Settings…** stops new months from waiting or being added, and the account's summary reads **Interest is off**. Interest already in the register stays. Turned back on, interest starts again from the most recent interest day, and an earlier **Last arrived on** covers the gap the same way it does at setup.
+
+Changing these settings never changes interest already in the register. A new interest day, or a change between every month and every 3 months, applies after the last month that's added, skipped or waiting, so those keep their dates. Until you've added or skipped a month, though, a new **Last arrived on** starts its interest over from that date, and the months waiting are worked out again from it.
+
+Closing a savings account lists any months still waiting at the top of the Close sheet, and you answer them before it closes. **Final interest from the bank** records the last interest the bank paid at closing, and it moves to the account you choose with the balance.
+
+Moving an off-budget savings account on budget asks where its interest goes, under **Interest goes to**, and the interest already recorded becomes income in the months it arrived.
+
+## Where savings interest shows up
+
+On budget, interest is income. It lands in To Budget in the month it arrives and counts in Net profit and the income statement. On the [tax summary](../statements-and-tax/#the-tax-summary), it's counted under its envelope's bucket, which is **Interest income** for the Interest envelope Veritas starts you with. An envelope with no bucket isn't on the tax summary at all.
+
+Off budget, interest adds to your net worth and the balance sheet, and the owner's equity statement gives it a line of its own, **Interest earned off budget**. Veritas doesn't count it as income in your reports, so it's left out of Net profit and the tax totals, and the tax summary lists it below them as **Interest in accounts off budget, not counted above**. It can still be taxable, so give that figure to your tax software or accountant along with the totals. When some of it is still our estimate, a line says how much, as in "12.40 of the interest off budget is estimated."
+
+A month still waiting is in no balance or report. The tax summary mentions one in an on-budget account dated in the year, as in "October's interest on Savings is waiting, so it isn't counted yet.", with **Show It**. When some of the interest it counts is still our estimate, it gives that total and points you to your bank's year-end statement for the exact figure.

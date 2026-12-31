@@ -30,7 +30,7 @@ Every color has a light and a dark value. There is no pure black or white anywhe
 |---|---|---|---|
 | `color-accent-ink` | #23169c | #98acff | The accent as text, a symbol, a link or a ring. The app's root tint. Never money |
 | `color-accent-fill` | #23169c | #3b2fc0 | The accent as a solid shape: primary buttons, checkboxes, switches, the selected segment, the To Budget card. Its text is `color-accent-on-fill` (#f5f5f7) |
-| `color-accent-soft` | rgba(35, 22, 156, 0.1) | rgba(152, 172, 255, 0.14) | Selected and editing rows, question bubbles |
+| `color-accent-soft` | rgba(35, 22, 156, 0.1) | rgba(152, 172, 255, 0.14) | The register's selected and editing rows, envelope rows, choice tiles, the ⌘K palette's selected result, question bubbles. Lists and tables in dialogs use `color-surface-selected` |
 | `color-<tone>-<slot>` | | | The nine slots of each tone. See Tones below |
 | `color-to-budget-over` | #8e0b20 | #8e0b20 | The To Budget card when it is below zero. Text is `color-accent-on-fill` |
 | `color-to-budget-done` | #007ea7 | #007ea7 | The To Budget card when the core says all assigned (To Budget is $0 and something was budgeted or held, not an empty month): Ryan's secondary as a fill, with a check and "All assigned" |
@@ -59,7 +59,7 @@ Every color has a light and a dark value. There is no pure black or white anywhe
 | `color-seasonal-spark` | #d4931c | #f5c04a | The New Year's and the budget birthday's gold sparks, beside the accent and brand secondary |
 | `color-surface-*` | | | window, sidebar (system glass; the token paints mockups only), grouped, raised (dialogs, popovers), field, paper, scrim (black at 50%, 65% in dark, behind every takeover dialog), scrim-opaque (65%, 80% in dark: the scrim under Reduce Transparency, which also drops the blur) |
 | `color-text-*` | | | primary, secondary, tertiary, paper. Secondary is #5d5d66 / #b0b0b9 and tertiary #5f5f68 / #afafb7: every text token reaches 4.5:1 on every surface, including rows tinted by selection or hover |
-| `color-surface-selected` | rgba(20, 22, 30, 0.08) | rgba(240, 240, 250, 0.12) | The selected sidebar row. Neutral, so it works with any accent; its text is `color-text-primary` |
+| `color-surface-selected` | rgba(20, 22, 30, 0.08) | rgba(240, 240, 250, 0.12) | The current row of the sidebar and of every list and table in a dialog (components.md, Selectable lists). Neutral, so it works with any accent. Its text is `color-text-primary`; over `surface-grouped`, `color-text-secondary` also reads |
 
 ### Tones
 

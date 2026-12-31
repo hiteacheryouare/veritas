@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 import { screenshots } from "./screenshots.ts";
 
@@ -21,6 +21,29 @@ for (const { file, text } of articles) {
     assert.deepEqual(used.filter((name) => !names.has(name)), []);
   });
 }
+
+const awaitingFiles = new Set<string>();
+
+const components = readdirSync(new URL("../", import.meta.url), { recursive: true, encoding: "utf8" })
+  .filter((file) => file.endsWith(".astro"))
+  .map((file) => readFileSync(new URL(`../${file}`, import.meta.url), "utf8"));
+const used = new Set(
+  [...articles.map(({ text }) => text), ...components].flatMap((text) =>
+    [...text.matchAll(/<(?:Screenshot|Shot)\b[^>]*?\bname="([^"]+)"/g)].map((m) => m[1]),
+  ),
+);
+const missingFiles = screenshots
+  .filter((shot) => used.has(shot.name))
+  .flatMap((shot) => shot.appearances.map((a) => `${shot.name}-${a}`))
+  .filter((file) => !existsSync(new URL(`${file}.png`, assets)));
+
+test("every screenshot a page uses has a file for each appearance", () => {
+  assert.deepEqual(missingFiles.filter((file) => !awaitingFiles.has(file)), []);
+});
+
+test("shots awaiting files are still missing one", () => {
+  assert.deepEqual([...awaitingFiles].filter((file) => !missingFiles.includes(file)), []);
+});
 
 test("every screenshot file belongs to a listed shot and appearance", () => {
   const files = readdirSync(assets).filter((file) => file.endsWith(".png"));

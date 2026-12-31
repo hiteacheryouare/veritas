@@ -4,7 +4,7 @@ import { inlineSvg } from "../../lib/svg.ts";
 import { withBase } from "../../lib/url.ts";
 
 interface Props {
-  current?: "guide" | "learn" | "download" | "privacy";
+  current?: "guide" | "learn" | "about" | "download" | "privacy" | "faq" | "licenses";
   floating?: boolean;
 }
 
@@ -13,6 +13,7 @@ const logo = inlineSvg(lockup, { "aria-hidden": "true" }, { coin: "coin", wordma
 const links = [
   { id: "guide", label: "Guide", href: withBase("/guide/") },
   { id: "learn", label: "Learn", href: withBase("/learn/") },
+  { id: "about", label: "About", href: withBase("/about/"), wide: true },
 ] as const;
 ---
 
@@ -20,7 +21,7 @@ const links = [
   <a class="logo" href={withBase("/")} aria-label="Veritas home" set:html={logo} />
   <nav aria-label="Site">
     {links.map((l) => (
-      <a href={l.href} aria-current={l.id === current ? "true" : undefined}>{l.label}</a>
+      <a href={l.href} class:list={{ wide: "wide" in l }} aria-current={l.id === current ? "page" : undefined}>{l.label}</a>
     ))}
     <a class="get" href={withBase("/download/")} aria-current={current === "download" ? "page" : undefined}>Download</a>
   </nav>
@@ -40,6 +41,8 @@ const links = [
     padding-inline: max(1rem, calc((100% - 84rem) / 2));
     background: var(--indigo);
     color: var(--on-indigo);
+
+    @include below(360px) { gap: 0.75rem; padding-inline: 0.75rem; }
   }
 
   .floating {
@@ -51,6 +54,8 @@ const links = [
     background: color-mix(in srgb, var(--indigo) 90%, transparent);
     backdrop-filter: blur(14px) saturate(1.4);
     -webkit-backdrop-filter: blur(14px) saturate(1.4);
+
+    @include below(360px) { padding-inline: 0.75rem; }
   }
 
   .logo {
@@ -60,6 +65,7 @@ const links = [
     :global(svg) { height: 1.5rem; width: auto; overflow: visible; }
 
     @include below(480px) { :global(svg) { height: 1.2rem; } }
+    @include below(360px) { :global(svg) { height: 1.05rem; } }
 
     @include motion {
       :global(.coin) {
@@ -70,7 +76,12 @@ const links = [
     }
   }
 
-  .floating .logo :global(svg) { height: 1.75rem; @include below(480px) { height: 1.3rem; } }
+  .floating .logo :global(svg) {
+    height: 1.75rem;
+
+    @include below(480px) { height: 1.3rem; }
+    @include below(360px) { height: 1.05rem; }
+  }
 
   nav {
     display: flex;
@@ -80,7 +91,10 @@ const links = [
     font-weight: 600;
 
     @include below(420px) { gap: 0.25rem 1rem; }
+    @include below(360px) { gap: 0.25rem 0.8rem; font-size: 0.9rem; }
   }
+
+  .wide { @include below(480px) { display: none; } }
 
   a { color: var(--on-indigo-soft); text-decoration: none; }
   a:hover, a[aria-current] { color: var(--on-indigo); }
@@ -95,6 +109,7 @@ const links = [
     &:hover, &[aria-current] { color: var(--indigo); background: var(--surface); }
 
     @include below(420px) { padding: 0.35rem 0.75rem; }
+    @include below(360px) { padding: 0.3rem 0.6rem; }
   }
 
   @keyframes coin-in {
