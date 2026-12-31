@@ -171,6 +171,7 @@ The layers in `system.md` §9 are the only ambient motion in the app.
 - **Fireworks:** three shells of 18 to 26 sparks over `duration-fireworks`, in the accent, the brand secondary and `color-seasonal-spark` gold, in the empty right part of the header level with the lockup, so no spark crosses the wordmark or reaches the header's clipped edges; a spark over text, such as a long budget name, dims to 15% as snow does. A small flash marks each burst; each spark flies at its own speed with a short trail, falls a little under gravity and twinkles as it fades. The budget's birthday gets one shell of 28 sparks cycling the same three colors.
 - **Leaves:** six leaves in the `color-seasonal-leaf-*` colors drift down over `duration-leaves` and come to rest on the header's bottom edge, where they stay for the day.
 - Reduce Motion: nothing moves. Snow shows only its settled cap and drift, leaves rest where they would land, fireworks draw nothing.
+- **Arriving:** a layer fades in where it already is with `sheet`, and goes the same way. During a launch the header's layers come in with the window behind the logo, the lockup's cap waits until the logo has landed, and fireworks and leaves start then, so nothing appears in one frame or plays unseen. Reduce Motion shows and hides them at once.
 - The layers pause when the window is inactive and after 60 s without input, and resume on the next input.
 - `-MotionTimeScale` slows these too. "Pretend it's" (Settings › Appearance) shows any layer on any date.
 

@@ -273,7 +273,7 @@ extension EnvironmentValues {
 /// The layers behind the sidebar header: snow and its drift, leaves, and the
 /// New Year's and the birthday's fireworks. Nothing here takes clicks or sits over text. Each one-time
 /// effect starts its clock when it can first play (its layer on, the window
-/// active, the person not idle), and records its event only once it has played.
+/// active and clear of the launch logo, the person not idle), and records its event only once it has played.
 struct SeasonalHeaderLayer: View {
 	let state: SeasonalState
 	/// Where the lockup draws inside the header; the fireworks burst level with it.
@@ -284,6 +284,7 @@ struct SeasonalHeaderLayer: View {
 	var textFrames: [CGRect] = []
 	@Environment(\.accessibilityReduceMotion) private var systemReduceMotion
 	@Environment(\.controlActiveState) private var activeState
+	@Environment(\.launchCovers) private var isCovered
 	@Environment(\.effectStarted) private var effectStarted
 	@AppStorage("seasonal.leavesFell", store: AppPreferences.store) private var leavesFell = ""
 	@AppStorage("seasonal.leavesPreviewed", store: AppPreferences.store) private var leavesPreviewed = ""
@@ -307,7 +308,7 @@ struct SeasonalHeaderLayer: View {
 	}
 
 	private func due(_ layer: SeasonalLayer, shown: String, previewed: String) -> String? {
-		guard running, isDue(layer, shown: shown, previewed: previewed) else { return nil }
+		guard running, !isCovered, isDue(layer, shown: shown, previewed: previewed) else { return nil }
 		return state.marker(for: layer)
 	}
 
@@ -353,6 +354,7 @@ struct SeasonalHeaderLayer: View {
 				FireworksView(start: birthdayStart, lockupY: lockupCenter.y, shells: Fireworks.birthday, running: running, reduceMotion: reduceMotion, clearOf: textFrames)
 			}
 		}
+		.shown(reduceMotion || !state.layers.isEmpty, .sheet)
 		.allowsHitTesting(false)
 		.accessibilityHidden(true)
 		.onAppear { InputIdle.shared.start() }
@@ -410,13 +412,14 @@ struct NewYearSparkle: View {
 	@AppStorage("seasonal.januarySparklePreviewed", store: AppPreferences.store) private var sparklePreviewed = ""
 	@Environment(\.effectStarted) private var effectStarted
 	@Environment(\.controlActiveState) private var activeState
+	@Environment(\.launchCovers) private var isCovered
 	@State private var start: Date?
 
 	private var reduceMotion: Bool { isStill ?? systemReduceMotion }
 
 	private var due: String? {
 		let running = SeasonalMotion.isRunning(reduceMotion: reduceMotion, isWindowActive: activeState != .inactive, isIdle: InputIdle.shared.isIdle)
-		guard running, let marker, marker != (isPreview ? sparklePreviewed : sparkled) else { return nil }
+		guard running, !isCovered, let marker, marker != (isPreview ? sparklePreviewed : sparkled) else { return nil }
 		return marker
 	}
 
@@ -455,11 +458,13 @@ struct NewYearSparkle: View {
 
 /// What sits on the lockup itself: the jack-o'-lantern coin on Halloween, the
 /// snow settling on the coin in December, and under Reduce Motion the New Year spark.
+/// The launch logo lands without them, so they fade in once it has.
 struct SeasonalLockupMarks: View {
 	let state: SeasonalState
 	let coinDiameter: CGFloat
 	var isStill: Bool?
 	@Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+	@Environment(\.launchCovers) private var isCovered
 
 	private var reduceMotion: Bool { isStill ?? systemReduceMotion }
 
@@ -484,6 +489,7 @@ struct SeasonalLockupMarks: View {
 			}
 		}
 		.frame(width: coinDiameter, height: coinDiameter, alignment: .topLeading)
+		.shown(reduceMotion || (!isCovered && !state.layers.isEmpty), .sheet)
 		.allowsHitTesting(false)
 		.accessibilityHidden(true)
 	}
