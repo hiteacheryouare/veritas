@@ -1,0 +1,100 @@
+import AppKit
+import SwiftUI
+import Testing
+import VeritasDesign
+import VeritasKit
+@testable import VeritasMacUI
+
+/// Pictures of a real window on screen, for what only the window server draws: the sidebar's glass,
+/// the window's frame and a popover's arrow. `VERITAS_PICTURES_ON_SCREEN=1` opens the windows, so it
+/// runs only when the screen is free. The terminal needs Screen Recording for `screencapture`.
+@MainActor
+enum ScreenPicture {
+	nonisolated static var isAsked: Bool { ProcessInfo.processInfo.environment["VERITAS_PICTURES_ON_SCREEN"] == "1" }
+
+	static let size = CGSize(width: 1_392, height: 1_012)
+
+	@MainActor final class Stage {
+		let window: NSWindow
+		let center = TakeoverCenter()
+
+		init(_ workspace: WorkspaceModel, appearance: Picture.Appearance, defaults: UserDefaults) {
+			window = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
+			window.animationBehavior = .none
+			window.isReleasedWhenClosed = false
+			window.appearance = NSAppearance(named: appearance.name)
+			let hosting = NSHostingController(rootView: TakeoverHost(center: center) {
+				WorkspaceView(model: workspace, tour: GuidedTour(defaults: defaults))
+			}
+			.environment(ToastCenter())
+			.veritasRootTint())
+			hosting.sizingOptions = []
+			window.contentViewController = hosting
+			window.setContentSize(size)
+			window.center()
+			NSApp.setActivationPolicy(.regular)
+			NSApp.activate()
+			window.makeKeyAndOrderFront(nil)
+		}
+
+		func close() {
+			window.orderOut(nil)
+			window.close()
+		}
+	}
+
+	/// What the window server shows of `window`, at the display's scale, without its shadow.
+	static func capture(_ window: NSWindow) async throws -> NSBitmapImageRep {
+		try #require(window.backingScaleFactor == Picture.scale, "the window is on a Retina display")
+		let file = URL.temporaryDirectory.appending(path: "veritas-picture-\(UUID().uuidString).png")
+		defer { try? FileManager.default.removeItem(at: file) }
+		let process = Process()
+		process.executableURL = URL(filePath: "/usr/sbin/screencapture")
+		process.arguments = ["-x", "-o", "-l", String(window.windowNumber), file.path(percentEncoded: false)]
+		try process.run()
+		process.waitUntilExit()
+		try #require(process.terminationStatus == 0, "screencapture exited \(process.terminationStatus)")
+		let data = try Data(contentsOf: file)
+		let bitmap = try #require(NSBitmapImageRep(data: data))
+		try #require(bitmap.pixelsWide == Int(window.frame.width * Picture.scale), "screencapture drew the window; without Screen Recording it draws only the desktop")
+		return bitmap
+	}
+
+	/// The window with any popover over it drawn in place, since each popover is a window of its own.
+	static func captureWithPopovers(_ window: NSWindow) async throws -> NSBitmapImageRep {
+		let base = try await capture(window)
+		let popovers = NSApp.windows.filter { $0.isVisible && $0 !== window && $0.frame.intersects(window.frame) && $0.level >= window.level }
+		guard !popovers.isEmpty else { return base }
+		let sRGB = try #require(CGColorSpace(name: CGColorSpace.sRGB))
+		let context = try #require(CGContext(
+			data: nil,
+			width: base.pixelsWide,
+			height: base.pixelsHigh,
+			bitsPerComponent: 8,
+			bytesPerRow: 0,
+			space: sRGB,
+			bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+		))
+		let baseImage = try #require(base.cgImage)
+		context.draw(baseImage, in: CGRect(x: 0, y: 0, width: base.pixelsWide, height: base.pixelsHigh))
+		for popover in popovers {
+			let image = try await capture(popover)
+			let origin = CGPoint(x: (popover.frame.minX - window.frame.minX) * Picture.scale, y: (popover.frame.minY - window.frame.minY) * Picture.scale)
+			let popoverImage = try #require(image.cgImage)
+			context.draw(popoverImage, in: CGRect(origin: origin, size: CGSize(width: image.pixelsWide, height: image.pixelsHigh)))
+		}
+		let composed = try #require(context.makeImage())
+		let composite = NSBitmapImageRep(cgImage: composed)
+		composite.size = window.frame.size
+		return composite
+	}
+
+	/// `rect` in the window's points, top-left origin.
+	static func crop(_ bitmap: NSBitmapImageRep, to rect: CGRect) throws -> NSBitmapImageRep {
+		let pixels = CGRect(x: rect.minX * Picture.scale, y: rect.minY * Picture.scale, width: rect.width * Picture.scale, height: rect.height * Picture.scale)
+		let image = try #require(bitmap.cgImage?.cropping(to: pixels.integral))
+		let cropped = NSBitmapImageRep(cgImage: image)
+		cropped.size = rect.size
+		return cropped
+	}
+}

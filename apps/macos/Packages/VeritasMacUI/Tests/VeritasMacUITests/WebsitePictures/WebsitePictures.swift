@@ -13,10 +13,10 @@ struct WebsitePicture: Sendable, CustomTestStringConvertible {
 
 /// Every picture in apps/docs/src/data/screenshots.ts. Each is drawn here, by the on-screen step, or not yet.
 enum WebsitePictures {
-	static let drawnHere: [WebsitePicture] = []
+	static let drawnHere: [WebsitePicture] = PagePictures.all
 
 	/// Drawn from the real app in a real window, because what they show only draws on screen.
-	static let onScreen: [String: [Picture.Appearance]] = [:]
+	static let onScreen: [String: [Picture.Appearance]] = Dictionary(uniqueKeysWithValues: WebsiteWindowPictureTests.windows.map { ($0.name, [.light, .dark]) })
 
 	/// Listed on the website with no way to draw them yet. This only shrinks.
 	static let notYetDrawn: Set<String> = [
@@ -24,30 +24,20 @@ enum WebsitePictures {
 		"onboarding-lesson",
 		"onboarding-envelopes",
 		"onboarding-assign",
-		"window",
-		"budget",
 		"budget-months",
 		"cover-overspending",
 		"close-envelope",
-		"wallet",
-		"accounts",
 		"register",
 		"move-money",
 		"reconcile",
 		"loan-details",
 		"savings-interest-waiting",
-		"bills",
 		"bill-loan-pay",
 		"refinance-split",
-		"bills-calendar",
-		"automations",
 		"bill-editor",
 		"goals",
 		"goal-reached",
 		"rule-editor",
-		"dashboard",
-		"net-profit",
-		"sankey",
 		"forecast",
 		"what-ifs",
 		"statements",

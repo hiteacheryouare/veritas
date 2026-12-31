@@ -14,7 +14,9 @@ enum Picture {
 		var name: NSAppearance.Name { self == .light ? .aqua : .darkAqua }
 	}
 
-	static let folder = URL(filePath: #filePath)
+	/// The website's folder, or `VERITAS_PICTURES_FOLDER` for a trial run.
+	static let folder = ProcessInfo.processInfo.environment["VERITAS_PICTURES_FOLDER"].map { URL(filePath: $0, directoryHint: .isDirectory) }
+		?? URL(filePath: #filePath)
 		.deletingLastPathComponent()
 		.appending(path: "../../../../../../docs/src/assets/screenshots")
 		.standardizedFileURL
