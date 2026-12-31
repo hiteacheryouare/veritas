@@ -32,8 +32,6 @@ const awaitingFiles = new Set([
   "loan-details-dark",
   "magic-money-consent-light",
   "refinance-split-light",
-  "savings-interest-waiting-dark",
-  "savings-interest-waiting-light",
   "wallet-dark",
   "wallet-light",
 ]);
