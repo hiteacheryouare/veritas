@@ -76,7 +76,7 @@ enum PictureHousehold {
 		}
 		let investing = try await Self.envelope("Investing", in: workspace)
 		try #require(await workspace.perform(.setCategoryKind(categoryId: investing, kind: .savings)), "Investing counts as savings")
-		for (name, rate, payment, day, lender) in [("Mortgage", "6.125", "1,935.24", UInt8(1), "Ashgrove Home Lending"), ("Car Loan", "6.9", "412.00", UInt8(12), "Tidewater Auto Finance")] {
+		for (name, rate, payment, day, lender) in [("Mortgage", "6.125", "1,935.24", UInt8(1), "Gablewick Home Loans"), ("Car Loan", "6.9", "412.00", UInt8(12), "Saltfinch Auto Finance")] {
 			let terms = LoanTermsModel(workspace: workspace)
 			terms.rateText = rate
 			terms.payment.type(payment)

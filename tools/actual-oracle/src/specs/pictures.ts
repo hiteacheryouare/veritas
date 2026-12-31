@@ -184,32 +184,32 @@ const structure = (): Op[] => [
 
 	...(
 		[
-			[payees.studio, 'Harbor & Pine Studio'],
-			[payees.schools, 'Northfield Schools'],
-			[payees.lender, 'Ashgrove Home Lending'],
-			[payees.autoLender, 'Tidewater Auto Finance'],
-			[payees.electric, 'Brightwater Electric'],
+			[payees.studio, 'Kiteknot Studio'],
+			[payees.schools, 'Quillmere Schools'],
+			[payees.lender, 'Gablewick Home Loans'],
+			[payees.autoLender, 'Saltfinch Auto Finance'],
+			[payees.electric, 'Voltacorn Electric'],
 			[payees.water, 'City Water & Sewer'],
 			[payees.internet, 'Thistlewire Internet'],
 			[payees.phone, 'Cove Mobile'],
 			[payees.streaming, 'Flicker Plus'],
 			[payees.gym, 'Iron Gym'],
 			[payees.insurer, 'Kestrel Auto Insurance'],
-			[payees.grocer, 'Greenleaf Market'],
+			[payees.grocer, 'Mossbell Market'],
 			[payees.cafe, 'Kettle Owl Cafe'],
 			[payees.bakery, 'Maple Street Bakery'],
 			[payees.trattoria, 'Trattoria Lucca'],
 			[payees.fuel, 'Pinecrest Fuel'],
 			[payees.hardware, 'Hilltop Hardware'],
-			[payees.pharmacy, 'Lakeside Pharmacy'],
-			[payees.clinic, 'Maple Street Clinic'],
+			[payees.pharmacy, 'Dewmint Pharmacy'],
+			[payees.clinic, 'Sorrelgate Clinic'],
 			[payees.vet, 'Willow Creek Vet'],
-			[payees.foodBank, 'Riverside Food Bank'],
-			[payees.bank, 'Tidewater Bank'],
+			[payees.foodBank, 'Ladlefern Food Bank'],
+			[payees.bank, 'Saltfinch Bank'],
 			[payees.books, 'Paper Lantern Books'],
 			[payees.toys, 'Juniper Toy Co.'],
 			[payees.roofer, 'Summit Roofing'],
-			[payees.plumber, 'Clearflow Plumbing'],
+			[payees.plumber, 'Pipewren Plumbing'],
 			[payees.county, 'County Tax Office'],
 			[payees.cinema, 'Velvet Moth Cinema'],
 			[payees.records, 'Groove Street Records'],
@@ -370,7 +370,7 @@ const build = (): Op[] => {
 
 		for (const [n, dayOfMonth] of [3, 10, 17, 24].entries()) {
 			out(card, `groceries-${n}`, day(month, dayOfMonth), 9_500 + rng.int(0, 7_000), payees.grocer, envelope.groceries, {
-				imported_payee: `GREENLEAF MKT #${412 + n}`
+				imported_payee: `MOSSBELL MKT #${412 + n}`
 			});
 		}
 		for (let n = 0; n < rng.int(2, 5); n++) {
@@ -543,7 +543,7 @@ const rules = (): Op[] => [
 		id: id('rule', 'greenleaf'),
 		stage: 'pre',
 		conditionsOp: 'and',
-		conditions: [{ field: 'imported_payee', op: 'contains', value: 'GREENLEAF', type: 'imported_payee' }],
+		conditions: [{ field: 'imported_payee', op: 'contains', value: 'MOSSBELL', type: 'imported_payee' }],
 		actions: [
 			{ field: 'payee', op: 'set', value: payees.grocer, type: 'id' },
 			{ field: 'category', op: 'set', value: envelope.groceries, type: 'id' }
@@ -593,7 +593,7 @@ const schedules = (): Op[] => [
 
 const notes = (): Op[] => [
 	{ op: 'setNote', id: envelope.japan, note: 'Two weeks in October 2027.' },
-	{ op: 'setNote', id: `account-${accounts.checking}`, note: 'Joint account at Tidewater Bank.' }
+	{ op: 'setNote', id: `account-${accounts.checking}`, note: 'Joint account at Saltfinch Bank.' }
 ];
 
 export const pictures: FixtureSpec = { budgetName: 'Our Budget', today: TODAY, build };
