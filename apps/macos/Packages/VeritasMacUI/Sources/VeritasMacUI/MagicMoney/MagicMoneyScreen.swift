@@ -16,9 +16,10 @@ struct MagicMoneyScreen: View {
 	/// Only the keyboard and a decision move the page: a click leaves the card where it is.
 	@State private var scrollTarget: Suggestion.ID?
 	@State private var opened: [Suggestion.ID: Bool] = [:]
+	@State private var openedGroups: Set<SuggestionGroup.ID> = []
 	@FocusState private var hasKeyFocus: Bool
 	@State private var press = SavePress()
-	@State private var stops: [Suggestion.ID: (line: String, at: LinesToRead)] = [:]
+	@State private var stops: [SuggestionItem.ID: (line: String, at: LinesToRead)] = [:]
 	@Environment(ToastCenter.self) private var toasts: ToastCenter?
 	@Environment(\.experienceLevel) private var level
 
@@ -68,18 +69,26 @@ struct MagicMoneyScreen: View {
 			return moveSelection(by: press.key == .upArrow ? -1 : 1)
 		}
 		.pageKeyPress(keys: [.space], phases: .down) { _ in
-			guard let selected, selected.card.hasDetails else { return .ignored }
-			toggleDetails(of: selected)
+			switch selectedItem {
+			case .group(let group):
+				guard let selected, model.canCheck(group) else { return .ignored }
+				check(!group.isChecked(selected), selected, in: group)
+			case .single(let suggestion):
+				guard suggestion.card.hasDetails else { return .ignored }
+				toggleDetails(of: suggestion)
+			case nil:
+				return .ignored
+			}
 			return .handled
 		}
 		.pageKeyPress(keys: [.return, .delete], phases: .down) { press in
-			guard press.modifiers.contains(.command), let selected else { return .ignored }
-			if press.key == .delete {
-				dismiss(selected)
-			} else if model.canApproveWithKeyboard(selected) {
-				approve(selected)
-			} else {
-				return .ignored
+			guard press.modifiers.contains(.command), let selectedItem else { return .ignored }
+			switch (selectedItem, press.key == .delete) {
+			case (.single(let suggestion), true): dismiss(suggestion)
+			case (.group(let group), true): dismiss(group)
+			case (.single(let suggestion), false) where model.canApproveWithKeyboard(suggestion): approve(suggestion)
+			case (.group(let group), false) where model.canApprove(group): approve(group)
+			default: return .ignored
 			}
 			return .handled
 		}
@@ -161,35 +170,57 @@ struct MagicMoneyScreen: View {
 					}
 					.padding(.leading, Spacing.s1)
 					VStack(alignment: .leading, spacing: Spacing.s4) {
-						ForEach(batch.suggestions) { suggestion in
-							SuggestionCard(
-								model: model,
-								suggestion: suggestion,
-								isSelected: hasKeyFocus && selection == suggestion.id,
-								explainsReason: waiting.first(where: \.card.hasReason)?.id == suggestion.id,
-								stopLine: stopLine(on: suggestion.id),
-								showsDetails: Binding(get: { isOpen(suggestion.id) }, set: { open(suggestion.id, $0) }),
-								approve: { approve(suggestion) },
-								dismiss: { dismiss(suggestion) }
-							)
-							.id(suggestion.id)
-							.simultaneousGesture(TapGesture().onEnded { selection = suggestion.id })
-							.motionTransition(.fade)
+						ForEach(model.items(in: batch)) { item in
+							card(for: item)
+								.motionTransition(.fade)
 						}
 					}
 				}
 				.padding(.bottom, batch.id == model.waiting.last?.id ? 0 : Spacing.s2)
 			}
 		}
-		.motion(.settle, value: model.waiting.flatMap(\.suggestions).map(\.id))
+		.motion(.settle, value: waiting.map(\.id))
 		.containerIdentifier("magicMoney.suggestions")
 		.id(MagicMoneyPart.suggestions)
 	}
 
+	@ViewBuilder private func card(for item: SuggestionItem) -> some View {
+		switch item {
+		case .single(let suggestion):
+			SuggestionCard(
+				model: model,
+				suggestion: suggestion,
+				isSelected: hasKeyFocus && selection == suggestion.id,
+				stopLine: stopLine(on: item),
+				showsDetails: Binding(get: { isOpen(suggestion.id) }, set: { open(suggestion.id, $0) }),
+				approve: { approve(suggestion) },
+				dismiss: { dismiss(suggestion) }
+			)
+			.id(suggestion.id)
+			.simultaneousGesture(TapGesture().onEnded { selection = suggestion.id })
+		case .group(let group):
+			SuggestionGroupCard(
+				model: model,
+				group: group,
+				current: hasKeyFocus ? group.suggestions.first { $0.id == selection }?.id : nil,
+				stopLine: stopLine(on: item),
+				showsDetails: Binding(get: { openedGroups.contains(group.id) }, set: { if $0 { openedGroups.insert(group.id) } else { openedGroups.remove(group.id) } }),
+				check: { check($0, $1, in: group) },
+				approve: { approve(group) },
+				dismiss: { dismiss(group) }
+			)
+			.simultaneousGesture(TapGesture().onEnded {
+				if !group.suggestions.contains(where: { $0.id == selection }) { selection = group.suggestions.first?.id }
+			})
+		}
+	}
+
 	// MARK: Keys and decisions
 
-	private var waiting: [Suggestion] { model.waiting.flatMap(\.suggestions) }
+	/// In the order they're on the page, where a group's changes are together.
+	private var waiting: [Suggestion] { model.items.flatMap(\.suggestions) }
 	private var selected: Suggestion? { waiting.first { $0.id == selection } }
+	private var selectedItem: SuggestionItem? { model.items.first { $0.suggestions.contains { $0.id == selection } } }
 
 	private func moveSelection(by step: Int) -> KeyPress.Result {
 		let ids = waiting.map(\.id)
@@ -219,19 +250,54 @@ struct MagicMoneyScreen: View {
 		Motion.perform(isOpen(suggestion.id) ? .leave : .settle) { open(suggestion.id, !isOpen(suggestion.id)) }
 	}
 
-	private func stopLine(on id: Suggestion.ID) -> String? {
-		stops[id].flatMap { model.linesToRead(on: [id]).saysTheSame(as: $0.at) ? $0.line : nil }
+	private func stopLine(on item: SuggestionItem) -> String? {
+		stops[item.id].flatMap { model.linesToRead(on: item).saysTheSame(as: $0.at) ? $0.line : nil }
+	}
+
+	private func check(_ isChecked: Bool, _ suggestion: Suggestion, in group: SuggestionGroup) {
+		selection = suggestion.id
+		Task {
+			await model.setChecked(isChecked, suggestion, in: group.id)
+			guard let now = model.group(group.id), now.isCurrent, now.isChecked(suggestion) == isChecked else { return }
+			AccessibilityNotification.Announcement(MagicMoneyWords.spokenTogether(now.shown, format: model.format)).post()
+		}
+	}
+
+	private func approve(_ group: SuggestionGroup) {
+		guard !NSEvent.isRepeatClick(), model.canApprove(group), let read = press.lines() else { return }
+		let document = workspace.overview?.document, item = SuggestionItem.group(group), title = MagicMoneyWords.approve(group.checked.count)
+		let op = group.suggestions.first { group.isChecked($0) }?.card.op ?? ""
+		stops[item.id] = nil
+		Task {
+			if await model.approve(group.id, having: read, decided: { count, step in
+				offerUndo(count == 1 ? ProposalWords.approved(op) : ProposalWords.approvedAll(count), step: step, for: document)
+			}) { return }
+			guard let now = model.group(group.id) else { return }
+			let lines = model.linesToRead(on: now)
+			stops[item.id] = press.held(by: lines, since: read, on: MagicMoneyWords.approve(now.checked.count) == title ? title : nil, why: model.groupProblems[group.id] ?? model.groupNotices[group.id]).map { ($0, lines) }
+		}
+	}
+
+	private func dismiss(_ group: SuggestionGroup) {
+		guard !NSEvent.isRepeatClick(), model.canDismiss(group) else { return }
+		let document = workspace.overview?.document
+		Task {
+			let isDone = await model.dismiss(group.id) { count, step in
+				offerUndo(count == 1 ? ProposalWords.dismissed : ProposalWords.dismissedAll(count), step: step, for: document)
+			}
+			if !isDone, let problem = model.groupProblems[group.id] { AccessibilityNotification.Announcement(problem).post() }
+		}
 	}
 
 	private func approve(_ suggestion: Suggestion) {
 		guard !NSEvent.isRepeatClick(), model.canApprove(suggestion), let read = press.lines() else { return }
-		let document = workspace.overview?.document, id = suggestion.id, title = model.approveTitle(suggestion)
-		stops[id] = nil
+		let document = workspace.overview?.document, id = suggestion.id, item = SuggestionItem.ID.single(id), title = model.approveTitle(suggestion)
+		stops[item] = nil
 		Task {
 			if await model.approve(suggestion, having: read, decided: { offerUndo(ProposalWords.approved(suggestion.card.op), step: $0, for: document) }) { return }
 			let now = model.linesToRead(on: [id])
 			// Approve can be called something else by now.
-			stops[id] = press.held(by: now, since: read, on: model.approveTitle(suggestion) == title ? title : nil, why: model.cardProblems[id] ?? model.changedNotices[id]).map { ($0, now) }
+			stops[item] = press.held(by: now, since: read, on: model.approveTitle(suggestion) == title ? title : nil, why: model.cardProblems[id] ?? model.changedNotices[id]).map { ($0, now) }
 		}
 	}
 

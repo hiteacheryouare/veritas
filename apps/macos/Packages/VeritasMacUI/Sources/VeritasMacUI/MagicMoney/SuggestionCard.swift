@@ -17,20 +17,17 @@ struct SuggestionBatchHeader<Accessory: View>: View {
 }
 
 /// One suggested change. Its face says what would change, what is wrong with
-/// it, the figures and the AI's reason, in PROP-9.4's order; the rest is under
-/// Details (docs/finance/proposals.md PROP-9.5).
+/// it, then the figures with the AI's reason, in PROP-9.4's order; the rest is
+/// under Details (docs/finance/proposals.md PROP-9.5).
 struct SuggestionCard: View {
 	let model: ProposalsModel
 	let suggestion: Suggestion
 	let isSelected: Bool
-	/// The first reason on the page says whose words it is; the rest only carry the label.
-	let explainsReason: Bool
 	/// Why the last Approve saved nothing.
 	var stopLine: String?
 	@Binding var showsDetails: Bool
 	let approve: () -> Void
 	let dismiss: () -> Void
-	@State private var showsSpinner = false
 
 	private var card: ProposalCard { suggestion.card }
 	private var format: MoneyFormat { model.format }
@@ -49,8 +46,7 @@ struct SuggestionCard: View {
 				.accessibilityIdentifier("suggestion.summary.\(card.changeId)")
 			status
 			VStack(alignment: .leading, spacing: Spacing.s1) { warnings }
-			SuggestionFigures(card: card, format: format)
-			if card.hasReason { SuggestionReason(text: card.reason, isExplained: explainsReason) }
+			SuggestionTable(changes: [SuggestionChange(suggestion, format: format)], toBudget: card.toBudget, format: format)
 			if let problem = model.cardProblems[suggestion.id] {
 				ProblemNote(text: problem)
 					.accessibilityIdentifier("suggestion.problem.\(card.changeId)")
@@ -61,13 +57,7 @@ struct SuggestionCard: View {
 			Divider().overlay(Color.separator)
 			footer
 		}
-		.padding(Spacing.s4)
-		.frame(maxWidth: .infinity, alignment: .leading)
-		.cardSurface(tone: card.stale.isEmpty ? nil : .warning)
-		.overlay {
-			RoundedRectangle(cornerRadius: Radius.section, style: .continuous).strokeBorder(Color.focusRing, lineWidth: 2).opacity(isSelected ? 1 : 0)
-		}
-		.motion(.fast, value: isSelected)
+		.suggestionSurface(tone: card.stale.isEmpty ? nil : .warning, isSelected: isSelected)
 		.reportsFrame("suggestion.card.\(card.changeId)")
 		.containerIdentifier("suggestion.card.\(card.changeId)")
 		.accessibilityLabel(card.summary)
@@ -116,144 +106,135 @@ struct SuggestionCard: View {
 		}
 	}
 
-	@ViewBuilder private var decisions: some View {
-		Button(MagicMoneyWords.dismiss, action: dismiss)
-			.buttonStyle(.ghost)
-			.disabled(!model.canDismiss(suggestion))
-			.accessibilityIdentifier("suggestion.dismiss.\(card.changeId)")
-		if !isRefused {
-			Button(model.approveTitle(suggestion), action: approve)
-				.buttonStyle(.secondary)
-				.disabled(!model.canApprove(suggestion))
-				.opacity(showsSpinner ? 0 : 1)
-				.overlay { if showsSpinner { ProgressView().controlSize(.small) } }
-				.task(id: model.working.contains(suggestion.id)) {
-					showsSpinner = false
-					guard model.working.contains(suggestion.id) else { return }
-					try? await Task.sleep(for: .milliseconds(250))
-					if !Task.isCancelled { showsSpinner = true }
-				}
-				.accessibilityIdentifier("suggestion.approve.\(card.changeId)")
-		}
+	private var decisions: some View {
+		SuggestionDecisions(
+			dismissTitle: MagicMoneyWords.dismiss, approveTitle: isRefused ? nil : model.approveTitle(suggestion),
+			canDismiss: model.canDismiss(suggestion), canApprove: model.canApprove(suggestion), isWaiting: model.working.contains(suggestion.id),
+			identifiers: ("suggestion.dismiss.\(card.changeId)", "suggestion.approve.\(card.changeId)"), dismiss: dismiss, approve: approve
+		)
 	}
 }
 
-/// Before and after for each figure the change moves, To Budget last.
-private struct SuggestionFigures: View {
-	let card: ProposalCard
-	let format: MoneyFormat
+/// Clean budget changes for one month, a row each, and one button for the ones that are checked (PROP-11).
+struct SuggestionGroupCard: View {
+	let model: ProposalsModel
+	let group: SuggestionGroup
+	/// The change the keys are on.
+	let current: Suggestion.ID?
+	var stopLine: String?
+	@Binding var showsDetails: Bool
+	let check: (Bool, Suggestion) -> Void
+	let approve: () -> Void
+	let dismiss: () -> Void
 
-	private struct Row: Identifiable {
-		let id: Int
-		let subject: String
-		/// Blank when the row above has the same subject.
-		let shownSubject: String
-		let label: String
-		let before: String?
-		let after: String
-		let tone: VeritasDesign.MoneyTone?
-	}
-
-	private var rows: [Row] {
-		var rows: [Row] = []
-		func add(_ subject: String, _ label: String, _ before: String?, _ after: String, _ tone: VeritasDesign.MoneyTone?) {
-			rows.append(Row(id: rows.count, subject: subject, shownSubject: rows.last?.subject == subject ? "" : subject, label: label, before: before, after: after, tone: tone))
-		}
-		// A new goal has no figures before it, only the ones it starts with.
-		let isNew = card.figures.allSatisfy { $0.before == .nothing }
-		for figure in card.figures {
-			add(figure.subject, figure.label, isNew ? nil : ProposalWords.value(figure.before, format: format), ProposalWords.value(figure.after, format: format), figure.afterTone?.design)
-		}
-		for pair in card.toBudget {
-			add(MagicMoneyWords.toBudget, ProposalWords.month(pair.month), format.currency(pair.before), format.currency(pair.after), pair.afterTone.design)
-		}
-		return rows
-	}
+	private var count: Int { group.checked.count }
 
 	var body: some View {
-		let rows = rows
-		if !rows.isEmpty {
-			ViewThatFits(in: .horizontal) {
-				Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: Spacing.s4, verticalSpacing: Spacing.s2) {
-					ForEach(rows) { row in
-						GridRow {
-							Text(row.shownSubject)
-								.frame(width: Size.budgetEnvelopeColumn, alignment: .leading)
-							Text(row.label)
-								.foregroundStyle(.textSecondary)
-								.frame(maxWidth: .infinity, alignment: .leading)
-							if let before = row.before {
-								BeforeFigure(before)
-									.gridColumnAlignment(.trailing)
-								ChangeArrow()
-							}
-							after(row)
-								.gridColumnAlignment(.trailing)
-						}
-						.accessibilityElement(children: .ignore)
-						.accessibilityLabel(spoken(row))
-					}
-				}
-				.frame(maxWidth: .infinity, alignment: .leading)
-				VStack(alignment: .leading, spacing: Spacing.s2) {
-					ForEach(rows) { row in
-						VStack(alignment: .leading, spacing: Spacing.s0) {
-							Text("\(row.subject), \(row.label)")
-								.foregroundStyle(.textSecondary)
-								.fixedSize(horizontal: false, vertical: true)
-							HStack(alignment: .firstTextBaseline, spacing: Spacing.s2) {
-								if let before = row.before {
-									BeforeFigure(before)
-									ChangeArrow()
-								}
-								after(row)
-							}
-						}
-						.accessibilityElement(children: .ignore)
-						.accessibilityLabel(spoken(row))
-					}
-				}
-			}
-			.font(.text(.body))
-			.foregroundStyle(.textPrimary)
-		}
-	}
-
-	private func after(_ row: Row) -> some View {
-		HStack(spacing: Spacing.s1) {
-			if let symbol = row.tone?.symbol {
-				Image(systemName: symbol)
-					.imageScale(.small)
-			}
-			AfterFigure(row.after)
-		}
-		.foregroundStyle(row.tone.map { Color($0.text) } ?? .textPrimary)
-	}
-
-	private func spoken(_ row: Row) -> String {
-		MagicMoneyWords.spokenFigure(subject: row.subject, label: row.label, before: row.before, after: row.after)
-	}
-}
-
-/// The AI's own words, set apart from ours (PROP-9.7).
-private struct SuggestionReason: View {
-	let text: String
-	let isExplained: Bool
-
-	var body: some View {
-		VStack(alignment: .leading, spacing: Spacing.s0) {
-			HStack(spacing: Spacing.s1) {
-				Text(MagicMoneyWords.aiSays)
-					.foregroundStyle(.textSecondary)
-				if isExplained { WhatsThis(MagicMoneyWords.aiSays, MagicMoneyWords.aiSaysHelp) }
-			}
-			Text("\u{201C}\(text)\u{201D}")
+		VStack(alignment: .leading, spacing: Spacing.s3) {
+			Text(group.shown.title)
+				.font(.text(.heading, weight: .semibold))
 				.foregroundStyle(.textPrimary)
+				.fixedSize(horizontal: false, vertical: true)
 				.textSelection(.enabled)
+				.accessibilityAddTraits(.isHeader)
+			if let notice = model.groupNotices[group.id] {
+				WarningLine(notice)
+					.accessibilityIdentifier("suggestion.changed.\(group.name)")
+			}
+			SuggestionTable(
+				changes: group.suggestions.map { SuggestionChange($0, format: model.format) }, toBudget: group.shown.toBudget, format: model.format,
+				checks: SuggestionChecks(isChecked: group.isChecked, isEnabled: model.canCheck(group), current: current, set: check)
+			)
+			.motion(.fast, value: group.checked)
+			ForEach(group.shown.warnings, id: \.self) { WarningLine($0) }
+				.accessibilityIdentifier("suggestion.groupWarning.\(group.name)")
+			if let problem = model.groupProblems[group.id] {
+				ProblemNote(text: problem)
+					.accessibilityIdentifier("suggestion.problem.\(group.name)")
+			} else if let stopLine {
+				WarningLine(stopLine)
+					.accessibilityIdentifier("suggestion.stopped.\(group.name)")
+			}
+			Divider().overlay(Color.separator)
+			MoreOptions(MagicMoneyWords.details, identifier: "suggestion.details.\(group.name)", isExpanded: $showsDetails) {
+				VStack(alignment: .leading, spacing: Spacing.s3) {
+					ForEach(Array(group.shown.details.enumerated()), id: \.offset) { Text($0.element) }
+				}
+				.font(.text(.body))
+				.foregroundStyle(.textSecondary)
+				.fixedSize(horizontal: false, vertical: true)
+			} trailing: {
+				SuggestionDecisions(
+					dismissTitle: MagicMoneyWords.dismiss(count), approveTitle: MagicMoneyWords.approve(count),
+					dismissLabel: count == 0 ? nil : MagicMoneyWords.spokenDismiss(count), approveLabel: count == 0 ? nil : MagicMoneyWords.spokenApprove(count),
+					canDismiss: model.canDismiss(group), canApprove: model.canApprove(group), isWaiting: model.isWorking(group) || !group.isCurrent,
+					identifiers: ("suggestion.dismissGroup.\(group.name)", "suggestion.approveGroup.\(group.name)"), dismiss: dismiss, approve: approve
+				)
+				.valueChange(count)
+			}
 		}
-		.font(.text(.body))
-		.fixedSize(horizontal: false, vertical: true)
-		.containerIdentifier("suggestion.reason")
+		.suggestionSurface(tone: nil, isSelected: current != nil)
+		.reportsFrame("suggestion.group.\(group.name)")
+		.containerIdentifier("suggestion.group.\(group.name)")
+		.accessibilityLabel(group.shown.title)
+		.accessibilityAddTraits(current != nil ? .isSelected : [])
+		.accessibilityActions {
+			if model.canApprove(group) { Button(MagicMoneyWords.spokenApprove(count), action: approve) }
+			if model.canDismiss(group) { Button(MagicMoneyWords.spokenDismiss(count), action: dismiss) }
+			Button(showsDetails ? MagicMoneyWords.hideDetails : MagicMoneyWords.showDetails) { showsDetails.toggle() }
+		}
+	}
+}
+
+/// Dismiss and Approve. A spinner takes Approve's place once it has been busy long enough to notice.
+private struct SuggestionDecisions: View {
+	let dismissTitle: String
+	let approveTitle: String?
+	var dismissLabel: String?
+	var approveLabel: String?
+	let canDismiss: Bool
+	let canApprove: Bool
+	let isWaiting: Bool
+	let identifiers: (dismiss: String, approve: String)
+	let dismiss: () -> Void
+	let approve: () -> Void
+	@State private var showsSpinner = false
+
+	var body: some View {
+		HStack(spacing: Spacing.s2) {
+			Button(dismissTitle, action: dismiss)
+				.buttonStyle(.ghost)
+				.disabled(!canDismiss)
+				.accessibilityLabel(dismissLabel ?? dismissTitle)
+				.accessibilityIdentifier(identifiers.dismiss)
+			if let approveTitle {
+				Button(approveTitle, action: approve)
+					.buttonStyle(.secondary)
+					.disabled(!canApprove)
+					.accessibilityLabel(approveLabel ?? approveTitle)
+					.opacity(showsSpinner ? 0 : 1)
+					.overlay { if showsSpinner { ProgressView().controlSize(.small) } }
+					.task(id: isWaiting) {
+						showsSpinner = false
+						guard isWaiting else { return }
+						try? await Task.sleep(for: .milliseconds(250))
+						if !Task.isCancelled { showsSpinner = true }
+					}
+					.accessibilityIdentifier(identifiers.approve)
+			}
+		}
+	}
+}
+
+private extension View {
+	func suggestionSurface(tone: Tone?, isSelected: Bool) -> some View {
+		padding(Spacing.s4)
+			.frame(maxWidth: .infinity, alignment: .leading)
+			.cardSurface(tone: tone)
+			.overlay {
+				RoundedRectangle(cornerRadius: Radius.section, style: .continuous).strokeBorder(Color.focusRing, lineWidth: 2).opacity(isSelected ? 1 : 0)
+			}
+			.motion(.fast, value: isSelected)
 	}
 }
 

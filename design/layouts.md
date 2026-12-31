@@ -263,20 +263,23 @@ Wireframe words are placeholders for the content-writer.
 One reading column. The 280 list and detail column go: a list of headlines beside a detail pane meant two clicks for one decision.
 
 ```
-│   [From Claude, 10 minutes ago]                  [ Dismiss All ]     │ section title 15
+│   [December check-in]                            [ Dismiss All ]     │ heading 15
+│   [From your AI app, today at 9:14 AM]                               │ caption
 │   ┌──────────────────────────── 680 ─────────────────────────────┐   │
-│   │ [What approving does, one sentence from the core]            │   │ 15 semibold
-│   │ ⚠ [Fun money would be overspent by 12.00 in December]        │   │ warning.ink
-│   │                                                              │   │
-│   │ Dining out    Budgeted           350.00  →  412.80           │   │ body, 24 rows
-│   │               Available          -62.80  →    0.00           │   │
-│   │ Fun money     Budgeted           200.00  →  137.20           │   │
-│   │               Available           50.80  →  -12.00           │   │
-│   │                                                              │   │
-│   │ [Claude's reason]                                            │   │ body, secondary
-│   │ "[the AI's words, whole]"                                    │   │ body
+│   │ [3 budget changes for December]                              │   │ heading 15 semibold
+│   │    [Whose the quoted line is] ⓘ         Budgeted   Available │   │ caption
 │   │ ──────────────────────────────────────────────────────────── │   │
-│   │ ▸ Details                          [ Dismiss ]  [ Approve ]  │   │ ghost, secondary
+│   │ ☑  Groceries              400.00 → 450.00    23.10 →   73.10 │   │ body
+│   │    "[the reason, whole]"                                     │   │ body, secondary
+│   │ ──────────────────────────────────────────────────────────── │   │
+│   │ ☑  Dining out             120.00 →  80.00    61.30 →   21.30 │   │ a move: two lines,
+│   │    Fun money               75.00 → 115.00    18.00 →   58.00 │   │ one box, one reason
+│   │    "[the reason, whole]"                                     │   │
+│   │ ──────────────────────────────────────────────────────────── │   │
+│   │    To Budget in December                    312.00 →  262.00 │   │
+│   │ ⚠ [only when the checked set takes To Budget below zero]     │   │ warning.ink
+│   │ ──────────────────────────────────────────────────────────── │   │
+│   │ ▸ Details                       [ Dismiss 2 ]  [ Approve 2 ] │   │ ghost, secondary
 │   └──────────────────────────────────────────────────────────────┘   │
 │                                                                 16   │
 │   ┌ next suggestion ┐                                                │
@@ -284,39 +287,43 @@ One reading column. The 280 list and detail column go: a list of headlines besid
 │   ▸ Earlier  14                                                      │ collapsed lane
 ```
 
-Each change is one card. PROP-9 decides what is on the face and what is under Details, and the core returns the two as separate fields, so Swift only draws them.
+A suggestion is a card. Two or more clean budget changes for one month in one reply share a card, one row each (PROP-11). Everything else has a card to itself: a warning, a moved figure, a name to choose, a refusal, a large change, a second change to the same envelope, and anything that isn't a budget change.
 
-**The face, always visible, in PROP-9.4's order:**
+**The face, always visible:**
 
-1. The sentence (PROP-9.1), `text-heading` semibold, wrapping as far as it needs. Names and amounts are never cut.
-2. A refusal, when there is one: `xmark.octagon.fill` in `danger.ink` and the reason. The card then has no figures.
-3. Figures that moved since the card opened, or since the app looked (PROP-2.5, 4.3), with both figures.
-4. Every PROP-3.4 warning, one line each: symbol, `warning.ink`, name, amount and month. Warnings sit above the figures, so nobody approves before reading one.
-5. The before and after figures of PROP-3's table, all of them, then To Budget for each month whose To Budget changes. Name leading, what it is, then the pair in `Font.figures` with the after figure semibold in its money state. The rows repeat a name only when it changes. The name is 220 wide and the figures end on the card's trailing edge, so they line up from card to card. The before figure is `text-secondary`. A new goal has after figures only, a changed goal has both, and a rule has none (PROP-9.4).
-6. The AI's reason, whole and word for word, under a label that names the app. It comes last because it is the only part we don't vouch for. Nothing shows when there is none.
+1. The sentence (PROP-9.1), or the group's title, `text-heading` semibold, wrapping as far as it needs. Names and amounts are never cut.
+2. A refusal, moved figures, then warnings, one line each, above the figures, so nobody approves before reading one.
+3. The changes, one row each: the name, then Budgeted and Available, before and after, in columns that line up from row to row. A transaction has Spent in place of Budgeted. A goal is the row, with its fields as pairs. A rule has no figures.
+4. The AI's reason, whole and word for word, in quotes and `text-secondary`, under its change's name. The header says once that the quoted line under each name is the AI's. A rule or a refused change has no name row, so its reason has a label of its own. When the name column is narrower than 240, the reason runs across the card under the figures. It never has a line limit.
+5. To Budget for each month where it changes, last, in the Available column.
+6. In a group, the warning that the checked changes together take To Budget below zero, right above the buttons. It doesn't block.
+
+**Check boxes** are in groups only, and start on. An unchecked row goes `text-secondary` and keeps its figures. Only To Budget and the buttons' counts follow. Approve and Dismiss cover the checked rows, and the rest keep waiting.
 
 The footer holds Details leading, then Dismiss (`ghost`) and Approve (`secondary`) trailing. Approve isn't `primary`, because a page of suggestions would be a page of primaries.
 
-**Details, in PROP-9.5's order:** the transaction itself for a categorize and how it counted before, the lines about To Budget and past or later months, what couldn't be checked, the large change line, then the whole rule and how many transactions it matches. Nothing here changes what approving does.
+**Details, in PROP-9.5's order:** for a group, each change's sentence, "To Budget stays the same." when it does, then what couldn't be checked. It starts closed for everyone. For one change, the transaction itself for a categorize and how it counted before, the lines about To Budget and past or later months, what couldn't be checked, the large change line, then the whole rule and how many transactions it matches. Nothing here changes what approving does.
 
 | State | What changes |
 |---|---|
 | Ready | As drawn |
-| Warning | The warning lines. The card stays plain |
+| Warning | The change has a card of its own, with the warning lines above its figures. The card stays plain |
 | Name not settled | The app named an envelope, goal, account or payee that matches several or none (CLS-13.1). A picker sits under the sentence, and Approve is disabled until the person picks. The picker stays after a pick, so it can be changed. Tab reaches the picker before the buttons |
-| Stale | `warning` toned card. A line for each mismatch gives what the app saw and what it is now, and the row below has the figure after. The first click on Approve asks for a second in place, where the button reads "Approve Anyway" (PROP-4.3), and there is no Return key for it |
-| Refused | The refusal and the AI's reason. Dismiss only |
+| Stale | `warning` toned card. A line for each mismatch gives what the app saw and what it is now, and the row below has the figure after. It leaves its group for a card of its own. The first click on Approve asks for a second in place, where the button reads "Approve Anyway" (PROP-4.3), and there is no Return key for it |
+| Refused, or a rule | The AI's reason runs across the card under its own label, after the refusal when there is one. A refused change has Dismiss only |
+| Changed before the press landed | Nothing in the group is approved. It refreshes with a line above its table that says so, and its button waits 500 ms. A group has no Approve Anyway |
+| Reading the checked changes | To Budget keeps its old figure and Approve is disabled, with the spinner in its place after 250 ms |
 | Working | Buttons disabled, a small spinner in Approve's place after 250 ms |
 | Approved or dismissed | The card folds away (`exit`), the next one moves up (`settle`), and the undo toast shows. It joins Earlier |
 
-- The part opens with its own title, Suggestions, in `text-title` like the two cards beside it. A batch is one section under it, newest first. Dismiss All needs a confirm; there is no Approve All, since each one is a decision.
-- Approve applies one card's changes as one undoable step.
+- The part opens with its own title, Suggestions, in `text-title` like the two cards beside it. A batch is one section, newest first. Dismiss All needs a confirm. There is still no button that approves a whole reply. A group's button covers only the rows in front of the person and says how many (PROP-11).
+- Approve is one undoable step, for one card or for a group.
 - Earlier has a card per reply, with when it arrived, then a row for each past suggestion: its sentence and the outcome in words. A reply with nothing left to decide has Remove, which asks first.
 - Details starts open for experienced people and keeps each person's choice (`system.md` §15). Each card opens on its own, and cards that arrive later start the way the last one was left.
 - Light and dark: `surface-grouped` cards; the stale card uses `warning.wash`, where `text-secondary` and `warning.ink` hold 4.5:1.
-- Keyboard: ↑ / ↓ move between cards, Space opens Details, ⌘Return approves the focused card, ⌘⌫ dismisses it. Focus moves to the next card as the decided one leaves. Only the keys and a decision scroll the page; a click leaves the card where it is.
-- VoiceOver: a card is a group named by its sentence. It reads in the order it is drawn: sentence, refusal or moved figures, warnings, changes ("Dining out, budgeted, from 350 dollars to 412 dollars 80"), the reason starting with the app's name, buttons. Custom actions Approve, Dismiss and Show Details.
-- At 674 wide the column is 626; amounts of `1,234,567.89` still fit both columns, since each needs 100 at body size.
+- Keyboard: ↑ / ↓ move between cards and through a group's rows. Space opens Details on a card, and checks or unchecks a group's row. ⌘Return approves what is selected, or the group's checked rows. ⌘⌫ dismisses the same. Focus moves to the next card as the decided one leaves. Only the keys and a decision scroll the page. A click leaves the card where it is.
+- VoiceOver: a card is a group named by its sentence or title. A row in a group is a check box that reads its change's sentence, its figures, then "The AI says" and the reason. A change to the check boxes announces the new To Budget. A single card has the custom actions Approve, Dismiss and Show Details.
+- At 674 wide the column is 626. Amounts of `1,234,567.89` fit both columns, names wrap, and the reason runs across the card.
 
 ## 5. Multi-month budget
 

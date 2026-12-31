@@ -144,16 +144,37 @@ public enum MagicMoneyWords {
 	public static let approve = "Approve"
 	public static let approveAnyway = "Approve Anyway"
 	public static let dismiss = "Dismiss"
+	public static func approve(_ count: Int) -> String { count == 0 ? approve : "\(approve) \(count)" }
+	public static func dismiss(_ count: Int) -> String { count == 0 ? dismiss : "\(dismiss) \(count)" }
+	public static func spokenApprove(_ count: Int) -> String { "\(approve(count)) \(count == 1 ? "change" : "changes")" }
+	public static func spokenDismiss(_ count: Int) -> String { "\(dismiss(count)) \(count == 1 ? "change" : "changes")" }
 	public static let dismissAll = "Dismiss All"
 	public static func dismissAllQuestion(_ count: Int) -> String { "Dismiss all \(count) suggestions?" }
 	public static let dismissAllLine = "You'll still find them under Earlier."
 	public static let aiSays = "The AI app's reason"
-	public static let aiSaysHelp = "These are the AI app's own words. We write the sentence and work out the figures above, but we don't check anything in the reason."
+	public static let quotedLine = "The quoted line is the AI app's reason"
+	public static let quotedLines = "Each quoted line is the AI app's reason"
+	public static let aiSaysHelp = "The reason is the AI app's own words, and we don't check anything in it."
+	public static let columnsHelp = "The columns show what approving would change, worked out from your budget. \(aiSaysHelp)"
+	public static func spokenReason(_ reason: String) -> String { "The AI says: \(reason)" }
 	public static let details = "Details"
 	public static let showDetails = "Show Details"
 	public static let hideDetails = "Hide Details"
 	public static let earlier = "Earlier"
 	public static let toBudget = "To Budget"
+	/// The year only when it isn't this one.
+	public static func toBudget(in month: Month, today: String = WorkspaceModel.today()) -> String {
+		let name = month.date().map { $0.formatted(.dateTime.month(.wide)) }
+		return "To Budget in \(name.flatMap { today.hasPrefix("\(month.year)-") ? $0 : nil } ?? ProposalWords.month(month))"
+	}
+	public static func received(_ label: String, in envelope: String) -> String { "\(label) in \(envelope)" }
+	public static let before = "Before"
+	public static let after = "After"
+	/// What the checked changes do together, after a check box changes.
+	public static func spokenTogether(_ group: ProposalGroup, format: MoneyFormat) -> String {
+		let figures = group.toBudget.map { "\(toBudget(in: $0.month)), \(format.currency($0.after))." }
+		return ((figures.isEmpty ? ["To Budget stays the same."] : figures) + group.warnings).joined(separator: " ")
+	}
 	public static func spokenFigure(subject: String, label: String, before: String?, after: String) -> String {
 		before.map { "\(subject), \(label), goes from \($0) to \(after)" } ?? "\(subject), \(label), \(after)"
 	}

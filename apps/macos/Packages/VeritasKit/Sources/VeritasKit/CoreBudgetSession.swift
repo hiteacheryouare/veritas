@@ -1348,6 +1348,23 @@ final class CoreBudgetSession: BudgetSession, DocumentWorkingCopy {
 		_ = try await gated { try session.rejectProposalChange(proposalId: proposalId, changeId: changeId) }
 	}
 
+	func proposalGroup(proposalId: String, month: Month, checked: [String], picks: [ProposalPick], today: String) async throws -> ProposalGroup? {
+		let session = session
+		return try await gated { try session.proposalGroup(proposalId: proposalId, month: month, checked: checked, picks: picks, today: today) }
+	}
+
+	func approveProposalGroup(proposalId: String, month: Month, checked: [String], picks: [ProposalPick], fingerprint: String, today: String) async throws -> ProposalGroupApproval {
+		let session = session
+		return try await gated {
+			try session.approveProposalGroup(proposalId: proposalId, month: month, checked: checked, picks: picks, fingerprint: fingerprint, today: today)
+		}
+	}
+
+	func rejectProposalChanges(proposalId: String, changeIds: [String]) async throws {
+		let session = session
+		_ = try await gated { try session.rejectProposalChanges(proposalId: proposalId, changeIds: changeIds) }
+	}
+
 	func rejectWaitingChanges(proposalId: String) async throws {
 		let session = session
 		_ = try await gated { try session.rejectWaitingChanges(proposalId: proposalId) }

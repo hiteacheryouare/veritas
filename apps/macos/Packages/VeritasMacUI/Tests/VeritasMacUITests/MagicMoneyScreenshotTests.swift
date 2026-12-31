@@ -19,6 +19,9 @@ struct MagicMoneyScreenshotTests {
 	static let groceries = "fc093a41-2d11-4d98-a211-e5db92205f23"
 	static let funMoney = "b07b454d-836a-4659-877c-e69391584e6b"
 	static let diningOut = "fffcd498-80e7-4984-b378-87cee6b5625c"
+	static let rent = "63f26a17-4832-430e-b385-2a693a684509"
+	static let vacation = "0c2998b7-d4f3-42d6-aca6-ef72ed399ca8"
+	static let gifts = "30470428-ba0a-4bfc-8c4a-ba901a52c302"
 
 	@Test func everyStateIsDrawn() async throws {
 		let scratch = URL.temporaryDirectory.appending(path: "veritas-magic-\(UUID().uuidString)", directoryHint: .isDirectory)
@@ -83,13 +86,16 @@ struct MagicMoneyScreenshotTests {
 		}
 	}
 
-	/// One change of most kinds, one that moved since, one that is refused and one whose envelope isn't settled.
+	/// Three changes that share a card, one of most other kinds, one that moved since, one that is refused and one whose envelope isn't settled.
 	private func reply(for workspace: WorkspaceModel) async throws -> String {
 		let asOf = Date().ISO8601Format()
 		let export = try #require(try await workspace.quietly { try await $0.aiSnapshot(aiSnapshotDefaults(), today: WorkspaceModel.today(), asOf: asOf) })
 		let snapshot = try #require(try JSONSerialization.jsonObject(with: Data(export.json.utf8)) as? [String: Any])
 		let changes: [[String: Any]] = [
 			["id": "set", "op": "budget.set", "month": "2026-12", "category": ["categoryId": Self.groceries], "amount": "450.00", "reason": "You spent more on groceries than you set aside in each of the last three months, so a bigger budget should fit better."],
+			["id": "more", "op": "budget.set", "month": "2026-11", "category": ["categoryId": Self.groceries], "amount": "144.50", "reason": "You went over on groceries in September and October."],
+			["id": "rent", "op": "budget.set", "month": "2026-11", "category": ["categoryId": Self.rent], "amount": "3.00", "reason": "Your rent goes up in December, and this is a start."],
+			["id": "shift", "op": "budget.move", "month": "2026-11", "from": ["categoryId": Self.vacation], "to": ["categoryId": Self.gifts], "amount": "4.00", "reason": "Gifts usually run a little over before the holidays."],
 			["id": "move", "op": "budget.move", "month": "2026-12", "from": ["categoryId": Self.funMoney], "to": ["categoryId": Self.diningOut], "amount": "38.20", "expect": ["fromAvailable": "9999.00"], "reason": "You've spent more on dining out than you set aside this month, and Fun money has some left."],
 			["id": "goal", "op": "goal.create", "name": "Japan trip", "target": "1500.00", "targetDate": "2028-06-01", "reason": "You said you'd like to go in two years. A goal shows what to set aside each month."],
 			["id": "rule", "op": "rule.create", "match": "all", "conditions": [["field": "importedPayee", "op": "contains", "value": "CORNER MARKET"]], "actions": [["field": "category", "value": ["categoryId": Self.groceries]]], "reason": "You put every Corner Market purchase in Groceries yourself."],

@@ -691,8 +691,23 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 	}
 
 	func rejectProposalChange(proposalId: String, changeId: String) async throws {
-		proposalStore.decide(proposalId: proposalId, changeId: changeId, .rejected)
+		proposalStore.decide(proposalId: proposalId, changeIds: [changeId], .rejected)
 		recordStep("Dismiss Suggestion")
+	}
+
+	func proposalGroup(proposalId: String, month: Month, checked: [String], picks: [ProposalPick], today: String) async throws -> ProposalGroup? {
+		proposalStore.group(proposalId: proposalId, checked: checked)
+	}
+
+	func approveProposalGroup(proposalId: String, month: Month, checked: [String], picks: [ProposalPick], fingerprint: String, today: String) async throws -> ProposalGroupApproval {
+		proposalStore.decide(proposalId: proposalId, changeIds: checked, .approved)
+		recordStep(checked.count > 1 ? "Approve Suggestions" : "Approve Suggestion")
+		return .applied(change: Change(entities: [], everything: false))
+	}
+
+	func rejectProposalChanges(proposalId: String, changeIds: [String]) async throws {
+		proposalStore.decide(proposalId: proposalId, changeIds: changeIds, .rejected)
+		recordStep("Dismiss Suggestions")
 	}
 
 	func rejectWaitingChanges(proposalId: String) async throws {
