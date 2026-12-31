@@ -60,7 +60,7 @@ enum SheetPictures {
 				let pay = BillPayModel(card: card, model: bills)
 				await pay.refresh()
 				let interest = try await PictureHousehold.envelope("Mortgage Interest", in: workspace)
-				let escrow = try await PictureHousehold.envelope("Property Tax & Insurance", in: workspace)
+				let escrow = try await PictureHousehold.envelope("Tax & Insurance", in: workspace)
 				for line in pay.lines {
 					switch line.value.part {
 					case .interest: pay.choose(envelope: interest, for: line)
