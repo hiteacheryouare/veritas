@@ -1782,14 +1782,71 @@ fn fc_2_each_bill_on_a_loan_repeats_its_own_escrow() {
 	);
 	assert_eq!(escrow("CHK", "2027-01-01"), std::slice::from_ref(&small));
 	assert_eq!(escrow("A", "2027-01-01"), std::slice::from_ref(&big));
-	let named: Vec<_> = flows
-		.escrow_sources
-		.iter()
-		.map(|of| (of.amount.minor(), of.category.as_ref().unwrap().to_string()))
-		.collect();
-	assert_eq!(named, [big.clone(), small.clone()]);
+	assert_eq!(escrows_named(&flows), [big.clone(), small.clone()]);
 	assert_eq!(escrow("CHK", "2027-02-01"), [small]);
 	assert!(escrow("A", "2027-02-01").is_empty());
+}
+
+fn escrows_named(flows: &ScheduledFlows) -> Vec<(i64, String)> {
+	let sources = flows.escrow_sources.iter();
+	sources
+		.map(|of| (of.amount.minor(), of.category.as_ref().unwrap().to_string()))
+		.collect()
+}
+
+#[test]
+fn fc_2_a_bill_whose_loan_is_paid_off_first_names_no_escrow() {
+	let mut book = Book::household();
+	book.account("A", false);
+	let parts = [("Loan interest", 500), ("Electric", 5_000)];
+	last_payment(&mut book, 141_800, 34_500, &parts);
+	let meta = book.budget.account_meta.get_mut(&acct("LOAN")).unwrap();
+	(meta.loan_payment, meta.loan_payment_day) = (None, None);
+	book.row_with_id("nov", "A", "2026-11-28", -80_000).split = SplitRole::Parent;
+	book.transfer("A", "LOAN", "2026-11-28", -77_300)
+		.in_category("Loan principal")
+		.child_of("nov");
+	for (category, amount) in [("Loan interest", 700), ("Groceries", 2_000)] {
+		let line = book.spend(category, "2026-11-28", -amount);
+		line.account = acct("A");
+		line.child_of("nov");
+	}
+	let mut every_other = monthly_on("2027-01-28");
+	every_other["interval"] = json!(2);
+	let monthly = (monthly_on("2027-01-01"), "2027-01-01");
+	named_move(&mut book, "First", ("CHK", "LOAN"), monthly, -40_000);
+	let later = (every_other, "2027-01-28");
+	named_move(&mut book, "Later", ("A", "LOAN"), later, -80_000);
+	let flows = at_year_end(&book);
+	assert!(
+		!flows.flows.is_empty()
+			&& flows
+				.flows
+				.iter()
+				.all(|flow| flow.date == date("2027-01-01")),
+		"the first bill clears the loan: {:?}",
+		flows.flows
+	);
+	assert_eq!(escrows_named(&flows), [(5_000, "Electric".to_owned())]);
+}
+
+#[test]
+fn fc_2_a_payment_that_is_all_interest_names_no_escrow() {
+	for (amount, named) in [
+		(-5_000, vec![]),
+		(-40_000, vec![(4_000, "Electric".to_owned())]),
+	] {
+		let mut book = Book::household();
+		let parts = [("Loan interest", 5_525), ("Electric", 4_000)];
+		last_payment(&mut book, 1_200_000, 30_475, &parts);
+		let meta = book.budget.account_meta.get_mut(&acct("LOAN")).unwrap();
+		(meta.loan_payment, meta.loan_payment_day) = (None, None);
+		let when = (monthly_on("2027-01-01"), "2027-01-01");
+		named_move(&mut book, "Only", ("CHK", "LOAN"), when, amount);
+		let flows = at_year_end(&book);
+		assert!(!flows.flows.is_empty(), "the bill is forecast");
+		assert_eq!(escrows_named(&flows), named, "a payment of {amount}");
+	}
 }
 
 #[test]

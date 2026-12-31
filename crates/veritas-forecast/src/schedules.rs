@@ -774,7 +774,13 @@ impl Forecaster<'_> {
 		};
 		for (at, parts) in all {
 			let (due, of, certainty) = &dues[at];
-			let (bill, (own, ..)) = &bills[*of];
+			let (bill, (own, _, source, ..)) = &bills[*of];
+			if parts.escrow > Money::ZERO
+				&& let Some(source) = source
+				&& !result.escrow_sources.contains(source)
+			{
+				result.escrow_sources.push(source.clone());
+			}
 			let payment = LoanPayment {
 				from: bill.account.clone(),
 				name: own.name.clone(),
@@ -804,15 +810,6 @@ impl Forecaster<'_> {
 		}
 		result.loans.push(loan.clone());
 		result.not_repeated.extend(not_repeated.iter().cloned());
-		for (at, (_, (_, _, source, ..))) in bills.iter().enumerate() {
-			let is_taken = at == *lead
-				|| dues
-					.iter()
-					.any(|(due, of, _)| *of == at && due.takes_charges);
-			let source = source.as_ref().filter(|_| is_taken);
-			let new = source.filter(|source| !result.escrow_sources.contains(source));
-			result.escrow_sources.extend(new.cloned());
-		}
 		if !known {
 			result.estimated_splits.push(loan.clone());
 		}
