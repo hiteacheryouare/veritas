@@ -303,7 +303,9 @@ struct LoanDetailsSheet: View {
 			LabeledRow(InterestWords.firstPayment) { date(InterestWords.firstPayment, $model.firstPayment, id: "loan.firstPayment") }
 		}
 		Divider()
-		LabeledRow(InterestWords.payment) { amount(model.payment, id: "loan.payment", takesFocus: !model.showsRate && !hasOpened) }
+		CaptionedRow(InterestWords.payment, caption: InterestWords.paymentCaption) {
+			amount(model.payment, id: "loan.payment", takesFocus: !model.showsRate && !hasOpened)
+		}
 		if !assumesLastPayment {
 			Divider()
 			lastPayment

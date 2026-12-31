@@ -9,6 +9,7 @@
 mod backtest;
 mod band;
 mod baseline;
+mod earlier;
 mod flows;
 mod goal;
 mod history;
@@ -26,7 +27,9 @@ pub use flows::{
 	Certainty, FlowKind, Known, KnownFlow, LoanPayment, LoanSplit, MonthSoFar, ScheduleAmount,
 	Shortfall,
 };
-pub use goal::{EtaStatus, GoalEta, Reach, goal_eta, goal_etas, month_name, spending_to_date};
+pub use goal::{
+	EtaStatus, GoalEta, Reach, goal_eta, goal_etas, goals_in_order, month_name, spending_to_date,
+};
 pub use history::Side;
 pub use projection::{
 	Comparison, Forecaster, HORIZONS, HorizonDifference, HorizonForecast, MonthForecast, Projection,
@@ -35,8 +38,8 @@ pub use scenario::{
 	MAX_COMPARED, cadence_dates, in_the_past, validate as validate_scenario, validate_new,
 };
 pub use schedules::{
-	ESTIMATED_SPLIT, EscrowSource, INTEREST_FROM_RATE, NO_ESCROW_YET, NO_INTEREST_LINE,
-	NO_RATE_YET, NotRepeated, ScheduledFlows, Unforecast,
+	ESTIMATED_SPLIT, EscrowSource, INTEREST_FROM_RATE, LoanCountedTwice, NO_ESCROW_YET,
+	NO_INTEREST_LINE, NO_RATE_YET, NotRepeated, ScheduledFlows, Unforecast,
 };
 pub use wrapped::{
 	CategoryRank, Change, FunFact, GroupRank, Measure, MonthEnd, NoSpend, PayeeRank, PriorYear,

@@ -104,23 +104,12 @@ struct SankeyKeyboardTests {
 				SankeyFlow(from: 2, to: 3, value: 50_000), SankeyFlow(from: 2, to: 4, value: 10_000)
 			]
 		)
-		let size = CGSize(width: 800, height: 480)
-		let host = NSHostingView(rootView: SankeyCanvas(report: report, format: MoneyFormat(currencySymbol: "")) { _ in }.frame(width: size.width, height: size.height))
-		let window = NSWindow(contentRect: CGRect(origin: .zero, size: size), styleMask: [.borderless], backing: .buffered, defer: true)
-		window.isReleasedWhenClosed = false
-		window.contentView = host
+		let window = UnshownWindow(size: CGSize(width: 800, height: 480)) {
+			SankeyCanvas(report: report, format: MoneyFormat(currencySymbol: "")) { _ in }
+		}
 		defer { window.close() }
-		let assistive = NSSelectorFromString("accessibilitySetValue:forAttribute:")
-		(NSApplication.shared as NSObject).perform(assistive, with: true as NSNumber, with: "AXEnhancedUserInterface")
-		defer { (NSApplication.shared as NSObject).perform(assistive, with: false as NSNumber, with: "AXEnhancedUserInterface") }
 		func isButton(_ id: String) async throws -> Bool {
-			for _ in 0..<250 {
-				host.layoutSubtreeIfNeeded()
-				_ = window.accessibilityHitTest(window.convertPoint(toScreen: CGPoint(x: size.width / 2, y: size.height / 2)))
-				if let element = Press.element("sankey.\(id)", in: host) { return Press.attribute("AXRole", of: element) as? String == NSAccessibility.Role.button.rawValue }
-				try await Task.sleep(for: .milliseconds(20))
-			}
-			return try #require(nil, "\(id) is in the accessibility tree")
+			Press.attribute("AXRole", of: try await window.element("sankey.\(id)")) as? String == NSAccessibility.Role.button.rawValue
 		}
 		for id in ["node.incomeCategory.paycheck", "node.shortfall", "node.category.groceries", "flow.income.category.groceries"] {
 			#expect(try await isButton(id), "\(id) is a button")

@@ -240,6 +240,7 @@ public struct InterestWords: Equatable, Sendable {
 	public static let no = "No"
 	public static let notRightNow = "Not right now"
 	public static let payment = "Payment"
+	public static let paymentCaption = "Principal and interest, plus any escrow"
 	public static let firstPayment = "First payment"
 	public static let stillBuilding = "Is interest still building?"
 	public static let stillBuildingCaption = "Yes if your statement shows accrued or unpaid interest, even with nothing due."

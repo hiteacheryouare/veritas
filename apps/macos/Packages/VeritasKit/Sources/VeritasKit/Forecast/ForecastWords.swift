@@ -121,6 +121,45 @@ public struct ForecastWords: Sendable {
 	}
 	/// FC-4.3: only a range measured from past misses is a likely one.
 	public static func rangeLabel(_ method: ForecastBandMethod) -> String { method == .residuals ? "Likely range" : "Rough range" }
+	public static let doubleCounts = "May be counted twice"
+	public static let envelopeCountedTwiceCaption = [
+		"Its typical month and a bill, paycheck or scheduled transaction in this envelope are both forecast, and may be the same money.",
+		"If the typical month is other money, there's nothing to change."
+	].joined(separator: " ")
+
+	public static func envelopeCountedTwiceSpoken(_ name: String) -> String {
+		"\(name) may be counted twice. \(envelopeCountedTwiceCaption)"
+	}
+
+	public static func countedTwice(_ twice: LoanCountedTwice) -> String {
+		"\(twice.loanName) and \(billName(twice))"
+	}
+
+	public static func countedTwiceCaption(_ twice: LoanCountedTwice) -> String {
+		let isScheduled = twice.filing == .scheduled
+		let both = "The forecast takes out both the payment in Loan Details and this \(isScheduled ? "scheduled transaction" : "bill")."
+		let cure = if twice.isSplit {
+			"If one of its lines is this loan's payment, open it and set that line to \(twice.loanName)."
+		} else if isScheduled {
+			"If it's this loan's payment, open it, choose Move money and pick \(twice.loanName) under To."
+		} else {
+			"If the bill is this loan's payment, open it and set Pay to \(twice.loanName)."
+		}
+		return "\(both) \(cure)"
+	}
+
+	public static func countedTwiceSpoken(_ twice: LoanCountedTwice) -> String {
+		"\(countedTwice(twice)) may be counted twice. \(countedTwiceCaption(twice))"
+	}
+
+	public static func openBillSpoken(_ twice: LoanCountedTwice) -> String {
+		"\(BillWords.open(twice.filing)), \(billName(twice))"
+	}
+
+	private static func billName(_ twice: LoanCountedTwice) -> String {
+		twice.billName.isEmpty ? BillWords.unnamed(twice.filing) : twice.billName
+	}
+
 	public static let noHistory = "No history yet"
 	public static let noHistoryMessage = "The forecast starts once you have one full month of transactions."
 	public static let addWhatIf = "New What-If"

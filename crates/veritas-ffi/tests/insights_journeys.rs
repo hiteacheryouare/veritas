@@ -2794,6 +2794,145 @@ fn a_car_loan_built_in_the_app_is_forecast_payment_by_payment_as_fc_2_and_actual
 }
 
 #[test]
+fn a_loan_and_the_bill_to_its_lender_are_listed_until_the_bill_pays_the_loan() {
+	use veritas_ffi::{
+		BillAmount, BillDate, BillDraft, BillFiling, BillFrequency, BillRepeat, BillRepeatEnd,
+		CategoryKind, LoanCountedTwice, LoanPaymentDraft, LoanTerms, NewAccountKind,
+	};
+	let (_scratch, session) = fresh("counted-twice", "USD");
+	let checking = new_account(
+		&session,
+		"Checking",
+		NewAccountKind::Checking,
+		5_000_000,
+		None,
+	);
+	let terms = LoanTerms {
+		rate_e8: Some(6_000_000),
+		payment: Some(30_000),
+		payment_day: Some(15),
+		lender: Some("Credit union".to_owned()),
+	};
+	let loan = new_account(
+		&session,
+		"Car loan",
+		NewAccountKind::Loan,
+		1_200_000,
+		Some(terms),
+	);
+	let veritas_ffi::KindTarget::One {
+		category_id: principal,
+	} = session.kind_target(CategoryKind::DebtPrincipal).unwrap()
+	else {
+		panic!("the starter set has one principal category");
+	};
+	let month = session.budget_month(NOVEMBER, TODAY.to_owned()).unwrap();
+	let mut envelopes = month.groups.iter().flat_map(|group| &group.envelopes);
+	let interest = envelopes.find(|one| one.name == "Miscellaneous").unwrap();
+	let paid = LoanPaymentDraft {
+		id: Some("october".to_owned()),
+		from_account_id: checking.clone(),
+		loan_account_id: loan.clone(),
+		date: "2026-10-15".to_owned(),
+		total: 30_000,
+		interest: 6_000,
+		escrow: 0,
+		fees: 0,
+		principal_category_id: principal,
+		interest_category_id: Some(interest.id.clone()),
+		escrow_category_id: None,
+		fees_category_id: None,
+		notes: None,
+		cleared: true,
+		fund_principal: false,
+		sides: Vec::new(),
+	};
+	perform(&session, Command::RecordLoanPayment { payment: paid });
+	let mut shop = entry(&checking, "2026-10-20", -500, &interest.id, "");
+	if let Command::AddTransaction { transaction } = &mut shop {
+		transaction.payee_name = Some("CREDIT Union".to_owned());
+	}
+	perform(&session, shop);
+	let payees = session.payees().unwrap();
+	let lender = payees
+		.iter()
+		.find(|one| one.name.to_lowercase() == "credit union");
+	let the_loan = payees
+		.iter()
+		.find(|one| one.transfer_account_id.as_ref() == Some(&loan));
+	let the_loan = the_loan.unwrap().id.clone();
+	let bill = |payee: &str, category: Option<&String>| BillDraft {
+		name: Some("Auto".to_owned()),
+		payee_id: Some(payee.to_owned()),
+		account_id: Some(checking.clone()),
+		amount: BillAmount::Exact { amount: -30_000 },
+		date: BillDate::Repeat {
+			repeat: BillRepeat {
+				start: "2026-12-15".to_owned(),
+				interval: 1,
+				frequency: BillFrequency::Monthly,
+				patterns: Vec::new(),
+				weekend: None,
+				end: BillRepeatEnd::Never,
+			},
+		},
+		category_id: category.cloned(),
+		auto_post: false,
+		extras: None,
+		filed_as: None,
+		icon: None,
+		lines: None,
+		parties: None,
+	};
+	let ahead = || {
+		let forecast = session.forecast(TODAY.to_owned(), Vec::new(), CancelToken::new());
+		let forecast = block_on(forecast).unwrap();
+		let flows = forecast.known_flows.iter();
+		let january = flows.filter(|flow| flow.date == "2027-01-15" && flow.account_id == checking);
+		let taken: i64 = january.map(|flow| flow.amount).sum();
+		(forecast.loans_counted_twice, taken)
+	};
+	assert_eq!(ahead(), (Vec::new(), -30_000));
+
+	perform(
+		&session,
+		Command::CreateBill {
+			bill_id: Some("auto".to_owned()),
+			bill: bill(&lender.unwrap().id, Some(&interest.id)),
+		},
+	);
+	let twice = LoanCountedTwice {
+		loan_account_id: loan.clone(),
+		loan_name: "Car loan".to_owned(),
+		bill_id: "auto".to_owned(),
+		bill_name: "Auto".to_owned(),
+		filing: BillFiling::Bill,
+		is_split: false,
+	};
+	assert_eq!(ahead(), (vec![twice.clone()], -60_000));
+	let file = |filing| Command::FileBill {
+		bill_id: "auto".to_owned(),
+		filing,
+	};
+	perform(&session, file(BillFiling::Scheduled));
+	let scheduled = LoanCountedTwice {
+		filing: BillFiling::Scheduled,
+		..twice
+	};
+	assert_eq!(ahead(), (vec![scheduled], -60_000));
+	perform(&session, file(BillFiling::Bill));
+
+	perform(
+		&session,
+		Command::EditBill {
+			bill_id: "auto".to_owned(),
+			bill: bill(&the_loan, None),
+		},
+	);
+	assert_eq!(ahead(), (Vec::new(), -30_000), "the bill pays the loan");
+}
+
+#[test]
 fn every_forecast_loan_is_listed_and_a_clean_one_has_no_notes() {
 	// Architect, #83: forecast.loans lists every loan the forecast splits,
 	// in Actual's account order, so the screen can show which loans are
@@ -3935,4 +4074,270 @@ fn a_loan_with_a_bill_and_no_payment_yet_says_how_it_is_counted() {
 			),
 		]
 	);
+}
+
+/// Two paychecks and the rent, each set up after months of typing them by hand.
+#[test]
+fn bills_set_up_after_months_of_payments_count_once_in_the_forecast() {
+	use veritas_ffi::{
+		BillAmount, BillDate, BillDraft, BillFrequency, BillRepeat, BillRepeatEnd,
+		ForecastFlowKind, NewAccountKind,
+	};
+	let (_scratch, session) = fresh("set-up-later", "USD");
+	let checking = new_account(
+		&session,
+		"Checking",
+		NewAccountKind::Checking,
+		100_000,
+		None,
+	);
+	let month = session.budget_month(NOVEMBER, TODAY.to_owned()).unwrap();
+	let first = |is_income: bool| {
+		let mut groups = month.groups.iter();
+		let group = groups.find(|group| group.is_income == is_income).unwrap();
+		group.envelopes[0].id.clone()
+	};
+	let (income, spending) = (first(true), first(false));
+	for (payee, amount, day, months, envelope) in [
+		("Day job", 238_500, "05", 5..=11, &income),
+		("Night job", 90_000, "20", 5..=10, &income),
+		("Landlord", -165_000, "01", 5..=11, &spending),
+	] {
+		for month in months {
+			let mut paid = entry(
+				&checking,
+				&format!("2026-{month:02}-{day}"),
+				amount,
+				envelope,
+				"",
+			);
+			if let Command::AddTransaction { transaction } = &mut paid {
+				transaction.payee_name = Some(payee.to_owned());
+			}
+			perform(&session, paid);
+		}
+		let payees = session.payees().unwrap();
+		let next = if day == "20" { "2026-11" } else { "2026-12" };
+		let bill = BillDraft {
+			name: Some(payee.to_owned()),
+			payee_id: payees
+				.iter()
+				.find(|one| one.name == payee)
+				.map(|one| one.id.clone()),
+			account_id: Some(checking.clone()),
+			amount: BillAmount::Exact { amount },
+			date: BillDate::Repeat {
+				repeat: BillRepeat {
+					start: format!("{next}-{day}"),
+					interval: 1,
+					frequency: BillFrequency::Monthly,
+					patterns: Vec::new(),
+					weekend: None,
+					end: BillRepeatEnd::Never,
+				},
+			},
+			category_id: None,
+			auto_post: false,
+			extras: None,
+			filed_as: None,
+			icon: None,
+			lines: None,
+			parties: None,
+		};
+		perform(
+			&session,
+			Command::CreateBill {
+				bill_id: None,
+				bill,
+			},
+		);
+	}
+	let forecast =
+		block_on(session.forecast(TODAY.to_owned(), Vec::new(), CancelToken::new())).unwrap();
+	for flow in &forecast.known_flows {
+		let is_rent = flow.name == "Landlord";
+		let kind = if is_rent {
+			ForecastFlowKind::Expense
+		} else {
+			ForecastFlowKind::Income
+		};
+		assert_eq!(flow.kind, kind, "{}", flow.name);
+	}
+	assert_eq!(forecast.net_worth_today, 1_154_500);
+	let year = &forecast.baseline.horizons[3];
+	assert_eq!(year.months, 12);
+	let to_come = 12 * 238_500 + 13 * 90_000 - 12 * 165_000;
+	assert_eq!(to_come, 2_052_000);
+	assert_eq!(year.net_worth, 1_154_500 + to_come);
+	assert!(forecast.possible_double_counts.is_empty());
+}
+
+/// Payments typed to a mortgage company, some before its bill is set up and some
+/// after, which link to it. Then the bill is set to pay the loan. How many rows
+/// list the two, and what checking loses a month, before and after.
+fn set_to_pay_its_loan(
+	lender: Option<&str>,
+	is_recorded: bool,
+	typed: std::ops::RangeInclusive<u32>,
+	linked: std::ops::Range<u32>,
+) -> [(usize, i64); 2] {
+	use veritas_ffi::{
+		BillAmount, BillDate, BillDraft, BillFrequency, BillRepeat, BillRepeatEnd, CategoryKind,
+		LoanPaymentDraft, LoanTerms, NewAccountKind,
+	};
+	let (_scratch, session) = fresh("lender-to-loan", "USD");
+	let checking = new_account(
+		&session,
+		"Checking",
+		NewAccountKind::Checking,
+		9_000_000,
+		None,
+	);
+	let terms = LoanTerms {
+		rate_e8: Some(6_000_000),
+		payment: Some(150_000),
+		payment_day: Some(15),
+		lender: lender.map(str::to_owned),
+	};
+	let loan = new_account(
+		&session,
+		"Home loan",
+		NewAccountKind::Loan,
+		12_000_000,
+		Some(terms),
+	);
+	let veritas_ffi::KindTarget::One {
+		category_id: principal,
+	} = session.kind_target(CategoryKind::DebtPrincipal).unwrap()
+	else {
+		panic!("the starter set has one principal category");
+	};
+	let month = session.budget_month(NOVEMBER, TODAY.to_owned()).unwrap();
+	let envelopes: Vec<_> = month
+		.groups
+		.iter()
+		.flat_map(|group| &group.envelopes)
+		.collect();
+	let id = |name: &str| {
+		envelopes
+			.iter()
+			.find(|one| one.name == name)
+			.unwrap()
+			.id
+			.clone()
+	};
+	let (interest, housing) = (id("Miscellaneous"), id("Home Maintenance"));
+	let paid = LoanPaymentDraft {
+		id: None,
+		from_account_id: checking.clone(),
+		loan_account_id: loan.clone(),
+		date: "2026-05-15".to_owned(),
+		total: 150_000,
+		interest: 60_000,
+		escrow: 0,
+		fees: 0,
+		principal_category_id: principal.clone(),
+		interest_category_id: Some(interest),
+		escrow_category_id: None,
+		fees_category_id: None,
+		notes: None,
+		cleared: true,
+		fund_principal: false,
+		sides: Vec::new(),
+	};
+	if is_recorded {
+		perform(&session, Command::RecordLoanPayment { payment: paid });
+	}
+	let pay = |month: u32| {
+		let mut typed = entry(
+			&checking,
+			&format!("2026-{month:02}-15"),
+			-150_000,
+			&housing,
+			"",
+		);
+		if let Command::AddTransaction { transaction } = &mut typed {
+			transaction.payee_name = Some("HB Mortgage".to_owned());
+		}
+		perform(&session, typed);
+	};
+	typed.for_each(pay);
+	let payees = session.payees().unwrap();
+	let company = payees
+		.iter()
+		.find(|one| one.name.to_lowercase() == "hb mortgage")
+		.unwrap();
+	let the_loan = payees
+		.iter()
+		.find(|one| one.transfer_account_id.as_ref() == Some(&loan))
+		.unwrap();
+	let first = linked.clone().next().unwrap_or(12);
+	let bill = |payee: &str, category: &str| BillDraft {
+		name: Some("House payment".to_owned()),
+		payee_id: Some(payee.to_owned()),
+		account_id: Some(checking.clone()),
+		amount: BillAmount::Exact { amount: -150_000 },
+		date: BillDate::Repeat {
+			repeat: BillRepeat {
+				start: format!("2026-{first:02}-15"),
+				interval: 1,
+				frequency: BillFrequency::Monthly,
+				patterns: Vec::new(),
+				weekend: None,
+				end: BillRepeatEnd::Never,
+			},
+		},
+		category_id: Some(category.to_owned()),
+		auto_post: false,
+		extras: None,
+		filed_as: None,
+		icon: None,
+		lines: None,
+		parties: None,
+	};
+	let read = || {
+		let forecast =
+			block_on(session.forecast(TODAY.to_owned(), Vec::new(), CancelToken::new())).unwrap();
+		let at = |horizon: usize| {
+			let accounts = &forecast.baseline.horizons[horizon].accounts;
+			accounts
+				.iter()
+				.find(|one| one.account_id == checking)
+				.unwrap()
+				.balance
+		};
+		let a_month = (at(0) - at(1)) / 3;
+		(forecast.loans_counted_twice.len(), a_month)
+	};
+	let bill_id = "house".to_owned();
+	let to_the_lender = bill(&company.id, &housing);
+	perform(
+		&session,
+		Command::CreateBill {
+			bill_id: Some(bill_id.clone()),
+			bill: to_the_lender,
+		},
+	);
+	linked.for_each(pay);
+	let before = read();
+	perform(
+		&session,
+		Command::EditBill {
+			bill_id,
+			bill: bill(&the_loan.id, &principal),
+		},
+	);
+	[before, read()]
+}
+
+#[test]
+fn a_bill_set_to_pay_its_loan_keeps_the_payments_typed_to_the_lender() {
+	let done = set_to_pay_its_loan(Some("hb mortgage"), true, 6..=10, 12..12);
+	assert_eq!(done, [(1, 300_000), (0, 150_000)]);
+}
+
+#[test]
+fn a_bill_set_to_pay_its_loan_keeps_the_payments_to_who_it_paid_before() {
+	let [_, after] = set_to_pay_its_loan(None, false, 5..=8, 9..11);
+	assert_eq!(after, (0, 150_000));
 }

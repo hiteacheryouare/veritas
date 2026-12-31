@@ -9,8 +9,8 @@ mod support;
 use serde_json::{Value, json};
 use support::*;
 use veritas_domain::{
-	AccountKind, AccountLabel, AccountMeta, CategoryKind, ConditionsOp, Rule, RuleId, RuleStage,
-	Schedule, ScheduleId, SplitRole,
+	AccountKind, AccountLabel, AccountMeta, CategoryKind, ConditionsOp, PayeeId, Rule, RuleId,
+	RuleStage, Schedule, ScheduleId, SplitRole, Transaction,
 };
 use veritas_forecast::{
 	Certainty, ESTIMATED_SPLIT, FlowKind, Forecaster, NO_INTEREST_LINE, ScheduledFlows,
@@ -1453,7 +1453,7 @@ fn fc_2_a_loan_paid_by_hand_is_listed_until_something_says_what_comes_next() {
 		change(&mut book);
 		left_out(&book)
 	};
-	let reason = "it has no payment amount and day in Loan Details and no repeating bill. Adding either one puts its payments in the forecast.";
+	let reason = "no repeating bill pays it. If a bill pays its lender, open that bill and set Pay to this loan. If not, add a payment amount and day in Loan Details.";
 	let by_hand = [("LOAN".to_owned(), reason.to_owned())];
 	assert_eq!(listed(&|_| ()), by_hand);
 	assert_eq!(
@@ -1831,6 +1831,34 @@ fn fc_2_a_bill_whose_loan_is_paid_off_first_names_no_escrow() {
 }
 
 #[test]
+fn fc_2_a_stored_payment_that_takes_no_escrow_names_none() {
+	let named = [
+		("escrow is paid", 1_105_000, 40_000),
+		("all interest", 1_105_000, 3_000),
+		("nothing owed", 0, 40_000),
+	]
+	.map(|(case, owed, stored)| {
+		let mut book = Book::household();
+		let parts = [("Loan interest", 5_525), ("Electric", 4_000)];
+		last_payment(&mut book, owed + 30_475, 30_475, &parts);
+		let meta = book.budget.account_meta.get_mut(&acct("LOAN")).unwrap();
+		meta.loan_payment = Some(cents(stored));
+		let flows = at_year_end(&book);
+		assert_eq!(flows.loans, [acct("LOAN")], "{case}");
+		(case, escrows_named(&flows))
+	});
+	let paid = vec![(4_000, "Electric".to_owned())];
+	assert_eq!(
+		named,
+		[
+			("escrow is paid", paid),
+			("all interest", vec![]),
+			("nothing owed", vec![])
+		]
+	);
+}
+
+#[test]
 fn fc_2_a_payment_that_is_all_interest_names_no_escrow() {
 	for (amount, named) in [
 		(-5_000, vec![]),
@@ -1868,4 +1896,715 @@ fn fc_2_a_loan_that_never_owed_anything_is_listed_and_one_paid_off_is_not() {
 	let later = at_year_end(&book);
 	assert!(left_out(&book).is_empty(), "it owes from January");
 	assert_eq!(moved(&later, "CHK", "2027-02-01"), -35_000);
+}
+
+/// 40000 a month from CHK on the loan's own day, to a payee that is no account.
+fn bill_to<'a>(book: &'a mut Book, id: &str, payee: &str) -> &'a mut Schedule {
+	book.payee(payee);
+	let amount = condition("amount", "is", json!(-40_000));
+	let when = monthly_on("2026-12-10");
+	schedule(book, id, when, amount, Some("Rent"), "2027-02-10");
+	let rule = RuleId::new(format!("rule-{id}"));
+	let rule = book.budget.rules.get_mut(&rule).unwrap();
+	let mut conditions: Vec<Value> = serde_json::from_str(&rule.conditions_json).unwrap();
+	conditions.push(condition("payee", "is", json!(payee)));
+	rule.conditions_json = json!(conditions).to_string();
+	book.budget.schedules.get_mut(&ScheduleId::new(id)).unwrap()
+}
+
+fn lent_by(book: &mut Book, lender: &str) {
+	let meta = book.budget.account_meta.get_mut(&acct("LOAN")).unwrap();
+	meta.lender = Some(lender.to_owned());
+}
+
+fn link(book: &mut Book, row: &str, bill: &str) {
+	let id = veritas_domain::TransactionId::new(row);
+	book.budget.transactions.get_mut(&id).unwrap().schedule = Some(ScheduleId::new(bill));
+}
+
+fn twice(book: &Book) -> Vec<(String, String)> {
+	let found = flows(book).counted_twice.into_iter();
+	found
+		.map(|one| (one.loan.to_string(), one.bill_name))
+		.collect()
+}
+
+fn pair(bill: &str) -> (String, String) {
+	("LOAN".to_owned(), bill.to_owned())
+}
+
+#[test]
+fn fc_2_a_bill_whose_payment_went_into_the_loan_may_be_counted_twice() {
+	let mut book = loan_book();
+	bill_to(&mut book, "Auto", "Harbor");
+	assert!(
+		twice(&book).is_empty(),
+		"the same amount and day say nothing"
+	);
+	let without = flows(&book).flows;
+	link(&mut book, "pay", "Auto");
+	assert_eq!(twice(&book), [pair("Auto")], "one line of its split");
+	assert_eq!(moved(&flows(&book), "CHK", "2027-02-10"), -80_000);
+	assert_eq!(flows(&book).flows, without, "no figure changes");
+
+	let mut book = loan_book();
+	bill_to(&mut book, "Auto", "Harbor");
+	let whole = book
+		.transfer("CHK", "LOAN", "2026-12-28", -5_000)
+		.id
+		.clone();
+	link(&mut book, whole.as_str(), "Auto");
+	assert_eq!(twice(&book), [pair("Auto")], "all of it");
+}
+
+#[test]
+fn fc_2_a_bill_that_pays_the_loans_lender_may_be_counted_twice() {
+	for (payee, lender, is_it) in [
+		("Harbor Credit Union", "Harbor Credit Union", true),
+		("Harbor Credit Union", "  harbor  CREDIT union ", true),
+		("Harbor Credit Union", "Harbor", false),
+		("Harbor Credit Union", " ", false),
+		("", " ", false),
+	] {
+		let mut book = loan_book();
+		bill_to(&mut book, "Auto", payee);
+		let without = flows(&book).flows;
+		lent_by(&mut book, lender);
+		let expected: &[_] = if is_it { &[pair("Auto")] } else { &[] };
+		assert_eq!(twice(&book), expected, "{payee:?} for {lender:?}");
+		assert_eq!(flows(&book).flows, without, "no figure changes");
+	}
+}
+
+#[test]
+fn fc_2_every_bill_that_may_pay_the_loan_is_named() {
+	let mut book = loan_book();
+	lent_by(&mut book, "Harbor");
+	bill_to(&mut book, "Auto", "Harbor");
+	bill_to(&mut book, "Extra", "Someone else");
+	bill_to(&mut book, "Rent", "Landlord");
+	link(&mut book, "pay", "Extra");
+	assert_eq!(twice(&book), [pair("Auto"), pair("Extra")]);
+	let bill = ScheduleId::new("Auto");
+	book.budget.schedules.get_mut(&bill).unwrap().name = None;
+	assert_eq!(twice(&book), [pair("Harbor"), pair("Extra")]);
+}
+
+#[test]
+fn fc_2_a_listed_bill_says_whether_it_has_split_lines() {
+	let mut book = loan_book();
+	lent_by(&mut book, "Harbor");
+	bill_to(&mut book, "Auto", "Harbor");
+	let is_split = |book: &Book| flows(book).counted_twice[0].is_split;
+	assert!(!is_split(&book));
+	let lines = json!([
+		{"op": "set-split-amount", "value": -30_000, "options": {"splitIndex": 1, "method": "fixed-amount"}},
+		{"op": "set-split-amount", "value": null, "options": {"splitIndex": 2, "method": "remainder"}},
+	]);
+	let rule = book.budget.rules.get_mut(&RuleId::new("rule-Auto"));
+	rule.unwrap().actions_json = lines.to_string();
+	assert!(is_split(&book));
+}
+
+#[test]
+fn fc_2_only_what_the_forecast_takes_out_twice_is_listed() {
+	let listed = |change: &dyn Fn(&mut Book)| {
+		let mut book = loan_book();
+		lent_by(&mut book, "Harbor");
+		bill_to(&mut book, "Auto", "Harbor");
+		link(&mut book, "pay", "Auto");
+		change(&mut book);
+		twice(&book)
+	};
+	assert_eq!(listed(&|_| ()), [pair("Auto")]);
+	let rule = |book: &mut Book, change: &dyn Fn(&str) -> String| {
+		let rule = book.budget.rules.get_mut(&RuleId::new("rule-Auto"));
+		let rule = rule.unwrap();
+		rule.conditions_json = change(&rule.conditions_json);
+	};
+	let to = |account: &str| {
+		let payee = format!("\"value\":\"{}\"", Book::transfer_payee(account));
+		move |text: &str| text.replace("\"value\":\"Harbor\"", &payee)
+	};
+	assert!(
+		listed(&|book| rule(book, &to("LOAN"))).is_empty(),
+		"it pays the loan"
+	);
+	let other = |book: &mut Book| {
+		book.account("BOAT", true);
+		rule(book, &to("BOAT"));
+	};
+	assert!(listed(&other).is_empty(), "it pays another account now");
+	let as_well = |book: &mut Book| {
+		let when = (monthly_on("2026-12-10"), "2027-02-10");
+		move_schedule(book, ("CHK", "LOAN"), when, -40_000);
+	};
+	assert!(listed(&as_well).is_empty(), "another bill pays the loan");
+	let received = |text: &str| text.replace("-40000", "40000");
+	assert!(listed(&|book| rule(book, &received)).is_empty(), "money in");
+	let ended = |text: &str| {
+		let end = "\"endMode\":\"on_date\",\"endDate\":\"2027-01-10\"";
+		text.replace("\"endMode\":\"never\"", end)
+	};
+	let on_its_last_date = |book: &mut Book| {
+		rule(book, &ended);
+		let bill = book.budget.schedules.get_mut(&ScheduleId::new("Auto"));
+		bill.unwrap().next_date = Some(date("2027-01-10"));
+	};
+	assert!(listed(&on_its_last_date).is_empty(), "it ended");
+	let change = |change: fn(&mut Schedule)| {
+		move |book: &mut Book| {
+			let bill = ScheduleId::new("Auto");
+			change(book.budget.schedules.get_mut(&bill).unwrap());
+		}
+	};
+	assert!(
+		listed(&change(|bill| bill.completed = true)).is_empty(),
+		"paused"
+	);
+	assert!(
+		listed(&change(|bill| bill.tombstone = true)).is_empty(),
+		"deleted"
+	);
+	let once = |book: &mut Book| {
+		let amount = condition("amount", "is", json!(-40_000));
+		schedule(
+			book,
+			"Auto",
+			json!("2027-02-10"),
+			amount,
+			None,
+			"2027-02-10",
+		);
+	};
+	assert!(listed(&once).is_empty(), "one payment");
+	let not_stored = |change: fn(&mut AccountMeta)| {
+		move |book: &mut Book| change(book.budget.account_meta.get_mut(&acct("LOAN")).unwrap())
+	};
+	assert!(listed(&not_stored(|loan| loan.loan_payment = None)).is_empty());
+	assert!(listed(&not_stored(|loan| loan.loan_payment_day = None)).is_empty());
+	let paid_off = |book: &mut Book| {
+		book.transfer("CHK", "LOAN", "2027-01-12", -980_000);
+	};
+	assert!(listed(&paid_off).is_empty(), "nothing is owed");
+}
+
+fn projected(book: &Book) -> veritas_forecast::Projection {
+	let forecaster = Forecaster::new(&book.budget).unwrap();
+	let known = flows(book);
+	forecaster.project(date(TODAY), &known, None).unwrap()
+}
+
+const HALF_YEAR: [&str; 6] = [
+	"2026-07", "2026-08", "2026-09", "2026-10", "2026-11", "2026-12",
+];
+
+#[test]
+fn fc_2_a_bill_with_no_envelope_is_listed_where_its_rows_are_counted_twice() {
+	let listed = |amount: i64| {
+		let mut book = Book::household();
+		for month in HALF_YEAR {
+			book.spend("Rent", &format!("{month}-20"), -165_000);
+		}
+		book.spend("Rent", "2027-01-01", amount).bill("Rent");
+		let is = condition("amount", "is", json!(amount));
+		let when = monthly_on("2026-07-01");
+		schedule(&mut book, "Rent", when, is, None, "2027-02-01");
+		projected(&book).possible_double_counts
+	};
+	assert_eq!(listed(-165_000), [cat("Rent")]);
+	assert!(listed(-400_000).is_empty(), "more than twice as much");
+	assert!(listed(165_000).is_empty(), "money back is no bill");
+}
+
+/// Pay on the 1st with no envelope, already received for January.
+fn deposit(book: &mut Book, amount: i64) {
+	let is = condition("amount", "is", json!(amount));
+	let when = monthly_on("2026-07-01");
+	schedule(book, "Pay", when, is, None, "2027-02-01");
+}
+
+fn deposited(book: &mut Book, on: &str, lines: &[(&str, i64)]) -> String {
+	let id = format!("deposit-{on}");
+	let total = lines.iter().map(|(_, amount)| amount).sum();
+	book.row_with_id(&id, "CHK", on, total).split = SplitRole::Parent;
+	for (category, amount) in lines {
+		book.spend(category, on, *amount).child_of(&id);
+	}
+	id
+}
+
+fn next_month(book: &Book) -> i64 {
+	projected(book).months[1].net_income.minor()
+}
+
+#[test]
+fn fc_2_a_paycheck_with_no_envelope_is_not_added_to_a_typical_month() {
+	let mut book = Book::household();
+	for month in HALF_YEAR {
+		book.spend("Paycheck", &format!("{month}-20"), 300_000);
+	}
+	book.spend("Paycheck", "2027-01-01", 300_000).bill("Pay");
+	deposit(&mut book, 300_000);
+	assert_eq!(flows(&book).flows[0].kind, FlowKind::Income);
+	assert_eq!(next_month(&book), 300_000);
+
+	book.row("CHK", "2027-01-02", 300_000).bill("Pay");
+	assert_eq!(next_month(&book), 300_000, "one nobody filed yet");
+}
+
+fn each_month(book: &mut Book, category: &str, amount: i64) {
+	for month in HALF_YEAR {
+		book.spend(category, &format!("{month}-15"), amount);
+	}
+}
+
+/// Six linked paychecks, each read by its lines.
+fn six_paychecks(book: &mut Book, lines: impl Fn(&str) -> Vec<(&'static str, i64)>) {
+	deposit(book, 300_000);
+	for month in HALF_YEAR {
+		let paid = deposited(book, &format!("{month}-01"), &lines(month));
+		link(book, &paid, "Pay");
+	}
+}
+
+/// How much a 10% raise on `category` adds to a month.
+fn raised(book: &Book, category: Option<&str>) -> i64 {
+	let change = veritas_domain::ScenarioChange::IncomeChange {
+		account: acct("CHK"),
+		category: category.map(cat),
+		change: veritas_domain::IncomeDelta::Percent(1_000),
+		start_month: ym("2027-02"),
+		end_month: None,
+	};
+	let forecaster = Forecaster::new(&book.budget).unwrap();
+	let what_if = scenario("Raise", vec![change]);
+	let known = flows(book).flows;
+	let projection = forecaster.project(date(TODAY), &known, Some(&what_if));
+	projection.unwrap().months[1].scenario_net_income.minor()
+}
+
+#[test]
+fn fc_2_one_deposit_filed_elsewhere_does_not_move_a_paycheck() {
+	let mut book = Book::household();
+	book.category("Bonus", "Income");
+	let latest = *HALF_YEAR.last().unwrap();
+	six_paychecks(&mut book, |month| {
+		vec![(if month == latest { "Bonus" } else { "Paycheck" }, 300_000)]
+	});
+	each_month(&mut book, "Paycheck", 10_000);
+	assert_eq!(next_month(&book), 300_000);
+	assert_eq!(raised(&book, Some("Paycheck")), 30_000);
+	assert_eq!(raised(&book, Some("Bonus")), 0);
+}
+
+#[test]
+fn fc_2_a_split_paycheck_feeds_its_most_common_then_largest_income_envelope() {
+	let mut book = Book::household();
+	book.category("Bonus", "Income");
+	six_paychecks(&mut book, |_| {
+		vec![
+			("Paycheck", 400_000),
+			("Bonus", 50_000),
+			("Electric", -90_000),
+			("Rent", -60_000),
+		]
+	});
+	each_month(&mut book, "Bonus", 10_000);
+	assert_eq!(next_month(&book), 300_000 + 10_000, "Bonus keeps its month");
+	assert_eq!(raised(&book, None), 31_000);
+	assert_eq!(raised(&book, Some("Paycheck")), 30_000);
+}
+
+#[test]
+fn fc_2_a_share_of_the_rent_is_spending_coming_back() {
+	let mut book = Book::household();
+	for month in HALF_YEAR {
+		book.spend("Rent", &format!("{month}-20"), -165_000);
+	}
+	deposit(&mut book, 60_000);
+	assert_eq!(
+		flows(&book).flows[0].kind,
+		FlowKind::Income,
+		"nothing to read"
+	);
+	book.spend("Rent", "2027-01-01", 60_000).bill("Pay");
+	let share = &flows(&book).flows[0];
+	assert_eq!(
+		(&share.kind, share.amount),
+		(&FlowKind::Expense, cents(60_000))
+	);
+	assert_eq!(next_month(&book), 60_000 - 165_000);
+	assert_eq!(raised(&book, None), 0);
+	assert!(projected(&book).possible_double_counts.is_empty());
+
+	book.spend("Paycheck", "2026-12-01", 60_000).bill("Pay");
+	let is_income = |book: &Book| flows(book).flows[0].kind == FlowKind::Income;
+	assert!(is_income(&book), "as many of each");
+	book.category("Savings", "Goals")
+		.kind("Savings", CategoryKind::Savings);
+	book.spend("Savings", "2026-11-01", 60_000).bill("Pay");
+	assert!(is_income(&book), "savings have no say");
+	book.spend("Rent", "2026-10-01", 60_000).bill("Pay");
+	assert!(!is_income(&book));
+}
+
+#[test]
+fn fc_1_a_loan_bills_interest_and_escrow_are_in_no_typical_month() {
+	let baselined = |bill: Option<i64>, stored: bool| {
+		let mut book = unmapped(1_105_000, &[]);
+		for month in ["2026-07", "2026-08", "2026-09", "2026-10", "2026-11"] {
+			let parts = [("Loan interest", 5_525), ("Electric", 9_000)];
+			recorded(&mut book, "CHK", &format!("{month}-01"), 29_475, &parts);
+		}
+		if stored {
+			let meta = book.budget.account_meta.get_mut(&acct("LOAN")).unwrap();
+			(meta.loan_payment, meta.loan_payment_day) = (Some(cents(44_000)), Some(1));
+		}
+		if let Some(amount) = bill {
+			let when = (monthly_on("2027-01-01"), "2027-01-01");
+			move_schedule(&mut book, ("CHK", "LOAN"), when, amount);
+		}
+		let forecaster = Forecaster::new(&book.budget).unwrap();
+		let known = at_year_end(&book);
+		let projection = forecaster.project(date("2026-12-30"), &known, None);
+		projection.unwrap().months[2].baselined_net_flow.minor()
+	};
+	assert_eq!(baselined(None, true), 0);
+	assert_eq!(baselined(Some(-44_000), false), 0);
+	assert_eq!(baselined(Some(-44_000), true), 0);
+	assert_eq!(baselined(Some(-5_000), false), -14_525);
+}
+
+/// Its earlier rows are paid to this payee, or paid by it.
+const PAYEE: &str = "Payee";
+
+fn from_payee(row: &mut Transaction) -> &mut Transaction {
+	row.payee = Some(PayeeId::new(PAYEE));
+	row
+}
+
+/// A schedule that starts on February 3.
+fn new_bill(book: &mut Book, id: &str, amount: i64, actions: Value) {
+	book.payee(PAYEE);
+	let is = condition("amount", "is", json!(amount));
+	schedule(book, id, monthly_on("2027-02-03"), is, None, "2027-02-03");
+	let rule = book
+		.budget
+		.rules
+		.get_mut(&RuleId::new(format!("rule-{id}")));
+	let rule = rule.unwrap();
+	let mut conditions: Vec<Value> = serde_json::from_str(&rule.conditions_json).unwrap();
+	conditions.push(condition("payee", "is", json!(PAYEE)));
+	rule.conditions_json = json!(conditions).to_string();
+	rule.actions_json = actions.to_string();
+}
+
+fn in_envelope(category: &str) -> Value {
+	json!([{"op": "set", "field": "category", "value": category, "type": "id"}])
+}
+
+/// February with a 7000 Electric bill and what `rows` adds to each past month.
+fn beside_a_bill(rows: impl Fn(&mut Book, &str)) -> i64 {
+	let mut book = Book::household();
+	new_bill(&mut book, "Bill", -7_000, in_envelope("Electric"));
+	for month in HALF_YEAR {
+		rows(&mut book, month);
+	}
+	next_month(&book) + 7_000
+}
+
+fn electric(book: &mut Book, on: &str, amount: i64) {
+	from_payee(book.spend("Electric", on, amount));
+}
+
+#[test]
+fn fc_1_a_new_bill_takes_the_payments_recorded_before_it() {
+	let paid = |day: &str, amount: i64| {
+		beside_a_bill(|book, month| electric(book, &format!("{month}-{day}"), amount))
+	};
+	assert_eq!(paid("03", -7_000), 0);
+	assert_eq!(paid("03", -7_525), 0);
+	assert_eq!(paid("03", -7_526), -7_526);
+	assert_eq!(paid("03", -6_475), 0);
+	assert_eq!(paid("03", -6_474), -6_474);
+	assert_eq!(paid("01", -7_000), 0);
+	assert_eq!(paid("05", -7_000), 0);
+	assert_eq!(paid("06", -7_000), -7_000);
+}
+
+#[test]
+fn fc_1_a_row_that_is_not_the_bills_stays_in_the_typical_month() {
+	let twice_that_day = beside_a_bill(|book, month| {
+		electric(book, &format!("{month}-03"), -7_000);
+		electric(book, &format!("{month}-03"), -7_000);
+	});
+	assert_eq!(twice_that_day, -7_000);
+	let nearest_amount = beside_a_bill(|book, month| {
+		electric(book, &format!("{month}-03"), -7_100);
+		electric(book, &format!("{month}-05"), -7_000);
+	});
+	assert_eq!(nearest_amount, -7_100);
+	let beside_a_linked_one = beside_a_bill(|book, month| {
+		book.spend("Electric", &format!("{month}-04"), -7_000)
+			.bill("Bill");
+		electric(book, &format!("{month}-03"), -7_000);
+	});
+	assert_eq!(beside_a_linked_one, -7_000);
+	let other_envelope = beside_a_bill(|book, month| {
+		from_payee(book.spend("Groceries", &format!("{month}-03"), -7_000));
+	});
+	assert_eq!(other_envelope, -7_000);
+	let other_payee = beside_a_bill(|book, month| {
+		book.spend("Electric", &format!("{month}-03"), -7_000);
+	});
+	assert_eq!(other_payee, -7_000);
+	let other_account = beside_a_bill(|book, month| {
+		let row = book.row("VISA", &format!("{month}-03"), -7_000);
+		from_payee(row).category = Some(cat("Electric"));
+	});
+	assert_eq!(other_account, -7_000);
+	let beside_a_transfer = beside_a_bill(|book, month| {
+		from_payee(book.transfer("CHK", "VISA", &format!("{month}-03"), -7_000));
+		electric(book, &format!("{month}-04"), -7_000);
+	});
+	assert_eq!(beside_a_transfer, 0);
+}
+
+#[test]
+fn fc_1_an_ended_bill_takes_no_earlier_row_and_two_bills_never_share_one() {
+	let mut book = Book::household();
+	new_bill(&mut book, "Bill", -7_000, in_envelope("Electric"));
+	for month in HALF_YEAR {
+		electric(&mut book, &format!("{month}-03"), -7_000);
+	}
+	let bill = |book: &mut Book, completed: bool| {
+		let bill = book.budget.schedules.get_mut(&ScheduleId::new("Bill"));
+		bill.unwrap().completed = completed;
+	};
+	bill(&mut book, true);
+	assert_eq!(next_month(&book), -7_000);
+	bill(&mut book, false);
+	assert_eq!(next_month(&book), -7_000);
+	new_bill(&mut book, "Another", -7_000, in_envelope("Electric"));
+	assert_eq!(next_month(&book), -14_000);
+	for month in HALF_YEAR {
+		electric(&mut book, &format!("{month}-04"), -7_000);
+	}
+	assert_eq!(next_month(&book), -14_000);
+}
+
+#[test]
+fn fc_1_earlier_payments_with_no_envelope_are_forecast() {
+	let mut book = Book::household();
+	for month in HALF_YEAR {
+		from_payee(book.row("CHK", &format!("{month}-03"), -150_000));
+	}
+	assert_eq!(projected(&book).not_forecast, cents(150_000));
+	new_bill(&mut book, "Rent", -150_000, json!([]));
+	assert_eq!(projected(&book).not_forecast, cents(0));
+	assert_eq!(next_month(&book), -150_000);
+}
+
+#[test]
+fn fc_1_a_new_paycheck_takes_the_deposits_recorded_before_it() {
+	let paid = |amount: i64| {
+		let mut book = Book::household();
+		new_bill(&mut book, "Pay", 238_500, json!([]));
+		for month in HALF_YEAR {
+			from_payee(book.spend("Paycheck", &format!("{month}-03"), amount));
+		}
+		(next_month(&book), projected(&book).possible_double_counts)
+	};
+	assert_eq!(paid(238_500), (238_500, vec![]));
+	assert_eq!(paid(238_500 - 17_888), (238_500, vec![]));
+	let missed = 238_500 - 17_889;
+	assert_eq!(paid(missed), (238_500 + missed, vec![cat("Paycheck")]));
+}
+
+fn earlier_split(book: &mut Book, month: &str, lines: &[(&str, i64)]) -> String {
+	let id = deposited(book, &format!("{month}-03"), lines);
+	let row = veritas_domain::TransactionId::new(&id);
+	from_payee(book.budget.transactions.get_mut(&row).unwrap());
+	id
+}
+
+#[test]
+fn fc_1_a_split_paycheck_is_taken_whole() {
+	let pay = [
+		("Paycheck", 400_000),
+		("Electric", -60_000),
+		("Groceries", -40_000),
+	];
+	for linked in [1, 0] {
+		let mut book = Book::household();
+		new_bill(&mut book, "Pay", 300_000, json!([]));
+		for (at, month) in HALF_YEAR.iter().rev().enumerate() {
+			let id = earlier_split(&mut book, month, &pay);
+			if at < linked {
+				link(&mut book, &id, "Pay");
+			}
+		}
+		assert_eq!(flows(&book).flows[0].kind, FlowKind::Income);
+		assert_eq!(next_month(&book), 300_000, "{linked} linked");
+	}
+}
+
+#[test]
+fn fc_1_a_split_bill_takes_the_whole_split_or_nothing() {
+	let next = |row: &dyn Fn(&mut Book, &str)| {
+		let mut book = Book::household();
+		let lines = json!([
+			{"op": "set", "field": "category", "value": "Rent", "type": "id", "options": {"splitIndex": 1}},
+			{"op": "set-split-amount", "value": -180_000, "options": {"splitIndex": 1, "method": "fixed-amount"}},
+			{"op": "set", "field": "category", "value": "Electric", "type": "id", "options": {"splitIndex": 2}},
+			{"op": "set-split-amount", "value": null, "options": {"splitIndex": 2, "method": "remainder"}},
+		]);
+		new_bill(&mut book, "Bill", -200_000, lines);
+		for month in HALF_YEAR {
+			row(&mut book, month);
+		}
+		next_month(&book)
+	};
+	let lines = [("Rent", -180_000), ("Electric", -20_000)];
+	let whole = next(&|book, month| {
+		earlier_split(book, month, &lines);
+	});
+	assert_eq!(whole, -200_000);
+	let elsewhere = next(&|book, month| {
+		earlier_split(book, month, &[("Groceries", -200_000)]);
+	});
+	assert_eq!(elsewhere, -400_000);
+	let one_line_linked = next(&|book, month| {
+		let id = earlier_split(book, month, &lines);
+		let rows = book.budget.transactions.values_mut();
+		let is_rent = |row: &&mut Transaction| {
+			row.category == Some(cat("Rent"))
+				&& matches!(&row.split, SplitRole::Child { parent } if parent.as_str() == id)
+		};
+		rows.filter(is_rent).for_each(|row| {
+			row.bill("Other");
+		});
+	});
+	assert_eq!(one_line_linked, -220_000);
+}
+
+#[test]
+fn fc_1_a_bill_that_pays_a_loan_takes_earlier_payments_to_its_lender() {
+	let typed = |line: &str, lender: &str| {
+		let mut book = loan_book();
+		lent_by(&mut book, lender);
+		let payee = Book::transfer_payee(line);
+		let lines = json!([
+			{"op": "set", "field": "payee", "value": payee.as_str(), "type": "id", "options": {"splitIndex": 1}},
+			{"op": "set-split-amount", "value": -30_000, "options": {"splitIndex": 1, "method": "fixed-amount"}},
+			{"op": "set", "field": "category", "value": "Electric", "type": "id", "options": {"splitIndex": 2}},
+			{"op": "set-split-amount", "value": null, "options": {"splitIndex": 2, "method": "remainder"}},
+		]);
+		new_bill(&mut book, "Bill", -40_000, lines);
+		for month in HALF_YEAR {
+			from_payee(book.spend("Rent", &format!("{month}-03"), -40_000));
+		}
+		projected(&book).months[1].baselined_net_flow.minor()
+	};
+	assert_eq!(typed("LOAN", " payee"), 0, "in any envelope");
+	assert_eq!(typed("LOAN", "Someone else"), -40_000);
+	assert_eq!(typed("SAV", "Payee"), -40_000, "no loan is paid");
+}
+
+/// A typical month beside a bill that pays `account` now, after two payments
+/// `linked` to it and four older ones nothing links.
+fn after_paying(
+	account: &str,
+	linked: impl Fn(&mut Book, &str),
+	older: impl Fn(&mut Book, &str),
+) -> i64 {
+	let mut book = loan_book();
+	book.payee(PAYEE);
+	let when = (monthly_on("2026-11-03"), "2027-02-03");
+	named_move(&mut book, "Bill", ("CHK", account), when, -40_000);
+	for month in &HALF_YEAR[..4] {
+		older(&mut book, month);
+	}
+	for month in &HALF_YEAR[4..] {
+		linked(&mut book, month);
+	}
+	projected(&book).months[1].baselined_net_flow.minor()
+}
+
+#[test]
+fn fc_1_a_bill_that_pays_a_loan_takes_earlier_payments_to_who_it_paid_before() {
+	let rent = |book: &mut Book, month: &str| {
+		from_payee(book.spend("Rent", &format!("{month}-03"), -40_000)).bill("Bill");
+	};
+	let typed = |category: &'static str| {
+		move |book: &mut Book, month: &str| {
+			from_payee(book.spend(category, &format!("{month}-03"), -40_000));
+		}
+	};
+	assert_eq!(after_paying("LOAN", rent, typed("Rent")), 0);
+	assert_eq!(after_paying("LOAN", rent, typed("Dining")), -40_000);
+	assert_eq!(after_paying("SAV", rent, typed("Rent")), -40_000, "no loan");
+	let into_the_loan = |book: &mut Book, month: &str| {
+		book.transfer("CHK", "LOAN", &format!("{month}-03"), -40_000)
+			.bill("Bill");
+	};
+	let after = after_paying("LOAN", into_the_loan, typed("Rent"));
+	assert_eq!(after, -40_000, "its payee is an account");
+
+	let split = |lines: &'static [(&str, i64)], is_linked: bool| {
+		move |book: &mut Book, month: &str| {
+			let id = earlier_split(book, month, lines);
+			if is_linked {
+				link(book, &id, "Bill");
+			}
+		}
+	};
+	let two = split(&[("Rent", -30_000), ("Electric", -10_000)], true);
+	assert_eq!(after_paying("LOAN", two, typed("Electric")), 0);
+	let one_of_them = split(&[("Dining", -30_000), ("Electric", -10_000)], false);
+	assert_eq!(after_paying("LOAN", two, one_of_them), 0);
+	let neither = split(&[("Dining", -40_000)], false);
+	assert_eq!(after_paying("LOAN", two, neither), -40_000);
+	let linked_line = |book: &mut Book, month: &str| {
+		let id = earlier_split(book, month, &[("Rent", -40_000)]);
+		for row in book.budget.transactions.values_mut() {
+			if matches!(&row.split, SplitRole::Child { parent } if parent.as_str() == id) {
+				row.bill("Bill");
+			}
+		}
+	};
+	assert_eq!(after_paying("LOAN", linked_line, typed("Rent")), 0);
+}
+
+#[test]
+fn fc_1_a_line_of_a_larger_split_is_never_taken_alone() {
+	let mut book = Book::household();
+	new_bill(&mut book, "Pay", 300_000, json!([]));
+	for month in HALF_YEAR {
+		let id = earlier_split(
+			&mut book,
+			month,
+			&[("Paycheck", 300_000), ("Side gigs", 200_000)],
+		);
+		for row in book.budget.transactions.values_mut() {
+			if matches!(&row.split, SplitRole::Child { parent } if parent.as_str() == id) {
+				from_payee(row);
+			}
+		}
+	}
+	assert_eq!(next_month(&book), 300_000 + 500_000);
+}
+
+#[test]
+fn fc_1_earlier_shares_of_the_rent_say_it_is_spending_coming_back() {
+	let mut book = Book::household();
+	new_bill(&mut book, "Pay", 60_000, json!([]));
+	for month in HALF_YEAR {
+		book.spend("Rent", &format!("{month}-20"), -165_000);
+		from_payee(book.spend("Rent", &format!("{month}-03"), 60_000));
+	}
+	assert_eq!(flows(&book).flows[0].kind, FlowKind::Expense);
+	assert_eq!(next_month(&book), 60_000 - 165_000);
+	assert_eq!(raised(&book, None), 0);
 }
