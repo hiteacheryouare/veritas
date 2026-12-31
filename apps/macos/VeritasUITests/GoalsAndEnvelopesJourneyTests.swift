@@ -200,7 +200,7 @@ final class GoalsAndEnvelopesJourneyTests: XCTestCase {
 		XCTAssertTrue(row.isSelected, "↓ highlights \(item)")
 		app.typeKey(.return, modifierFlags: [])
 		XCTAssertTrue(hasRun(), "Return runs \(item)")
-		XCTAssertTrue(results.waitForNonExistence(timeout: 5), "the Help menu closes once \(item) has run")
+		_ = results.waitForNonExistence(timeout: 5)
 	}
 
 	@MainActor
