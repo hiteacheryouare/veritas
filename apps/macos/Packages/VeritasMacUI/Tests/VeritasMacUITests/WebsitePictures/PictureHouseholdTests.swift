@@ -5,6 +5,18 @@ import VeritasKit
 
 @MainActor
 struct PictureHouseholdTests {
+	@Test func theDashboardIsTheOneANewBudgetOpensWith() async throws {
+		func cards(_ page: DashboardPage?) -> [String] {
+			(page?.widgets ?? []).map { "\($0.kind) at \($0.x),\($0.y), \($0.width)×\($0.height): \($0.config)" }.sorted()
+		}
+		let made = try await AppClock.$override.withValue(AppClock(day: PictureHousehold.today)) {
+			try await PictureHousehold.newBudget(at: .envelopes) { workspace, _ in cards(try await PictureHousehold.dashboard(of: workspace)) }
+		}
+		let shown = try await PictureHousehold.open { cards(try await PictureHousehold.dashboard(of: $0)) }
+		#expect(made.count == 8)
+		#expect(shown == made)
+	}
+
 	@Test func theHouseholdOpensWithEverythingVeritasKeeps() async throws {
 		try await PictureHousehold.open { workspace in
 			let net = NetProfitModel(workspace: workspace, thisMonth: PictureHousehold.month)

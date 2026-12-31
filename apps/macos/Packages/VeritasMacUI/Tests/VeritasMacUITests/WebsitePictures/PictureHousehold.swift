@@ -192,7 +192,64 @@ enum PictureHousehold {
 			if !settled.isEmpty { try #require(await register.setCleared(settled, true), "\(name)'s older rows are cleared") }
 		}
 
+		try await useNewBudgetCards(workspace)
+
 		workspace.dismissBillReminder()
 		workspace.dismissals.dismiss(BackupFolderReminder.id, saying: BackupWords.folderBanner, lasts: .thisOpening)
+	}
+
+	/// The dashboard a budget made in Veritas opens with, set up on the imported one with Remove and Add Card.
+	/// `PictureHouseholdTests` holds it to what setup makes.
+	static func useNewBudgetCards(_ workspace: WorkspaceModel) async throws {
+		let page = try #require(try await dashboard(of: workspace), "the household has a dashboard")
+		for widget in page.widgets where WidgetKind(rawValue: widget.kind)?.isOwn != true {
+			try #require(await workspace.change { try await $0.removeWidget(widget.id) } != nil, "\(widget.kind) comes off")
+		}
+		func lastYear(_ mode: String) -> WidgetConfig {
+			var config = WidgetConfig.empty
+			config.timeFrame = WidgetTimeFrame(mode: "sliding-window", start: "2026-01", end: "2026-12")
+			config.mode = mode
+			return config
+		}
+		for (kind, x, config) in [(WidgetKind.netWorth, Int64(0), lastYear("trend")), (.sankey, 4, lastYear("spent")), (.balanceForecast, 8, .empty)] {
+			let added = await workspace.change { try await $0.addWidget(page: page.id, kind: kind, x: x, y: 0, width: 4, height: 3, config: config) }
+			try #require(added != nil, "\(kind.rawValue) goes on")
+		}
+	}
+
+	/// A budget made through setup in a scratch folder, answered the way the guide describes it, stopped at `step`.
+	static func newBudget<T>(at step: OnboardingFlow.Step, _ body: (WorkspaceModel, OnboardingFlow) async throws -> T) async throws -> T {
+		let scratch = URL.temporaryDirectory.appending(path: "veritas-pictures-setup-\(UUID().uuidString)", directoryHint: .isDirectory)
+		defer { try? FileManager.default.removeItem(at: scratch) }
+		let (library, panels) = RealBudgets.library(in: scratch)
+		let workspace = WorkspaceModel(library: library, localSettings: InMemoryBudgetSettings(), format: MoneyFormat(), panels: panels, preferences: InMemoryDefaults())
+		workspace.startNewBudgetAtHello()
+		let flow = try #require(workspace.onboarding)
+		await flow.loadCurrencies()
+		flow.choose(source: .fresh)
+		var steps = 0
+		while flow.step != step, steps < 20 {
+			switch flow.step {
+			case .basics: flow.setup.name = name
+			case .income:
+				flow.paycheckText = "2,400.50"
+				flow.cadence = .twiceMonthly
+			case .accounts:
+				flow.setup.accounts = NewBudgetSetup.AccountDraft.suggestions.filter(\.isOn)
+				flow.setup.accounts[0].balance = "3,200.00"
+				flow.setup.accounts[1].balance = "1,500.00"
+			default: break
+			}
+			await flow.advance()
+			steps += 1
+		}
+		try #require(flow.step == step, "setup reaches \(step): \(flow.problem ?? "stopped at \(flow.step)")")
+		let result = try await body(workspace, flow)
+		await workspace.closeBudget()
+		return result
+	}
+
+	static func dashboard(of workspace: WorkspaceModel) async throws -> DashboardPage? {
+		try #require(await workspace.report { try await $0.dashboards(today: today, fiscalYearStart: DatePreferences.fiscalYearStart) }).first
 	}
 }
