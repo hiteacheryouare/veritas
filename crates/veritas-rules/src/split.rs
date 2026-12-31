@@ -2749,3 +2749,155 @@ fn hold_to_room(
 	}
 	above
 }
+
+/// BL-9 rule 10: the loan payment kept on the loan's own side that can be
+/// turned around, so each payment is split.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SplitOffer {
+	/// The account that pays.
+	pub from: AccountId,
+	pub loan: AccountId,
+	pub loan_payee: PayeeId,
+}
+
+pub fn split_offer(
+	budget: &BudgetData,
+	linked: &LinkedRows,
+	id: &ScheduleId,
+	today: CivilDate,
+) -> Result<Option<SplitOffer>, CoreError> {
+	let open = |account: &AccountId, off_budget: bool| {
+		budget
+			.accounts
+			.get(account)
+			.is_some_and(|row| !row.closed && !row.tombstone && row.off_budget == off_budget)
+	};
+	let Some(schedule) = budget
+		.schedules
+		.get(id)
+		.filter(|row| !row.tombstone && !row.completed)
+	else {
+		return Ok(None);
+	};
+	let Ok(view) = crate::bill::read_bill(schedule, budget.rules.get(&schedule.rule), budget)
+	else {
+		return Ok(None);
+	};
+	let bill = &view.bill;
+	let (Some(loan), Some(from)) = (&bill.account, transfer_to(budget, bill.payee.as_ref())) else {
+		return Ok(None);
+	};
+	let last = !matches!(bill.date, crate::bill::BillDate::Repeat(_))
+		|| crate::posting::has_run_out(budget, id) == Some(true);
+	let ended = last
+		&& crate::posting::bill_status(budget, linked, id, 0, today)?
+			== crate::ScheduleStatus::Paid;
+	if ended
+		|| view.custom_rule
+		|| bill.amount.posted() <= Money::ZERO
+		|| !open(loan, true)
+		|| !open(from, false)
+		|| !splits_payments(budget, linked, loan, today)?
+		|| linked.balance_on(loan, today)? >= Money::ZERO
+		|| (budget.rate_on(loan, today) == Some(0) && !takes_escrow(budget, loan))
+	{
+		return Ok(None);
+	}
+	let payee = budget
+		.payees
+		.values()
+		.find(|row| !row.tombstone && row.transfer_account.as_ref() == Some(loan));
+	Ok(payee.map(|payee| SplitOffer {
+		from: from.clone(),
+		loan: loan.clone(),
+		loan_payee: payee.id.clone(),
+	}))
+}
+
+/// The bill's next payment as it would be divided, as magnitudes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct NextSplit {
+	/// Interest, escrow and principal. `None` when nothing says what they are.
+	pub parts: Option<(Money, Money, Money)>,
+	/// It waits for the person instead of adding itself.
+	pub asks: bool,
+}
+
+impl Loans<'_, '_> {
+	/// Something says what part of the date's payment is interest and escrow.
+	fn knows_split(
+		&mut self,
+		id: &ScheduleId,
+		ledger: &Ledger,
+		lines: &[BillLine],
+		date: CivilDate,
+	) -> Result<bool, CoreError> {
+		let usual = usual_range(self.budget, id);
+		for line in lines {
+			let Some(loan) = self.loan_line(line)? else {
+				continue;
+			};
+			let today = self.today;
+			let book = self.book(&loan, today)?;
+			let top = book.takes_interest(id, book.month_of(Some(id), date));
+			if top && book.needs_split() && book.find_pattern(id, ledger, usual, true).is_none() {
+				return Ok(false);
+			}
+		}
+		Ok(true)
+	}
+}
+
+/// What the bill's first waiting date would write. `None` when it pays no
+/// loan or nothing waits.
+pub fn next_split(
+	budget: &BudgetData,
+	linked: &LinkedRows,
+	id: &ScheduleId,
+	today: CivilDate,
+) -> Result<Option<NextSplit>, CoreError> {
+	let Some(first) = due_dates(budget, linked, id, today, today)?
+		.into_iter()
+		.next()
+	else {
+		return Ok(None);
+	};
+	let Some(lines) = paying_lines(budget, linked, id, today)? else {
+		return Ok(None);
+	};
+	let ledger = Ledger::new(budget, linked, id);
+	let usual = usual_terms(budget, id);
+	let Some(terms) = ledger.own_terms(first.date).or(usual) else {
+		return Ok(None);
+	};
+	let mut loans = Loans::new(budget, linked, today);
+	let divided = loans.divide(&Toward {
+		id,
+		ledger: &ledger,
+		lines: &lines,
+		usual,
+		shares: &[(first.date, terms.left_after(first.paid))],
+		on: first.date,
+		typed: false,
+		out: true,
+		sides: None,
+	})?;
+	let Some(divided) = divided else {
+		return Ok(None);
+	};
+	let of = |part: Option<LoanPart>| {
+		let lines = divided.lines.iter().filter(|line| line.part == part);
+		sum(lines.map(|line| line.amount))
+	};
+	let known = loans.knows_split(id, &ledger, &lines, first.date)?;
+	Ok(Some(NextSplit {
+		parts: known.then(|| {
+			(
+				of(Some(LoanPart::Interest)),
+				of(Some(LoanPart::Escrow)),
+				of(None),
+			)
+		}),
+		asks: divided.wait.is_some_and(|wait| wait != Wait::PaidOff),
+	}))
+}

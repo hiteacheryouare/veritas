@@ -5,6 +5,7 @@ pub mod accounts;
 pub mod amount_scale;
 mod background;
 mod backup;
+pub mod bill_editor;
 pub mod bill_offers;
 pub mod bills;
 pub mod budget_age;

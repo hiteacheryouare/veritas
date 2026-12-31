@@ -604,3 +604,111 @@ Rent exact -165000, paid Dec 1. Cleaner exact -8000, weekly on Thursdays, manual
 Paid in December = **165000**. Left to pay = 5 * 8000 + 48000 = **88000**. Still coming in = **about 240000**. The 251240 is in neither.
 
 **Paid early.** Mark the Cleaner paid, 8000 dated Dec 24. Dec 24 now reads paid 8000, and Dec 3, 10 and 17 are empty (BL-6 example 4). Left to pay = 8000 + 48000 = **56000**, Paid = **173000**.
+
+## BL-9 The bill editor (Fred, 2026-12-30, amended 2026-12-31; Ryan approved the design)
+
+The editor says who gets paid and which account pays. It changes what is shown, not what Actual stores. Direction is BL-6 rule 3's and filing is BL-7's.
+
+### Definitions
+
+- **Own account.** The schedule's `account`. **Other side.** Its payee.
+- **Transfer.** The payee is another account's transfer payee. **Payer.** BL-6 rule 3's: the own account when the amount is 0 or less or there is none, otherwise the payee's account. **Receiver.** The other one.
+- **Stored on the receiving side.** A transfer whose amount is above 0: the own account is the receiver.
+
+### Rules
+
+1. **The two rows.** The core says which pair applies and what fills it. Swift never works it out from a sign.
+
+   | Shown in | Money | Rows |
+   |---|---|---|
+   | Bill | leaves the own account, or a transfer | **Pay** (the receiver or payee) / **From** (the payer or own account) |
+   | Bill | arrives in the own account from a payee that isn't an account (only a Move can, BL-7.4) | **From** (payee) / **Into** (own account) |
+   | Paycheck | arrives | **From** (payee, or the paying account) / **Into** (receiving account) |
+
+   A bill or paycheck has no Direction. An account is shown by its name, with no arrow.
+2. **Saving with nothing changed writes nothing different.** The stored condition text is kept, as today.
+3. **Edits on a transfer.** Pay, From and Into name the two accounts whichever side the file keeps.
+   - **Amount.** Keeps the stored sign. A schedule stored on the receiving side needs an amount above 0, because at 0 BL-6.3 reads the own account as the payer and the rows would swap. Refused: "Enter an amount above zero."
+   - **The account that is the payee.** Write that account's transfer payee. The next date is not reset.
+   - **The account that is the own account.** Write `account`. The next date resets, as Actual does (`server/schedules/app.ts:470-481`).
+   - **An account that would leave the budget's side.** When `account` would move from an on-budget account to an off-budget one while the other side is on budget, the transfer is stored on the on-budget side instead, as rule 9 stores a new one: the amount's sign turns, the envelope is cleared and the next date resets. Checking → Savings (both on budget) with From changed to Brokerage writes `account` Savings, `payee` transfer:Brokerage, positive. A schedule already stored off budget stays where it is.
+   - **Pay changed to someone who isn't an account,** on a receiving-side schedule. It cannot stay on that side: write `account` = From, `payee` = that payee, amount negated.
+4. **Envelope row.** Shown only when the own account is on budget, or for a loan bill's principal (LN-2). When it is hidden, a stored category action is kept byte for byte. Reason: Actual posts the own account's side as stored (`app.ts:596-636`) and takes only notes, cleared and schedule from the rule for the other side (`server/transactions/transfer.ts:70-85`), so an envelope there never reaches the budget account's row. A transfer between two on-budget accounts has no envelope row either, whatever its type.
+5. **New items.** A bill writes `account` = From, amount negative (From / Into bill: `account` = Into, positive). A paycheck writes `account` = Into, amount positive. A transfer follows rule 9's side rule.
+6. **Type.** The control offers only what BL-7.4 allows for the direction. A bill or paycheck cannot change direction in the editor. To do that, file it as a scheduled transaction and use rule 7. A type the direction refuses is refused on Save. The type shown is the one stored: Save writes `filed_as` when the default would now be another.
+7. **Scheduled transactions: "What happens".** Only they have it.
+
+   | Choice | Rows | `account` | `payee` | amount | envelope |
+   |---|---|---|---|---|---|
+   | Pay someone | Pay / From | From | the payee | negative | envelope, optional |
+   | Get paid | From / Into | Into | the payee | positive | envelope, optional |
+   | Move money | From / To | rule 9 | the other account's transfer payee | rule 9 | rule 9 |
+
+   **Which one an existing schedule shows:** a transfer is Move money, on whichever side it is stored. Otherwise an amount above 0 is Get paid, and anything else is Pay someone. Every envelope is listed except under Move money, where rule 9 says which. Move money with an account missing, or the same account twice, is refused: "Choose two different accounts." An unchanged Save is never refused for an account that is missing or deleted.
+8. **Switching "What happens" on an existing schedule.**
+   - **Pay someone ↔ Get paid.** Same account and payee, sign flipped. The envelope is cleared and asked for again, because one kind of envelope never fits the other. The next date is kept.
+   - **Pay someone or Get paid → Move money.** The account already there stays (it is From after Pay someone, To after Get paid). The person picks the other. The payee becomes that account's transfer payee. The next date is kept, unless rule 9 moves the side, which also keeps it.
+   - **Move money → Pay someone.** `account` = From, the person picks the payee, amount negative. **→ Get paid:** `account` = To, payee picked, amount positive.
+   - **Next date.** A switch keeps it unless the account in the row that carries over is changed, or the date is. The row a switch empties is a new pick and resets nothing. Rewriting which side holds the same two accounts keeps the stored next date.
+   - **Linked rows** are never rewritten. They stay linked. "Last paid" reads only rows going the schedule's new way (BL-6.9).
+   - **Filing stays `scheduled`.** Save writes `filed_as = scheduled` when the default would now be bill or paycheck, so switching never moves a card to another page.
+   - Cancel writes nothing. Save is one undo step.
+9. **Side of a new or re-shaped transfer.** When exactly one of the two accounts is on budget, `account` is that one. Otherwise `account` is From. Amount is negative when `account` is From, positive when it is To. The envelope row shows only when exactly one side is on budget (rule 4; an income envelope only when the money arrives, and never from a loan, LN-17).
+
+### Split Off the Interest (Ryan, 2026-12-30)
+
+10. **When it is offered.** All of these hold:
+    - Pay, From and What happens are as stored. The amount may have been edited, and rule 13 reads the edited one;
+    - a live bill or scheduled transaction that is active (not ended, paused or completed) and whose settings we can show;
+    - stored on the receiving side, with the own account a loan by LN-2's test (off budget, not an asset, not labelled credit card);
+    - the loan is open and still owes something;
+    - the paying account is on budget, open and not deleted;
+    - no extra conditions, extra actions, templates or formulas, and no lines of its own.
+
+    **Not offered** when the loan's rate is recorded as 0 and it takes no escrow, because there is nothing to split. A loan with **no rate is offered**: the interest can be typed from the statement (rule 13).
+11. **What Save writes,** in one command and one undo step, "Split Off the Interest":
+
+    | Field | Before | After |
+    |---|---|---|
+    | `account` | the loan | the paying account |
+    | `payee` | the paying account's transfer payee | the loan's transfer payee |
+    | amount | above 0 | the same figures negated. A range keeps the smaller amount first |
+    | plain `set amount` action | follows the amount | follows the new amount |
+    | category action | ignored by the budget | the principal envelope |
+    | next date | stored | **unchanged**: no next-date reset is written |
+    | name, date rule, auto-post, filing, icon | | unchanged |
+
+    Changing the date in the same edit resets the next date as usual. Keeping it otherwise is a departure from the normal edit, where an account change resets it and can drop missed dates. Here the same two accounts and the same dates remain.
+12. **What must be asked before Save.** The principal envelope, with LN-2's question when the envelope is not a debt paydown envelope (CLS-4.1). Without it Save writes nothing: the button stays enabled, and pressing it marks the row and says what is missing. The same for an unanswered LN-2 question. Nothing else is stored on a loan bill: **interest and escrow envelopes are not** (LN-3), so the editor has no row for them.
+13. **What the form says before Save,** from the core:
+    - the next payment's interest, escrow (when it is not 0) and principal, when the core can work them out;
+    - when the next payment would not add itself (LN-3's wait cases, which include a first split payment with no earlier interest line to take an envelope from): "Mark Paid will ask for the interest the first time." Shown whether auto-post is on or off;
+    - "Payments already recorded aren't split." (LN-2: the person must learn earlier payments stay as they were.)
+14. **Past and future.** No transaction is rewritten. Linked rows keep their schedule on both sides, so paid dates stay paid, and dates with their own record (LN-5) keep it. From the next payment on, LN-3 applies. Actual has no split for a schedule: in Actual the exported bill posts the whole payment as one transfer into the principal envelope.
+15. **Undo** restores the rule, the schedule and any envelope created in the step. There is no later Revert, and the editor does not move it back.
+
+### Worked examples (cents, today = 2027-03-01, horizon 2027-03-31)
+
+Checking is on budget. "Student loan" is off budget, a loan at 600 bps, owing 1482000. Schedule S: `account` Student loan, `payee` transfer:Checking, amount **+32000** exact, monthly on the 15th, entered by hand, next date 2027-01-15, nothing linked. It shows **Pay Student loan / From Checking**. Left to pay is Jan 15, Feb 15, Mar 15 = **96000**.
+
+| # | Edit | Written | Next date |
+|---|---|---|---|
+| 1 | none, Save | nothing differs | 01-15 |
+| 2 | amount 35000 | amount +35000 | 01-15 |
+| 3 | amount 0 | refused | 01-15 |
+| 4 | From → Joint checking | payee transfer:Joint checking, amount +32000 | 01-15 |
+| 5 | Pay → Car loan | account Car loan, amount +32000 | resets to 03-15, Left to pay 32000 |
+| 6 | Pay → "City Water" | account Checking, payee City Water, amount -32000 | resets to 03-15 |
+| 7 | Split Off the Interest | account Checking, payee transfer:Student loan, amount -32000, category the principal envelope | **01-15**, Left to pay still **96000** |
+
+After 7, Mark Paid for Jan 15: interest `round_half_up(1482000 x 600 / 120000)` = **7410**, principal 32000 - 7410 = **24590**, loan owes **1457410**. Without the split the same payment would have left it owing 1450000.
+
+Scheduled transactions:
+
+| # | Start | Switch | Result |
+|---|---|---|---|
+| 8 | Checking, "Hillside Roofing", -50000, House repairs | Get paid | account Checking, +50000, envelope asked again, next date kept |
+| 9 | the same | Move money, To = Savings (on budget) | payee transfer:Savings, -50000, no envelope, account unchanged |
+| 10 | the same | Move money, To = Brokerage (off budget) | account Checking, -50000, expense, savings or debt envelope |
+| 11 | Brokerage (off), payee transfer:Checking, -10000 | none | shows Move money, From Brokerage, To Checking. Unchanged Save writes nothing |
+| 12 | a new Move money from Brokerage to Checking, 10000 | | account Checking, payee transfer:Brokerage, **+10000** (rule 9) |

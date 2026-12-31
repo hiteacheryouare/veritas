@@ -140,6 +140,7 @@ undo_names! {
 	FileAsPaycheck => "File as Paycheck",
 	FileAsScheduledTransaction => "File as Scheduled Transaction",
 	EditBill => "Edit",
+	SplitOffInterest => "Split Off the Interest",
 	PauseBill => "Pause",
 	EndBill => "End",
 	DeleteBill => "Delete",
