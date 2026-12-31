@@ -259,16 +259,7 @@ struct VeritasCommands: Commands {
 			Button(SplitWords.closeEnvelopeItem) { budgetMenu?.closeEnvelope?() }
 				.disabled(budgetMenu?.closeEnvelope == nil || pageCovered)
 			Divider()
-			Menu("Goal") {
-				Button("Close Goal…") { goalActions?.close?() }
-					.disabled(goalActions?.close == nil || pageCovered)
-				Button("Change Target…") { goalActions?.changeTarget?() }
-					.disabled(goalActions?.changeTarget == nil || pageCovered)
-				Button("Change Icon…") { goalActions?.changeIcon?() }
-					.disabled(goalActions?.changeIcon == nil || pageCovered)
-				Button("Reopen Goal") { goalActions?.reopen?() }
-					.disabled(goalActions?.reopen == nil || pageCovered)
-			}
+			Menu("Goal") { GoalMenuItems(actions: goalActions, isCovered: pageCovered) }
 			Divider()
 			Button("Collapse All Groups") { budgetMenu?.collapseAll?() }
 				.disabled(budgetMenu?.collapseAll == nil || pageCovered)
