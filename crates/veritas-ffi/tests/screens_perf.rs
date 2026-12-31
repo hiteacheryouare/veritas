@@ -14,7 +14,8 @@
 //! so the fastest run is the one closest to what the code costs. Taking the
 //! middle run went over on CI half the time with no change to the code.
 //! An account's register is timed and printed but has no budget: on GitHub's
-//! runners it read about 51 ms against 50.
+//! runners it read about 51 ms against 50. Neither does the forecast, which reads
+//! about 440 ms on a Mac with 60 bills, against R-PERF-4's 500.
 
 use std::future::Future;
 use std::path::{Path, PathBuf};
@@ -25,8 +26,9 @@ use std::thread::Thread;
 use std::time::{Duration, Instant};
 
 use veritas_ffi::{
-	CancelToken, CardKind, CardLoad, CardLoadSource, CardLook, CardPurchase, Command, Month,
-	NewCard, RegisterFilter, RegisterScope, RegisterSort, RegisterSortKey, Session, WalletCommand,
+	BillAmount, BillDate, BillDraft, BillFrequency, BillRepeat, BillRepeatEnd, CancelToken,
+	CardKind, CardLoad, CardLoadSource, CardLook, CardPurchase, Command, Month, NewCard,
+	RegisterFilter, RegisterScope, RegisterSort, RegisterSortKey, Session, WalletCommand,
 	WalletEnvelope,
 };
 
@@ -190,6 +192,46 @@ fn purchase(envelope: &str, amount: i64) -> WalletCommand {
 			notes: None,
 			rest: None,
 		},
+	}
+}
+
+/// A weekly bill on `account` for each of the 60 payees with the most rows. The
+/// fixture has no bills of its own.
+fn add_bills(session: &Session, account: &str) {
+	let mut payees = session.payees().unwrap();
+	payees.retain(|payee| payee.transfer_account_id.is_none());
+	payees.sort_by_key(|payee| std::cmp::Reverse(payee.transactions));
+	for payee in payees.into_iter().take(60) {
+		let memory = session.payee_memory(payee.id.clone()).unwrap().unwrap();
+		let bill = BillDraft {
+			name: None,
+			payee_id: Some(payee.id),
+			account_id: Some(account.to_owned()),
+			amount: BillAmount::About {
+				amount: memory.amount,
+			},
+			date: BillDate::Repeat {
+				repeat: BillRepeat {
+					start: "2026-11-20".to_owned(),
+					interval: 1,
+					frequency: BillFrequency::Weekly,
+					patterns: Vec::new(),
+					weekend: None,
+					end: BillRepeatEnd::Never,
+				},
+			},
+			category_id: None,
+			auto_post: false,
+			extras: None,
+			filed_as: None,
+			icon: None,
+			lines: None,
+			parties: None,
+		};
+		let bill_id = None;
+		session
+			.perform(Command::CreateBill { bill_id, bill })
+			.unwrap();
 	}
 }
 
@@ -370,6 +412,19 @@ fn opening_perf_100k_and_switching_screens_stay_within_their_budgets() {
 		}),
 		PREVIEW,
 	);
+	let forecast = || {
+		let forecast = session.forecast(TODAY.to_owned(), Vec::new(), CancelToken::new());
+		block_on(forecast).unwrap();
+	};
+	let without = best(forecast);
+	add_bills(&session, &biggest);
+	let with = best(forecast);
+	for (what, took) in [("Forecast", without), ("Forecast, with 60 bills", with)] {
+		eprintln!(
+			"      {what}: best of 7 {:.2} ms, not gated",
+			took.as_secs_f64() * 1000.0
+		);
+	}
 	session.close().unwrap();
 	assert!(over.is_empty(), "over budget: {over:?}");
 }

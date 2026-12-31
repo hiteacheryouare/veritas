@@ -4076,3 +4076,99 @@ fn a_loan_with_a_bill_and_no_payment_yet_says_how_it_is_counted() {
 		]
 	);
 }
+
+/// Two paychecks and the rent, each set up after months of typing them by hand.
+#[test]
+fn bills_set_up_after_months_of_payments_count_once_in_the_forecast() {
+	use veritas_ffi::{
+		BillAmount, BillDate, BillDraft, BillFrequency, BillRepeat, BillRepeatEnd,
+		ForecastFlowKind, NewAccountKind,
+	};
+	let (_scratch, session) = fresh("set-up-later", "USD");
+	let checking = new_account(
+		&session,
+		"Checking",
+		NewAccountKind::Checking,
+		100_000,
+		None,
+	);
+	let month = session.budget_month(NOVEMBER, TODAY.to_owned()).unwrap();
+	let first = |is_income: bool| {
+		let mut groups = month.groups.iter();
+		let group = groups.find(|group| group.is_income == is_income).unwrap();
+		group.envelopes[0].id.clone()
+	};
+	let (income, spending) = (first(true), first(false));
+	for (payee, amount, day, months, envelope) in [
+		("Day job", 238_500, "05", 5..=11, &income),
+		("Night job", 90_000, "20", 5..=10, &income),
+		("Landlord", -165_000, "01", 5..=11, &spending),
+	] {
+		for month in months {
+			let mut paid = entry(
+				&checking,
+				&format!("2026-{month:02}-{day}"),
+				amount,
+				envelope,
+				"",
+			);
+			if let Command::AddTransaction { transaction } = &mut paid {
+				transaction.payee_name = Some(payee.to_owned());
+			}
+			perform(&session, paid);
+		}
+		let payees = session.payees().unwrap();
+		let next = if day == "20" { "2026-11" } else { "2026-12" };
+		let bill = BillDraft {
+			name: Some(payee.to_owned()),
+			payee_id: payees
+				.iter()
+				.find(|one| one.name == payee)
+				.map(|one| one.id.clone()),
+			account_id: Some(checking.clone()),
+			amount: BillAmount::Exact { amount },
+			date: BillDate::Repeat {
+				repeat: BillRepeat {
+					start: format!("{next}-{day}"),
+					interval: 1,
+					frequency: BillFrequency::Monthly,
+					patterns: Vec::new(),
+					weekend: None,
+					end: BillRepeatEnd::Never,
+				},
+			},
+			category_id: None,
+			auto_post: false,
+			extras: None,
+			filed_as: None,
+			icon: None,
+			lines: None,
+			parties: None,
+		};
+		perform(
+			&session,
+			Command::CreateBill {
+				bill_id: None,
+				bill,
+			},
+		);
+	}
+	let forecast =
+		block_on(session.forecast(TODAY.to_owned(), Vec::new(), CancelToken::new())).unwrap();
+	for flow in &forecast.known_flows {
+		let is_rent = flow.name == "Landlord";
+		let kind = if is_rent {
+			ForecastFlowKind::Expense
+		} else {
+			ForecastFlowKind::Income
+		};
+		assert_eq!(flow.kind, kind, "{}", flow.name);
+	}
+	assert_eq!(forecast.net_worth_today, 1_154_500);
+	let year = &forecast.baseline.horizons[3];
+	assert_eq!(year.months, 12);
+	let to_come = 12 * 238_500 + 13 * 90_000 - 12 * 165_000;
+	assert_eq!(to_come, 2_052_000);
+	assert_eq!(year.net_worth, 1_154_500 + to_come);
+	assert!(forecast.possible_double_counts.is_empty());
+}
