@@ -257,23 +257,25 @@ struct FailedReadTests {
 
 	// MARK: Bills
 
-	@Test(arguments: faults, ["billLoan", "target"]) func aBillsPayeeIsntAnOrdinaryOneUntilTheCoreSaysSo(_ fault: FfiError, _ read: String) async throws {
-		session.billLoan = BillLoan(accountId: "carloan", name: "Car loan", hasPaymentsOutside: false)
+	@Test(arguments: faults, ["billForm", "target"]) func aLoansBillAsksForItsPrincipalOnceTheCoreAnswers(_ fault: FfiError, _ read: String) async throws {
 		session.debt = .one(categoryId: "carloan-cat")
 		let bills = BillsModel(workspace: await workspace())
 		await bills.load()
 		await bills.startNew(.bill)
-		let loans = BillLoanModel(model: bills, bill: try #require(bills.editing))
+		session.billLoan = BillLoan(accountId: "carloan", name: "Car loan", hasPaymentsOutside: false)
+		var editing = try #require(bills.editing)
+		editing.other = .account(accountId: "carloan")
+		let loans = BillLoanModel(model: bills, bill: editing)
 		session.faults[read] = fault
-		await loans.read(payee: "to-carloan", envelope: nil)
-		#expect(!loans.isRead("to-carloan"))
+		#expect(await bills.read(&editing) == (read != "billForm"), "a save waits for the answer")
+		await loans.take(editing)
+		#expect(read == "billForm" ? loans.loan == nil : !loans.principal.isAnswered)
 
 		session.faults = [:]
-		await loans.read(payee: "to-carloan", envelope: nil)
-		#expect(loans.isRead("to-carloan") && loans.loan?.accountId == "carloan")
+		#expect(await bills.read(&editing))
+		await loans.take(editing)
+		#expect(loans.loan?.accountId == "carloan")
 		#expect(loans.principal.isAnswered && loans.principal.categoryID == "carloan-cat")
-		#expect(!loans.isRead("to-savings"), "the answer is for that payee only")
-		#expect(loans.isRead(nil))
 	}
 
 	@Test func markPaidAsksAgainOnlyWhenSomethingChangedOrTheReadFailed() async {

@@ -285,20 +285,23 @@ Wireframe words are placeholders for the content-writer.
 One reading column. The 280 list and detail column go: a list of headlines beside a detail pane meant two clicks for one decision.
 
 ```
-│   [From Claude, 10 minutes ago]                  [ Dismiss All ]     │ section title 15
+│   [December check-in]                            [ Dismiss All ]     │ heading 15
+│   [From your AI app, today at 9:14 AM]                               │ caption
 │   ┌──────────────────────────── 680 ─────────────────────────────┐   │
-│   │ [What approving does, one sentence from the core]            │   │ 15 semibold
-│   │ ⚠ [Fun money would be overspent by 12.00 in December]        │   │ warning.ink
-│   │                                                              │   │
-│   │ Dining out    Budgeted           350.00  →  412.80           │   │ body, 24 rows
-│   │               Available          -62.80  →    0.00           │   │
-│   │ Fun money     Budgeted           200.00  →  137.20           │   │
-│   │               Available           50.80  →  -12.00           │   │
-│   │                                                              │   │
-│   │ [Claude's reason]                                            │   │ body, secondary
-│   │ "[the AI's words, whole]"                                    │   │ body
+│   │ [3 budget changes for December]                              │   │ heading 15 semibold
+│   │    [Whose the quoted line is] ⓘ         Budgeted   Available │   │ caption
 │   │ ──────────────────────────────────────────────────────────── │   │
-│   │ ▸ Details                          [ Dismiss ]  [ Approve ]  │   │ ghost, secondary
+│   │ ☑  Groceries              400.00 → 450.00    23.10 →   73.10 │   │ body
+│   │    "[the reason, whole]"                                     │   │ body, secondary
+│   │ ──────────────────────────────────────────────────────────── │   │
+│   │ ☑  Dining out             120.00 →  80.00    61.30 →   21.30 │   │ a move: two lines,
+│   │    Fun money               75.00 → 115.00    18.00 →   58.00 │   │ one box, one reason
+│   │    "[the reason, whole]"                                     │   │
+│   │ ──────────────────────────────────────────────────────────── │   │
+│   │    To Budget in December                    312.00 →  262.00 │   │
+│   │ ⚠ [only when the checked set takes To Budget below zero]     │   │ warning.ink
+│   │ ──────────────────────────────────────────────────────────── │   │
+│   │ ▸ Details                       [ Dismiss 2 ]  [ Approve 2 ] │   │ ghost, secondary
 │   └──────────────────────────────────────────────────────────────┘   │
 │                                                                 16   │
 │   ┌ next suggestion ┐                                                │
@@ -306,39 +309,43 @@ One reading column. The 280 list and detail column go: a list of headlines besid
 │   ▸ Earlier  14                                                      │ collapsed lane
 ```
 
-Each change is one card. PROP-9 decides what is on the face and what is under Details, and the core returns the two as separate fields, so Swift only draws them.
+A suggestion is a card. Two or more clean budget changes for one month in one reply share a card, one row each (PROP-11). Everything else has a card to itself: a warning, a moved figure, a name to choose, a refusal, a large change, a second change to the same envelope, and anything that isn't a budget change.
 
-**The face, always visible, in PROP-9.4's order:**
+**The face, always visible:**
 
-1. The sentence (PROP-9.1), `text-heading` semibold, wrapping as far as it needs. Names and amounts are never cut.
-2. A refusal, when there is one: `xmark.octagon.fill` in `danger.ink` and the reason. The card then has no figures.
-3. Figures that moved since the card opened, or since the app looked (PROP-2.5, 4.3), with both figures.
-4. Every PROP-3.4 warning, one line each: symbol, `warning.ink`, name, amount and month. Warnings sit above the figures, so nobody approves before reading one.
-5. The before and after figures of PROP-3's table, all of them, then To Budget for each month whose To Budget changes. Name leading, what it is, then the pair in `Font.figures` with the after figure semibold in its money state. The rows repeat a name only when it changes. The name is 220 wide and the figures end on the card's trailing edge, so they line up from card to card. The before figure is `text-secondary`. A new goal has after figures only, a changed goal has both, and a rule has none (PROP-9.4).
-6. The AI's reason, whole and word for word, under a label that names the app. It comes last because it is the only part we don't vouch for. Nothing shows when there is none.
+1. The sentence (PROP-9.1), or the group's title, `text-heading` semibold, wrapping as far as it needs. Names and amounts are never cut.
+2. A refusal, moved figures, then warnings, one line each, above the figures, so nobody approves before reading one.
+3. The changes, one row each: the name, then Budgeted and Available, before and after, in columns that line up from row to row. A transaction has Spent in place of Budgeted. A goal is the row, with its fields as pairs. A rule has no figures.
+4. The AI's reason, whole and word for word, in quotes and `text-secondary`, under its change's name. The header says once that the quoted line under each name is the AI's. A rule or a refused change has no name row, so its reason has a label of its own. When the name column is narrower than 240, the reason runs across the card under the figures. It never has a line limit.
+5. To Budget for each month where it changes, last, in the Available column.
+6. In a group, the warning that the checked changes together take To Budget below zero, right above the buttons. It doesn't block.
+
+**Check boxes** are in groups only, and start on. An unchecked row goes `text-secondary` and keeps its figures. Only To Budget and the buttons' counts follow. Approve and Dismiss cover the checked rows, and the rest keep waiting.
 
 The footer holds Details leading, then Dismiss (`ghost`) and Approve (`secondary`) trailing. Approve isn't `primary`, because a page of suggestions would be a page of primaries.
 
-**Details, in PROP-9.5's order:** the transaction itself for a categorize and how it counted before, the lines about To Budget and past or later months, what couldn't be checked, the large change line, then the whole rule and how many transactions it matches. Nothing here changes what approving does.
+**Details, in PROP-9.5's order:** for a group, each change's sentence, "To Budget stays the same." when it does, then what couldn't be checked. It starts closed for everyone. For one change, the transaction itself for a categorize and how it counted before, the lines about To Budget and past or later months, what couldn't be checked, the large change line, then the whole rule and how many transactions it matches. Nothing here changes what approving does.
 
 | State | What changes |
 |---|---|
 | Ready | As drawn |
-| Warning | The warning lines. The card stays plain |
+| Warning | The change has a card of its own, with the warning lines above its figures. The card stays plain |
 | Name not settled | The app named an envelope, goal, account or payee that matches several or none (CLS-13.1). A picker sits under the sentence, and Approve is disabled until the person picks. The picker stays after a pick, so it can be changed. Tab reaches the picker before the buttons |
-| Stale | `warning` toned card. A line for each mismatch gives what the app saw and what it is now, and the row below has the figure after. The first click on Approve asks for a second in place, where the button reads "Approve Anyway" (PROP-4.3), and there is no Return key for it |
-| Refused | The refusal and the AI's reason. Dismiss only |
+| Stale | `warning` toned card. A line for each mismatch gives what the app saw and what it is now, and the row below has the figure after. It leaves its group for a card of its own. The first click on Approve asks for a second in place, where the button reads "Approve Anyway" (PROP-4.3), and there is no Return key for it |
+| Refused, or a rule | The AI's reason runs across the card under its own label, after the refusal when there is one. A refused change has Dismiss only |
+| Changed before the press landed | Nothing in the group is approved. It refreshes with a line above its table that says so, and its button waits 500 ms. A group has no Approve Anyway |
+| Reading the checked changes | To Budget keeps its old figure and Approve is disabled, with the spinner in its place after 250 ms |
 | Working | Buttons disabled, a small spinner in Approve's place after 250 ms |
 | Approved or dismissed | The card folds away (`exit`), the next one moves up (`settle`), and the undo toast shows. It joins Earlier |
 
-- The part opens with its own title, Suggestions, in `text-title` like the two cards beside it. A batch is one section under it, newest first. Dismiss All needs a confirm; there is no Approve All, since each one is a decision.
-- Approve applies one card's changes as one undoable step.
+- The part opens with its own title, Suggestions, in `text-title` like the two cards beside it. A batch is one section, newest first. Dismiss All needs a confirm. There is still no button that approves a whole reply. A group's button covers only the rows in front of the person and says how many (PROP-11).
+- Approve is one undoable step, for one card or for a group.
 - Earlier has a card per reply, with when it arrived, then a row for each past suggestion: its sentence and the outcome in words. A reply with nothing left to decide has Remove, which asks first.
 - Details starts open for experienced people and keeps each person's choice (`system.md` §15). Each card opens on its own, and cards that arrive later start the way the last one was left.
 - Light and dark: `surface-grouped` cards; the stale card uses `warning.wash`, where `text-secondary` and `warning.ink` hold 4.5:1.
-- Keyboard: ↑ / ↓ move between cards, Space opens Details, ⌘Return approves the focused card, ⌘⌫ dismisses it. Focus moves to the next card as the decided one leaves. Only the keys and a decision scroll the page; a click leaves the card where it is.
-- VoiceOver: a card is a group named by its sentence. It reads in the order it is drawn: sentence, refusal or moved figures, warnings, changes ("Dining out, budgeted, from 350 dollars to 412 dollars 80"), the reason starting with the app's name, buttons. Custom actions Approve, Dismiss and Show Details.
-- At 674 wide the column is 626; amounts of `1,234,567.89` still fit both columns, since each needs 100 at body size.
+- Keyboard: ↑ / ↓ move between cards and through a group's rows. Space opens Details on a card, and checks or unchecks a group's row. ⌘Return approves what is selected, or the group's checked rows. ⌘⌫ dismisses the same. Focus moves to the next card as the decided one leaves. Only the keys and a decision scroll the page. A click leaves the card where it is.
+- VoiceOver: a card is a group named by its sentence or title. A row in a group is a check box that reads its change's sentence, its figures, then "The AI says" and the reason. A change to the check boxes announces the new To Budget. A single card has the custom actions Approve, Dismiss and Show Details.
+- At 674 wide the column is 626. Amounts of `1,234,567.89` fit both columns, names wrap, and the reason runs across the card.
 
 ## 5. Multi-month budget
 
@@ -528,7 +535,7 @@ The File menu drops from 20 flat items to 14 items in five groups, with Import a
 │  ⚖  Off budget       -2,310.00    │
 │     Checking          4,210.12    │
 │     Savings          14,192.04    │
-│  🪄  Magic Money              2    │ system badge
+│  🪄  Magic Money              2    │ a count at the row's trailing edge, inside the current row's fill
 │                                   │
 │  Pinned                           │
 │  📊  Net Profit                   │
@@ -824,7 +831,7 @@ Two sidebar sections, side by side. Money someone expects lives on Bills. Things
 - **Posting** (BL-6 rule 10). Post Today asks nothing first, here, on the calendar and on Automations. Post for {date} is in a card's ⋯ whenever the card's date isn't today, before or after it. Post Today, Post for {date} and Mark Paid each show the undo toast.
 - **A refusal** is a `ProblemNote` on the item's card or row, stopped ones too. A paid card shows only a refused File As. Resume is hidden when we can't read the item's rule. An active item set to post itself whose account, or the other account of its transfer, stops it shows the reason in the same note without a press, in place of saying it posts itself; the note stands until that's fixed, and a refused action's message takes its place while there is one. Every other item shows a note only after a refused press.
 - ⋯ on the page: New Paycheck, and Import and export items as today. The primary is New Bill.
-- **Re-file.** The editor starts with a Type row, a two-way segmented control, and a card's ⋯ has File As with the same two. The direction decides which two (BL-7 rule 4): money out offers Bill and Scheduled transaction, money in offers Paycheck and Scheduled transaction, a move offers Bill and Scheduled transaction. The third is never shown, not even disabled. If an edit turns the amount around, the row changes with it and says what the item is now. Changing the type moves the card with `settle`; if it leaves the page, the undo toast says where it went. No figure changes.
+- **Re-file.** The editor starts with a Type row, a two-way segmented control, and a card's ⋯ has File As with the same two. The direction decides which two (BL-7 rule 4): money out offers Bill and Scheduled transaction, money in offers Paycheck and Scheduled transaction, a move offers Bill and Scheduled transaction. The third is never shown, not even disabled. A bill or paycheck can't change direction in the editor. A scheduled transaction can, with What happens, the first row of the card its Name is in. Changing the type moves the card with `settle`; if it leaves the page, the undo toast says where it went. No figure changes.
 - A move filed as a bill says on its card that its amount isn't in Left to pay.
 - Empty page: an `EmptyState` with New Bill and New Paycheck.
 - List's segments and the calendar share one selection and one scroll position per view.
@@ -867,9 +874,9 @@ Rules: LN-16. A plain bill's editor, card and Mark Paid don't change.
 
 Rules: LN-2, LN-3 and LN-16. The payee is the link, so there is no switch and no new row until a loan is chosen.
 
-- **In the editor,** choosing a loan account as Payee turns Envelope into Principal, the only envelope the bill stores. That answers the one-time question where it comes up. In Mark Paid…, the interest and escrow lines each have their own envelope pop-up, filled in from the last payment. When the bill already has a payment that wasn't a transfer into that loan, a caption under the card says earlier payments stay as spending. Changing Payee from the loan to anything else puts a caption there before Save, saying later payments will be spending and won't lower the loan's balance.
+- **In the editor,** choosing a loan account for Pay turns Envelope into Principal, the only envelope the bill stores. That answers the one-time question where it comes up. In Mark Paid…, the interest and escrow lines each have their own envelope pop-up, filled in from the last payment. When the bill already has a payment that wasn't a transfer into that loan, a caption under the card says earlier payments stay as spending. Changing Pay from the loan to anything else puts a caption there before Save, saying later payments will be spending and won't lower the loan's balance. A payment kept on the loan's side reads the same, with no envelope row. A caption under the card offers Split Off the Interest…, which adds the Principal row to the form and writes nothing until Save. Interest and escrow are asked for in Mark Paid.
 - **Mark Paid…** is the takeover above, with Move money's "How much is principal, and how much is interest?" as its lines: Interest, with "about" while it is our figure, Escrow, and Principal, which is the remainder and never typed. A bill for two loans repeats the group under each loan's name, with that loan's share first. Interest that was already added is warned about under its loan's group, and the footer changes to Cancel, Keep and Use as in Move money (§23). With one loan warned about, the buttons name the amounts. With two they are "Keep Both as Typed" and "Use New Interest for Both", and with more, "Keep All as Typed" and "Use New Interest for All".
-- **A bill that waits.** A few times a year a bill that posts itself waits instead: on its first payment through the loan, or when the amount it would post isn't what it was last paid with (LN-3). Nothing has gone wrong, so it is the ordinary `warning` due-today card with Mark Paid…, not a `danger` card and not a `ProblemNote`. When the amounts differ, its caption gives what it was last paid, which with the figure above it is the whole story. A first payment has no caption, because Mark Paid… asks for what's missing. Before the date, Mark Paid… stands where the card would say Auto-posts, with the same caption.
+- **A bill that waits.** A few times a year a bill that posts itself waits instead: on its first payment through the loan, or when the amount it would post isn't what it was last paid with (LN-3). Nothing has gone wrong, so it is the ordinary `warning` due-today card with Mark Paid…, not a `danger` card and not a `ProblemNote`. When the amounts differ, its caption gives what it was last paid, which with the figure above it is the whole story. A first payment has no caption, because Mark Paid… asks for what's missing. Before the date, Mark Paid… stands where the card would say We add it, with the same caption.
 - **In its Mark Paid…,** Escrow has the focus and last time's figure, and its caption gives what was paid last time. A first payment has no figure to offer: Escrow is empty, the caption says where to find it and to enter 0 when there isn't any, and Mark Paid is dimmed until it's filled.
 - **Paying ahead** is Mark Paid… and then Skip Once. There is no control for it.
 - **A paid-off loan's bill** posts nothing more, so its card moves to the front of Coming up with nothing owed, the day it was paid off, and "End Bill" (`ghost`) where Mark Paid… was. It never blocks anything.
@@ -1677,7 +1684,7 @@ One small takeover each. The face asks only what a person knows without a statem
 - **Several months:** oldest first. Only the oldest has Skip, Edit… and Add; the others show their amounts, and take their turn as each is answered, so none can be passed over by accident. Their amounts change if an earlier one is skipped. "Add All 3" is `ghost` in the section header.
 - **More than four months:** three show, and one row stands for the others where the first of them would be: how many, "about" their total in the amount column, and their rates when a row on screen doesn't name them. Its answer is "Show Them", which is where the row goes. The core says which months are left out (INT-6.14), and never one that asks something, has no rate or may already be paid. Add All stops before the first that asks something or may already be paid, and its count is only what it adds, whether or not a row for it is showing. The "now comes to" rows shorten the same way, with what the books hold and what the months come to now. Once shown, a list too long for the page scrolls with the summary over the table (§6).
 - **On Accounts,** Needs you is the first section, one row per account with its tile, for that account's oldest month: "November's interest, the first of 3". "Add All Interest" is in the header, and never answers a question that isn't an amount.
-- **Sidebar:** Accounts carries a count of the waiting interest entries (INT-6.13), in the `.badge` style Suggestions uses. Interest day raises no notice.
+- **Sidebar:** Accounts carries a count of the waiting interest entries (INT-6.13), in the same style as Magic Money's count. Interest day raises no notice.
 - **After adding:** the row leaves, the balance cross-fades, and the toast says "Added January's interest" with Undo. Skipping shows none; ⌘Z undoes it.
 - **Automatic:** no row. The interest is in the register with "Estimate" in Notes. Turned on while months wait, those keep their rows until they're answered. The toast still says what was added, with Undo (INT-6.9). Catching up on several months is one toast, "Added interest for 3 months", and one Undo. With unpaid interest typed in Loan details among them, it counts entries instead: "Added 3 interest entries".
 - **Already reconciled past that date:** the row waits even on an automatic account or a loan, and its line says the balance may already include this interest (INT-6.5).

@@ -44,6 +44,12 @@ public final class ProposalsModel {
 	public private(set) var problem: String?
 	/// Why the last decision on a card wasn't made.
 	public private(set) var cardProblems: [Suggestion.ID: String] = [:]
+	/// Changes in a group that Approve and Dismiss leave waiting.
+	private(set) var unchecked: Set<Suggestion.ID> = []
+	/// The core's answer for each group that isn't all checked.
+	private(set) var partial: [SuggestionGroup.ID: CheckedRead] = [:]
+	public private(set) var groupNotices: [SuggestionGroup.ID: String] = [:]
+	public private(set) var groupProblems: [SuggestionGroup.ID: String] = [:]
 	public private(set) var names = BudgetNames.empty
 	public private(set) var goals: [GoalSummary] = []
 	public var dismissalRequest: SuggestionBatch?
@@ -54,8 +60,18 @@ public final class ProposalsModel {
 	@ObservationIgnored private let approvePause: Duration
 	/// When Approve on a card that changed under the pointer takes a click again.
 	@ObservationIgnored private var heldUntil: [Suggestion.ID: ContinuousClock.Instant] = [:]
+	@ObservationIgnored private var groupHeldUntil: [SuggestionGroup.ID: ContinuousClock.Instant] = [:]
 	@ObservationIgnored private var loading: (key: LoadKey, task: Task<Void, Never>)?
 	@ObservationIgnored private var loaded: LoadKey?
+
+	struct CheckedRead {
+		let checked: [Suggestion.ID]
+		/// What the whole group said at the time, which every figure in it is part of.
+		let all: String
+		let group: ProposalGroup
+
+		func isFor(_ checked: [Suggestion.ID], of all: ProposalGroup) -> Bool { self.checked == checked && self.all == all.fingerprint }
+	}
 
 	private struct LoadKey: Equatable {
 		let changeCount: Int
@@ -102,13 +118,24 @@ public final class ProposalsModel {
 	}
 
 	private func read(_ key: LoadKey) async {
+		let unchecked = unchecked
 		let read = await workspace.report { session in
 			var details: [String: ProposalDetail] = [:]
+			var partial: [SuggestionGroup.ID: CheckedRead] = [:]
 			let summaries = try await session.proposals()
 			for summary in summaries {
-				details[summary.id] = try await session.proposal(id: summary.id, today: key.today, picks: key.picks[summary.id] ?? [])
+				let picks = key.picks[summary.id] ?? []
+				let detail = try await session.proposal(id: summary.id, today: key.today, picks: picks)
+				details[summary.id] = detail
+				for all in detail.groups {
+					let checked = all.changeIds.map { Suggestion.ID(proposalId: summary.id, changeId: $0) }.filter { !unchecked.contains($0) }
+					guard checked.count != all.changeIds.count, let group = try await session.proposalGroup(
+						proposalId: summary.id, month: all.month, checked: checked.map(\.changeId), picks: picks, today: key.today
+					) else { continue }
+					partial[SuggestionGroup.ID(proposalId: summary.id, month: all.month)] = CheckedRead(checked: checked, all: all.fingerprint, group: group)
+				}
 			}
-			return (summaries: summaries, details: details)
+			return (summaries: summaries, details: details, partial: partial)
 		}
 		guard loading?.key == key else { return }
 		loading = nil
@@ -119,7 +146,30 @@ public final class ProposalsModel {
 		for summary in read.summaries { settle(details[summary.id], read.details[summary.id]) }
 		summaries = read.summaries
 		details = read.details
+		partial = read.partial
+		for case .group(let group) in items where !group.isCurrent { await readChecked(group.id) }
 		await refreshNamesIfNeeded()
+	}
+
+	public func setChecked(_ isChecked: Bool, _ suggestion: Suggestion, in id: SuggestionGroup.ID) async {
+		guard let group = group(id), canCheck(group), group.isChecked(suggestion) != isChecked else { return }
+		if isChecked { unchecked.remove(suggestion.id) } else { unchecked.insert(suggestion.id) }
+		await readChecked(id)
+	}
+
+	private func readChecked(_ id: SuggestionGroup.ID) async {
+		guard let group = group(id), !group.isCurrent, let all = wholeGroup(id) else { return }
+		let picks = picks[id.proposalId] ?? [], today = WorkspaceModel.today()
+		let read = await workspace.report {
+			try await $0.proposalGroup(proposalId: id.proposalId, month: id.month, checked: group.checked.map(\.changeId), picks: picks, today: today)
+		}
+		guard let read, self.group(id)?.checked == group.checked, wholeGroup(id)?.fingerprint == all.fingerprint else { return }
+		guard let read else { return await load() }
+		partial[id] = CheckedRead(checked: group.checked, all: all.fingerprint, group: read)
+	}
+
+	private func wholeGroup(_ id: SuggestionGroup.ID) -> ProposalGroup? {
+		details[id.proposalId]?.groups.first { $0.month == id.month }
 	}
 
 	public func paste() async {
@@ -224,6 +274,73 @@ public final class ProposalsModel {
 		return done != nil
 	}
 
+	/// The checked changes, all or none, as one step.
+	@discardableResult
+	public func approve(_ id: SuggestionGroup.ID, having read: LinesToRead, decided: (_ count: Int, _ step: Int) -> Void = { _, _ in }) async -> Bool {
+		if let held = groupHeldUntil[id], .now < held { return false }
+		guard let group = group(id), canApprove(group), !linesToRead(on: group).stops(read) else { return false }
+		let ids = group.suggestions.map(\.id)
+		working.formUnion(ids)
+		defer { working.subtract(ids) }
+		(groupProblems[id], groupNotices[id], groupHeldUntil[id]) = (nil, nil, nil)
+		let picks = picks[id.proposalId] ?? [], today = WorkspaceModel.today()
+		var step: Int?
+		let answer = await workspace.change(
+			inline: { groupProblems[id] = $0 },
+			wrote: { if case .applied = $0 { true } else { false } },
+			recorded: { step = $0 },
+			{
+				try await $0.approveProposalGroup(
+					proposalId: id.proposalId, month: id.month, checked: group.checked.map(\.changeId), picks: picks, fingerprint: group.shown.fingerprint, today: today
+				)
+			}
+		)
+		switch answer {
+		case .applied:
+			problem = nil
+			settle(group.checked, as: .approved)
+			if let step { decided(group.checked.count, step) }
+			await load()
+			return true
+		case .changed(let message):
+			await load()
+			if self.group(id) != nil {
+				groupNotices[id] = message
+				groupHeldUntil[id] = .now + approvePause
+			} else if let left = waiting.flatMap(\.suggestions).first(where: { ids.contains($0.id) }) {
+				changedNotices[left.id] = message
+				heldUntil[left.id] = .now + approvePause
+			}
+			return false
+		case nil:
+			await load()
+			return false
+		}
+	}
+
+	@discardableResult
+	public func dismiss(_ id: SuggestionGroup.ID, decided: (_ count: Int, _ step: Int) -> Void = { _, _ in }) async -> Bool {
+		guard let group = group(id), canDismiss(group) else { return false }
+		let ids = group.suggestions.map(\.id)
+		working.formUnion(ids)
+		defer { working.subtract(ids) }
+		groupProblems[id] = nil
+		var step: Int?
+		let done: Void? = await workspace.change(
+			inline: { groupProblems[id] = $0 },
+			recorded: { step = $0 },
+			{ try await $0.rejectProposalChanges(proposalId: id.proposalId, changeIds: group.checked.map(\.changeId)) }
+		)
+		if done != nil {
+			problem = nil
+			groupNotices[id] = nil
+			settle(group.checked, as: .rejected)
+			if let step { decided(group.checked.count, step) }
+		}
+		await load()
+		return done != nil
+	}
+
 	/// Everything still waiting in `request`, the reply the person was asked about, as one step.
 	/// Returns how many were dismissed.
 	@discardableResult
@@ -316,6 +433,11 @@ public final class ProposalsModel {
 		return false
 	}
 
+	public func canCheck(_ group: SuggestionGroup) -> Bool { !isReadOnly && !isWorking(group) }
+	public func canDismiss(_ group: SuggestionGroup) -> Bool { canCheck(group) && !group.checked.isEmpty }
+	public func canApprove(_ group: SuggestionGroup) -> Bool { canDismiss(group) && group.isCurrent }
+	public func isWorking(_ group: SuggestionGroup) -> Bool { !working.isDisjoint(with: group.suggestions.map(\.id)) }
+
 	/// Approve Anyway takes a click: ⌘Return never answers it (docs/finance/proposals.md PROP-4.3).
 	public func canApproveWithKeyboard(_ suggestion: Suggestion) -> Bool {
 		canApprove(suggestion) && !confirming.contains(suggestion.id)
@@ -330,7 +452,25 @@ public final class ProposalsModel {
 	}
 
 	/// Everything the cards say about approving them.
-	public var linesToRead: LinesToRead { linesToRead(on: waiting.flatMap(\.suggestions).map(\.id)) }
+	public var linesToRead: LinesToRead {
+		items.reduce(LinesToRead()) { $0.with(linesToRead(on: $1)) }
+	}
+
+	public func linesToRead(on item: SuggestionItem) -> LinesToRead {
+		switch item {
+		case .single(let suggestion): linesToRead(on: [suggestion.id])
+		case .group(let group): linesToRead(on: group)
+		}
+	}
+
+	public func linesToRead(on group: SuggestionGroup) -> LinesToRead {
+		let key = "\(group.id.proposalId).\(group.id.month.year)-\(group.id.month.month)"
+		let notice = groupNotices[group.id]
+		return LinesToRead(
+			warnings: [key: group.shown.warnings.isEmpty ? nil : group.shown.warnings.joined(separator: " ")],
+			notes: [key: LinesToRead.Note([group.shown.fingerprint, notice ?? ""], says: notice ?? group.shown.title)]
+		)
+	}
 
 	public func linesToRead(on ids: [Suggestion.ID]) -> LinesToRead {
 		let cards = waiting.flatMap(\.suggestions).filter { ids.contains($0.id) }

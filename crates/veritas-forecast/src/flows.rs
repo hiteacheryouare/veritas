@@ -230,7 +230,30 @@ impl LoanPayment {
 		so_far: &[MonthSoFar],
 		regular: &[RegularPayment],
 	) -> Result<LoanSplit, CoreError> {
-		self.check(dates)?;
+		let dues: Vec<LoanDue> = dates
+			.iter()
+			.map(|(date, amount)| LoanDue {
+				date: *date,
+				amount: *amount,
+				takes_charges: true,
+				escrow: self.escrow,
+			})
+			.collect();
+		let mut split = LoanSplit::default();
+		for (at, parts) in self.parts_after(&dues, so_far, regular)? {
+			split.add(self, dues[at].date, &parts);
+		}
+		Ok(split)
+	}
+
+	/// The parts of each of `dues` that pays something, by its place in them.
+	pub(crate) fn parts_after(
+		&self,
+		dues: &[LoanDue],
+		so_far: &[MonthSoFar],
+		regular: &[RegularPayment],
+	) -> Result<Vec<(usize, Parts)>, CoreError> {
+		self.check(dues.iter().map(|due| due.amount))?;
 		let so_far = &in_their_months(so_far, regular);
 		let entered_ahead = |months: std::ops::Range<Option<YearMonth>>| {
 			Money::checked_sum(
@@ -242,21 +265,24 @@ impl LoanPayment {
 		};
 		let mut counted = None;
 		let mut outstanding = self.outstanding.minor().max(0);
-		let mut split = LoanSplit::default();
+		let mut all = Vec::new();
 		let mut start = 0;
-		while let Some(first) = dates.get(start) {
+		while let Some(first) = dues.get(start) {
 			if outstanding == 0 {
 				break;
 			}
-			let month = first.0.year_month();
+			let month = first.date.year_month();
 			let before = entered_ahead(counted..Some(month))?;
 			outstanding = outstanding.saturating_sub(before.minor()).max(0);
-			let days: Vec<CivilDate> = dates[start..]
+			let of_month: Vec<LoanDue> = dues[start..]
 				.iter()
-				.map(|(date, _)| *date)
-				.take_while(|date| date.year_month() == month)
+				.copied()
+				.take_while(|due| due.date.year_month() == month)
 				.collect();
-			let shares = self.month_interest(outstanding, month, &days, so_far)?;
+			let charged = of_month.iter().filter(|due| due.takes_charges);
+			let charged: Vec<CivilDate> = charged.map(|due| due.date).collect();
+			let shares = self.month_interest(outstanding, month, &charged, so_far)?;
+			let mut shares = shares.into_iter();
 			counted = Some(month.offset(1)?);
 			let this_month = entered_ahead(Some(month)..counted)?;
 			outstanding = outstanding.saturating_sub(this_month.minor()).max(0);
@@ -266,12 +292,18 @@ impl LoanPayment {
 				.filter(|paid| paid.is_ahead && Some(paid.month) >= counted)
 				.map(|paid| paid.principal);
 			let later = Money::checked_sum(later)?;
-			let escrow = if is_paid_off_ahead {
-				Money::ZERO
-			} else {
-				self.escrow
-			};
-			for ((date, payment), interest) in dates[start..].iter().zip(shares) {
+			for (at, due) in (start..).zip(&of_month) {
+				let (date, payment) = (&due.date, &due.amount);
+				let interest = if due.takes_charges {
+					shares.next().unwrap_or(0)
+				} else {
+					0
+				};
+				let escrow = if is_paid_off_ahead {
+					Money::ZERO
+				} else {
+					due.escrow
+				};
 				if is_paid_off_ahead && self.rates.on(*date).is_none() {
 					continue;
 				}
@@ -294,15 +326,15 @@ impl LoanPayment {
 				}
 				let parts = self.pay((*date, payment), (interest, escrow), owed)?;
 				outstanding -= parts.principal.minor();
-				split.add(self, *date, &parts);
+				all.push((at, parts));
 			}
-			start += days.len();
+			start += of_month.len();
 		}
-		Ok(split)
+		Ok(all)
 	}
 
-	pub(crate) fn check(&self, dates: &[(CivilDate, Money)]) -> Result<(), CoreError> {
-		if self.escrow.is_negative() || dates.iter().any(|(_, payment)| payment.is_negative()) {
+	pub(crate) fn check(&self, mut payments: impl Iterator<Item = Money>) -> Result<(), CoreError> {
+		if self.escrow.is_negative() || payments.any(Money::is_negative) {
 			return Err(CoreError::Invalid(format!(
 				"{}'s payment and escrow can't be below 0.",
 				self.name
@@ -367,6 +399,16 @@ impl LoanPayment {
 		};
 		(0..n).zip(days).map(share).collect()
 	}
+}
+
+/// One date a loan is paid on.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct LoanDue {
+	pub(crate) date: CivilDate,
+	pub(crate) amount: Money,
+	/// It takes the month's interest and its bill's escrow. The rest is principal.
+	pub(crate) takes_charges: bool,
+	pub(crate) escrow: Money,
 }
 
 /// One payment to a loan, as magnitudes.

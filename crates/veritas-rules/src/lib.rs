@@ -14,6 +14,7 @@ mod jsregex;
 mod ledger;
 mod lines;
 mod linked;
+mod parties;
 mod posting;
 mod recur;
 mod rule;
@@ -56,6 +57,7 @@ pub use ledger::{
 };
 pub use lines::{BillLine, LinesProblem, bill_lines, line_actions, lines_problem, rule_lines};
 pub use linked::LinkedRows;
+pub use parties::{EnvelopeChoice, Happens, NextDate, Parties, Party, Placed, uses_envelope};
 pub use posting::{
 	Counted, LeftBill, LeftBy, NextDateWrite, PayPreview, PayRequest, PostRequest, Posting,
 	Realigned, Receipt, Received, SchedulePlan, ScheduleWrite, advance_schedules, bill_dates,
@@ -77,9 +79,9 @@ pub use sentence::{
 };
 pub use sides::{Joins, OtherSide, Sides, join_loan};
 pub use split::{
-	Coming, ComingPayments, ComingSplit, CountedTwice, LoanBill, LoanDay, LoanFacts, Owing,
-	PaidLine, Prefill, PrefillFor, Wait, WholePayment, is_loan, kept_where_paid, paying_lines,
-	splits_payments, takes_escrow,
+	Coming, ComingPayments, ComingSplit, CountedTwice, LoanBill, LoanDay, LoanFacts, NextSplit,
+	Owing, PaidLine, Prefill, PrefillFor, SplitOffer, Wait, WholePayment, is_loan, kept_where_paid,
+	next_split, paying_lines, split_offer, splits_payments, takes_escrow,
 };
 pub use trigger::{
 	ManualEntry, TransferLeg, Transfers, added_transaction, counterpart, manual_entry,

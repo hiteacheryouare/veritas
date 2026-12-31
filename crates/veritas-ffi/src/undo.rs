@@ -155,6 +155,14 @@ impl Command {
 				BillFiling::Scheduled => UndoName::FileAsScheduledTransaction,
 			},
 			Command::SetBillIcon { .. } => UndoName::ChangeIcon,
+			Command::EditBill { bill, .. } | Command::SaveBillWithEnvelope { bill, .. }
+				if bill
+					.parties
+					.as_ref()
+					.is_some_and(|parties| parties.splits_interest) =>
+			{
+				UndoName::SplitOffInterest
+			}
 			Command::EditBill { .. } | Command::SaveBillWithEnvelope { .. } => UndoName::EditBill,
 			Command::PauseBill { .. } => UndoName::PauseBill,
 			Command::EndBill { .. } => UndoName::EndBill,

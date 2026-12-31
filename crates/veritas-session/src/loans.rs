@@ -1087,12 +1087,19 @@ pub fn check_lines(data: &BudgetData, total: Money, lines: &[PaidLine]) -> Resul
 		if !forward(line) {
 			return Err(CoreError::Invalid(PARTS_OVER_PAYMENT.to_owned()));
 		}
-		let category = line.category.as_ref().ok_or_else(|| {
-			CoreError::Invalid("Choose a debt paydown envelope for the principal.".to_owned())
-		})?;
-		category_of_kind(data, category, CategoryKind::DebtPrincipal, "principal")?;
+		check_principal(data, line.category.as_ref())?;
 	}
 	Ok(())
+}
+
+pub(crate) fn check_principal(
+	data: &BudgetData,
+	category: Option<&CategoryId>,
+) -> Result<(), CoreError> {
+	let category = category.ok_or_else(|| {
+		CoreError::Invalid("Choose a debt paydown envelope for the principal.".to_owned())
+	})?;
+	category_of_kind(data, category, CategoryKind::DebtPrincipal, "principal")
 }
 
 /// What one envelope would get for the principal a payment files in it.

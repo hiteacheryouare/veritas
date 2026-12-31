@@ -400,8 +400,8 @@ final class PreferencesAcrossLaunchesTests: XCTestCase {
 	) async throws -> BillSummary {
 		await model.startNew(isIncome ? .paycheck : .bill)
 		model.editing?.draft.name = name
-		model.editing?.draft.payeeId = payee
-		model.editing?.draft.accountId = F.checking
+		model.editing?.other = model.names.party(payee)
+		model.editing?.own = .account(accountId: F.checking)
 		model.editing?.draft.amount = .exact(amount: 1_000)
 		model.editing?.firstDate = start
 		let saved = await model.save()

@@ -72,7 +72,7 @@ struct CloseUndoToastTests {
 			await bills.load()
 			let before = Set(bills.bills.map(\.id))
 			await bills.startNew(.bill)
-			bills.editing?.draft.accountId = J.checking
+			bills.editing?.own = .account(accountId: J.checking)
 			bills.editing?.draft.amount = .exact(amount: 1_500)
 			try #require(await bills.save(), "a bill with only an account and an amount")
 			let bill = try #require(bills.bills.first { !before.contains($0.id) })
@@ -164,8 +164,8 @@ struct CloseUndoToastTests {
 			for name in ["Amber share", "Birch share"] {
 				await bills.startNew(.bill)
 				bills.editing?.draft.name = name
-				bills.editing?.draft.payeeId = payee
-				bills.editing?.draft.accountId = J.checking
+				bills.editing?.other = bills.names.party(payee)
+				bills.editing?.own = .account(accountId: J.checking)
 				bills.editing?.draft.amount = .exact(amount: 20_000)
 				bills.editing?.draft.lines = [
 					BillLine(amount: nil, payeeId: nil, categoryId: envelopes[0], notes: nil), BillLine(amount: 8_000, payeeId: nil, categoryId: envelopes[1], notes: nil)

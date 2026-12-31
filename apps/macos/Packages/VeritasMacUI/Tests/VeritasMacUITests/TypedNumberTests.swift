@@ -73,7 +73,7 @@ struct TypedNumberTests {
 	private func bill(in model: BillsModel, _ change: (inout BillEditing) -> Void) async throws -> BillEditing {
 		await model.startNew(.bill)
 		model.editing?.draft.name = "Amber lamp \(model.bills.count)"
-		model.editing?.draft.accountId = J.checking
+		model.editing?.own = .account(accountId: J.checking)
 		model.editing?.draft.amount = .exact(amount: 1_100)
 		model.editing?.repeats = true
 		var editing = try #require(model.editing)

@@ -1399,9 +1399,7 @@ impl veritas_session::Command for Command {
 						.unwrap_or_else(veritas_actual::new_id)
 						.as_str(),
 				);
-				let rows =
-					bills::create_bill(data, &id, &crate::bills::bill(bill)?, sheet.today())?;
-				crate::bills::with_editor_rows(data, &id, rows, bill, sheet.today())
+				crate::bill_editor::save(data, None, &id, bill, sheet.today())
 			}
 			Command::CreatePaycheckBill {
 				amount,
@@ -1433,8 +1431,7 @@ impl veritas_session::Command for Command {
 			}
 			Command::EditBill { bill_id, bill } => {
 				let id = ScheduleId::new(bill_id.as_str());
-				let rows = bills::edit_bill(data, &id, &crate::bills::bill(bill)?, sheet.today())?;
-				crate::bills::with_editor_rows(data, &id, rows, bill, sheet.today())
+				crate::bill_editor::save(data, Some(&id), &id, bill, sheet.today())
 			}
 			Command::SaveBillWithEnvelope {
 				envelope,

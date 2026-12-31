@@ -390,7 +390,7 @@ The cards, lanes, summary and calendar keep the words they have in the app. Thes
 | Editor caption, only when the bill already has at least one payment that wasn't a transfer into that loan | Earlier payments stay as spending, so they don't lower {loan}'s balance. |
 | Editor caption, Payee changed from a loan to anything else, before saving | From now on, its payments count as spending and won't lower {loan}'s balance. |
 | Card caption, a bill that waits because its amount isn't what it was last paid with | Last paid {amount} |
-| Before its date, in place of Auto-posts | Mark Paid… |
+| Before its date, in place of We add it | Mark Paid… |
 | Mark Paid, section | How much is principal, and how much is interest? |
 | Its lines | Interest, Escrow, Principal |
 | Before interest we worked out | about |

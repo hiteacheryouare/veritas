@@ -12,8 +12,8 @@ use veritas_rules::{
 
 use crate::baseline::WINDOW;
 use crate::flows::{
-	Certainty, FlowKind, Known, KnownFlow, LoanPayment, LoanSplit, MonthSoFar, RegularPayment,
-	ScheduleAmount, Shortfall, left_to_pay, less,
+	Certainty, FlowKind, Known, KnownFlow, LoanDue, LoanPayment, LoanSplit, MonthSoFar, Parts,
+	RegularPayment, ScheduleAmount, Shortfall, left_to_pay, less,
 };
 use crate::history::balances;
 use crate::math::round_half_up;
@@ -157,6 +157,8 @@ type Inferred = (
 	bool,
 	bool,
 );
+
+const NEVER_OWED: &str = "nothing owed on this loan is recorded yet, so we can't work out its payments until you enter what you owe";
 
 fn compare_order(
 	a: &(f64, f64, Option<CategoryId>),
@@ -525,16 +527,38 @@ impl Forecaster<'_> {
 			}
 		}
 		let mut dues = Vec::new();
-		let mut estimated = BTreeSet::new();
 		let mut unread = BTreeSet::new();
 		let mut guessed = BTreeSet::new();
-		for (at, bill) in bills.iter().enumerate() {
-			let unknown = coming.unknown(&bill.schedule, &bill.ledger, &bill.lines)?;
+		let mut together: BTreeMap<AccountId, Vec<(usize, Inferred)>> = BTreeMap::new();
+		let mut unknown_of = Vec::new();
+		for bill in &bills {
+			unknown_of.push(coming.unknown(&bill.schedule, &bill.ledger, &bill.lines)?);
+		}
+		let alone = |bill: &InLines| bill.lines.len() == 1 && !bill.dues.is_empty();
+		let estimated: BTreeSet<&AccountId> = bills
+			.iter()
+			.zip(&unknown_of)
+			.filter(|(bill, _)| alone(bill))
+			.flat_map(|(_, unknown)| unknown)
+			.collect();
+		for (at, (bill, unknown)) in bills.iter().zip(&unknown_of).enumerate() {
+			let mut is_together = false;
 			for line in &bill.lines {
 				let Some(loan) = self.loan_paid(line, bill.amount, linked, today)? else {
 					continue;
 				};
 				if bill.dues.is_empty() {
+					continue;
+				}
+				if !self.has_owed(&loan) {
+					let missed = Unforecast::loan(&loan, NEVER_OWED);
+					if !result.unforecast.contains(&missed) {
+						result.unforecast.push(missed);
+					}
+					if bill.goes_on {
+						paid.counted.insert(loan.clone());
+					}
+					unread.insert((at, loan));
 					continue;
 				}
 				let amount = bill.amount.checked_neg()?;
@@ -550,11 +574,11 @@ impl Forecaster<'_> {
 				let found =
 					self.loan_payment(&loan, bill.name.clone(), amount, today, &payments)?;
 				if let Ok(found) = &found
-					&& unknown.contains(&loan)
-					&& bill.lines.len() == 1
+					&& estimated.contains(&loan)
+					&& alone(bill)
 				{
-					self.estimated_loan(bill, found.clone(), coming, paid, result)?;
-					estimated.insert(at);
+					together.entry(loan).or_default().push((at, found.clone()));
+					is_together = true;
 					continue;
 				}
 				if bill.goes_on || self.stored_payment(&loan).is_none() {
@@ -580,9 +604,13 @@ impl Forecaster<'_> {
 					}
 				}
 			}
-			if !estimated.contains(&at) {
+			if !is_together {
 				dues.extend((0..bill.dues.len()).map(|due| (bill.dues[due].date, at, due)));
 			}
+		}
+		for (loan, found) in together {
+			let found = found.into_iter().map(|(at, found)| (&bills[at], found));
+			self.estimated_loan(&loan, found.collect(), coming, paid, result)?;
 		}
 		dues.sort_unstable();
 		while let Some(&(date, ..)) = dues.first() {
@@ -698,64 +726,124 @@ impl Forecaster<'_> {
 		Ok(splits.then_some(counterpart))
 	}
 
-	/// FC-2: a bill whose last payment's parts nothing recorded is read from
-	/// the amounts.
+	/// Whether any row, one ahead too, ever took a loan below 0.
+	fn has_owed(&self, loan: &AccountId) -> bool {
+		self.budget
+			.transactions
+			.values()
+			.any(|row| !row.tombstone && row.account == *loan && row.amount.is_negative())
+	}
+
+	/// FC-2: the bills on a loan whose last payment's parts nothing recorded.
+	/// They are read from the amounts, as one run against one balance.
 	fn estimated_loan(
 		&self,
-		bill: &InLines,
-		(payment, not_repeated, escrow_source, so_far, known, zero_interest): Inferred,
+		loan: &AccountId,
+		bills: Vec<(&InLines, Inferred)>,
 		coming: &mut ComingPayments,
 		paid: &mut PaidBySchedule,
 		result: &mut ScheduledFlows,
 	) -> Result<(), CoreError> {
-		let payment = LoanPayment {
-			unit: self.budget.format.smallest_unit(),
-			from: bill.account.clone(),
-			..payment
+		let mut dues = Vec::new();
+		for (at, (bill, (own, ..))) in bills.iter().enumerate() {
+			for due in &bill.dues {
+				let takes_charges = coming.takes_interest(loan, &bill.schedule, due.date)?;
+				let of_loan = LoanDue {
+					date: due.date,
+					amount: due.amount.checked_neg()?,
+					takes_charges,
+					escrow: if takes_charges {
+						own.escrow
+					} else {
+						Money::ZERO
+					},
+				};
+				dues.push((of_loan, at, due.certainty));
+			}
+		}
+		dues.sort_by_key(|(due, at, _)| (due.date, !due.takes_charges, *at));
+		let charged = dues.iter().find(|(due, ..)| due.takes_charges);
+		let Some((_, lead, _)) = charged.or(dues.first()) else {
+			return Ok(());
 		};
-		let dues: Vec<_> = bill
-			.dues
-			.iter()
-			.map(|due| Ok((due.date, due.amount.checked_neg()?)))
-			.collect::<Result<_, CoreError>>()?;
-		let split = loan_split(
-			&payment,
-			Some(&bill.schedule),
-			&dues,
-			(&so_far, &[]),
-			coming,
-		)?;
-		if !bill.goes_on {
-			for (date, part, amount) in &split.parts {
-				paid.add_once((&payment.loan, *date, &bill.schedule), *part, *amount)?;
+		let (payment, not_repeated, _, so_far, known, zero_interest) = &bills[*lead].1;
+		let of_loan: Vec<LoanDue> = dues.iter().map(|(due, ..)| *due).collect();
+		let all = match self.tracked_parts(payment, &bills, &dues, coming)? {
+			Some(all) => all,
+			None => payment.parts_after(&of_loan, so_far, &[])?,
+		};
+		for (at, parts) in all {
+			let (due, of, certainty) = &dues[at];
+			let (bill, (own, _, source, ..)) = &bills[*of];
+			if parts.escrow > Money::ZERO
+				&& let Some(source) = source
+				&& !result.escrow_sources.contains(source)
+			{
+				result.escrow_sources.push(source.clone());
 			}
+			let payment = LoanPayment {
+				from: bill.account.clone(),
+				name: own.name.clone(),
+				principal_category: own.principal_category.clone(),
+				escrow_category: own.escrow_category.clone(),
+				..payment.clone()
+			};
+			let mut split = LoanSplit::default();
+			split.add(&payment, due.date, &parts);
+			if !bill.goes_on {
+				for (date, part, amount) in split.parts {
+					paid.add_once((loan, date, &bill.schedule), part, amount)?;
+				}
+			}
+			result
+				.flows
+				.extend(split.flows.into_iter().map(|flow| KnownFlow {
+					schedule: Some(bill.schedule.clone()),
+					certainty: if *known {
+						*certainty
+					} else {
+						Certainty::Estimate
+					},
+					..flow
+				}));
+			result.shortfalls.extend(split.shortfalls);
 		}
-		result.loans.push(payment.loan.clone());
-		result.not_repeated.extend(not_repeated);
-		result.escrow_sources.extend(escrow_source);
+		result.loans.push(loan.clone());
+		result.not_repeated.extend(not_repeated.iter().cloned());
 		if !known {
-			result.estimated_splits.push(payment.loan.clone());
+			result.estimated_splits.push(loan.clone());
 		}
-		if zero_interest {
-			result.interest_assumed_zero.push(payment.loan.clone());
+		if *zero_interest {
+			result.interest_assumed_zero.push(loan.clone());
 		}
-		result.flows.extend(split.flows.into_iter().map(|flow| {
-			let certain = bill
-				.dues
-				.iter()
-				.any(|due| due.date == flow.date && due.certainty == Certainty::Exact);
-			KnownFlow {
-				schedule: Some(bill.schedule.clone()),
-				certainty: if known && certain {
-					Certainty::Exact
-				} else {
-					Certainty::Estimate
-				},
-				..flow
-			}
-		}));
-		result.shortfalls.extend(split.shortfalls);
 		Ok(())
+	}
+
+	/// The same for a loan whose interest is tracked, by its own method. `None`
+	/// for any other loan.
+	fn tracked_parts(
+		&self,
+		payment: &LoanPayment,
+		bills: &[(&InLines, Inferred)],
+		dues: &[(LoanDue, usize, Certainty)],
+		coming: &mut ComingPayments,
+	) -> Result<Option<Vec<(usize, Parts)>>, CoreError> {
+		payment.check(dues.iter().map(|(due, ..)| due.amount))?;
+		let mut all = Vec::new();
+		for (at, (due, of, _)) in dues.iter().enumerate() {
+			let bill = Some(&bills[*of].0.schedule);
+			let Some(owing) = coming.owing(&payment.loan, bill, due.date)? else {
+				return Ok(None);
+			};
+			if owing.owed == Money::ZERO {
+				break;
+			}
+			let charges = (owing.interest, due.escrow);
+			let parts = payment.pay((due.date, due.amount), charges, owing.owed)?;
+			coming.paid(&payment.loan, bill, due.date, &parts.lines())?;
+			all.push((at, parts));
+		}
+		Ok(Some(all))
 	}
 
 	/// How money to a payee moves net worth, and the payee's name.
@@ -1429,7 +1517,7 @@ impl Forecaster<'_> {
 			let once = paid.once_to(loan);
 			let so_far = with_once(so_far, &once)?;
 			let regular = self.regular_payments(&loan_payment, &payments, &once, day, today)?;
-			let split = loan_split(&loan_payment, None, &dates, (&so_far, &regular), coming)?;
+			let split = loan_split(&loan_payment, &dates, (&so_far, &regular), coming)?;
 			if !result.loans.contains(loan) {
 				result.loans.push(loan.clone());
 				result.not_repeated.extend(not_repeated);
@@ -1641,46 +1729,39 @@ fn due_in(month: YearMonth, day: u8) -> CivilDate {
 		.unwrap_or(Period::month(month).last())
 }
 
-/// Divides a loan's coming payments, by its own method when its interest is
-/// tracked. With no bill, one that isn't being paid has none.
+/// Divides a loan's stored payments, by its own method when its interest is
+/// tracked. One that isn't being paid has none.
 fn loan_split(
 	payment: &LoanPayment,
-	bill: Option<&ScheduleId>,
 	dues: &[(CivilDate, Money)],
 	(so_far, regular): (&[MonthSoFar], &[RegularPayment]),
 	coming: &mut ComingPayments,
 ) -> Result<LoanSplit, CoreError> {
-	payment.check(dues)?;
+	payment.check(dues.iter().map(|(_, amount)| *amount))?;
 	let mut split = LoanSplit::default();
 	for (date, amount) in dues {
-		let Some(owing) = coming.owing(&payment.loan, bill, *date)? else {
+		let Some(owing) = coming.owing(&payment.loan, None, *date)? else {
 			return payment.split_after(dues, so_far, regular);
 		};
 		let (mut owed, mut interest) = (owing.owed, owing.interest);
 		let mut settled_later = false;
-		if bill.is_none() {
-			if owing.not_paying {
-				continue;
+		if owing.not_paying {
+			continue;
+		}
+		let month = date.year_month();
+		let mut last = Period::month(month).last();
+		for later in regular {
+			if later.month == month && later.date > *date {
+				interest = less(interest, later.interest);
+				settled_later |= later.interest > Money::ZERO;
+				last = last.max(later.date);
 			}
-			let month = date.year_month();
-			let mut last = Period::month(month).last();
-			for later in regular {
-				if later.month == month && later.date > *date {
-					interest = less(interest, later.interest);
-					settled_later |= later.interest > Money::ZERO;
-					last = last.max(later.date);
-				}
-			}
-			if let Some(then) = coming.owing(&payment.loan, None, last)? {
-				owed = owed.min(then.owed);
-			}
-		} else if owed == Money::ZERO {
-			break;
+		}
+		if let Some(then) = coming.owing(&payment.loan, None, last)? {
+			owed = owed.min(then.owed);
 		}
 		let is_paid_off = owed == Money::ZERO;
-		if bill.is_none() {
-			owed = owed.min(coming.owed_at_end(&payment.loan)?);
-		}
+		owed = owed.min(coming.owed_at_end(&payment.loan)?);
 		let due = if is_paid_off {
 			(interest > Money::ZERO).then_some((*amount, Money::ZERO))
 		} else {
@@ -1693,7 +1774,7 @@ fn loan_split(
 		if settled_later {
 			coming.principal_paid(&payment.loan, *date, parts.principal)?;
 		} else {
-			coming.paid(&payment.loan, bill, *date, &parts.lines())?;
+			coming.paid(&payment.loan, None, *date, &parts.lines())?;
 		}
 		split.add(payment, *date, &parts);
 	}

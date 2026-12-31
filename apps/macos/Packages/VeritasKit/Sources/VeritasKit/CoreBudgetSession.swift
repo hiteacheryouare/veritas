@@ -960,11 +960,6 @@ final class CoreBudgetSession: BudgetSession, DocumentWorkingCopy {
 		return try await gated { try session.billPaymentPreview(payment: payment, today: today) }
 	}
 
-	func billLoan(_ billID: String?, payeeID: String, today: String) async throws -> BillLoan? {
-		let session = session
-		return try await gated { try session.billLoan(billId: billID, payeeId: payeeID, today: today) }
-	}
-
 	func recordLoanPayment(_ payment: LoanPaymentDraft) async throws -> InterestEffect? {
 		try await performAddingInterest(.recordLoanPayment(payment: payment))
 	}
@@ -1144,9 +1139,9 @@ final class CoreBudgetSession: BudgetSession, DocumentWorkingCopy {
 		return try await gated { try session.billPictures() }
 	}
 
-	func billFilingChoices(_ bill: BillDraft, today: String) async throws -> BillFilingChoices {
+	func billForm(_ billID: String?, _ bill: BillDraft, today: String) async throws -> BillForm {
 		let session = session
-		return try await gated { try session.billFilingChoices(bill: bill, today: today) }
+		return try await gated { try session.billForm(billId: billID, bill: bill, today: today) }
 	}
 
 	func rules() async throws -> [RuleSentence] {
@@ -1351,6 +1346,23 @@ final class CoreBudgetSession: BudgetSession, DocumentWorkingCopy {
 	func rejectProposalChange(proposalId: String, changeId: String) async throws {
 		let session = session
 		_ = try await gated { try session.rejectProposalChange(proposalId: proposalId, changeId: changeId) }
+	}
+
+	func proposalGroup(proposalId: String, month: Month, checked: [String], picks: [ProposalPick], today: String) async throws -> ProposalGroup? {
+		let session = session
+		return try await gated { try session.proposalGroup(proposalId: proposalId, month: month, checked: checked, picks: picks, today: today) }
+	}
+
+	func approveProposalGroup(proposalId: String, month: Month, checked: [String], picks: [ProposalPick], fingerprint: String, today: String) async throws -> ProposalGroupApproval {
+		let session = session
+		return try await gated {
+			try session.approveProposalGroup(proposalId: proposalId, month: month, checked: checked, picks: picks, fingerprint: fingerprint, today: today)
+		}
+	}
+
+	func rejectProposalChanges(proposalId: String, changeIds: [String]) async throws {
+		let session = session
+		_ = try await gated { try session.rejectProposalChanges(proposalId: proposalId, changeIds: changeIds) }
 	}
 
 	func rejectWaitingChanges(proposalId: String) async throws {

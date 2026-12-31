@@ -26,7 +26,7 @@ use crate::bus::{
 	Undo,
 };
 use crate::cancel::CancelToken;
-use crate::classification::{ClassificationCache, ClassificationWhenAsked};
+use crate::classification::{self, ClassificationCache, ClassificationWhenAsked};
 use crate::from_actual::{ActualEdit, FromActual};
 use crate::fsio::{
 	budget_error, io_error, reserve_partial, sweep_stale_folders, sweep_stale_partials, sync_dir,
@@ -36,7 +36,7 @@ use crate::lock::{Access, WriterLock, acquire};
 use crate::native::ActualExportChoices;
 use crate::overview::{Overview, account_groups};
 use crate::retention::RetentionPolicy;
-use crate::sheet::SheetCache;
+use crate::sheet::{SheetCache, Trial};
 use crate::snapshot::{
 	SNAPSHOTS_DIR, Snapshot, SnapshotReason, list_snapshots, prune_snapshots, restore_snapshot,
 	take_snapshot,
@@ -242,6 +242,8 @@ pub struct Session<B: Backend> {
 	last_backup: Option<BackupResult>,
 	sheet: SheetCache,
 	register: Option<crate::register::Index>,
+	/// Counts every change to the budget, for what is kept between reads.
+	version: u64,
 	classification: ClassificationCache,
 	/// The local date the shell last read the budget as of. It decides the
 	/// months the envelope sheet covers.
@@ -314,6 +316,7 @@ impl<B: Backend> Session<B> {
 			last_backup: None,
 			sheet: SheetCache::default(),
 			register: None,
+			version: 0,
 			classification: ClassificationCache::default(),
 			today,
 			local_time: LocalTime::default(),
@@ -663,7 +666,7 @@ impl<B: Backend> Session<B> {
 		}
 		self.dirty |= !changed.is_empty();
 		if !changed.is_empty() {
-			self.register = None;
+			self.data_moved_on();
 			if clears_schedule_run {
 				self.write_schedule_run(None);
 			}
@@ -1035,27 +1038,11 @@ impl<B: Backend> Session<B> {
 		let planned = planned(command, data, &mut self.sheet, today, true);
 		let sheet = self.sheet.get(data, today)?;
 		let after = planned.and_then(|Planned { rows, .. }| {
-			let copy = crate::writes::applied(data, &rows);
-			let range = sheet
-				.range()
-				.union(veritas_engine::BudgetRange::of(&copy, today)?);
-			let copy_sheet = EnvelopeSheet::compute_over(&copy, today, range)?;
-			let only_transactions = rows.iter().all(|row| matches!(row, Row::Transaction(_)));
-			let copy_classification = if only_transactions {
-				let mut kept = classification.clone();
-				let written = rows
-					.iter()
-					.filter_map(|row| match row {
-						Row::Transaction(transaction) => Some(transaction.id.clone()),
-						_ => None,
-					})
-					.collect();
-				kept.reclassify(&copy, &written);
-				kept
-			} else {
-				veritas_reports::classify(&copy)
-			};
-			read(&copy, &copy_sheet, &copy_classification)
+			let mut trial = Trial::new(data, sheet);
+			let touched = trial.apply(&rows);
+			let (copy, copy_sheet) = trial.read(today)?;
+			let copy_classification = classification::followed(classification, copy, &touched);
+			read(copy, copy_sheet, &copy_classification)
 		});
 		Ok((before, after))
 	}
@@ -1114,10 +1101,20 @@ impl<B: Backend> Session<B> {
 		read(data, envelopes)
 	}
 
+	/// The same number means the budget is as it was.
+	pub fn version(&self) -> u64 {
+		self.version
+	}
+
+	fn data_moved_on(&mut self) {
+		self.register = None;
+		self.version += 1;
+	}
+
 	fn after_change(&mut self, changed: &ChangeSet) {
 		self.dirty |= !changed.is_empty();
 		if !changed.is_empty() {
-			self.register = None;
+			self.data_moved_on();
 		}
 		self.classification.refresh(changed);
 		if let State::Open(bus) = &self.state {
@@ -1522,7 +1519,7 @@ impl<B: Backend> Session<B> {
 
 	fn reopen(&mut self, listeners: Listeners) -> Result<(), CoreError> {
 		self.sheet.reset();
-		self.register = None;
+		self.data_moved_on();
 		self.classification.clear();
 		match open_bus(
 			&self.db,

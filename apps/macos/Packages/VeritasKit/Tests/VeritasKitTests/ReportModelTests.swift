@@ -76,7 +76,11 @@ struct ReportWordsTests {
 		#expect(ReportWords.showTransactions(1_204) == "Show 1,204 transactions")
 		let shortfall = SankeyNode(key: SankeyNodeKey(kind: .shortfall, id: nil), name: "", value: 100, labels: none, count: 0, column: 0)
 		#expect(ReportWords.drillAction(for: shortfall) == nil)
-		#expect(ReportWords.node(shortfall) == "Shortfall")
+		#expect(ReportWords.node(shortfall) == "Shortfall" && ReportWords.hint(for: shortfall) == "Money drawn from earlier balances")
+		var total = SankeyNode(key: SankeyNodeKey(kind: .income, id: nil), name: "", value: 520_000, labels: none, count: 2, column: 1)
+		#expect(ReportWords.node(total) == "Total" && ReportWords.hint(for: total) == "Show 2 transactions")
+		total.count = 0
+		#expect(ReportWords.drillAction(for: total) == nil && ReportWords.hint(for: total).isEmpty, "with a shortfall it opens nothing, and it isn't the shortfall")
 		let unallocated = SankeyNode(key: SankeyNodeKey(kind: .unallocated, id: nil), name: "", value: 100, labels: none, count: 9, column: 2)
 		#expect(ReportWords.drillAction(for: unallocated) == "Show income and outflow totals")
 		let uncategorized = SankeyNode(key: SankeyNodeKey(kind: .categoryGroup, id: nil), name: "", value: 100, labels: none, count: 2, column: 2)

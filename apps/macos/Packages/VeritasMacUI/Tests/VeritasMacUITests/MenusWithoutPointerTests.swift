@@ -126,7 +126,7 @@ struct MenusWithoutPointerTests {
 			await model.load()
 			await model.startNew(.scheduled)
 			model.editing?.draft.name = "Amber lamp"
-			model.editing?.draft.accountId = TakeoverJourneyTests.checking
+			model.editing?.own = .account(accountId: TakeoverJourneyTests.checking)
 			model.editing?.draft.amount = .exact(amount: 1_100)
 			try #require(await model.save())
 			let (running, paused) = try #require(model.cards.count > 1 ? (model.cards[0].billId, model.cards[1].billId) : nil, "two scheduled transactions")

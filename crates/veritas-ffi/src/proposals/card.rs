@@ -12,6 +12,7 @@ use veritas_session::csv_import::money_text;
 use veritas_session::{Backend, Session as CoreSession};
 
 use super::commands::{command, rule_draft};
+use super::group::KeptGroups;
 use super::inbox::{self, decision, load, source, time_text};
 use super::summary::{Filing, GoalBefore, UNREADABLE, Writer, counts_as};
 use super::vocabulary::{transaction_month, vocabulary};
@@ -285,6 +286,10 @@ fn fingerprint(card: &ProposalCard) -> String {
 		card.warnings,
 		card.transaction
 	);
+	hash(&text)
+}
+
+pub(super) fn hash(text: &str) -> String {
 	let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
 	for byte in text.bytes() {
 		hash ^= u64::from(byte);
@@ -339,21 +344,24 @@ pub(super) fn detail<B: Backend>(
 	proposal_id: &str,
 	today: CivilDate,
 	picks: &[ProposalPick],
+	kept: &mut KeptGroups,
 ) -> Result<ProposalDetail, CoreError> {
 	let id = ProposalId::new(proposal_id);
 	let (stored, parsed) = load(session.data()?, &id)?;
 	let header = (stored.source, stored.received_at);
-	let mut cards = Vec::new();
+	let mut built = Vec::new();
 	for change in &parsed.changes {
-		cards.push(build(session, &id, &change.id, today, picks)?.card);
+		built.push(build(session, &id, &change.id, today, picks)?);
 	}
+	let groups = super::group::groups(session, &id, &built, today, picks, kept)?;
 	Ok(ProposalDetail {
 		id: proposal_id.to_owned(),
 		title: parsed.title.clone(),
 		source: source(header.0),
 		received_at: time_text(header.1),
 		as_of: parsed.based_on.as_of.clone(),
-		cards,
+		cards: built.into_iter().map(|built| built.card).collect(),
+		groups,
 	})
 }
 
@@ -488,11 +496,7 @@ pub(super) fn build<B: Backend>(
 	};
 	let data = session.data()?;
 	let writer = Writer { data, today };
-	let shown: Vec<YearMonth> = match month {
-		Some(month) if month < current => vec![month, current],
-		Some(month) => vec![month],
-		None => Vec::new(),
-	};
+	let shown = month.map_or_else(Vec::new, |month| to_budget_months(month, current));
 	let mut envelopes_shown: Vec<String> = Vec::new();
 	match &resolved {
 		ResolvedOp::BudgetSet { category_id, .. } => envelopes_shown.push(category_id.clone()),
@@ -573,31 +577,10 @@ pub(super) fn build<B: Backend>(
 				}
 			}
 		}
-		let mut changed = false;
-		for shown_month in &shown {
-			let (Some(a), Some(b)) = (
-				before.months.get(shown_month),
-				after.months.get(shown_month),
-			) else {
-				continue;
-			};
-			if a.to_budget != b.to_budget {
-				changed = true;
-				card.to_budget.push(ProposalToBudget {
-					month: crate::Month::from(*shown_month),
-					before: a.to_budget,
-					after: b.to_budget,
-					after_tone: b.to_budget_tone,
-				});
-			}
-			if b.to_budget < 0 && (a.to_budget >= 0 || b.to_budget < a.to_budget) {
-				card.warnings.push(
-					OVERBUDGETED
-						.replace("{amount}", &money_text(data, -b.to_budget))
-						.replace("{month}", &veritas_forecast::month_name(*shown_month)),
-				);
-			}
-		}
+		let (to_budget, below_zero) = to_budget_change(&before, &after, &shown, data, OVERBUDGETED);
+		let changed = !to_budget.is_empty();
+		card.to_budget = to_budget;
+		card.warnings.extend(below_zero);
 		let cross_envelope = matches!(
 			resolved,
 			ResolvedOp::BudgetMove {
@@ -685,6 +668,70 @@ pub(super) fn build<B: Backend>(
 	})
 }
 
+/// PROP-2.6: the months whose To Budget a change in `month` is compared for.
+fn to_budget_months(month: YearMonth, current: YearMonth) -> Vec<YearMonth> {
+	if month < current {
+		vec![month, current]
+	} else {
+		vec![month]
+	}
+}
+
+/// To Budget where it changes, and `below_zero` for each month it takes below
+/// zero or further below (PROP-3.4).
+fn to_budget_change(
+	before: &Reading,
+	after: &Reading,
+	shown: &[YearMonth],
+	data: &BudgetData,
+	below_zero: &str,
+) -> (Vec<ProposalToBudget>, Vec<String>) {
+	let (mut pairs, mut warnings) = (Vec::new(), Vec::new());
+	for month in shown {
+		let (Some(a), Some(b)) = (before.months.get(month), after.months.get(month)) else {
+			continue;
+		};
+		if a.to_budget != b.to_budget {
+			pairs.push(ProposalToBudget {
+				month: crate::Month::from(*month),
+				before: a.to_budget,
+				after: b.to_budget,
+				after_tone: b.to_budget_tone,
+			});
+		}
+		if b.to_budget < 0 && b.to_budget < a.to_budget {
+			warnings.push(
+				below_zero
+					.replace("{amount}", &money_text(data, -b.to_budget))
+					.replace("{month}", &veritas_forecast::month_name(*month)),
+			);
+		}
+	}
+	(pairs, warnings)
+}
+
+/// PROP-11.5: To Budget with all of `command` applied to a scratch copy.
+pub(super) fn to_budget_together<B: Backend>(
+	session: &mut CoreSession<B>,
+	command: &impl veritas_session::Command,
+	month: YearMonth,
+	today: CivilDate,
+	below_zero: &str,
+) -> Result<(Vec<ProposalToBudget>, Vec<String>), CoreError> {
+	let shown = to_budget_months(month, today.year_month());
+	let months: BTreeSet<YearMonth> = shown.iter().copied().collect();
+	let (before, after) = session.on_a_copy(command, today, |data, sheet, classification| {
+		read(data, sheet, classification, &months, false, None)
+	})?;
+	Ok(to_budget_change(
+		&before,
+		&after?,
+		&shown,
+		session.data()?,
+		below_zero,
+	))
+}
+
 /// PROP-9.3's sentence, from the same two reads the figures come from.
 fn summary(
 	writer: &Writer<'_>,
@@ -736,7 +783,7 @@ fn goal_value(writer: &Writer<'_>, label: &str, goal: &GoalSummary) -> ProposalV
 	match label {
 		"Target" => amount(goal.target),
 		"Target date" => optional(goal_date(goal), |date| text(writer.day(date))),
-		"Needed each month" => optional(goal.suggested_monthly, amount),
+		"Needed this month" => optional(goal.suggested_monthly, amount),
 		"Months left" => optional(goal.months_left, |months| text(months.to_string())),
 		_ => text(format!("{}%", goal.progress_percent)),
 	}
@@ -757,7 +804,7 @@ fn goal_figures(
 	for label in [
 		"Target",
 		"Target date",
-		"Needed each month",
+		"Needed this month",
 		"Months left",
 		"Progress",
 	] {

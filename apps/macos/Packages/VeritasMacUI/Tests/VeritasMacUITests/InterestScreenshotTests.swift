@@ -70,6 +70,7 @@ struct InterestScreenshotTests {
 			for (size, suffix) in Self.pages {
 				try await render(AccountsScreen(workspace: workspace, model: model), named: "accounts-\(scene.rawValue)\(suffix)", size: size, settle: 0.8)
 			}
+			workspace.go(to: .screen(.accounts))
 			try await render(SidebarView(model: workspace), named: "sidebar-\(scene.rawValue)", size: CGSize(width: Size.sidebar, height: 760), settle: 0.6)
 		}
 	}

@@ -87,9 +87,45 @@ final class StubBills: @unchecked Sendable {
 		amount > 0 ? [.paycheck, .scheduled] : [.bill, .scheduled]
 	}
 
-	func filingChoices(_ draft: BillDraft) -> BillFilingChoices {
-		let amount = Self.scheduled(draft.amount)
-		return BillFilingChoices(flow: amount > 0 ? .in : .out, allowed: Self.allowed(amount), defaultFiling: Self.defaultFiling(draft.date, amount: amount))
+	/// The core works these out (BL-9). The stub's bills are each in one of its own accounts.
+	func form(_ id: String?, _ draft: BillDraft) -> BillForm {
+		let stored = bills().first { $0.id == id }
+		let filing = draft.filedAs ?? stored?.filing ?? .bill
+		var parties = draft.parties ?? Self.parties(draft, filing)
+		if case .account = parties.from, case .account = parties.to, filing == .scheduled { parties.happens = .moveMoney }
+		let receives = parties.happens == .getPaid
+		var loan: BillLoan?, isInside = false
+		if case .account(let account) = receives ? parties.from : parties.to {
+			loan = Self.payees.first { $0.transferAccountId == account }.flatMap { self.loan(payeeID: $0.id) }
+			isInside = loan == nil
+		}
+		return BillForm(
+			filing: filing, filings: Self.allowed(receives ? 1 : -1), parties: parties, envelopes: isInside ? .hidden : .all, dropsEnvelope: false,
+			receives: receives, loan: loan, adds: abs(Self.scheduled(draft.amount)), split: nil
+		)
+	}
+
+	private static func parties(_ draft: BillDraft, _ filing: BillFiling) -> BillParties {
+		let own = draft.accountId.map { BillParty.account(accountId: $0) }
+		let other = draft.payeeId.map { id in payees.first { $0.id == id }?.transferAccountId.map { .account(accountId: $0) } ?? BillParty.payee(payeeId: id) }
+		let receives = scheduled(draft.amount) > 0
+		return BillParties(happens: receives ? .getPaid : .paySomeone, from: receives ? other : own, to: receives ? own : other)
+	}
+
+	/// A draft with the account, payee and sign its parties are stored as.
+	private static func placed(_ draft: BillDraft) -> BillDraft {
+		guard let parties = draft.parties else { return draft }
+		var placed = draft
+		let receives = parties.happens == .getPaid
+		placed.accountId = if case .account(let id)? = receives ? parties.to : parties.from { id } else { nil }
+		placed.payeeId = switch receives ? parties.from : parties.to {
+		case .payee(let id): id
+		case .account(let id): payees.first { $0.transferAccountId == id }?.id
+		case nil: nil
+		}
+		placed.amount = draft.amount.signed(isIncome: receives)
+		placed.parties = nil
+		return placed
 	}
 
 	func billPictures() -> [BillPicture] { lock.withLock { pictures.map { BillPicture(billId: $0.key, png: $0.value) } } }
@@ -284,7 +320,8 @@ final class StubBills: @unchecked Sendable {
 	/// Applies a bill command. Returns false for a command that isn't a bill's.
 	func perform(_ command: Command) throws -> Bool {
 		switch command {
-		case .createBill(_, let draft):
+		case .createBill(_, let typed):
+			let draft = Self.placed(typed)
 			try Self.validate(draft)
 			lock.withLock {
 				created += 1
@@ -297,7 +334,8 @@ final class StubBills: @unchecked Sendable {
 				))
 				if let icon = draft.icon { setIcon(all.count - 1, icon) }
 			}
-		case .editBill(let id, let draft):
+		case .editBill(let id, let typed):
+			let draft = Self.placed(typed)
 			try Self.validate(draft)
 			try update(id) { bill in
 				bill.name = draft.name

@@ -242,6 +242,7 @@ fn bill(
 		filed_as: None,
 		icon: None,
 		lines: None,
+		parties: None,
 	}
 }
 
@@ -7809,13 +7810,19 @@ fn filing_and_icons_survive_an_actual_export_and_import_bl_7() {
 	}
 
 	let turned = back
-		.bill_filing_choices(once("Dentist", 20_000, None, None), TODAY.to_owned())
+		.bill_form(
+			None,
+			BillDraft {
+				filed_as: Some(BillFiling::Scheduled),
+				..once("Dentist", 20_000, None, None)
+			},
+			TODAY.to_owned(),
+		)
 		.unwrap();
 	assert_eq!(
-		turned.allowed,
+		turned.filings,
 		[BillFiling::Paycheck, BillFiling::Scheduled]
 	);
-	assert_eq!(turned.default_filing, BillFiling::Scheduled);
 }
 
 /// Actual's Delete takes the schedule and its rule. What it paid stays and
