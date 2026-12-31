@@ -422,11 +422,12 @@ fn lender_payee(data: &BudgetData, payee: Option<&PayeeId>) -> (Vec<Row>, Option
 fn split_rows(
 	data: &BudgetData,
 	row: &Transaction,
+	own: Option<&PayeeId>,
 	lines: &[PaidLine],
 	joins: &Joins,
 ) -> Result<Vec<Row>, CoreError> {
 	let book = RuleBook::new(data);
-	let mut split = crate::transactions::with_paid_lines(data, row, lines, &book)?;
+	let mut split = crate::transactions::with_paid_lines(data, row, own, lines, &book)?;
 	crate::loans::join_rows(data, &mut split.rows, joins);
 	let mut rows = crate::loans::posted_parts(&split, lines);
 	rows.extend(split.rows);
@@ -440,13 +441,14 @@ pub(crate) fn divided(
 	lines: &[PaidLine],
 	joins: &Joins,
 ) -> Result<Vec<Row>, CoreError> {
-	let (mut rows, payee) = lender_payee(data, row.payee.as_ref());
+	let own = row.payee.as_ref();
+	let (mut rows, payee) = lender_payee(data, own);
 	let row = Transaction {
 		payee,
 		..row.clone()
 	};
 	let with_payees = crate::writes::applied(data, &rows);
-	rows.extend(split_rows(&with_payees, &row, lines, joins)?);
+	rows.extend(split_rows(&with_payees, &row, own, lines, joins)?);
 	Ok(rows)
 }
 
@@ -506,13 +508,13 @@ pub(crate) fn put_toward(
 	}
 	if row.split == SplitRole::None && !lines.is_empty() {
 		let whole = matches!(&lines[..], [line] if line.part.is_none());
+		let own = row.payee.clone();
 		let (made, payee) = if whole {
-			let own = row.payee.clone();
-			let own =
-				own.filter(|own| crate::transactions::transfer_account(data, Some(own)).is_none());
-			(Vec::new(), own)
+			let is_ordinary =
+				|own: &PayeeId| crate::transactions::transfer_account(data, Some(own)).is_none();
+			(Vec::new(), own.clone().filter(is_ordinary))
 		} else {
-			lender_payee(data, row.payee.as_ref())
+			lender_payee(data, own.as_ref())
 		};
 		let row = Transaction {
 			transfer: None,
@@ -537,7 +539,7 @@ pub(crate) fn put_toward(
 			planned.rows.extend(linked);
 		} else {
 			let with_payees = crate::writes::applied(data, &planned.rows);
-			let split = split_rows(&with_payees, &row, &lines, &received.joins)?;
+			let split = split_rows(&with_payees, &row, own.as_ref(), &lines, &received.joins)?;
 			planned.rows.extend(split);
 		}
 	} else if row.category.is_none() && row.split == SplitRole::None && row.transfer.is_none() {

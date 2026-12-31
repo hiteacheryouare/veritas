@@ -10,7 +10,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use chrono::NaiveDate;
 use veritas_domain::{
 	AccountId, AccountKind, AccountLabel, BudgetData, CategoryId, CategoryKind, CivilDate,
-	CoreError, LoanPart, LoanPaymentPart, Money, PayeeId, RateHistory, Schedule, ScheduleId,
+	CoreError, LoanPart, LoanPaymentPart, Money, Payee, PayeeId, RateHistory, Schedule, ScheduleId,
 	SmallestUnit, SplitRole, Transaction, TransactionId, YearMonth, day_after, day_before,
 	interest_day_from, interest_day_until, month_interest, placement,
 };
@@ -25,6 +25,7 @@ use crate::ledger::{Ledger, Terms, due_dates, usual_most, usual_terms};
 use crate::lines::{BillLine, Division, bill_lines};
 use crate::linked::LinkedRows;
 use crate::posting::{facts, is_one_time, schedule_parts};
+use crate::run::PayeeDirectory;
 use crate::schedule::{before_weekend_move, next_date_after};
 use crate::sides::{Joins, Sides, nearness, principal_line, unjoined};
 
@@ -2729,6 +2730,42 @@ fn paid_line(
 		part,
 		estimate: false,
 	})
+}
+
+/// The payee a line is written with. A loan's interest, escrow and fees go to
+/// its Lender, or to `own`, the payee its bill or bank row has (DEBT-6 A.8).
+/// They never go to an account, which would make the line a transfer.
+pub fn line_payee(
+	budget: &BudgetData,
+	line: &PaidLine,
+	own: Option<&PayeeId>,
+	payees: &mut dyn PayeeDirectory,
+) -> Option<PayeeId> {
+	if line.part.is_none() {
+		return line.payee.clone();
+	}
+	let meta = line
+		.loan
+		.as_ref()
+		.and_then(|loan| budget.account_meta.get(loan));
+	let lender = meta.and_then(|meta| meta.lender.as_deref()).map(str::trim);
+	let payee = match lender.filter(|name| !name.is_empty()) {
+		Some(name) => payee_called(budget, name)
+			.cloned()
+			.or_else(|| payees.find_or_create(name)),
+		None => own.cloned(),
+	};
+	payee.filter(|payee| transfer_to(budget, Some(payee)).is_none())
+}
+
+/// The first live payee with this name that isn't an account's.
+pub fn payee_called<'a>(budget: &'a BudgetData, name: &str) -> Option<&'a PayeeId> {
+	let name = name.to_lowercase();
+	let mut payees = budget.payees.values();
+	let is_it = |payee: &&Payee| {
+		!payee.tombstone && payee.transfer_account.is_none() && payee.name.to_lowercase() == name
+	};
+	payees.find(is_it).map(|payee| &payee.id)
 }
 
 /// LN-16: a loan line is never more than that loan can take. What is above it
