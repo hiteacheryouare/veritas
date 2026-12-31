@@ -148,12 +148,23 @@ enum ScreenPicture {
 
 	/// What the window server shows of `window`, at the display's scale, without its shadow.
 	static func capture(_ window: NSWindow) async throws -> NSBitmapImageRep {
+		try await screencapture(["-o", "-l", String(window.windowNumber)], sized: window)
+	}
+
+	/// What the screen shows inside `window`'s frame, whatever sits over it included.
+	static func captureScreen(over window: NSWindow) async throws -> NSBitmapImageRep {
+		let top = try #require(NSScreen.screens.first, "a display is connected").frame.maxY
+		let frame = window.frame
+		return try await screencapture(["-R", "\(frame.minX),\(top - frame.maxY),\(frame.width),\(frame.height)"], sized: window)
+	}
+
+	private static func screencapture(_ arguments: [String], sized window: NSWindow) async throws -> NSBitmapImageRep {
 		try #require(window.backingScaleFactor == Picture.scale, "the window is on a Retina display")
 		let file = URL.temporaryDirectory.appending(path: "veritas-picture-\(UUID().uuidString).png")
 		defer { try? FileManager.default.removeItem(at: file) }
 		let process = Process()
 		process.executableURL = URL(filePath: "/usr/sbin/screencapture")
-		process.arguments = ["-x", "-o", "-l", String(window.windowNumber), file.path(percentEncoded: false)]
+		process.arguments = ["-x"] + arguments + [file.path(percentEncoded: false)]
 		try process.run()
 		process.waitUntilExit()
 		try #require(process.terminationStatus == 0, "screencapture exited \(process.terminationStatus)")
@@ -172,24 +183,14 @@ enum ScreenPicture {
 		return [0..<above, (height - below)..<height]
 	}
 
-	/// The window with any popover over it drawn in place, since each popover is a window of its own.
+	/// The window with any popover over it drawn in place. A popover is a child window, and `screencapture -l` of one
+	/// can return its parent instead, so a popover comes from what the screen shows.
 	static func captureWithPopovers(_ window: NSWindow) async throws -> NSBitmapImageRep {
-		let base = try await capture(window)
-		let popovers = NSApp.windows.filter { $0.isVisible && $0 !== window && $0.frame.intersects(window.frame) && $0.level >= window.level }
-		guard !popovers.isEmpty else { return base }
-		let context = try Picture.canvas(width: base.pixelsWide, height: base.pixelsHigh)
-		let baseImage = try #require(base.cgImage)
-		context.draw(baseImage, in: CGRect(x: 0, y: 0, width: base.pixelsWide, height: base.pixelsHigh))
-		for popover in popovers {
-			let image = try await capture(popover)
-			let origin = CGPoint(x: (popover.frame.minX - window.frame.minX) * Picture.scale, y: (popover.frame.minY - window.frame.minY) * Picture.scale)
-			let popoverImage = try #require(image.cgImage)
-			context.draw(popoverImage, in: CGRect(origin: origin, size: CGSize(width: image.pixelsWide, height: image.pixelsHigh)))
-		}
-		let composed = try #require(context.makeImage())
-		let composite = NSBitmapImageRep(cgImage: composed)
-		composite.size = window.frame.size
-		return composite
+		let hasPopover = NSApp.windows.contains { $0.isVisible && $0 !== window && $0.frame.intersects(window.frame) && $0.level >= window.level }
+		guard hasPopover else { return try await capture(window) }
+		let bitmap = try await captureScreen(over: window)
+		bitmap.size = window.frame.size
+		return bitmap
 	}
 
 	/// The window right of the sidebar, ending a page margin below the last thing drawn in it.
