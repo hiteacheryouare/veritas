@@ -44,42 +44,40 @@ enum ScreenPicture {
 
 	/// Makes this process the active app and `window` its key and main window, so controls and the
 	/// window's buttons draw as they do in use. The window ignores the pointer, so nothing under it hovers.
-	/// A test process never runs the app's event loop, so macOS's activation reaches it only through `pump`.
 	static func bringForward(_ window: NSWindow) async throws {
-		useOverlayScrollers()
+		useProcessDefaults()
 		window.ignoresMouseEvents = true
 		window.acceptsMouseMovedEvents = false
 		NSApp.setActivationPolicy(.regular)
-		if !hasFinishedLaunching {
-			NSApp.finishLaunching()
-			hasFinishedLaunching = true
-		}
+		try await runApp()
+		window.makeFirstResponder(nil)
 		window.makeKeyAndOrderFront(nil)
 		window.makeMain()
 		NSApp.activate(ignoringOtherApps: true)
-		pump(for: 3) {
+		for _ in 0..<60 where !(NSApp.isActive && window.isKeyWindow && window.isMainWindow) {
+			try await Task.sleep(for: .milliseconds(50))
 			if NSApp.isActive, !window.isKeyWindow { window.makeKeyAndOrderFront(nil) }
-			return NSApp.isActive && window.isKeyWindow && window.isMainWindow
 		}
 		try #require(NSApp.isActive, "the test process is the active app")
 		try #require(window.isKeyWindow && window.isMainWindow, "the picture's window is key and main")
 		overlayScrollers(in: window.contentView)
 	}
 
-	private static var hasFinishedLaunching = false
+	private static var isRunningApp = false
 
-	/// Hands the app's waiting events to it for up to `seconds`, or until `done`.
-	static func pump(for seconds: Double, until done: () -> Bool = { false }) {
-		let end = Date().addingTimeInterval(seconds)
-		while Date() < end, !done() {
-			if let event = NSApp.nextEvent(matching: .any, until: Date().addingTimeInterval(0.05), inMode: .default, dequeue: true) {
-				NSApp.sendEvent(event)
-			}
-		}
+	/// A test process never runs AppKit's event loop, so macOS's activation never reaches it, and any event that
+	/// arrives stops Swift's own main loop, which ends the process without a result. Running AppKit's loop, as an
+	/// app does, handles both: the tests' main-actor work then runs inside it, and the process ends when they do.
+	private static func runApp() async throws {
+		guard !isRunningApp else { return }
+		isRunningApp = true
+		RunLoop.main.perform { NSApp.run() }
+		for _ in 0..<60 where !NSApp.isRunning { try await Task.sleep(for: .milliseconds(50)) }
+		try #require(NSApp.isRunning, "AppKit's event loop is running")
 	}
 
 	/// Overlay scroll bars for this process only, the way a trackpad Mac shows them. The Mac's own setting is untouched.
-	static func useOverlayScrollers() {
+	static func useProcessDefaults() {
 		UserDefaults.standard.setVolatileDomain(["AppleShowScrollBars": "WhenScrolling"], forName: UserDefaults.argumentDomain)
 		NotificationCenter.default.post(name: NSScroller.preferredScrollerStyleDidChangeNotification, object: nil)
 	}

@@ -82,7 +82,7 @@ struct WebsiteWindowPictureTests {
 				try await stage.settle()
 				ScreenPicture.overlayScrollers(in: stage.window.contentView)
 				try await stage.settle()
-				ScreenPicture.pump(for: 0.3)
+				try await Task.sleep(for: .milliseconds(300))
 				try Picture.write(try await ScreenPicture.capture(stage.window), named: window.name, appearance)
 			}
 		}

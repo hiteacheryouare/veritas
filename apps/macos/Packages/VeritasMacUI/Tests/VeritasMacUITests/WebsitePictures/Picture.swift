@@ -35,7 +35,8 @@ enum Picture {
 
 	static let scale: CGFloat = 2
 
-	/// Set by the on-screen step: `take` moves the view into a window the app makes key before drawing it.
+	/// Set by the on-screen step: `take` moves the view into a window the app makes key, and the window server
+	/// draws it, glass included.
 	static var onScreen = false
 
 	enum Crop {
@@ -75,9 +76,11 @@ enum Picture {
 			drawing.appearance = NSAppearance(named: appearance.name)
 			drawing.makeFirstResponder(nil)
 			await window.settle(0.3)
-			if shown != nil { ScreenPicture.pump(for: 0.3) }
 			let rect = try crop.rect(in: window.host)
-			let drawn = try await settled(window.host, in: rect)
+			var drawn = try await settled(window.host, in: rect)
+			if let shown {
+				drawn = try ScreenPicture.crop(try await ScreenPicture.capture(shown), to: rect)
+			}
 			if case .card = crop {
 				try write(ScreenPicture.crop(drawn, to: try card(in: drawn)), named: name, appearance)
 			} else {
