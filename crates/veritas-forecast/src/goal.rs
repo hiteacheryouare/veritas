@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 
 use veritas_domain::{
-	BudgetData, CategoryId, CivilDate, CoreError, GoalId, GoalStatus, Money, Scenario,
+	BudgetData, CategoryId, CivilDate, CoreError, Goal, GoalId, GoalStatus, Money, Scenario,
 	TransactionKind, YearMonth,
 };
 use veritas_engine::EnvelopeSheet;
@@ -291,9 +291,8 @@ pub fn goal_etas(
 	scenario: Option<&Scenario>,
 ) -> Result<Vec<GoalEta>, CoreError> {
 	let current = today.year_month();
-	budget
-		.goals
-		.values()
+	goals_in_order(budget)
+		.into_iter()
 		.filter(|goal| goal.status != GoalStatus::Closed)
 		.map(|goal| {
 			let available = sheet
@@ -302,4 +301,25 @@ pub fn goal_etas(
 			goal_eta(budget, &goal.id, current, available, scenario)
 		})
 		.collect()
+}
+
+/// Every goal as the budget lists its envelope.
+pub fn goals_in_order(budget: &BudgetData) -> Vec<&Goal> {
+	let place = |goal: &Goal| {
+		let category = budget.categories.get(&goal.category);
+		let group = category.and_then(|category| budget.category_groups.get(&category.group));
+		(
+			group.map_or(f64::MAX, |group| group.sort_order),
+			category.map_or(f64::MAX, |category| category.sort_order),
+			category.map(|category| &category.name),
+		)
+	};
+	let mut goals: Vec<&Goal> = budget.goals.values().collect();
+	goals.sort_by(|a, b| {
+		let (a, b) = (place(a), place(b));
+		a.0.total_cmp(&b.0)
+			.then(a.1.total_cmp(&b.1))
+			.then_with(|| a.2.cmp(&b.2))
+	});
+	goals
 }

@@ -26,7 +26,9 @@ pub use flows::{
 	Certainty, FlowKind, Known, KnownFlow, LoanPayment, LoanSplit, MonthSoFar, ScheduleAmount,
 	Shortfall,
 };
-pub use goal::{EtaStatus, GoalEta, Reach, goal_eta, goal_etas, month_name, spending_to_date};
+pub use goal::{
+	EtaStatus, GoalEta, Reach, goal_eta, goal_etas, goals_in_order, month_name, spending_to_date,
+};
 pub use history::Side;
 pub use projection::{
 	Comparison, Forecaster, HORIZONS, HorizonDifference, HorizonForecast, MonthForecast, Projection,
