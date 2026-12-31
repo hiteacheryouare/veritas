@@ -19,7 +19,7 @@ use veritas_domain::{
 	CategoryMeta, CategoryMetaRow, LoanPart, Money, PayeeId, Row, ScheduleId, SmallestUnit,
 	SplitRole, Transaction, TransactionId,
 };
-use veritas_forecast::{FlowKind, Forecaster};
+use veritas_forecast::{Certainty, FlowKind, Forecaster};
 use veritas_rules::Rest::{StillDue, ThatsAll};
 use veritas_rules::{
 	Bill, BillDate, BillLine, Frequency, PaidLine, PayRequest, Repeat, RepeatEnd, Wait, WeekendMove,
@@ -2289,7 +2289,7 @@ fn sending_the_one_line_back_writes_the_same_transfer() {
 }
 
 #[test]
-fn dues_are_forecast_though_their_loan_was_never_paid() {
+fn a_split_bill_is_forecast_though_its_loan_was_never_paid() {
 	let mut book = Book::with("2027-01-01", |data| {
 		add_loan(data, "home", OWED, mortgage(Some(450)));
 	});
@@ -2304,13 +2304,21 @@ fn dues_are_forecast_though_their_loan_was_never_paid() {
 	book.add_lines("home", &both, &[loan, line(Some(30_000), "dues")]);
 	assert_eq!(
 		forecast(&book, "2027-02-28"),
-		[("2027-02-01".to_owned(), "dues".to_owned(), 30_000)]
+		[
+			("2027-02-01".to_owned(), "none".to_owned(), 112_500),
+			("2027-02-01".to_owned(), "principal".to_owned(), 91_500),
+			("2027-02-01".to_owned(), "dues".to_owned(), 30_000),
+		]
 	);
 	let flows = Forecaster::new(book.data())
 		.unwrap()
 		.scheduled_flows(book.today, day("2027-02-28"))
 		.unwrap();
-	assert_eq!(flows.unforecast.len(), 1, "the loan's part is listed");
+	assert!(flows.unforecast.is_empty(), "{:?}", flows.unforecast);
+	for flow in flows.flows {
+		let is_dues = flow.category == Some(CategoryId::new("dues"));
+		assert_eq!(flow.certainty == Certainty::Exact, is_dues, "{flow:?}");
+	}
 }
 
 fn first_payment(book: &Book, lines: Vec<PaidLine>) -> PayRequest {

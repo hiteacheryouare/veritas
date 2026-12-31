@@ -127,7 +127,7 @@ final class StubForecast: @unchecked Sendable {
 			],
 			knownFlows: Self.flows(thisMonth: thisMonth, today: today),
 			loans: [LoanForecast(accountId: "carloan", name: "Car loan", estimatedFromAmounts: true, interestAssumedZero: false, notes: ["Estimated from the amounts", "Not repeated: Fees $25.00"])],
-			unforecast: [UnforecastItem(billId: "gym", loanAccountId: nil, name: "Gym", reason: "its rule matches any condition, not all of them")],
+			unforecast: [UnforecastItem(billId: "gym", loanAccountId: nil, name: "Gym", reason: "its rule matches any condition, not all of them.")],
 			shortfalls: [],
 			possibleDoubleCounts: [ForecastCategory(categoryId: "internet", name: "Internet")],
 			notForecastNote: "Not forecast: $42 a month in uncategorized or hidden spending",

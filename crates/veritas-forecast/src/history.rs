@@ -183,7 +183,7 @@ impl History {
 			.filter(|account| budget.stored_value_card(account).is_some())
 			.collect();
 		for row in classification.rows() {
-			if asset_purchase(row) {
+			if is_capitalized(row) {
 				continue;
 			}
 			let Some(category) = row.category.as_ref().filter(|_| row.is_primary()) else {
@@ -288,10 +288,10 @@ pub(crate) fn baselined(budget: &BudgetData, id: &CategoryId) -> bool {
 		&& !archived(budget, id)
 }
 
-/// FC-3 asset purchases: an on-budget to off-budget transfer in an expense
-/// or income category (CLS-4 rows 8 and 9). It moves money into an asset the
-/// user still owns, so no baseline counts it (ST-4 E2).
-pub(crate) fn asset_purchase(row: &ClassifiedRow) -> bool {
+/// A transfer between a budget and an off-budget account in an expense or
+/// income category (CLS-4 rows 8 and 9). It buys an asset or pays a debt, so no
+/// baseline counts it (FC-1).
+pub(crate) fn is_capitalized(row: &ClassifiedRow) -> bool {
 	matches!(
 		row.decision,
 		Decision::CapitalizedExpense | Decision::CapitalizedIncome
