@@ -62,6 +62,14 @@ extension XCUIApplication {
 		next.click()
 	}
 
+	/// Goes on from the save step, which the tests' launch answers without the panel.
+	func saveNewBudget(file: StaticString = #filePath, line: UInt = #line) {
+		let save = buttons["onboarding.save"]
+		XCTAssertTrue(save.waitForExistence(timeout: 10), "the save step", file: file, line: line)
+		XCTAssertTrue(save.waitForEnabled(), "Save", file: file, line: line)
+		save.click()
+	}
+
 	/// Walks New Budget's conversation, which opens on the experience question,
 	/// with the quickest answers, to the Budget screen.
 	/// `account` renames the first account row; the rest of the answers are the defaults.
@@ -102,6 +110,7 @@ extension XCUIApplication {
 			field.typeText(balance)
 		}
 		next.click()
+		saveNewBudget()
 		XCTAssertTrue(buttons["onboarding.envelope.Rent"].waitForExistence(timeout: timeout), "envelopes")
 		next.click()
 		XCTAssertTrue(buttons["onboarding.later"].waitForExistence(timeout: timeout), "assign")

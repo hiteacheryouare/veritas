@@ -67,6 +67,7 @@ struct YnabOfferTests {
 	}
 
 	@Test func duringOnboardingThePairsWaitForTheBudgetScreenAndThenTheOfferWaitsForThem() async throws {
+		let workspace = WorkspaceModel(library: library, localSettings: InMemoryBudgetSettings(), format: MoneyFormat(), hints: FirstTimeHints(defaults: defaults, preferences: defaults), panels: folder.panels)
 		library.ynabOfferDue = true
 		library.ynabPairs = [Self.pair]
 		workspace.startNewBudgetAtHello()
@@ -83,12 +84,14 @@ struct YnabOfferTests {
 		sheet.next()
 		sheet.next()
 		await sheet.create()
+		#expect(flow.step == .save && !workspace.isYnabFollowUpPending, "nothing is looked for in a budget that isn't saved")
+		await flow.advance()
 
+		#expect(flow.step == .backups)
 		#expect(workspace.ynabPairs == nil, "not over onboarding")
 		#expect(workspace.isYnabFollowUpPending)
 		#expect(workspace.upgradeOfferPending)
-		await flow.advance()
-		await flow.advance()
+		flow.skipBackupFolder()
 		#expect(workspace.onboarding == nil)
 		#expect(workspace.destination == .screen(.budget))
 		#expect(workspace.ynabPairs != nil, "the pairs show on the Budget screen")
@@ -108,12 +111,12 @@ struct YnabOfferTests {
 		#expect(!workspace.isYnabFollowUpPending)
 		library.ynabError = nil
 		await workspace.retryFailedAction()
+		await workspace.saveImport()
 		let model = try #require(workspace.ynabPairs, "the retry shows the sheet as the first attempt would have")
 		#expect(model.pairs.count == 1)
 	}
 
-	@Test func theTransferPairsAreHeldForOnboardingWhenTheImportOnlySucceedsOnTryAgain() async throws {
-		library.ynabPairs = [Self.pair]
+	@Test func aYnabExportOnboardingCantReadIsSaidOnTheDropArea() async throws {
 		library.ynabError = .Storage(message: "disk I/O error")
 		workspace.startNewBudgetAtHello()
 		let flow = try #require(workspace.onboarding)
@@ -129,12 +132,10 @@ struct YnabOfferTests {
 		sheet.next()
 		sheet.next()
 		await sheet.create()
-		#expect(workspace.alert?.offersRetry == true)
+		#expect(flow.readFailure != nil && flow.step == .importFile && workspace.alert == nil, "it's said where the files were dropped")
 		library.ynabError = nil
-		await workspace.retryFailedAction()
-		#expect(flow.ownsOpenBudget)
-		#expect(workspace.ynabPairs == nil, "not over onboarding")
-		#expect(workspace.isYnabFollowUpPending, "held until the Budget screen")
+		flow.reviewYnabFiles([YnabFile(name: "Budget - Register.csv", bytes: Data("stub".utf8))])
+		#expect(flow.readFailure == nil && workspace.ynabImport != nil, "choosing again starts over")
 	}
 
 	@Test func aFailedYnabRetryLeavesNothingPendingAndTheWindowFree() async {
@@ -157,6 +158,7 @@ struct YnabOfferTests {
 		#expect(!workspace.upgradeOfferPending)
 		library.ynabError = nil
 		await workspace.retryFailedAction()
+		await workspace.saveImport()
 		#expect(workspace.upgradeOfferPending, "the retry arms it as the first attempt would have")
 	}
 }

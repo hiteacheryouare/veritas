@@ -171,9 +171,9 @@ struct StubLibrary: BudgetLibrary {
 		return ConflictResolution(session: stub)
 	}
 
-	func importActualZip(_ zip: URL, saveAs document: URL) async throws -> any BudgetSession {
+	func readActualZip(_ zip: URL) async throws -> any BudgetDraft {
 		if let importError { throw importError }
-		return StubSession(readOnly: readOnly, hasFindings: hasFindings, backupFails: backupFails, hidesDecimals: hidesDecimals)
+		return StubDraft(session: StubSession(readOnly: readOnly, hasFindings: hasFindings, backupFails: backupFails, hidesDecimals: hidesDecimals))
 	}
 
 	func createBudget(_ budget: NewBudget, saveAs document: URL) async throws -> any BudgetSession {
@@ -189,8 +189,8 @@ struct StubLibrary: BudgetLibrary {
 
 	func ynabPreview(_ request: YnabRequest) async throws -> YnabPreview { StubYnab.preview(request) }
 
-	func createYnabBudget(name: String, request: YnabRequest, saveAs document: URL) async throws -> any BudgetSession {
-		StubSession(readOnly: readOnly, name: name, groups: StubYnab.sidebar(request))
+	func readYnab(name: String, request: YnabRequest) async throws -> any BudgetDraft {
+		StubDraft(session: StubSession(readOnly: readOnly, name: name, groups: StubYnab.sidebar(request)))
 	}
 
 	func currencies() async throws -> [CurrencyOption] {
@@ -209,6 +209,16 @@ struct StubLibrary: BudgetLibrary {
 		}
 		return NSDecimalNumber(decimal: value * 100).int64Value
 	}
+}
+
+/// A budget the stub read and hasn't saved.
+final class StubDraft: BudgetDraft {
+	let session: any BudgetSession
+
+	init(session: any BudgetSession) { self.session = session }
+
+	func save(to document: URL) async throws -> any BudgetSession { session }
+	func discard() async {}
 }
 
 /// Whether the stub's folder is watched, across the windows of one launch.

@@ -208,6 +208,8 @@ Only the logo shows while a launch reopens the last budget, then it hands off to
 
 The two panes move independently. The question pane's content cross-fades between steps (`fade`) and the progress line settles to its new length (`settle`). The preview pane never transitions as a whole: the parts the answer changed animate in it as they would in the real app (a new account row inserts, a drain bar eases, To Budget cross-fades). Back runs the same way. Reduce Motion: the question swaps at once and the preview changes in place.
 
+When an imported file has been read, the preview fills in once, within `stage`: accounts from 0 ms, To Budget and envelopes from 160 ms (`staged`), bars from 380 ms (`settle`). Figures don't count up. Buttons work from the first frame, and pressing one cuts it short. Reduce Motion: everything is there at once.
+
 ### Wrapped moments
 
 A moment change cross-fades the figure block and the chart over `story`, the incoming figure rising 12 pt (`turn`). The chart's marks arrive in order the first time a moment is seen in a session, within `stage`, and never grow from the baseline. The wall's tiles appear together with the last turn; clicking a tile turns straight to its moment. Reduce Motion: a `fast` cross-fade, marks complete.

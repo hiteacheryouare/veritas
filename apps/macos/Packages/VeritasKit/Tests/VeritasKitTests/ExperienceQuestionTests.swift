@@ -4,7 +4,7 @@ import VeritasCore
 import VeritasTestSupport
 @testable import VeritasKit
 
-/// Every way into Veritas asks once whether envelopes are new, and an import never waits for the answer.
+/// Opening a Veritas budget asks once whether envelopes are new, and never waits for the answer. An import from another app answers it by itself.
 @MainActor
 struct ExperienceQuestionTests {
 	let library = OnboardingLibrary()
@@ -21,19 +21,20 @@ struct ExperienceQuestionTests {
 	}
 
 	private let zip = URL(filePath: "/tmp/Household.zip")
+	private let household = URL(filePath: "/tmp/budgets/Household.veritas")
 
 	private func waitUntil(_ condition: () -> Bool) async {
 		for _ in 0..<500 where !condition() { try? await Task.sleep(for: .milliseconds(5)) }
 	}
 
-	@Test func theQuestionIsUpWhileTheFileIsStillBeingRead() async throws {
+	@Test func theQuestionIsUpWhileTheFileIsStillOpening() async throws {
 		let gate = ImportGate()
-		library.importGate = gate
-		let importing = Task { await workspace.importActualZip(zip) }
+		library.openGate = gate
+		let opening = Task { await workspace.openDocument(household) }
 		await waitUntil { gate.isWaiting }
 		let flow = try #require(workspace.onboarding)
 		#expect(flow.step == .experience && flow.bringing == "Household")
-		#expect(library.imported.isEmpty, "the import hasn't finished")
+		#expect(workspace.phase == .working)
 
 		flow.choose(experience: .experienced)
 		await flow.advance()
@@ -43,12 +44,12 @@ struct ExperienceQuestionTests {
 		#expect(hints.experienceLevel == .experienced, "closing while it waits keeps the answer")
 		#expect(workspace.onboarding != nil, "and leaves the budget something to arrive behind")
 		gate.open()
-		await importing.value
+		await opening.value
 		#expect(workspace.onboarding == nil && workspace.phase == .open)
 	}
 
 	@Test func aBudgetThatArrivesFirstWaitsBehindTheQuestion() async throws {
-		await workspace.importActualZip(zip)
+		await workspace.openDocument(household)
 		let flow = try #require(workspace.onboarding)
 		#expect(workspace.phase == .open && flow.ownsOpenBudget)
 		#expect(flow.previewSheet != nil, "the preview shows the budget that came in")
@@ -58,16 +59,16 @@ struct ExperienceQuestionTests {
 	}
 
 	@Test func closingTheQuestionKeepsTheDefaultAndIsNotAskedAgain() async throws {
-		await workspace.importActualZip(zip)
+		await workspace.openDocument(household)
 		try #require(workspace.onboarding).close()
 		#expect(workspace.onboarding == nil && workspace.phase == .open)
 		#expect(hints.hasExperienceLevel && hints.experienceLevel == .default)
 		await workspace.closeBudget()
-		await workspace.importActualZip(zip)
-		#expect(workspace.onboarding == nil)
+		await workspace.openDocument(household)
+		#expect(workspace.phase == .open && workspace.onboarding == nil)
 	}
 
-	@Test func aFailedImportTakesTheQuestionAwayAndAsksOnTheNextTry() async throws {
+	@Test func anImportThatFailsLeavesTheQuestionForLaterAndOneThatWorksAnswersIt() async throws {
 		library.importError = .Storage(message: "disk full")
 		await workspace.importActualZip(zip)
 		#expect(workspace.onboarding == nil && workspace.phase == .empty)
@@ -75,8 +76,10 @@ struct ExperienceQuestionTests {
 		#expect(!hints.hasExperienceLevel)
 		library.importError = nil
 		await workspace.retryFailedAction()
-		#expect(workspace.phase == .open)
-		#expect(workspace.onboarding?.step == .experience)
+		#expect(workspace.onboarding?.step == .save && !hints.hasExperienceLevel)
+		await workspace.saveImport()
+		#expect(workspace.phase == .open && workspace.onboarding == nil)
+		#expect(hints.hasExperienceLevel && hints.experienceLevel == ExperienceLevel(OnboardingFlow.Experience.some))
 	}
 
 	@Test func openingAVeritasBudgetAsksToo() async throws {
@@ -132,15 +135,15 @@ struct ExperienceQuestionTests {
 	@Test func aFileOpenedDuringTheQuestionOpensOnceItIsAnsweredOrClosed() async throws {
 		let other = URL(filePath: "/tmp/budgets/Other.veritas")
 		for isAnswered in [true, false] {
-
 			let fresh = UserDefaults(suiteName: TestDefaults.suite("veritas-experience"))!
 			let hints = FirstTimeHints(defaults: fresh, preferences: fresh)
 			let workspace = WorkspaceModel(library: library, localSettings: InMemoryBudgetSettings(), format: MoneyFormat(), hints: hints, panels: folder.panels)
-			await workspace.importActualZip(zip)
+			library.session = OnboardingSession(name: "Household")
+			await workspace.openDocument(household)
 			let flow = try #require(workspace.onboarding)
 			library.session = OnboardingSession(name: "Other")
 			await workspace.openDocument(other)
-			#expect(workspace.overview?.name == "Imported" && workspace.onboarding === flow, "the question stays")
+			#expect(workspace.overview?.name == "Household" && workspace.onboarding === flow, "the question stays")
 			if isAnswered { await flow.advance() } else { flow.close() }
 			await waitUntil { workspace.overview?.name == "Other" && workspace.phase == .open }
 			#expect(workspace.overview?.name == "Other" && workspace.phase == .open)
@@ -178,7 +181,7 @@ struct ExperienceQuestionTests {
 	/// The pairs are only offered once, so a file from Finder opens after their sheet closes.
 	@Test func aFileThatWaitedBehindAYnabImportLetsItsTransferPairsComeFirst() async throws {
 		library.ynabPairs = [Self.pair]
-		await workspace.createYnabBudget(name: "From YNAB", request: Self.ynab)
+		await workspace.startImport(ofYnab: Self.ynab, named: "From YNAB")
 		let flow = try #require(workspace.onboarding)
 		library.session = OnboardingSession(name: "Other")
 		await workspace.openDocument(Self.other)
@@ -192,7 +195,7 @@ struct ExperienceQuestionTests {
 
 	@Test func closingTheWindowForgetsTheWaitingFile() async throws {
 		library.ynabPairs = [Self.pair]
-		await workspace.createYnabBudget(name: "From YNAB", request: Self.ynab)
+		await workspace.startImport(ofYnab: Self.ynab, named: "From YNAB")
 		let flow = try #require(workspace.onboarding)
 		await workspace.openDocument(Self.other)
 		await flow.advance()
@@ -204,10 +207,13 @@ struct ExperienceQuestionTests {
 
 	@Test func openingTheBudgetJustBroughtInFromFinderChangesNothing() async throws {
 		library.ynabPairs = [Self.pair]
-		await workspace.createYnabBudget(name: "From YNAB", request: Self.ynab)
+		let workspace = WorkspaceModel(library: library, localSettings: InMemoryBudgetSettings(), format: MoneyFormat(), hints: hints, panels: folder.panels)
+		await workspace.startImport(ofYnab: Self.ynab, named: "From YNAB")
 		let flow = try #require(workspace.onboarding)
-		await workspace.openDocument(try #require(workspace.overview?.document))
 		await flow.advance()
+		#expect(flow.step == .backups)
+		await workspace.openDocument(try #require(workspace.overview?.document))
+		flow.skipBackupFolder()
 		#expect(workspace.ynabPairs != nil)
 		workspace.ynabPairs = nil
 		try await Task.sleep(for: .milliseconds(100))
@@ -259,9 +265,9 @@ struct ExperienceQuestionTests {
 		Way(entry: "switchTo") { await $0.switchTo(try recent(in: $0)) },
 		Way(entry: "openAsCopy") { await $0.openAsCopy(PendingCopy(document: other, original: "Household", settings: other)) },
 		Way(entry: "openLeased") { await $0.openLeased(PendingLease(document: other, device: "Other Mac", since: .now), mode: .anyway) },
-		Way(entry: "importActualZip") { await $0.importActualZip(URL(filePath: "/tmp/Second.zip")) },
+		Way(entry: "startImport") { await $0.startImport(ofActualZip: URL(filePath: "/tmp/Second.zip")) },
 		Way(entry: "reviewYnabFiles") { $0.reviewYnabFiles([YnabFile(name: "Register.csv", bytes: Data())]) },
-		Way(entry: "createYnabBudget") { await $0.createYnabBudget(name: "From YNAB", request: ynab) },
+		Way(entry: "startImport") { await $0.startImport(ofYnab: ynab, named: "From YNAB") },
 		Way(entry: "startBudget") { await $0.startBudget(fromAppCsv: csv, named: "Mint.csv", expecting: nil) },
 		Way(entry: "reviewAppCsv") { workspace in
 			workspace.reviewAppCsv(csv, named: "Mint.csv")
@@ -287,7 +293,7 @@ struct ExperienceQuestionTests {
 		// The same budget stays open.
 		"keep", "startFinishingSetup",
 		// Steps inside the entries above.
-		"open", "startOnboarding", "openWaitingDocument"
+		"open", "startOnboarding", "openWaitingDocument", "firstSave"
 	]
 
 	/// Try Again on a failure the person has moved on from would open the old file over the new budget.
@@ -310,7 +316,7 @@ struct ExperienceQuestionTests {
 	/// A new way to open, import or switch has to join one of the two lists above.
 	@Test func everyWayToStartIsListed() throws {
 		let source = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../../Sources/VeritasKit/WorkspaceModel.swift").standardizedFileURL
-		let opens = /(?:open\(during:|openDocument\(|importActualZip\(|createBudget\(|createYnabBudget\(|startBudget\(from|startNewBudget\(|startOnboarding\(|showOpenPicker\(|reviewAppCsv\(|reopenMostRecent\(|makeOnboarding\(|[^n]reopen\(document|isOpenPickerShown = true|ynabImport = Ynab|lessonReplay = Budget)/
+		let opens = /(?:open\(during:|openDocument\(|startImport\(|createBudget\(|startBudget\(from|startNewBudget\(|startOnboarding\(|showOpenPicker\(|reviewAppCsv\(|reopenMostRecent\(|makeOnboarding\(|[^n]reopen\(document|isOpenPickerShown = true|ynabImport = Ynab|lessonReplay = Budget)/
 		var function = ""
 		var found: Set<String> = []
 		for line in try String(contentsOf: source, encoding: .utf8).split(whereSeparator: \.isNewline) {
@@ -331,17 +337,8 @@ struct ExperienceQuestionTests {
 		workspace.start(from: .actual)
 		#expect(workspace.chosenSource == .actual, "kept while the panel is up, and if it's cancelled")
 		await workspace.importActualZip(zip)
+		#expect(workspace.phase == .open)
 		#expect(workspace.chosenSource == nil, "so after Close Budget, Return opens the newest recent again")
-	}
-
-	@Test func aYnabImportAsksWhileTheBudgetIsMade() async throws {
-		let request = YnabRequest(
-			files: [], format: NumberFormat(currency: "USD", style: .commaDot, hideDecimals: false), dateOrder: nil, confirmCurrency: false,
-			accountTypes: [], income: .unanswered, payment: [], hidden: [], incomeGroupName: nil, incomeCategoryName: nil, today: "2026-12-01"
-		)
-		await workspace.createYnabBudget(name: "From YNAB", request: request)
-		let flow = try #require(workspace.onboarding)
-		#expect(flow.step == .experience && flow.ownsOpenBudget)
 	}
 
 	@Test func theSourcesThatOpenAPanelLeaveOnboardingForTheFirstScreen() async throws {

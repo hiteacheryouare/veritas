@@ -86,6 +86,8 @@ struct DrainBar: View {
 	/// Counts up each time the envelope stops being overspent (`BarSnap`), and the bar glows once.
 	var snaps = 0
 	var height = Size.bar
+	/// How the bar moves to a new fill.
+	var easing = Motion.fast
 	@State private var isGlowing = false
 	@Environment(\.shownMonth) private var shownMonth
 	@Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -116,7 +118,7 @@ struct DrainBar: View {
 		}
 		.frame(height: height)
 		.clipShape(.rect(cornerRadius: Radius.bar))
-		.motion(.fast, value: fill)
+		.motion(easing, value: fill)
 		.still(whenChanging: shownMonth)
 		.overlay {
 			RoundedRectangle(cornerRadius: Radius.bar + 3)

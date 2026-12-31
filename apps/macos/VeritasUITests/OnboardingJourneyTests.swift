@@ -52,6 +52,7 @@ final class OnboardingJourneyTests: XCTestCase {
 		XCTAssertTrue(app.textFields["onboarding.account.name"].firstMatch.waitForExistence(timeout: 5))
 		attachScreenshot(of: app, named: "onboarding-7-accounts")
 		next.click()
+		app.saveNewBudget()
 		XCTAssertTrue(app.buttons["onboarding.envelope.Rent"].waitForExistence(timeout: 10))
 		attachScreenshot(of: app, named: "onboarding-8-envelopes")
 		next.click()
@@ -79,7 +80,7 @@ final class OnboardingJourneyTests: XCTestCase {
 	}
 
 	@MainActor
-	func testComingFromActualImportsThenAsksForConfirmation() {
+	func testComingFromActualImportsThenSaves() {
 		let app = XCUIApplication.veritas(stub: "empty", ["-VeritasOnboarding", "YES"])
 		XCTAssertTrue(app.buttons["onboarding.continue"].waitForExistence(timeout: 10))
 		app.typeKey(.return, modifierFlags: [])
@@ -89,22 +90,22 @@ final class OnboardingJourneyTests: XCTestCase {
 		app.typeKey(.return, modifierFlags: [])
 		let choose = app.buttons["onboarding.import.choose"]
 		XCTAssertTrue(choose.waitForExistence(timeout: 5))
-		XCTAssertFalse(app.buttons["onboarding.continue"].exists, "nothing to confirm before a file is read")
+		XCTAssertFalse(app.buttons["onboarding.save"].exists, "nothing to save before a file is read")
 		choose.click()
-		XCTAssertTrue(app.descendants(matching: .any)["onboarding.found.accounts"].waitForExistence(timeout: 10), "what was found")
-		attachScreenshot(of: app, named: "onboarding-import-found")
-		app.buttons["onboarding.continue"].click()
-		XCTAssertTrue(app.buttons["onboarding.experience.some"].waitForExistence(timeout: 5), "an import asks about envelopes too")
-		app.buttons["onboarding.experience.some"].click()
-		app.buttons["onboarding.continue"].click()
-		XCTAssertTrue(app.descendants(matching: .any)["onboarding.readyLine"].waitForExistence(timeout: 5))
-		app.buttons["onboarding.continue"].click()
+		let file = app.descendants(matching: .any)["onboarding.save.file"]
+		XCTAssertTrue(file.waitForExistence(timeout: 10), "the budget it found")
+		XCTAssertTrue(app.text(of: file).contains("accounts"), app.text(of: file))
+		attachScreenshot(of: app, named: "onboarding-import-save")
+		app.buttons["onboarding.back"].click()
+		XCTAssertTrue(choose.waitForExistence(timeout: 5), "Back returns to the drop area")
+		choose.click()
+		app.saveNewBudget()
 		XCTAssertTrue(app.screen("budget").waitForExistence(timeout: 10))
 		XCTAssertFalse(app.descendants(matching: .any)["setupBanner"].exists, "an import has nothing left to set up")
 	}
 
 	@MainActor
-	func testComingFromYnabRunsTheYnabSheetThenAsksForConfirmation() {
+	func testComingFromYnabRunsTheYnabSheetThenSaves() {
 		let app = XCUIApplication.veritas(stub: "empty", ["-VeritasOnboarding", "YES"])
 		let element = { (id: String) in app.descendants(matching: .any)[id] }
 		XCTAssertTrue(app.buttons["onboarding.continue"].waitForExistence(timeout: 10))
@@ -147,14 +148,9 @@ final class OnboardingJourneyTests: XCTestCase {
 		XCTAssertTrue(app.buttons["ynab.create"].waitForEnabled())
 		app.buttons["ynab.create"].click()
 
-		XCTAssertTrue(element("onboarding.found.accounts").waitForExistence(timeout: 10), "what was found, to confirm")
-		attachScreenshot(of: app, named: "onboarding-ynab-found")
-		app.buttons["onboarding.continue"].click()
-		XCTAssertTrue(app.buttons["onboarding.experience.some"].waitForExistence(timeout: 5), "an import asks about envelopes too")
-		app.buttons["onboarding.experience.some"].click()
-		app.buttons["onboarding.continue"].click()
-		XCTAssertTrue(element("onboarding.readyLine").waitForExistence(timeout: 5))
-		app.buttons["onboarding.continue"].click()
+		XCTAssertTrue(element("onboarding.save.file").waitForExistence(timeout: 10), "the budget it found")
+		attachScreenshot(of: app, named: "onboarding-ynab-save")
+		app.saveNewBudget()
 		XCTAssertTrue(app.screen("budget").waitForExistence(timeout: 10))
 		XCTAssertFalse(element("setupBanner").exists, "an import has nothing left to set up")
 	}
@@ -192,6 +188,7 @@ final class OnboardingJourneyTests: XCTestCase {
 		next.click()
 		XCTAssertTrue(app.textFields["onboarding.account.name"].firstMatch.waitForExistence(timeout: 5))
 		next.click()
+		app.saveNewBudget()
 		XCTAssertTrue(app.buttons["onboarding.envelope.Rent"].waitForExistence(timeout: 10))
 		next.click()
 
@@ -336,6 +333,7 @@ final class RealCoreNewBudgetTests: XCTestCase {
 		cardBalance.typeText("612.33")
 		attachScreenshot(of: app, named: "real-core-2-accounts")
 		next.click()
+		app.saveNewBudget()
 
 		XCTAssertTrue(app.buttons["onboarding.envelope.Rent"].waitForExistence(timeout: 15))
 		let window = app.windows.firstMatch
@@ -407,6 +405,7 @@ final class RealCoreNewBudgetTests: XCTestCase {
 		next.click()
 		XCTAssertTrue(app.textFields["onboarding.account.name"].firstMatch.waitForExistence(timeout: 5))
 		next.click()
+		app.saveNewBudget()
 		XCTAssertTrue(app.buttons["onboarding.envelope.Rent"].waitForExistence(timeout: 15))
 		next.click()
 		let toBudget = app.descendants(matching: .any)["onboarding.assign.toBudget"]
@@ -467,6 +466,7 @@ final class RealCoreNewBudgetTests: XCTestCase {
 		path.typeText(export.path + "\r")
 		XCTAssertTrue(waitUntil { panel.buttons["Open"].isEnabled })
 		panel.buttons["Open"].click()
+		app.saveNewBudget()
 
 		XCTAssertTrue(app.screen("budget").waitForExistence(timeout: 15))
 		attachScreenshot(of: app, named: "real-core-imported")
@@ -514,6 +514,7 @@ final class RealCoreNewBudgetTests: XCTestCase {
 		next.click()
 		XCTAssertTrue(app.textFields["onboarding.account.name"].firstMatch.waitForExistence(timeout: 5), "accounts")
 		next.click()
+		app.saveNewBudget()
 		XCTAssertTrue(app.buttons["onboarding.envelope.Rent"].waitForExistence(timeout: 15), "envelopes")
 		next.click()
 	}

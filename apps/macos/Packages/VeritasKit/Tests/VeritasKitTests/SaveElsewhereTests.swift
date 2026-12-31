@@ -249,15 +249,17 @@ struct SaveElsewhereTests {
 		await model.retrySave(quietly: true)
 		try #require(model.trouble?.isDeleted == true)
 
-		let zip = scratch.appending(path: "Actual.zip")
 		let ways: [(String, @MainActor @Sendable () async -> Void)] = [
 			("Finder and Open Other", { await model.openDocument(cabin) }),
 			("Open Budget and Open Recent", { await model.openListedBudget(RecentBudgets.Entry(name: "Cabin", document: cabin)) }),
 			("the switcher", { await model.switchTo(RecentBudgets.Entry(name: "Cabin", document: cabin)) }),
 			("a copy", { await model.openAsCopy(PendingCopy(document: cabin, original: "Cabin", settings: cabin)) }),
 			("one another Mac has open", { await model.openLeased(PendingLease(document: cabin, device: "Test Mac 2", since: .now), mode: .readOnly) }),
-			("From Actual", { await model.importActualZip(zip) }),
-			("From YNAB", { await model.createYnabBudget(name: "Cabin 2", request: ExperienceQuestionTests.ynab) }),
+			("an import", {
+				await model.importActualZip(RealBudget.fixture("small"))
+				#expect(model.onboarding?.step == .save && model.onboarding?.saveFailure == nil, "the import is still there to save")
+				model.onboarding?.close()
+			}),
 			("a new budget", { await model.createBudget(Self.named("Cabin 3")) })
 		]
 		for (way, open) in ways {

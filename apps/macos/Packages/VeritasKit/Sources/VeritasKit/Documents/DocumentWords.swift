@@ -74,6 +74,11 @@ public enum DocumentWords {
 		"We couldn't save \(name) in that folder. Export again to a folder you can save in."
 	}
 
+	/// A new budget's first save, on the step that asks where it goes.
+	static func notSavedThere(_ name: String) -> String {
+		"We couldn't save \(name) there. If the drive is full, free up some space, or choose another place."
+	}
+
 	static let notWritten = "We couldn't write the file. If its drive is full, free up some space and try again."
 
 	/// The full-window takeover for a problem that can lose work (design/layouts.md §12).

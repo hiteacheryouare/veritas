@@ -304,12 +304,11 @@ public final class WorkspaceModel {
 	}
 	/// Pairs found while onboarding covers the window. They show once it ends.
 	private var heldYnabPairs: YnabPairsModel?
-	private var isLookingForYnabPairs = false
 	/// A budget is being imported or created, from the first await until the caller has taken it, a retry from the error alert included.
 	/// The budget is already open for part of that time, so `phase` alone doesn't say the window is still busy.
 	public private(set) var isImportingBudget = false
-	/// A YNAB import is still looking for pairs or showing them.
-	public var isYnabFollowUpPending: Bool { isLookingForYnabPairs || ynabPairs != nil || heldYnabPairs != nil }
+	/// A YNAB import has pairs to show or is showing them.
+	public var isYnabFollowUpPending: Bool { ynabPairs != nil || heldYnabPairs != nil }
 	/// EXP-6: what Actual changed in the file just imported, until the person has read it.
 	public private(set) var actualEdits: [ActualEdit] = []
 	/// Something about the import is still on screen or about to be. The tour and the upgrade offer come after.
@@ -985,30 +984,92 @@ public final class WorkspaceModel {
 		if let document { recents.hold(document) }
 	}
 
-	/// Where a new budget goes: the person picks at once, before anything is
-	/// made (D85 Phase B, 2026-12-13). `nil` when they cancel.
-	private func saveLocation(for name: String) async -> URL? {
+	/// Where a new budget goes. `nil` when they cancel.
+	func saveLocation(for name: String) async -> URL? {
 		await panels.saveLocation(suggesting: DocumentNames.suggestedFileName(for: name))
 	}
 
-	/// Holds the zip's sandbox access for each attempt, so a retry can still read it.
-	/// `then` runs after a retry from the error alert, so the caller carries on as it did after the first attempt.
-	public func importActualZip(_ zip: URL, then: (@MainActor () async -> Void)? = nil) async {
-		let library = library
-		guard let document = await saveLocation(for: zip.deletingPathExtension().lastPathComponent), await mayReplaceBudget() else { return }
+	/// File, "Import from Actual…", a drop or the first screen: the export is read and shown on the save step.
+	/// Until it's saved nothing is made, and the budget that was open is still open underneath.
+	public func startImport(ofActualZip zip: URL) async {
+		await startImport(from: .actual, file: zip, named: zip.deletingPathExtension().lastPathComponent, reading: readingActualZip(zip)) { [weak self] in
+			await self?.startImport(ofActualZip: zip)
+		}
+	}
+
+	/// The same, once the YNAB sheet has its answers. A failure offers Try Again with the same answers.
+	public func startImport(ofYnab request: YnabRequest, named name: String) async {
+		await startImport(from: .ynab, file: request.files, named: name, reading: readingYnab(request, named: name)) { [weak self] in
+			await self?.startImport(ofYnab: request, named: name)
+		}
+	}
+
+	private func startImport(from source: OnboardingFlow.Source, file: AnyHashable, named name: String, reading: @escaping OnboardingFlow.Reading, again: @escaping @MainActor () async -> Void) async {
+		guard onboarding == nil, lessonReplay == nil, phase != .working else { return }
 		dropFailure()
-		isImportingBudget = true
-		askExperience(whileBringing: zip.deletingPathExtension().lastPathComponent)
-		let opened = await open(during: .importing, then: endingImport(after: then, armingUpgradeOffer: true)) { [weak self] in
-			self?.isImportingBudget = true
+		let flow = OnboardingFlow(entry: .importing, workspace: self, library: library, bringing: name)
+		flow.choose(source: source)
+		flow.finished = { [weak self] outcome in self?.finishOnboarding(outcome) }
+		onboarding = flow
+		if let error = await flow.read(reading, from: file) {
+			present(error, during: Self.operation(reading: source), retry: again)
+			flow.close()
+		}
+	}
+
+	static func operation(reading source: OnboardingFlow.Source) -> Operation {
+		source == .ynab ? .importingYnab : .importing
+	}
+
+	/// Holds the zip's sandbox access while it's read.
+	func readingActualZip(_ zip: URL) -> OnboardingFlow.Reading {
+		{ [library] in
 			let access = zip.startAccessingSecurityScopedResource()
 			defer { if access { zip.stopAccessingSecurityScopedResource() } }
-			return try await library.importActualZip(zip, saveAs: document)
+			return try await library.readActualZip(zip)
 		}
-		if opened { showActualEdits() }
+	}
+
+	func readingYnab(_ request: YnabRequest, named name: String) -> OnboardingFlow.Reading {
+		{ [library] in try await library.readYnab(name: name, request: request) }
+	}
+
+	enum FirstSave {
+		case opened
+		/// The person kept the budget that's open.
+		case declined
+		/// Nothing was saved.
+		case failed(any Error)
+		/// The file is there, but this window couldn't go on to open it.
+		case savedOnly
+	}
+
+	/// Saves a new budget where the person chose, then opens it here.
+	func firstSave(_ saving: @escaping @MainActor () async throws -> any BudgetSession) async -> FirstSave {
+		guard await mayReplaceBudget() else { return .declined }
+		dropFailure()
+		isImportingBudget = true
+		defer { isImportingBudget = false }
+		var isSaved = false
+		var problem: (any Error)?
+		let opened = await open(during: .saving, failed: { problem = $0 }) {
+			let session = try await saving()
+			isSaved = true
+			return session
+		}
+		if opened { return .opened }
+		guard isSaved else { return problem.map(FirstSave.failed) ?? .declined }
+		if let problem { present(problem, during: .open) }
+		return .savedOnly
+	}
+
+	/// What an import brings up once it's open: the edits made in Actual, the pairs of a YNAB import and the upgrade offer.
+	/// They wait for onboarding to end. MIG-1.1: the pairs come before the offer (YNAB-7.4).
+	func followUpImport() async {
+		showActualEdits()
 		await armUpgradeOffer()
-		await endBringing(document, opened: opened)
-		isImportingBudget = false
+		let pairs = (try? await quietly { try await $0.ynabTransferPairs() }) ?? []
+		if !pairs.isEmpty { heldYnabPairs = YnabPairsModel(workspace: self, pairs: pairs) }
 	}
 
 	/// The experience question, for a budget that comes in from a file: it shows
@@ -1028,18 +1089,6 @@ public final class WorkspaceModel {
 
 	/// The experience question hasn't been answered on this Mac.
 	public var asksExperience: Bool { hints?.hasExperienceLevel == false }
-
-	private func endingImport(after then: (@MainActor () async -> Void)?, armingUpgradeOffer: Bool = false) -> @MainActor () async -> Void {
-		{ [weak self] in
-			if armingUpgradeOffer {
-				self?.showActualEdits()
-				await self?.armUpgradeOffer()
-				if let document = self?.overview?.document { await self?.endBringing(document, opened: true) }
-			}
-			await then?()
-			self?.isImportingBudget = false
-		}
-	}
 
 	private func showActualEdits() {
 		actualEdits = session?.actualEdits ?? []
@@ -1158,7 +1207,7 @@ public final class WorkspaceModel {
 		if let made = budgetMadeForCsv {
 			budgetMadeForCsv = nil
 			if made.review.wroteImport {
-				Task { await endBringing(made.document, opened: true) }
+				rememberImported()
 			} else if overview?.document == made.document {
 				Task { await confirmDeletion(BudgetDeletion(name: overview?.name, document: made.document, isOpen: true)) }
 			}
@@ -1171,11 +1220,11 @@ public final class WorkspaceModel {
 	/// File, "Import from YNAB…" makes a new budget, so it works from any window, open or not.
 	public var canImportYnab: Bool { phase != .working && !isImportingBudget }
 
-	/// `then` runs once the budget is created, also after a retry from the error alert. `cancelled` runs when the person closes the sheet.
-	public func reviewYnabFiles(_ files: [YnabFile], then: (@MainActor () async -> Void)? = nil, cancelled: (@MainActor () -> Void)? = nil) {
+	/// `answered` takes the sheet's answers once it has closed; without one the import starts on the save step. `cancelled` runs when the person closes the sheet.
+	public func reviewYnabFiles(_ files: [YnabFile], answered: (@MainActor (YnabRequest, String) async -> Void)? = nil, cancelled: (@MainActor () -> Void)? = nil) {
 		guard canImportYnab, !files.isEmpty else { return }
 		dropFailure()
-		ynabImport = YnabImportModel(workspace: self, library: library, files: files, then: then, cancelled: cancelled)
+		ynabImport = YnabImportModel(workspace: self, library: library, files: files, answered: answered, cancelled: cancelled)
 	}
 
 	/// Reads the files the person chose. A file that can't be read is shown here and none are returned.
@@ -1192,46 +1241,6 @@ public final class WorkspaceModel {
 			}
 		}
 		return files
-	}
-
-	/// The sheet closes first, as a new budget's does. A failure offers Try again with the same choices.
-	public func createYnabBudget(name: String, request: YnabRequest, then: (@MainActor () async -> Void)? = nil) async {
-		guard let document = await saveLocation(for: name), await mayReplaceBudget() else { return }
-		dropFailure()
-		ynabImport = nil
-		let library = library
-		let before = overview?.document
-		isImportingBudget = true
-		askExperience(whileBringing: name)
-		let finish: @MainActor () async -> Void = { [weak self] in
-			await self?.finishYnabCreate(since: before)
-			await self?.endBringing(document, opened: true)
-			await then?()
-			self?.isImportingBudget = false
-		}
-		let opened = await open(during: .creating, then: finish) { [weak self] in
-			self?.isLookingForYnabPairs = true
-			self?.isImportingBudget = true
-			return try await library.createYnabBudget(name: name, request: request, saveAs: document)
-		}
-		guard opened else {
-			isLookingForYnabPairs = false
-			isImportingBudget = false
-			await endBringing(document, opened: false)
-			return
-		}
-		await finish()
-	}
-
-	/// MIG-1.1: the import made the offer due. The transfer pairs come first (YNAB-7.4), held back while onboarding covers the window.
-	private func finishYnabCreate(since before: URL?) async {
-		defer { isLookingForYnabPairs = false }
-		guard phase == .open, let document = overview?.document, document.standardizedFileURL != before?.standardizedFileURL else { return }
-		await armUpgradeOffer()
-		let pairs = (try? await quietly { try await $0.ynabTransferPairs() }) ?? []
-		guard !pairs.isEmpty else { return }
-		let model = YnabPairsModel(workspace: self, pairs: pairs)
-		if onboarding == nil { ynabPairs = model } else { heldYnabPairs = model }
 	}
 
 	public func showCsvMappings() {
@@ -1348,7 +1357,7 @@ public final class WorkspaceModel {
 		chosenSource = source
 		switch source {
 		case .fresh: return false
-		case .actual: Task { await importActualZip(first) }
+		case .actual: Task { await startImport(ofActualZip: first) }
 		case .veritas: Task { await openDocument(first) }
 		case .ynab:
 			guard let files = ynabFiles(at: urls) else { return true }
@@ -1435,6 +1444,11 @@ public final class WorkspaceModel {
 		DetailsKind.forgetChoices()
 	}
 
+	/// Someone who came with a budget of their own has budgeted before, so an import answers the experience question for them.
+	func rememberImported() {
+		if asksExperience { rememberExperience(.some) }
+	}
+
 	private func startOnboarding(_ entry: OnboardingFlow.Entry) {
 		guard onboarding == nil else { return }
 		dropFailure()
@@ -1482,19 +1496,6 @@ public final class WorkspaceModel {
 		setSetupPending(false)
 	}
 
-	/// Sends the open budget to the Trash and closes it, for an import the person turned down.
-	public func discardOpenBudget() async {
-		guard let document = overview?.document else { return }
-		await closeBudget()
-		do {
-			try await library.trashBudget(document: document, settings: localSettings)
-		} catch {
-			present(error)
-			return
-		}
-		recents.remove(document)
-	}
-
 	/// A retry saves to the same file, so it never makes a second budget.
 	/// `then` runs after a retry from the error alert, so the caller carries on as it did after the first attempt.
 	public func createBudget(_ budget: NewBudget, then: (@MainActor () async -> Void)? = nil) async {
@@ -1502,7 +1503,10 @@ public final class WorkspaceModel {
 		guard let document = await saveLocation(for: budget.name), await mayReplaceBudget() else { return }
 		dropFailure()
 		isImportingBudget = true
-		await open(during: .creating, then: endingImport(after: then)) { [weak self] in
+		await open(during: .creating, then: { [weak self] in
+			await then?()
+			self?.isImportingBudget = false
+		}) { [weak self] in
 			self?.isImportingBudget = true
 			return try await library.createBudget(budget, saveAs: document)
 		}
@@ -2160,6 +2164,7 @@ public final class WorkspaceModel {
 	/// first, and the window's model can go with the window.
 	public func closeWindow() async {
 		documentWaiting = nil
+		await onboarding?.abandon()
 		await closeBudget()
 		withholding = nil
 		pendingWithholding = nil
@@ -2419,7 +2424,7 @@ public final class WorkspaceModel {
 		case .readOnly(let kind):
 			readOnly = kind
 		case .integrityReport(let problems):
-			if operation == .importing || session == nil {
+			if operation == .importing || operation == .importingYnab || session == nil {
 				integrityReport = .refusedImport(problems: problems)
 				sheet = .integrityReport
 			} else {
@@ -2770,6 +2775,7 @@ public final class WorkspaceModel {
 		chosenMonthCount = BudgetMonthCount.chosen(defaults: preferences)
 	}
 
+	/// `failed` takes the error, for a place that shows it itself, with no alert.
 	/// `copying` is the file being opened: one that turns out to be a copy
 	/// of a budget this Mac has asks first instead of failing. `original` is
 	/// where the budget it's a copy of keeps its settings.
@@ -2779,6 +2785,7 @@ public final class WorkspaceModel {
 		copying document: URL? = nil,
 		copyingSettingsOf original: URL? = nil,
 		then: (@MainActor () async -> Void)? = nil,
+		failed: ((any Error) -> Void)? = nil,
 		_ opening: @escaping @MainActor () async throws -> any BudgetSession
 	) async -> Bool {
 		Signposts.openBegan()
@@ -2913,12 +2920,15 @@ public final class WorkspaceModel {
 				pendingLease = PendingLease(document: document, device: device, since: since)
 				return false
 			}
+			if let failed {
+				failed(error)
+				return false
+			}
 			present(error, during: operation) { [weak self] in
 				guard let self else { return }
 				if await self.open(during: operation, copying: document, copyingSettingsOf: original, then: then, opening) {
 					await then?()
 				} else {
-					self.isLookingForYnabPairs = false
 					self.isImportingBudget = false
 				}
 			}

@@ -41,7 +41,7 @@ struct OnboardingFlowTests {
 		workspace.startNewBudget()
 		let flow = try #require(workspace.onboarding)
 		#expect(flow.step == .experience)
-		#expect(Array(flow.path.drop { $0 != flow.step }) == [.experience, .lesson, .basics, .income, .paycheckSavings, .accounts, .envelopes, .assign])
+		#expect(Array(flow.path.drop { $0 != flow.step }) == [.experience, .lesson, .basics, .income, .paycheckSavings, .accounts, .save, .envelopes, .assign])
 		#expect(flow.canGoBack)
 		await flow.goBack()
 		#expect(flow.step == .source, "Back still reaches the question New budget skipped")
@@ -102,7 +102,7 @@ struct OnboardingFlowTests {
 
 	@Test func aNewcomerWalksHelloThroughTheLessonToSetup() async throws {
 		let flow = try await startFlow()
-		#expect(flow.path == [.hello, .source, .experience, .lesson, .basics, .income, .paycheckSavings, .accounts, .envelopes, .assign])
+		#expect(flow.path == [.hello, .source, .experience, .lesson, .basics, .income, .paycheckSavings, .accounts, .save, .envelopes, .assign])
 		#expect(flow.step == .hello)
 		#expect(flow.progress == 0)
 	}
@@ -132,23 +132,13 @@ struct OnboardingFlowTests {
 		#expect(hints.experienceLevel == ExperienceLevel(OnboardingFlow.Experience.experienced))
 	}
 
-	@Test func importingFromActualSkipsTheLessonAndSetup() async throws {
-		let flow = try await startFlow()
-		flow.choose(source: .actual)
-		#expect(flow.path == [.hello, .source, .importFile, .experience, .ready])
-		workspace.rememberExperience(.some)
-		#expect(flow.path.contains(.experience), "answered in another window, the step this one may be on stays")
-		flow.close()
-		let next = try await startFlow()
-		next.choose(source: .actual)
-		#expect(next.path == [.hello, .source, .importFile, .ready], "answered once on this Mac is enough for an import")
-	}
-
-	@Test func importingFromYnabFollowsTheSamePathAsActual() async throws {
-		let flow = try await startFlow()
-		flow.choose(source: .ynab)
-		#expect(flow.path == [.hello, .source, .importFile, .experience, .ready])
-		#expect(!flow.path.contains(.basics), "the YNAB sheet's first step asks for the currency and number format")
+	@Test func anImportSkipsTheQuestionTheLessonAndSetup() async throws {
+		for source in [OnboardingFlow.Source.actual, .ynab] {
+			let flow = try await startFlow()
+			flow.choose(source: source)
+			#expect(flow.path == [.hello, .source, .importFile, .save])
+			flow.close()
+		}
 	}
 
 	@Test func theBankFileTileAndStepAppearOnlyWhenTheAppCanImportOne() async throws {
@@ -183,7 +173,7 @@ struct OnboardingFlowTests {
 			await flow.advance()
 			#expect(flow.step != visited.last, "\(visited.last!) did not move on")
 		}
-		#expect(visited == [.hello, .source, .experience, .lesson, .basics, .income, .paycheckSavings, .accounts, .envelopes])
+		#expect(visited == [.hello, .source, .experience, .lesson, .basics, .income, .paycheckSavings, .accounts, .save, .envelopes])
 	}
 
 	@Test func theDefaultsMakeAMyBudgetWithCheckingAndSavings() async throws {
@@ -217,6 +207,7 @@ struct OnboardingFlowTests {
 		flow.setup.accounts[4].name = "Car loan"
 		flow.setup.accounts[4].type = .autoLoan
 		flow.setup.accounts[4].balance = "9800"
+		await flow.advance()
 		await flow.advance()
 		let picked = Set(flow.picks.groups.flatMap(\.envelopes).filter(\.isPicked).map(\.name))
 		#expect(picked.isSuperset(of: ["Loan Principal", "Interest and Fees"]))
@@ -397,6 +388,20 @@ struct OnboardingFlowTests {
 
 	// MARK: Back
 
+	@Test func nothingIsMadeBeforeSaveAndBackReachesEveryStepUntilThen() async throws {
+		let flow = try await startFlow()
+		await walk(flow, to: .save)
+		#expect(library.created.isEmpty && workspace.phase == .empty)
+		#expect(flow.budgetName == NewBudgetSetup.defaultName && flow.accountCount == 2)
+		await flow.goBack()
+		#expect(flow.step == .accounts)
+		flow.setup.accounts[1].isOn = false
+		await flow.advance()
+		#expect(flow.accountCount == 1, "the answers are read again")
+		flow.close()
+		#expect(library.created.isEmpty && workspace.phase == .empty)
+	}
+
 	@Test func backStopsBeingOfferedOnceTheBudgetExists() async throws {
 		let flow = try await startFlow()
 		#expect(!flow.canGoBack)
@@ -548,29 +553,184 @@ struct OnboardingFlowTests {
 
 	// MARK: Import
 
-	@Test func importingShowsWhatWasFoundAndConfirmingLands() async throws {
-		let flow = try await startFlow()
+	private func openImportStep(in workspace: WorkspaceModel? = nil) async throws -> OnboardingFlow {
+		let workspace = workspace ?? self.workspace
+		workspace.startNewBudgetAtHello()
+		let flow = try #require(workspace.onboarding)
 		flow.choose(source: .actual)
 		await flow.advance()
 		await flow.advance()
 		#expect(flow.step == .importFile)
+		return flow
+	}
+
+	private static let export = URL(filePath: "/tmp/export.zip")
+
+	@Test func anImportIsReadThenSavedAndLandsOnTheBudgetScreen() async throws {
+		let flow = try await openImportStep()
 		#expect(!flow.canContinue)
-		await flow.importActualZip(URL(filePath: "/tmp/export.zip"))
-		#expect(library.imported == [URL(filePath: "/tmp/export.zip")])
+		await flow.importActualZip(Self.export)
+		#expect(flow.step == .save, "it goes on by itself")
+		#expect(library.imported == [Self.export])
 		let found = try #require(flow.found)
-		#expect(found.accounts == 2)
-		#expect(found.envelopes == 10)
-		#expect(found.bills == 0)
-		#expect(flow.canContinue)
-		await flow.advance()
-		#expect(flow.step == .experience)
-		await flow.advance()
-		#expect(flow.step == .ready)
-		#expect(flow.readyLine?.contains("left to assign") == true)
+		#expect((found.name, found.accounts, found.envelopes, found.bills) == ("Imported", 2, 10, 0))
+		#expect(flow.previewSheet == found.sheet && flow.createdAccountGroups?.count == 1, "the preview shows what was read")
+		#expect(workspace.phase == .empty && !flow.hasBudget, "nothing is made yet")
 		await flow.advance()
 		#expect(workspace.onboarding == nil)
-		#expect(!workspace.isSetupPending)
+		#expect(workspace.phase == .open && !workspace.isSetupPending)
 		#expect(workspace.destination == .screen(.budget))
+	}
+
+	@Test func anImportCountsAsHavingBudgetedALittleUnlessThePersonHasSaid() async throws {
+		let hints = FirstTimeHints(defaults: defaults, preferences: defaults)
+		let turnedDown = try await openImportStep()
+		await turnedDown.importActualZip(Self.export)
+		turnedDown.close()
+		#expect(!hints.hasExperienceLevel, "nothing was imported")
+		let flow = try await openImportStep()
+		await flow.importActualZip(Self.export)
+		await flow.advance()
+		#expect(hints.hasExperienceLevel && hints.experienceLevel == ExperienceLevel(OnboardingFlow.Experience.some))
+		hints.experienceLevel = .experienced
+		let again = try await openImportStep()
+		await again.importActualZip(Self.export)
+		await again.advance()
+		#expect(hints.experienceLevel == .experienced)
+	}
+
+	@Test func cancelInThePanelStaysOnSaveWithTheImportKept() async throws {
+		let panels = PickingPanels([nil, folder.url.appending(path: "Kept.veritas")])
+		let workspace = WorkspaceModel(library: library, localSettings: settings, format: MoneyFormat(), panels: panels)
+		let flow = try await openImportStep(in: workspace)
+		await flow.importActualZip(Self.export)
+		await flow.advance()
+		#expect(flow.step == .save && flow.found != nil && flow.saveFailure == nil && !flow.isBusy)
+		await flow.advance()
+		#expect(panels.asked == ["Imported.veritas", "Imported.veritas"], "named after the budget")
+		#expect(workspace.phase == .open)
+		#expect(library.drafts.first?.triedToSaveTo.map(\.lastPathComponent) == ["Kept.veritas"])
+	}
+
+	@Test func aPlaceItCantSaveToSaysSoAndSaveCanGoSomewhereElse() async throws {
+		let words = DocumentWords.notSavedThere("Imported")
+		library.saveErrors = [DocumentError.io(words)]
+		let flow = try await openImportStep()
+		await flow.importActualZip(Self.export)
+		await flow.advance()
+		#expect(flow.step == .save && flow.saveFailure?.title == words && flow.saveFailure?.offersRetry == false)
+		#expect(workspace.phase == .empty && workspace.alert == nil && flow.canContinue)
+		await flow.advance()
+		#expect(workspace.phase == .open && library.imported.count == 1, "saved without reading the file again")
+	}
+
+	@Test func tryAgainAfterAStorageErrorSavesToTheSamePlaceWithoutThePanel() async throws {
+		library.saveErrors = [FfiError.Storage(message: "disk I/O error"), FfiError.Storage(message: "disk I/O error")]
+		let panels = PickingPanels([folder.url.appending(path: "Here.veritas")])
+		let workspace = WorkspaceModel(library: library, localSettings: settings, format: MoneyFormat(), panels: panels)
+		let flow = try await openImportStep(in: workspace)
+		await flow.importActualZip(Self.export)
+		await flow.advance()
+		#expect(flow.saveFailure?.title == "We couldn't save the budget" && flow.saveFailure?.offersRetry == true)
+		await flow.retrySave()
+		#expect(flow.saveFailure?.offersRetry == true)
+		await flow.retrySave()
+		#expect(workspace.phase == .open && panels.asked.count == 1)
+		#expect(library.drafts.first?.triedToSaveTo.map(\.lastPathComponent) == ["Here.veritas", "Here.veritas", "Here.veritas"])
+	}
+
+	@Test func backFromSaveTakesTheImportAwayAndAnotherFileStartsOver() async throws {
+		let flow = try await openImportStep()
+		await flow.importActualZip(Self.export)
+		await flow.goBack()
+		#expect(flow.step == .importFile && flow.found == nil && flow.previewSheet == nil)
+		#expect(library.drafts.map(\.isDiscarded) == [true])
+		await flow.importActualZip(URL(filePath: "/tmp/other.zip"))
+		#expect(flow.step == .save && library.drafts.map(\.isDiscarded) == [true, false])
+		#expect(library.trashed.isEmpty)
+	}
+
+	@Test func thePreviewFillsOnceForEachFileAndGoingOnCutsItShort() async throws {
+		let panels = PickingPanels([nil])
+		let workspace = WorkspaceModel(library: library, localSettings: settings, format: MoneyFormat(), panels: panels)
+		let flow = try await openImportStep(in: workspace)
+		#expect(!flow.isArriving)
+		await flow.importActualZip(Self.export)
+		#expect(flow.isArriving)
+		flow.arrived()
+		await flow.goBack()
+		await flow.importActualZip(Self.export)
+		#expect(!flow.isArriving, "the same file again")
+		await flow.goBack()
+		await flow.importActualZip(URL(filePath: "/tmp/other.zip"))
+		#expect(flow.isArriving, "a new file")
+		await flow.advance()
+		#expect(!flow.isArriving && flow.step == .save, "Save cut it short")
+	}
+
+	@Test func closingBeforeSaveTakesTheImportAwayAndTheBudgetThatWasOpenNeverLeft() async throws {
+		let real = await openBudget(named: "Real")
+		let flow = try await startFlow()
+		flow.choose(source: .actual)
+		await flow.advance()
+		await flow.advance()
+		await flow.importActualZip(Self.export)
+		#expect(workspace.overview?.name == "Real" && flow.previewSheet == flow.found?.sheet, "still open underneath, and never in the preview")
+		flow.close()
+		await waitUntil { library.drafts.first?.isDiscarded == true }
+		#expect(library.drafts.first?.isDiscarded == true)
+		#expect(workspace.onboarding == nil && workspace.overview?.name == "Real" && real.commands.isEmpty)
+	}
+
+	@Test func closingTheWindowTakesAwayWhatWasNeverSaved() async throws {
+		let flow = try await openImportStep()
+		await flow.importActualZip(Self.export)
+		await workspace.closeWindow()
+		#expect(library.drafts.map(\.isDiscarded) == [true])
+	}
+
+	@Test func backAndCloseStopAReadUnderWay() async throws {
+		for closes in [true, false] {
+			let library = OnboardingLibrary()
+			let workspace = WorkspaceModel(library: library, localSettings: settings, format: MoneyFormat(), panels: folder.panels)
+			let gate = ImportGate()
+			library.importGate = gate
+			let flow = try await openImportStep(in: workspace)
+			let reading = Task { await flow.importActualZip(Self.export) }
+			await waitUntil { gate.isWaiting }
+			#expect(flow.isReading && !flow.isBusy && flow.canGoBack)
+			if closes { flow.close() } else { await flow.goBack() }
+			await waitUntil { !flow.isReading }
+			gate.open()
+			await reading.value
+			#expect(library.drafts.map(\.isDiscarded) == [true], "it finished anyway, and nothing is left of it")
+			#expect(flow.found == nil && flow.readFailure == nil && workspace.alert == nil)
+			#expect(closes ? workspace.onboarding == nil : flow.step == .source)
+		}
+	}
+
+	@Test func anImportFromTheFileMenuStartsOnSaveAndStaysOnThePageItWasOn() async throws {
+		_ = await openBudget(named: "Real")
+		workspace.go(to: .screen(.goals))
+		await workspace.startImport(ofActualZip: Self.export)
+		let flow = try #require(workspace.onboarding)
+		#expect(flow.path == [.save] && flow.step == .save && !flow.canGoBack)
+		#expect(workspace.overview?.name == "Real")
+		await flow.advance()
+		#expect(workspace.onboarding == nil && workspace.overview?.name == "Imported")
+		#expect(workspace.destination == .screen(.goals))
+	}
+
+	@Test func aFileMenuImportThatCantBeReadGoesBackWithAnAlert() async throws {
+		_ = await openBudget(named: "Real")
+		library.importError = .NotAnActualBudget(message: "the zip has no db.sqlite")
+		await workspace.startImport(ofActualZip: Self.export)
+		#expect(workspace.onboarding == nil && workspace.overview?.name == "Real")
+		#expect(workspace.alert?.title == "That file isn't an Actual budget")
+	}
+
+	private func waitUntil(_ condition: () -> Bool) async {
+		for _ in 0..<500 where !condition() { try? await Task.sleep(for: .milliseconds(5)) }
 	}
 
 	private static let ynabFiles = [YnabFile(name: "Budget - Register.csv", bytes: Data("stub".utf8))]
@@ -617,74 +777,37 @@ struct OnboardingFlowTests {
 		#expect(workspace.onboarding === flow)
 	}
 
-	@Test func creatingFromYnabTakesTheBudgetAsTheFlowsOwnAndLandsOnTheBudgetScreen() async throws {
+	@Test func aYnabExportGoesFromTheSheetToSaveAndLandsOnTheBudgetScreen() async throws {
 		let flow = try await openYnabStep()
 		flow.reviewYnabFiles(Self.ynabFiles)
 		try await createFromYnab()
 		#expect(library.createdFromYnab == [YnabWords.defaultName])
 		#expect(workspace.ynabImport == nil, "the sheet closed")
-		#expect(flow.ownsOpenBudget)
-		#expect(flow.hasBudget)
-		#expect(flow.found?.accounts == 2)
-		#expect(flow.canContinue)
+		#expect(flow.step == .save && flow.found?.accounts == 2 && !flow.hasBudget)
 		await flow.advance()
-		#expect(flow.step == .experience)
-		await flow.advance()
-		#expect(flow.step == .ready)
-		await flow.advance()
-		#expect(workspace.onboarding == nil)
+		#expect(workspace.onboarding == nil && workspace.phase == .open)
 		#expect(workspace.destination == .screen(.budget))
 		#expect(!workspace.isSetupPending)
 	}
 
-	@Test func aFailedYnabCreateOffersTryAgainAndTheRetryCarriesTheFlowOn() async throws {
-		library.ynabError = .Storage(message: "disk I/O error")
-		let flow = try await openYnabStep()
-		flow.reviewYnabFiles(Self.ynabFiles)
+	@Test func aFileThatCantBeReadIsSaidWhereItWasDropped() async throws {
+		library.importError = .NotAnActualBudget(message: "the zip has no db.sqlite")
+		library.ynabError = .NotAnActualBudget(message: "The register file is missing.")
+		let actual = try await openImportStep()
+		await actual.importActualZip(URL(filePath: "/tmp/other.zip"))
+		#expect(actual.found == nil && actual.step == .importFile && !actual.isReading)
+		#expect(actual.readFailure?.title == "That file isn't an Actual budget")
+		#expect(actual.readFailure?.message == "The zip has no db.sqlite.")
+		#expect(workspace.alert == nil)
+		library.importError = nil
+		await actual.importActualZip(Self.export)
+		#expect(actual.readFailure == nil && actual.step == .save)
+		actual.close()
+
+		let ynab = try await openYnabStep()
+		ynab.reviewYnabFiles(Self.ynabFiles)
 		try await createFromYnab()
-		#expect(workspace.alert?.offersRetry == true)
-		#expect(flow.found == nil)
-		#expect(flow.step == .importFile)
-		library.ynabError = nil
-		await workspace.retryFailedAction()
-		#expect(flow.found != nil)
-		#expect(flow.ownsOpenBudget)
-		#expect(library.createdFromYnab.count == 1)
-	}
-
-	@Test func choosingADifferentYnabFileTrashesTheImportAndStaysOnTheFileStep() async throws {
-		let flow = try await openYnabStep()
-		flow.reviewYnabFiles(Self.ynabFiles)
-		try await createFromYnab()
-		await flow.discardImport()
-		#expect(flow.found == nil)
-		#expect(flow.step == .importFile)
-		#expect(library.trashed.count == 1)
-		#expect(workspace.phase == .empty)
-	}
-
-	@Test func choosingADifferentFileSendsTheImportToTheTrash() async throws {
-		let flow = try await startFlow()
-		flow.choose(source: .actual)
-		await flow.advance()
-		await flow.advance()
-		await flow.importActualZip(URL(filePath: "/tmp/export.zip"))
-		await flow.discardImport()
-		#expect(flow.found == nil)
-		#expect(library.trashed.count == 1)
-		#expect(workspace.phase == .empty)
-	}
-
-	@Test func aFileThatIsNotABudgetStaysOnTheImportStep() async throws {
-		library.importError = .NotAnActualBudget(message: "Not an Actual budget.")
-		let flow = try await startFlow()
-		flow.choose(source: .actual)
-		await flow.advance()
-		await flow.advance()
-		await flow.importActualZip(URL(filePath: "/tmp/other.zip"))
-		#expect(flow.found == nil)
-		#expect(flow.step == .importFile)
-		#expect(workspace.alert != nil)
+		#expect(ynab.readFailure?.title == "We can't read those files")
 	}
 
 	// MARK: Entry
@@ -733,32 +856,18 @@ struct OnboardingFlowTests {
 		return real
 	}
 
-	@Test func aFailedImportWithABudgetOpenShowsNothingFoundAndTrashesNothing() async throws {
-		_ = await openBudget(named: "Real")
-		library.importError = .NotAnActualBudget(message: "Not an Actual budget.")
-		let flow = try await startFlow()
-		flow.choose(source: .actual)
-		await flow.advance()
-		await flow.advance()
-		await flow.importActualZip(URL(filePath: "/tmp/other.zip"))
-		#expect(flow.found == nil, "the old budget's counts aren't what was found")
-		await flow.discardImport()
-		#expect(library.trashed.isEmpty)
-		#expect(workspace.phase == .open)
-		#expect(workspace.overview?.name == "Real")
-	}
-
-	@Test func aFailedCreateWithABudgetOpenStaysOnAccountsAndLeavesTheOldBudgetAlone() async throws {
+	@Test func aFailedCreateWithABudgetOpenStaysOnSaveAndLeavesTheOldBudgetAlone() async throws {
 		let real = await openBudget(named: "Real")
 		library.createError = .Storage(message: "disk I/O error")
 		let flow = try await startFlow()
-		await walk(flow, to: .accounts)
+		await walk(flow, to: .save)
 		await flow.advance()
-		#expect(flow.step == .accounts)
-		#expect(!flow.hasBudget)
+		#expect(flow.step == .save && flow.saveFailure?.offersRetry == true)
+		#expect(!flow.hasBudget && workspace.overview?.name == "Real")
 		library.createError = nil
-		await flow.advance()
+		await flow.retrySave()
 		#expect(flow.step == .envelopes, "the retry makes the budget")
+		#expect(library.created.count == 1)
 		#expect(real.commands.isEmpty, "nothing was written into the old budget")
 	}
 
@@ -783,17 +892,6 @@ struct OnboardingFlowTests {
 		#expect(other.commands.isEmpty)
 	}
 
-	@Test func theImportCantBeDiscardedWhileADifferentBudgetIsOpen() async throws {
-		let flow = try await startFlow()
-		flow.choose(source: .actual)
-		await flow.advance()
-		await flow.advance()
-		await flow.importActualZip(URL(filePath: "/tmp/export.zip"))
-		_ = await openBudget(named: "Other")
-		await flow.discardImport()
-		#expect(library.trashed.isEmpty)
-	}
-
 	@Test func onboardingAndTheLessonReplayCoverThePage() async throws {
 		#expect(!workspace.isPageCovered)
 		workspace.startNewBudget()
@@ -804,45 +902,6 @@ struct OnboardingFlowTests {
 		#expect(workspace.isPageCovered)
 		workspace.endLessonReplay()
 		#expect(!workspace.isPageCovered)
-	}
-
-	@Test func turningAnImportDownReopensTheBudgetThatWasOpen() async throws {
-		_ = await openBudget(named: "Real")
-		let flow = try await startFlow()
-		flow.choose(source: .actual)
-		await flow.advance()
-		await flow.advance()
-		await flow.importActualZip(URL(filePath: "/tmp/export.zip"))
-		#expect(workspace.overview?.name == "Imported")
-		library.session = OnboardingSession(name: "Real")
-		await flow.discardImport()
-		#expect(library.trashed.count == 1)
-		#expect(workspace.overview?.name == "Real", "the budget that was open comes back")
-	}
-
-	@Test func anImportThatCantBeTrashedIsStillReportedOnceTheEarlierBudgetIsBack() async throws {
-		_ = await openBudget(named: "Real")
-		let flow = try await startFlow()
-		flow.choose(source: .actual)
-		await flow.advance()
-		await flow.advance()
-		await flow.importActualZip(URL(filePath: "/tmp/export.zip"))
-		library.session = OnboardingSession(name: "Real")
-		library.trashError = .Storage(message: "the Trash is full")
-		await flow.discardImport()
-		#expect(workspace.overview?.name == "Real")
-		#expect(workspace.alert != nil, "the unwanted budget is still on the disk, so the person hears about it")
-	}
-
-	@Test func closingOnAnImportThatWasReadKeepsItWithoutASetupBanner() async throws {
-		let flow = try await startFlow()
-		flow.choose(source: .actual)
-		await flow.advance()
-		await flow.advance()
-		await flow.importActualZip(URL(filePath: "/tmp/export.zip"))
-		flow.close()
-		#expect(workspace.phase == .open)
-		#expect(!workspace.isSetupPending)
 	}
 
 	// MARK: Picks after Back
@@ -970,138 +1029,49 @@ struct OnboardingFlowTests {
 		#expect(workspace.pendingDeletion != nil)
 	}
 
-	// MARK: Try again goes through the flow
+	// MARK: One at a time
 
-	@Test func tryAgainAfterAFailedCreateMakesTheFlowsBudgetOnce() async throws {
-		library.createError = .Storage(message: "disk I/O error")
-		let flow = try await startFlow()
-		await walk(flow, to: .accounts)
-		await flow.advance()
-		#expect(workspace.alert?.offersRetry == true)
-		#expect(flow.step == .accounts)
-		library.createError = nil
-		await workspace.retryFailedAction()
-		#expect(flow.step == .envelopes, "the retry carries the flow on")
-		#expect(flow.ownsOpenBudget)
-		#expect(library.created.count == 1)
-		await flow.advance()
-		#expect(flow.step == .assign)
-		#expect(library.created.count == 1, "Continue doesn't make a second budget")
-	}
-
-	@Test func tryAgainAfterAFailedImportTakesTheImportAsTheFlowsOwn() async throws {
-		library.importError = .Storage(message: "disk I/O error")
-		let flow = try await startFlow()
-		flow.choose(source: .actual)
-		await flow.advance()
-		await flow.advance()
-		await flow.importActualZip(URL(filePath: "/tmp/export.zip"))
-		#expect(workspace.alert?.offersRetry == true)
-		#expect(flow.found == nil)
-		library.importError = nil
-		await workspace.retryFailedAction()
-		#expect(flow.found != nil)
-		#expect(flow.ownsOpenBudget)
-		await flow.discardImport()
-		#expect(library.trashed.count == 1, "the flow can turn the retried import down")
-	}
-
-	@Test func aSecondImportIsRefusedWhileTheRetryIsStillOpeningTheFirst() async throws {
-		library.importError = .Storage(message: "disk I/O error")
-		let flow = try await startFlow()
-		flow.choose(source: .actual)
-		await flow.advance()
-		await flow.advance()
-		await flow.importActualZip(URL(filePath: "/tmp/first.zip"))
-		library.importError = nil
-		let gate = ImportGate()
-		library.importGate = gate
-		let retry = Task { await workspace.retryFailedAction() }
-		var spins = 0
-		while !gate.isWaiting, spins < 10_000 {
-			await Task.yield()
-			spins += 1
-		}
-		guard gate.isWaiting else {
-			Issue.record("the retry never reached the library")
-			retry.cancel()
-			return
-		}
-		#expect(workspace.phase == .working)
-		#expect(!flow.isWorking)
-		#expect(flow.isBusy)
+	@Test func aSecondFileWhileTheFirstIsReadOrSavedIsRefused() async throws {
+		let reading = ImportGate()
+		library.importGate = reading
+		let flow = try await openImportStep()
+		let first = Task { await flow.importActualZip(Self.export) }
+		await waitUntil { reading.isWaiting }
 		await flow.importActualZip(URL(filePath: "/tmp/second.zip"))
+		let opening = ImportGate()
+		library.openedGate = opening
+		reading.open()
+		await first.value
+		#expect(library.imported == [Self.export])
+
+		let saving = Task { await flow.advance() }
+		await waitUntil { opening.isWaiting }
+		#expect(flow.isBusy && !flow.canGoBack && !workspace.canImportYnab)
+		await flow.importActualZip(URL(filePath: "/tmp/second.zip"))
+		await flow.advance()
 		flow.close()
-		gate.open()
-		await retry.value
-		#expect(library.imported == [URL(filePath: "/tmp/first.zip")], "the second zip never opens a budget")
-		#expect(flow.ownsOpenBudget)
-		#expect(flow.found != nil)
-		#expect(workspace.onboarding === flow, "closing mid-open does nothing")
+		#expect(workspace.onboarding === flow, "closing mid-save does nothing")
+		opening.open()
+		await saving.value
+		#expect(library.imported == [Self.export] && library.drafts.first?.triedToSaveTo.count == 1)
+		#expect(workspace.onboarding == nil && workspace.phase == .open)
 	}
 
-	/// Arms the next opened budget to pause once it is open, and says when it has: the window a second drop used to slip through.
-	private func pauseNextBudgetOnceOpen() -> ImportGate {
+	@Test func aYnabDropWhileOneIsReadOpensNoSheetAndShowsNoError() async throws {
 		let gate = ImportGate()
-		library.openedGate = gate
-		return gate
-	}
-
-	private func waitUntilOpenButNotYetTaken(_ gate: ImportGate, by flow: OnboardingFlow) async -> Bool {
-		var waited = 0
-		while !gate.isWaiting, waited < 2_000 {
-			try? await Task.sleep(for: .milliseconds(2))
-			waited += 2
-		}
-		return gate.isWaiting && workspace.phase == .open && flow.found == nil
-	}
-
-	@Test func aSecondYnabDropBetweenOpeningTheBudgetAndTheFlowTakingItMakesNothingMore() async throws {
+		library.ynabGate = gate
 		let flow = try await openYnabStep()
 		flow.reviewYnabFiles(Self.ynabFiles)
-		let gate = pauseNextBudgetOnceOpen()
 		let create = Task { try await createFromYnab() }
-		guard await waitUntilOpenButNotYetTaken(gate, by: flow) else {
-			Issue.record("the budget never opened ahead of the flow")
-			create.cancel()
-			gate.open()
-			return
-		}
-		#expect(flow.isBusy)
-		#expect(!workspace.canImportYnab)
+		await waitUntil { gate.isWaiting }
 		flow.reviewYnabFiles(Self.ynabFiles)
 		flow.chooseYnabFiles()
-		flow.close()
-		#expect(workspace.ynabImport == nil)
-		#expect(!workspace.isYnabPickerShown)
-		#expect(workspace.onboarding === flow, "closing mid-create does nothing")
-		gate.open()
-		try await create.value
-		#expect(library.createdFromYnab.count == 1)
-		#expect(library.trashed.isEmpty)
-		#expect(flow.ownsOpenBudget)
-		#expect(flow.found != nil)
-		#expect(!flow.isBusy)
-		#expect(workspace.canImportYnab)
-	}
-
-	@Test func aYnabDropWhileAnImportIsBusyReadsNothingAndShowsNoError() async throws {
-		let flow = try await openYnabStep()
-		flow.reviewYnabFiles(Self.ynabFiles)
-		let gate = pauseNextBudgetOnceOpen()
-		let create = Task { try await createFromYnab() }
-		guard await waitUntilOpenButNotYetTaken(gate, by: flow) else {
-			Issue.record("the budget never opened ahead of the flow")
-			create.cancel()
-			gate.open()
-			return
-		}
-		#expect(flow.isBusy)
 		flow.dropYnabFiles([URL(filePath: "/tmp/veritas-missing-\(UUID().uuidString)/Register.csv")])
+		#expect(workspace.ynabImport == nil && !workspace.isYnabPickerShown)
 		#expect(workspace.alert == nil, "the file is not read, so its failure is not shown")
-		#expect(workspace.ynabImport == nil)
 		gate.open()
 		try await create.value
+		#expect(library.createdFromYnab.count == 1 && flow.step == .save)
 	}
 
 	@Test func aYnabDropReadsTheFilesAndOpensTheSheetWhenNothingIsBusy() async throws {
@@ -1114,64 +1084,6 @@ struct OnboardingFlowTests {
 		flow.dropYnabFiles([register])
 		#expect(workspace.alert == nil)
 		#expect(workspace.ynabImport != nil)
-	}
-
-	@Test func aSecondYnabDropDuringTheRetryAfterAFailedCreateMakesNothingMore() async throws {
-		library.ynabError = .Storage(message: "disk I/O error")
-		let flow = try await openYnabStep()
-		flow.reviewYnabFiles(Self.ynabFiles)
-		try await createFromYnab()
-		#expect(workspace.alert?.offersRetry == true)
-		#expect(!flow.isBusy, "a failed create is not in flight")
-		library.ynabError = nil
-		let gate = pauseNextBudgetOnceOpen()
-		let retry = Task { await workspace.retryFailedAction() }
-		guard await waitUntilOpenButNotYetTaken(gate, by: flow) else {
-			Issue.record("the retry never opened the budget ahead of the flow")
-			retry.cancel()
-			gate.open()
-			return
-		}
-		#expect(flow.isBusy)
-		flow.reviewYnabFiles(Self.ynabFiles)
-		flow.close()
-		#expect(workspace.ynabImport == nil)
-		#expect(workspace.onboarding === flow)
-		gate.open()
-		await retry.value
-		#expect(library.createdFromYnab.count == 1)
-		#expect(library.trashed.isEmpty)
-		#expect(flow.ownsOpenBudget)
-		#expect(!flow.isBusy)
-	}
-
-	@Test func aSecondActualZipDuringTheRetryAfterAFailedImportMakesNothingMore() async throws {
-		library.importError = .Storage(message: "disk I/O error")
-		let flow = try await startFlow()
-		flow.choose(source: .actual)
-		await flow.advance()
-		await flow.advance()
-		await flow.importActualZip(URL(filePath: "/tmp/first.zip"))
-		#expect(!flow.isBusy, "a failed import is not in flight")
-		library.importError = nil
-		let gate = pauseNextBudgetOnceOpen()
-		let retry = Task { await workspace.retryFailedAction() }
-		guard await waitUntilOpenButNotYetTaken(gate, by: flow) else {
-			Issue.record("the retry never opened the budget ahead of the flow")
-			retry.cancel()
-			gate.open()
-			return
-		}
-		#expect(flow.isBusy)
-		await flow.importActualZip(URL(filePath: "/tmp/second.zip"))
-		flow.close()
-		#expect(workspace.onboarding === flow)
-		gate.open()
-		await retry.value
-		#expect(library.imported == [URL(filePath: "/tmp/first.zip")])
-		#expect(library.trashed.isEmpty)
-		#expect(flow.ownsOpenBudget)
-		#expect(!flow.isBusy)
 	}
 
 	// MARK: The deposit's account
