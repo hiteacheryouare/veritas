@@ -105,6 +105,12 @@ public enum SplitWords {
 		count == 1 ? "1 rule, on the Rules page" : "\(count) rules, on the Rules page"
 	}
 
+	/// TB-13.12.
+	public static func restoring(_ job: BudgetSplitModel.Job) -> String {
+		if case .closeGoal = job { return "Reopening the goal later won't bring back the budget you moved." }
+		return "Showing the envelope again later won't bring back the budget you moved."
+	}
+
 	public static func done(_ job: BudgetSplitModel.Job, name: String) -> String {
 		switch job {
 		case .close, .closeGoal: "Closed \(name)"

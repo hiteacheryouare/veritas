@@ -1529,7 +1529,7 @@ One password for the whole budget. It locks numbers and PINs and nothing else, s
 | **Set**, `small` | Saving the first number or PIN in a budget. It replaces the card's dialog and Cancel goes back to it with everything still typed | What it locks. Password, and again. A `warning` line with `exclamationmark.triangle.fill`: forget it and the numbers are gone, and we can't get them back. [Set Password] |
 | **Enter**, `small` | Show, Copy, or saving another number while locked | One field. A wrong one keeps the dialog, selects the text and says so in `danger.ink` under the field. [Forgot the Password…] |
 | **Change**, `small` | The page's ⋯ | Current, new, again. One line: older backups keep the old password |
-| **Forgot**, `confirm`, danger | From Enter or Change | What is lost, with the number of cards. Balances and history stay. [Erase Numbers and PINs] in `danger.fill`. Then Set, when a number or PIN is waiting to be saved |
+| **Forgot**, `confirm`, danger | From Enter or Change | What is lost, with the number of cards. [Erase Numbers and PINs] in `danger.fill`. Then Set, when a number or PIN is waiting to be saved |
 
 - No strength meter. A new password needs at least 8 characters (WAL-6.5b), and that is the only rule. Passwords that don't match say so when the second field is left, not on every key.
 - The system's AutoFill can save and fill it. The fields are marked as a password.
@@ -1754,7 +1754,7 @@ Rules: `docs/finance/loans.md` LN-17. Mockup views `moveback` to `markmove`. Eve
 Money leaving the budget already asks what it was for (`TransferPurposeSection`). The same section now asks where the money is from when it comes in, in the same place, with the same three radio rows and the same Envelope row under them. It shows only when one side is outside the budget.
 
 - **Preselected:** savings from a House or Car account, a loan or debt from a loan.
-- **From a loan, income envelopes aren't listed.** The caption saying why is under Envelope only when the person picks Something else, the one answer that would send them looking.
+- **From a loan, income envelopes aren't listed**, and nothing on screen says so.
 - **Transaction sheet:** the section sits under the card, as it does for money out. An existing transfer opens with its answer, and it can be changed.
 - **On a split line** the line's envelope pop-up is the answer, preselected the same way. A line takes a typed minus when it goes against the rest, as closing costs do on a sale.
 - **Mark as Move Money** joins two rows that are already there. When money comes in, a small takeover shows both accounts and the amount and asks the same question. When the deposit was filed as income, a warning line says which envelope it leaves. When nothing needs asking, it still happens at once.
