@@ -7,7 +7,7 @@ order: 2
 updated: 2026-12-28
 faq:
   - q: Why didn't my mortgage bill post on its own?
-    a: A loan bill waits for you whenever posting would mean guessing at the split, such as its first payment, or a payment that isn't what you paid last time on a loan with escrow. Its card shows Mark Paid… where Auto-posts would be, and the sheet asks for the figures from your statement.
+    a: A loan bill waits for you whenever posting would mean guessing at the split, such as its first payment, or a payment that isn't what you paid last time on a loan with escrow. Its card shows Mark Paid… where We add it would be, and the sheet asks for the figures from your statement.
   - q: Why did my loan's balance go down twice for one payment?
     a: The lender's file brought in its own row for the payment, and the payment you recorded didn't join it, usually because the two principal figures differ by a few cents or the lender's row is the whole payment. Delete the lender's row. When it was a few cents off, you can instead change interest or escrow in Mark Paid… the next time, until Principal matches the lender's figure.
   - q: Can one bill pay two loans?
@@ -30,7 +30,7 @@ This article assumes you already have the loan as an account, off budget. [Loans
 
 ## Point the bill at the loan
 
-What makes a bill pay a loan is its payee. In the bill editor, open **Payee** and choose the loan account, which is listed with an arrow, as in "→ To Car loan". Set **Account** to the account the money leaves, usually checking. The **Envelope** row then becomes **Principal**, the envelope for the part that pays down what you owe, and it has to be a debt paydown envelope:
+What makes a bill pay a loan is who it pays. In the bill editor, open **Pay** and choose the loan account from Your accounts. Set **From** to the account the money leaves, usually checking. The **Envelope** row then becomes **Principal**, the envelope for the part that pays down what you owe, and it has to be a debt paydown envelope:
 
 - With one debt paydown envelope in your budget, such as Loan Principal, Principal shows it and there's nothing to choose.
 - With several, pick the one for this loan.
@@ -62,7 +62,7 @@ You can pay part of a loan bill the same way as any other, with Still due or Tha
 
 ## When a loan bill waits for you
 
-A loan bill doesn't post on its own when Veritas would have to guess at the split. Instead its card shows Mark Paid… where Auto-posts would be, and on its date it moves to Needs you like a Confirm first bill. That happens when:
+A loan bill doesn't post on its own when Veritas would have to guess at the split. Instead its card shows Mark Paid… where We add it would be, and on its date it moves to Needs you like a bill set to You mark it paid. That happens when:
 
 - **It's the first payment**, and no earlier payment to the loan shows how much goes to interest and escrow, or which envelopes they take. On a mortgage, the Escrow line can start empty, with "Enter what your statement shows, or 0 if there isn't any." under it.
 - **The amount isn't what you paid last time, on a loan with escrow.** A new amount usually means the escrow changed. The card says what you last paid, such as "Last paid 2,040.00", and the Escrow line shows last time's figure, with "Last time's, when you paid 2,040.00" under it, for you to check against your statement.
@@ -93,7 +93,7 @@ Your lender's statement may show the first payments after a pause as all interes
 
 ## One bill for several loans
 
-Some servicers take one payment for two or more loans, which is common with student loans. Give the bill an ordinary payee, such as the servicer's name, then choose **Split…** in the **Envelope** pop-up and give each loan a line, choosing the loan account under Accounts in the line's pop-up. An envelope pop-up appears under each one for its principal, which opens on your debt paydown envelope when you have just one.
+Some servicers take one payment for two or more loans, which is common with student loans. Under **Pay**, choose the servicer's name rather than a loan, then choose **Split…** in the **Envelope** pop-up and give each loan a line, choosing the loan account under Accounts in the line's pop-up. An envelope pop-up appears under each one for its principal, which opens on your debt paydown envelope when you have just one.
 
 Mark Paid… then shows a section for each loan, named for it, with **Its share** at the top and its own interest and principal lines under it. The loan on the line that takes the rest gets any extra, so give that line to the loan you'd most like to pay down. A loan you've marked as not being paid takes nothing, and its share goes to the bill's other loans until you lower the bill's amount.
 

@@ -7,15 +7,15 @@ order: 1
 updated: 2026-12-28
 faq:
   - q: Does a bill take money out of my account?
-    a: No. Veritas never moves real money. A bill is a reminder and a template. When you mark it paid, or when an auto-post bill comes due, Veritas adds the transaction to your register for you.
+    a: No. Veritas never moves real money. A bill is a reminder and a template. When you mark it paid, or when a bill set to We add it comes due, Veritas adds the transaction to your register for you.
   - q: Why does a bill say missed when I already paid it?
     a: Missed means the date has passed and no payment is linked to the bill. It says nothing about whether the money really left. If you paid from your banking app, press Mark Paid… and set the date you paid. If the payment is already in your register and the card still says missed, the two didn't match. Skip Once moves the bill past that date without adding a second payment, though your entry won't count in Paid for the month.
   - q: Why did my payment pay an older date instead of this one?
     a: When more than one of a bill's dates is waiting, a payment goes to the oldest one first and pays only as many dates as its amount covers. Mark Paid… names the dates under Amount before you save. A missed date stays on the card until it's paid or skipped, so if you're never going to pay it, choose Skip Once.
   - q: Can I pay a bill in two parts?
     a: Yes. Press Mark Paid… with the first part and keep Still due. The card shows what's left until you pay the rest with Mark Paid… again, or let it go with Skip the Rest.
-  - q: What's the difference between Auto-post and Confirm first?
-    a: Auto-post adds the transaction on its own once its date arrives and the budget is open. Confirm first waits for you to press Mark Paid…, so you can check the amount first.
+  - q: What's the difference between We add it and You mark it paid?
+    a: With We add it, Veritas adds the transaction itself the first time the budget is open on or after the due date. With You mark it paid, it waits for you to press Mark Paid…, so you can check the amount first.
   - q: Where did the Paycheck card come from?
     a: Setup makes it when you give your take-home pay and how often it arrives (anything but It varies) and you keep a checking account. It's expected at about that amount in your Wages envelope and adds nothing to To Budget until you mark it received. Edit or end it like any other paycheck.
   - q: Where did my one-time payment go?
@@ -95,13 +95,13 @@ When Amount is less than a date needs, the popover asks what becomes of the rest
 
 Say rent is 1,600.00 and you pay 1,000.00 now. The card then shows 600.00 with "still due" beside it and "1,000.00 of 1,600.00 paid" under it, Left to pay counts the 600.00, and Paid in the month counts the 1,000.00. When you pay the rest, press Mark Paid… again and it opens on 600.00. If the rest isn't coming, choose **Skip the Rest** from the card's ⋯ menu, and the date counts as paid at 1,000.00 while the next date stays where it was.
 
-A date paid in part never posts on its own, even on an Auto-post bill, so Mark Paid… is how the rest gets paid.
+A date paid in part never posts on its own, even when the bill is set to We add it, so Mark Paid… is how the rest gets paid.
 
 On an About bill, a payment that's no more than 7.5% under the estimate pays the date in full, and on a Between bill the low end of the range does, so the popover asks about the rest only below that.
 
 ### Payments Veritas links for you
 
-A transaction you add or import that matches a bill is linked to it, the same way Actual Budget does it. It matches when it has the bill's payee and account, a date within two days of the bill's, and an amount that fits: the same figure for Exactly, close to it for About, and inside the range for Between. For a Confirm first bill, that marks the date paid, so there's nothing to press. An Auto-post bill is stricter: only a transaction dated on its date or later marks it paid. One dated a day or two early is linked, but the bill still posts, so delete one of the two.
+A transaction you add or import that matches a bill is linked to it, the same way Actual Budget does it. It matches when it has the same payee and account as the bill, a date within two days of the bill's, and an amount that fits: the same figure for Exactly, close to it for About, and inside the range for Between. For a bill set to You mark it paid, that marks the date paid, so there's nothing to press. A bill set to We add it is stricter: only a transaction dated on its date or later marks it paid. One dated a day or two early is linked, but the bill still posts, so delete one of the two.
 
 When two or more of the bill's dates are waiting, a linked transaction pays only the dates its amount covers, oldest first, the same as Mark Paid…. A date it leaves short keeps the rest due, or for a paycheck counts as received at what came in. So a missed date nobody recorded stays on the card until it's paid or skipped, and the next payment goes toward it first: if January's rent was never recorded, February's rent from your bank file pays January, and February is still waiting. Keeping Needs you current, with Skip Once for any date you won't pay, lets each payment land on its own date.
 
@@ -133,17 +133,16 @@ That date then posts, counts in Left to pay and goes into the [Forecast](../fore
 
 ## Add a bill
 
-Press **New Bill** in the toolbar, or type New Bill into <kbd>⌘</kbd><kbd>K</kbd>. A new bill starts out monthly and set to Confirm first. Fill in what you know:
+Press **New Bill** in the toolbar, or type New Bill into <kbd>⌘</kbd><kbd>K</kbd>. A new bill starts out monthly and set to You mark it paid. Fill in what you know:
 
 - **Type**: Bill, Paycheck or Scheduled transaction, limited to the ones that fit the money's direction. A bill can never be a paycheck, and a paycheck can never be a bill.
 - **Icon**: Veritas suggests one from the name and envelope as you type. **Change Icon…** picks a symbol, an emoji or your own image instead.
-- **Name**, **Payee**, **Account** and **Envelope**: all optional, but a bill with an account and an envelope can post a complete transaction for you. **Split…**, at the foot of the Envelope pop-up, divides the bill across several envelopes, and choosing a loan account as the payee turns Envelope into **Principal**, as [Bills that pay a loan](../loan-bills/) describes.
-- **Direction**: **Money out** or **Money in**.
+- **Name**, **Pay**, **From** and **Envelope** (**From** and **Into** on a paycheck): all optional, but a bill with an account and an envelope can add a complete transaction for you. **Split…**, at the foot of the Envelope pop-up, divides the bill across several envelopes, and choosing a loan account under Pay turns Envelope into **Principal**, as [Bills that pay a loan](../loan-bills/) describes.
 - **Amount**: **Exactly** a figure, **About** a figure for bills that vary a little, like electricity, or **Between** two figures.
-- **Posting**: **Auto-post** or **Confirm first**.
+- **When it's due**: **We add it** or **You mark it paid**. A paycheck asks **On payday**, with **We add it** or **You mark it received**.
 - **How often**: **Once** on a date, or **Repeats** from a start date, every so many days, weeks, months or years.
 
-When a change you make turns it into something else, say switching Direction to Money in, a line under Type says so: "Your changes below make this a paycheck."
+When a change you make turns it into something else, say choosing your savings account under Pay, a line under Type says so: "Your changes below make this a scheduled transaction, so it'll be on Automations."
 
 **More Date Options** holds the rest of the schedule:
 
@@ -153,7 +152,7 @@ When a change you make turns it into something else, say switching Direction to 
 
 When you edit a bill you already have, a **Next** row lists its coming dates, so you can check the schedule before you save.
 
-<Screenshot name="bill-editor" alt="The bill editor for Internet with Type set to Bill, Direction Money out, Exactly as the amount, Auto-post, a monthly schedule on the 3rd and the last day of the month, and More Date Options open with Ends after 24 times." />
+<Screenshot name="bill-editor" alt="The bill editor for Internet with Type set to Bill, Exactly as the amount, We add it, a monthly schedule on the 3rd and the last day of the month, and More Date Options open with Ends after 24 times." />
 
 ## Split a bill across envelopes
 
@@ -165,27 +164,27 @@ When a line goes to an account that's off budget, such as a loan or a brokerage 
 
 Mark Paid… on a split bill opens a sheet with the lines filled in, and you can change any of them before you save. A payment smaller than the bill fills the lines in the order they're listed, and anything over the bill goes to the line that takes the rest. A paycheck with deductions works differently: the first payment for a date takes the lines with their own amounts in full, and a later part of that date goes to the rest.
 
-On a bill with a line that isn't a loan, the catch is a date whose amount is less than the lines with their own amounts add up to, say a month you used Change Amount to set the bundle to 50.00. Veritas can't divide that on its own, so the date waits for you to press Mark Paid…, even on an Auto-post bill. A bill whose lines all pay loans fills them in the order they're listed instead, and can still post on its own.
+On a bill with a line that isn't a loan, the catch is a date whose amount is less than the lines with their own amounts add up to, say a month you used Change Amount to set the bundle to 50.00. Veritas can't divide that on its own, so the date waits for you to press Mark Paid…, even when the bill is set to We add it. A bill whose lines all pay loans fills them in the order they're listed instead, and can still post on its own.
 
-## Auto-post or Confirm first
+## We add it, or you mark it paid
 
-**Auto-post** adds the transaction on its own. Once a day, while the budget is open, Veritas posts every auto-post bill that's due or missed. An Exactly amount posts as it is, an About amount posts the estimate, and a Between amount posts the middle of the range, as a note under Posting reminds you, so it's worth checking the real figure when the statement arrives. Auto-post suits bills that never change, like rent or a subscription. A coming-up auto-post card shows **Auto-posts** where Mark Paid… would be. A date you've paid part of doesn't post on its own, and neither does a split bill with a line that isn't a loan on a date that's less than its lines with their own amounts, or a loan bill that's [waiting for you](../loan-bills/#when-a-loan-bill-waits-for-you), so those cards show Mark Paid… like any other.
+**We add it** adds the transaction for you. The first time the budget is open each day, Veritas adds every such bill that's due or missed, except one that's waiting for you, and a budget left open past midnight picks up the new day within about five minutes. An Exactly amount posts as it is, an About amount posts the estimate, and a Between amount posts the middle of the range, as a line under When it's due reminds you, so it's worth checking the real figure when the statement arrives. It suits bills that never change, like rent or a subscription. A coming-up bill shows **We add it** at the foot of its card where Mark Paid… would be. A date you've paid part of doesn't post on its own, and neither does a split bill with a line that isn't a loan on a date that's less than its lines with their own amounts, or a loan bill that's [waiting for you](../loan-bills/#when-a-loan-bill-waits-for-you), so those cards show Mark Paid… like any other.
 
-**Confirm first** waits for you: on its date the bill moves to Needs you and stays there until you mark it paid. This suits anything that varies, like utilities or a credit card bill.
+**You mark it paid** waits for you: on its date the bill moves to Needs you and stays there until you mark it paid. This suits anything that varies, like utilities or a credit card bill.
 
-A bill needs an open account to record anything. When it has no account, or its account or the account it moves money to is closed or deleted, it doesn't post on its own, and Mark Paid… and the Post items add nothing and say why, as in "Its account is closed. Choose an open one, or end it if you're done with it." Edit the bill and choose an open account under Account, or under Payee for the other side of a move. If you replace a closed or deleted one after the bill's date has passed, Veritas doesn't post the dates it missed. A repeating bill moves on to its first date from today, so record any of those you did pay in the register. A one-time bill, or a repeating one with no dates left, changes to Confirm first and stays in Needs you until you mark it paid. If the old account was only closed, you can reopen it instead, with **Reopen Account** in its right-click menu on the Accounts screen, and the next time Veritas posts bills, an Auto-post bill posts every date it missed.
+A bill needs an open account to record anything. When it has no account, or its account or the account it moves money to is closed or deleted, it doesn't post on its own, and Mark Paid… and the Post items add nothing and say why, as in "Its account is closed. Choose an open one, or end it if you're done with it." Edit the bill and choose an open account under From, or under Pay for the other side of a move. If you replace a closed or deleted one after the bill's date has passed, Veritas doesn't post the dates it missed. A repeating bill moves on to its first date from today, so record any of those you did pay in the register. A one-time bill, or a repeating one with no dates left, switches to You mark it paid and stays in Needs you until you mark it paid. If the old account was only closed, you can reopen it instead, with **Reopen Account** in its right-click menu on the Accounts screen, and the next time Veritas posts bills, a bill set to We add it posts every date it missed.
 
 ## Paychecks
 
-A paycheck works like a bill from the other side. Its card says "expected" beside the amount, it counts in Still coming in rather than Left to pay, and the Forecast counts it as money coming in. Press **New Paycheck** in the Paychecks section or the toolbar's More menu to add one, and it starts out monthly, with Direction set to Money in.
+A paycheck works like a bill from the other side. Its card says "expected" beside the amount, it counts in Still coming in rather than Left to pay, and the Forecast counts it as money coming in. Press **New Paycheck** in the Paychecks section or the toolbar's More menu to add one, and it starts out monthly, with **From** for who pays you and **Into** for the account it lands in.
 
-Use **Mark Received…** when the money arrives. It records the deposit and links it to the paycheck, so the Forecast counts it once. A deposit you add or import yourself is linked only if it matches the paycheck's payee, account, date and amount. One that doesn't stays separate, and the Forecast counts it twice.
+Use **Mark Received…** when the money arrives. It records the deposit and links it to the paycheck, so the Forecast counts it once. A deposit you add or import yourself is linked only if its payee, account, date and amount match the paycheck's. One that doesn't stays separate, and the Forecast counts it twice.
 
-Leave Posting on Confirm first for a paycheck unless the amount never changes. An auto-post paycheck adds the deposit at its expected amount on its date, whether or not that's what landed.
+Leave a paycheck on You mark it received unless the amount never changes. A paycheck set to We add it adds the deposit at its expected amount on its date, whether or not that's what landed.
 
 ## Money between your accounts
 
-A bill can also move money between two of your own accounts, like a credit card payment or the car loan payment. Choose the other account as the payee, and marking the bill paid records the move in both accounts. A payment to a loan is also split into principal, interest and escrow, as [Bills that pay a loan](../loan-bills/) explains. A payment to a credit card is never split, because Veritas doesn't work out or add interest on a card. When the money leaves an account in your budget, it counts in Left to pay like any other bill.
+A bill can also move money between two of your own accounts, like a credit card payment or the car loan payment. Choose the other account under Pay, and marking the bill paid records the move in both accounts. A payment to a loan is also split into principal, interest and escrow, as [Bills that pay a loan](../loan-bills/) explains. A payment to a credit card is never split, because Veritas doesn't work out or add interest on a card. When the money leaves an account in your budget, it counts in Left to pay like any other bill.
 
 A repeating move to an account that isn't a card or a loan, like savings, is filed as a scheduled transaction and lives on Automations, though it still counts in Left to pay. Money drawn back into the budget from an off-budget account, such as a brokerage account, isn't income, so it counts in neither figure, and if you file one as a bill its card says "Not in Left to pay". Give it an income envelope and it counts as money coming in, filed as a paycheck.
 
