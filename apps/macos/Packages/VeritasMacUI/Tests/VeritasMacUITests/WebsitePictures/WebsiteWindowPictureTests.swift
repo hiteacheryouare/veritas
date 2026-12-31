@@ -122,11 +122,10 @@ struct WebsiteWindowPictureTests {
 		try await stage.settle()
 		try await window.prepare(stage)
 		try await stage.settle()
-		ScreenPicture.overlayScrollers(in: stage.window.contentView)
-		ScreenPicture.endHover(in: stage.window)
-		try await stage.settle()
-		try await Task.sleep(for: .seconds(1.5))
-		try Picture.write(try stage.cut(try await ScreenPicture.capture(stage.window), to: window.cut), named: window.name, appearance)
+		try await stage.rest()
+		let isTallPage = window.cut == .page && window.height > ScreenPicture.size.height
+		let bitmap = isTallPage ? try await stage.captureTallPage() : try await ScreenPicture.capture(stage.window)
+		try Picture.write(try stage.cut(bitmap, to: window.cut), named: window.name, appearance)
 	}
 }
 
@@ -135,6 +134,78 @@ extension ScreenPicture.Stage {
 	func settle() async throws {
 		let content = try #require(window.contentView)
 		_ = try await Picture.settled(content)
+	}
+
+	/// Leaves the window as it looks with nothing happening to it.
+	func rest() async throws {
+		ScreenPicture.overlayScrollers(in: window.contentView)
+		ScreenPicture.endHover(in: window)
+		try await settle()
+		try await Task.sleep(for: .seconds(1.5))
+	}
+
+	/// The whole tall window, or, when `screencapture` loses what's off the screen, its page scrolled and joined.
+	func captureTallPage() async throws -> NSBitmapImageRep {
+		if !ScreenPicture.alwaysJoins {
+			let bitmap = try await ScreenPicture.capture(window)
+			let height = Int(window.frame.height * Picture.scale)
+			let image = try #require(bitmap.cgImage)
+			guard ScrollAndJoin.isClipped(image, height: height, offScreen: ScreenPicture.offScreenRows(of: window)) else { return bitmap }
+			print("screencapture clipped the window, so its page is scrolled and joined")
+		}
+		return try await scrollAndJoin()
+	}
+
+	/// Shrinks the window onto the screen, then captures its page a screenful at a time.
+	private func scrollAndJoin() async throws -> NSBitmapImageRep {
+		window.setContentSize(ScreenPicture.size)
+		window.center()
+		try await settle()
+		let content = try #require(window.contentView)
+		let scroll = try #require(
+			TakeoverWindow.views(in: content, of: NSScrollView.self)
+				.filter { $0.convert($0.bounds, to: nil).midX > Size.sidebar }
+				.max { $0.frame.width * $0.frame.height < $1.frame.width * $1.frame.height },
+			"the page scrolls"
+		)
+		scroll.hasVerticalScroller = false
+		let clip = scroll.contentView
+		try #require(clip.isFlipped, "the page scrolls down from its top")
+		func scrollTo(_ y: CGFloat) {
+			let bounds = NSRect(origin: NSPoint(x: clip.bounds.minX, y: y), size: clip.bounds.size)
+			clip.scroll(to: clip.constrainBoundsRect(bounds).origin)
+			scroll.reflectScrolledClipView(clip)
+		}
+		scrollTo(-ScreenPicture.size.height)
+		try await rest()
+
+		// The page passes under the glass toolbar, which blurs a little below itself, and the window's corners are round.
+		let frame = scroll.convert(scroll.bounds, to: nil)
+		let toolbar = max(scroll.contentInsets.top, frame.maxY - window.contentLayoutRect.maxY, 0) + Spacing.s4
+		let top = window.frame.height - frame.maxY + toolbar
+		let bottom = min(window.frame.height - frame.minY - scroll.contentInsets.bottom, window.frame.height - Spacing.s6)
+		let step = (bottom - top).rounded(.down)
+		try #require(step > 0, "the page shows below the toolbar")
+
+		func slice(scrolled: CGFloat) async throws -> ScrollAndJoin.Slice {
+			let image = try #require(try await ScreenPicture.capture(window).cgImage)
+			return ScrollAndJoin.Slice(image: image, scrolled: Int((scrolled * Picture.scale).rounded()))
+		}
+		let start = clip.bounds.minY
+		var slices = [try await slice(scrolled: 0)]
+		while slices.count < 20 {
+			let before = clip.bounds.minY
+			scrollTo(before + step)
+			guard clip.bounds.minY - before >= 1 else { break }
+			try await rest()
+			slices.append(try await slice(scrolled: clip.bounds.minY - start))
+		}
+		try #require(slices.count < 20, "the page ends")
+
+		let rows = Int((top * Picture.scale).rounded())..<Int((bottom * Picture.scale).rounded())
+		let joined = NSBitmapImageRep(cgImage: try #require(ScrollAndJoin.join(slices, page: rows), "the slices join"))
+		joined.size = CGSize(width: CGFloat(joined.pixelsWide) / Picture.scale, height: CGFloat(joined.pixelsHigh) / Picture.scale)
+		return joined
 	}
 
 	func cut(_ bitmap: NSBitmapImageRep, to cut: WebsiteWindowPictureTests.Cut) throws -> NSBitmapImageRep {

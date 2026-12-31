@@ -12,6 +12,9 @@ import VeritasKit
 enum ScreenPicture {
 	nonisolated static var isAsked: Bool { ProcessInfo.processInfo.environment["VERITAS_PICTURES_ON_SCREEN"] == "1" }
 
+	/// Draws every tall page by scrolling and joining, as when `screencapture` clips one.
+	nonisolated static var alwaysJoins: Bool { ProcessInfo.processInfo.environment["VERITAS_PICTURES_JOIN"] == "1" }
+
 	nonisolated static let size = CGSize(width: 1_392, height: 1_012)
 
 	@MainActor final class Stage {
@@ -158,6 +161,15 @@ enum ScreenPicture {
 		let bitmap = try #require(NSBitmapImageRep(data: data))
 		try #require(bitmap.pixelsWide == Int(window.frame.width * Picture.scale), "screencapture drew the window; without Screen Recording it draws only the desktop")
 		return bitmap
+	}
+
+	/// The rows of a capture of `window`, in pixels from its top, that are above and below its screen.
+	static func offScreenRows(of window: NSWindow) -> [Range<Int>] {
+		guard let screen = window.screen ?? NSScreen.main else { return [] }
+		let height = Int(window.frame.height * Picture.scale)
+		let above = min(height, Int(max(0, window.frame.maxY - screen.frame.maxY) * Picture.scale))
+		let below = min(height, Int(max(0, screen.frame.minY - window.frame.minY) * Picture.scale))
+		return [0..<above, (height - below)..<height]
 	}
 
 	/// The window with any popover over it drawn in place, since each popover is a window of its own.

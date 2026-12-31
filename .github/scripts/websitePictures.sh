@@ -1,8 +1,9 @@
 #!/bin/bash
-# websitePictures.sh <folder> [names]
+# [VERITAS_PICTURES_JOIN=1] websitePictures.sh <folder> [names]
 # Draws the website pictures that need the screen into <folder>, `names` being a comma-separated list or `all`, then
 # checks from outside the test process that every picture it planned was written: a process that quits early can still
-# report success. It opens windows, so nothing else should use the screen while it runs.
+# report success. It opens windows, so nothing else should use the screen while it runs. VERITAS_PICTURES_JOIN=1 draws
+# the tall pages by scrolling and joining them, which otherwise happens only when screencapture clips one.
 set -euo pipefail
 
 if [ $# -lt 1 ]; then
