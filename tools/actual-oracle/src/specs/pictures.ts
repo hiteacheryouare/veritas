@@ -88,7 +88,9 @@ const payees = {
 	toys: id('payee', 'toys'),
 	roofer: id('payee', 'roofer'),
 	plumber: id('payee', 'plumber'),
-	county: id('payee', 'county')
+	county: id('payee', 'county'),
+	cinema: id('payee', 'cinema'),
+	records: id('payee', 'records')
 };
 
 const MORTGAGE_START = 31_850_000;
@@ -164,7 +166,10 @@ const structure = (): Op[] => [
 			[envelope.gifts, 'Gifts', groups.giving],
 			[envelope.charity, 'Charity', groups.giving]
 		] as const
-	).map(([category, name, group]): Op => ({ op: 'createCategory', id: category, name, group })),
+	)
+		// Actual puts each new envelope at the top of its group.
+		.toReversed()
+		.map(([category, name, group]): Op => ({ op: 'createCategory', id: category, name, group })),
 	{ op: 'createCategory', id: envelope.interest, name: 'Interest', group: INCOME_GROUP, isIncome: true },
 
 	...(
@@ -194,7 +199,9 @@ const structure = (): Op[] => [
 			[payees.toys, 'Juniper Toy Co.'],
 			[payees.roofer, 'Summit Roofing'],
 			[payees.plumber, 'Clearflow Plumbing'],
-			[payees.county, 'County Tax Office']
+			[payees.county, 'County Tax Office'],
+			[payees.cinema, 'Starlight Cinema'],
+			[payees.records, 'Groove Street Records']
 		] as const
 	).map(([payee, name]): Op => ({ op: 'createPayee', id: payee, name })),
 
@@ -359,6 +366,8 @@ const build = (): Op[] => {
 		out(card, 'fuel-1', day(month, 6), 3_800 + rng.int(0, 1_800), payees.fuel, envelope.gas);
 		out(card, 'fuel-2', day(month, 20), 3_800 + rng.int(0, 1_800), payees.fuel, envelope.gas);
 		out(card, 'streaming', day(month, 22), 1_549, payees.streaming, envelope.streaming);
+		out(card, 'movies', day(month, 19), 2_400 + rng.int(0, 3_600), payees.cinema, envelope.fun);
+		if (rng.chance(0.5)) out(card, 'records', day(month, 26), 1_800 + rng.int(0, 4_200), payees.records, envelope.fun);
 		if (month <= '2026-09') out(card, 'gym', day(month, 2), 4_500, payees.gym, envelope.gym);
 		if (rng.chance(0.6) && month !== LAST_MONTH) out(card, 'hardware', day(month, 11), 1_800 + rng.int(0, 6_700), payees.hardware, envelope.household);
 		if (rng.chance(0.5)) out(card, 'pharmacy', day(month, 7), 1_200 + rng.int(0, 2_800), payees.pharmacy, envelope.medical, { notes: 'Prescription #medical' });
@@ -436,7 +445,7 @@ const cardTotal = (ops: Op[], month: string) =>
 // income goes to the Emergency Fund, after holding a month's costs for next month. December is mid-month: Dining Out is already over and Household is low.
 const MONTH_AHEAD = 560_000;
 
-const BUILDS_UP = new Set([envelope.homeRepairs, envelope.carInsurance, envelope.investing, envelope.japan, envelope.laptop, envelope.tires]);
+const BUILDS_UP = new Set([envelope.propertyTax, envelope.homeRepairs, envelope.carInsurance, envelope.investing, envelope.japan, envelope.laptop, envelope.tires]);
 
 const PLAN: [string, number][] = [
 	[envelope.propertyTax, ESCROW],
@@ -484,9 +493,9 @@ const budgeting = (months: string[], spent: Map<string, Spend[]>, income: Map<st
 			if (category === envelope.gifts && (month.endsWith('-11') || month.endsWith('-12'))) amount = 18_000;
 			if (december && category === envelope.dining) amount = 15_000;
 			const before = available.get(category) ?? 0;
-			if (!BUILDS_UP.has(category)) amount = Math.max(0, Math.round((amount - before) / 1_000) * 1_000);
+			if (!BUILDS_UP.has(category)) amount = Math.max(0, Math.ceil((amount - before) / 1_000) * 1_000);
 			const need = (spending.get(category) ?? 0) - before;
-			if (!december && need > amount) amount = Math.ceil(need / 1_000) * 1_000;
+			if (need > amount && !(december && category === envelope.dining)) amount = Math.ceil(need / 1_000) * 1_000;
 			available.set(category, before + amount - (spending.get(category) ?? 0));
 			toBudget -= amount;
 			if (amount) ops.push({ op: 'setBudgetAmount', month, category, amount });
