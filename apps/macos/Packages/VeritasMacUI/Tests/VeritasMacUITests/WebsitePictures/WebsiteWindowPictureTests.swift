@@ -17,6 +17,7 @@ struct WebsiteWindowPictureTests {
 		case whole
 		/// The page without the sidebar, ending below its last content.
 		case page
+		case palette
 	}
 
 	struct Window: Sendable, CustomTestStringConvertible {
@@ -53,7 +54,7 @@ struct WebsiteWindowPictureTests {
 		Window(name: "dashboard", screen: .reports, height: roomForAPage),
 		Window(name: "net-profit", screen: .netProfit),
 		Window(name: "sankey", screen: .sankey),
-		Window(name: "palette", screen: .budget, appearances: [.light], cut: .whole) { stage in
+		Window(name: "palette", screen: .budget, appearances: [.light], cut: .palette) { stage in
 			stage.workspace.isPaletteShown = true
 			try await stage.settle()
 			let field = try #require(stage.window.firstResponder as? NSTextView, "the palette's field has the keys")
@@ -131,6 +132,10 @@ extension ScreenPicture.Stage {
 		switch cut {
 		case .whole: return bitmap
 		case .page: return try ScreenPicture.page(of: bitmap)
+		case .palette:
+			let content = try #require(window.contentView)
+			let palette = try Picture.frame(of: "palette", in: content)
+			return try Picture.rounded(ScreenPicture.crop(bitmap, to: palette), radius: Radius.dialog)
 		}
 	}
 
