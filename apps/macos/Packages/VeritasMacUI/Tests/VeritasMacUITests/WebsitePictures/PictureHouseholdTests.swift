@@ -31,6 +31,12 @@ struct PictureHouseholdTests {
 			#expect(overview.paid == 308_352)
 			#expect(overview.paused.map(\.shownName) == ["Gym"])
 			#expect(bills.bills.filter { $0.filing != .scheduled }.allSatisfy { $0.icon != nil })
+			for loan in ["Mortgage", "Car Loan"] {
+				let bill = try #require(bills.bills.first { $0.name == loan })
+				let paid = bills.names.payees.first { $0.id == bill.payeeId }?.transferAccountId
+				#expect(paid.flatMap { bills.names.account($0) } == loan, "\(loan)'s bill pays the \(loan) account")
+				#expect(bills.route(bill) == "Checking → Loan Principal")
+			}
 			let calendar = BillCalendarModel(workspace: workspace)
 			await calendar.load()
 			let states = (1...14).flatMap { calendar.day(String(format: "2026-12-%02d", $0))?.entries.map(\.state) ?? [] }
@@ -56,6 +62,11 @@ struct PictureHouseholdTests {
 			#expect(wallet.usedUp.map(\.name) == ["Kettle Owl Cafe"])
 
 			#expect(await workspace.pinnedItems().map(\.title) == ["Checking"])
+
+			let forecast = ForecastModel(workspace: workspace, today: { PictureHousehold.today })
+			await forecast.load()
+			let projected = try #require(forecast.forecast)
+			#expect(projected.shortfalls.isEmpty, "\(projected.shortfalls)")
 		}
 	}
 }

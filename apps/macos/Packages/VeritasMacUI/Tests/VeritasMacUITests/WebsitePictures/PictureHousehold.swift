@@ -76,7 +76,7 @@ enum PictureHousehold {
 		}
 		let investing = try await Self.envelope("Investing", in: workspace)
 		try #require(await workspace.perform(.setCategoryKind(categoryId: investing, kind: .savings)), "Investing counts as savings")
-		for (name, rate, payment, day, lender) in [("Mortgage", "6.125", "1,935.24", UInt8(1), "Gablewick Home Loans"), ("Car Loan", "6.9", "412.00", UInt8(12), "Saltfinch Auto Finance")] {
+		for (name, rate, payment, day, lender) in [("Mortgage", "6.125", "2,447.24", UInt8(1), "Gablewick Home Loans"), ("Car Loan", "6.9", "412.00", UInt8(12), "Saltfinch Auto Finance")] {
 			let terms = LoanTermsModel(workspace: workspace)
 			terms.rateText = rate
 			terms.payment.type(payment)
@@ -159,14 +159,13 @@ enum PictureHousehold {
 		for (name, loan) in [("Mortgage", "Mortgage"), ("Car Loan", "Car Loan")] {
 			let bill = try #require(bills.bills.first { $0.name == name }, "the household has a \(name) bill")
 			let loanID = try account(loan)
-			let payee = try #require(bills.names.payees.first { $0.transferAccountId == loanID }, "\(loan) can be paid")
 			let principal = TransferPurposeModel(workspace: workspace)
 			await principal.load(envelopes: bills.names.categoryGroups)
 			principal.answer = .debt
 			await principal.choose(try envelope("Loan Principal"))
 			try #require(principal.isAnswered, "\(name)'s principal has an envelope")
 			await bills.edit(bill)
-			bills.editing?.draft.payeeId = payee.id
+			bills.editing?.parties.to = .account(accountId: loanID)
 			bills.editing?.draft.categoryId = principal.categoryID
 			try #require(await bills.save(principal: principal), "\(name) pays \(loan): \(String(describing: bills.editing?.problem))")
 		}
