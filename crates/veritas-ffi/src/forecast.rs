@@ -788,6 +788,7 @@ fn loans(data: &BudgetData, view: &ForecastView) -> Vec<LoanForecast> {
 		})
 		.collect()
 }
+
 fn loans_counted_twice(
 	data: &BudgetData,
 	found: &[veritas_forecast::LoanCountedTwice],
