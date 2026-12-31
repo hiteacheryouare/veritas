@@ -2907,8 +2907,21 @@ fn a_loan_and_the_bill_to_its_lender_are_listed_until_the_bill_pays_the_loan() {
 		bill_id: "auto".to_owned(),
 		bill_name: "Auto".to_owned(),
 		filing: BillFiling::Bill,
+		can_pay_loan: true,
 	};
-	assert_eq!(ahead(), (vec![twice], -60_000));
+	assert_eq!(ahead(), (vec![twice.clone()], -60_000));
+	let file = |filing| Command::FileBill {
+		bill_id: "auto".to_owned(),
+		filing,
+	};
+	perform(&session, file(BillFiling::Scheduled));
+	let scheduled = LoanCountedTwice {
+		filing: BillFiling::Scheduled,
+		can_pay_loan: false,
+		..twice
+	};
+	assert_eq!(ahead(), (vec![scheduled], -60_000));
+	perform(&session, file(BillFiling::Bill));
 
 	perform(
 		&session,

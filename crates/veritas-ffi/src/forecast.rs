@@ -6,8 +6,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use veritas_domain::{
-	AccountId, BudgetData, Cadence, CategoryId, CivilDate, CoreError, GoalId, IncomeDelta, Money,
-	ScenarioChange as CoreChange, ScenarioId,
+	AccountId, BudgetData, Cadence, CategoryId, CivilDate, CoreError, Filing, GoalId, IncomeDelta,
+	Money, ScenarioChange as CoreChange, ScenarioId,
 };
 use veritas_engine::currency_text;
 use veritas_forecast::{
@@ -240,6 +240,8 @@ pub struct LoanCountedTwice {
 	/// Empty for a bill with no name and no payee.
 	pub bill_name: String,
 	pub filing: BillFiling,
+	/// The bill's editor lists the loan under Pay, which makes the two one.
+	pub can_pay_loan: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
@@ -818,12 +820,14 @@ fn forecast_screen(
 		.counted_twice
 		.iter()
 		.map(|twice| {
+			let filing = filing(data, &linked, &twice.bill, today)?;
 			Ok(LoanCountedTwice {
 				loan_account_id: twice.loan.to_string(),
 				loan_name: account_name(data, &twice.loan),
 				bill_id: twice.bill.to_string(),
 				bill_name: twice.bill_name.clone(),
-				filing: filing(data, &linked, &twice.bill, today)?.into(),
+				can_pay_loan: filing == Filing::Bill && !twice.is_split,
+				filing: filing.into(),
 			})
 		})
 		.collect::<Result<_, CoreError>>()?;

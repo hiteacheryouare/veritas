@@ -57,6 +57,20 @@ struct ForecastScreenshotTests {
 		try render(ForecastScreen(workspace: workspace, model: model), named: "forecast-compare", size: CGSize(width: 1000, height: 1300))
 	}
 
+	@Test func whatMayBeCountedTwice() throws {
+		let envelopes = [ForecastCategory(categoryId: "internet", name: "Internet")]
+		let lists: [(String, String, String, BillFiling)] = [
+			("counted-twice", "Car Loan", "Westfield Auto", .bill),
+			("counted-twice-scheduled", "Car Loan", "Westfield Auto", .scheduled),
+			("counted-twice-long-names", "Harborview Community Credit Union Home Improvement Loan", "Harborview Community Credit Union Online Loan Payment", .bill)
+		]
+		for (name, loan, bill, filing) in lists {
+			let twice = LoanCountedTwice(loanAccountId: "loan", loanName: loan, billId: "bill", billName: bill, filing: filing, canPayLoan: filing == .bill)
+			let list = DoubleCountsSection(envelopes: envelopes, loans: [twice]) { _ in }
+			try render(list.padding(Spacing.s5).frame(width: 680), named: name, size: CGSize(width: 680, height: 220))
+		}
+	}
+
 	@Test func theWhatIfsPage() async throws {
 		let workspace = await workspace()
 		let whatIfs = try await withWhatIfs(workspace)

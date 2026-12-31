@@ -56,6 +56,8 @@ pub struct LoanCountedTwice {
 	pub bill: ScheduleId,
 	/// Empty for a bill with no name and no payee.
 	pub bill_name: String,
+	/// Its payees are on its lines.
+	pub is_split: bool,
 }
 
 /// Known flows (FC-2) from the budget's bills, income schedules and loans.
@@ -234,6 +236,7 @@ struct OutsideBill {
 	schedule: ScheduleId,
 	account: AccountId,
 	name: String,
+	is_split: bool,
 	/// Who it and its lines pay, as [`payee_key`] compares them.
 	payees: BTreeSet<String>,
 }
@@ -494,6 +497,7 @@ impl Forecaster<'_> {
 					schedule: schedule.id.clone(),
 					account: bill.account.clone(),
 					name: name.clone(),
+					is_split: lines.is_some(),
 					payees: names.map(|name| payee_key(&name)).collect(),
 				});
 			}
@@ -1618,6 +1622,7 @@ impl Forecaster<'_> {
 			loan: loan.clone(),
 			bill: bill.schedule.clone(),
 			bill_name: bill.name.clone(),
+			is_split: bill.is_split,
 		});
 		found.collect()
 	}

@@ -6,7 +6,7 @@
 
 <!-- v93 begin (a loan counted twice, ws/escrow-note). Built on v92. -->
 - **v93:** The forecast says when a loan and a bill may be the same payment (docs/finance/forecasting.md FC-2). Additive.
-  - `Forecast.loansCountedTwice: [LoanCountedTwice]` (default empty). `LoanCountedTwice { loanAccountId, loanName, billId, billName, filing }` is a loan forecast from its payment in Loan Details and a bill the forecast takes out too. `billName` is empty for a bill with no name and no payee, and the shell fills it in as it does on Bills. No figure changes.
+  - `Forecast.loansCountedTwice: [LoanCountedTwice]` (default empty). `LoanCountedTwice { loanAccountId, loanName, billId, billName, filing, canPayLoan }` is a loan forecast from its payment in Loan Details and a bill the forecast takes out too. `billName` is empty for a bill with no name and no payee, and the shell fills it in as it does on Bills. `canPayLoan` is true for one filed as a bill with no split lines, whose editor lists the loan under Pay. No figure changes.
 <!-- v93 end -->
 <!-- v92 begin (the upgrade page, ws/review-import-save). Built on v91. -->
 - **v92:** The upgrade is one list with no Confirm step (docs/finance/migration.md MIG-1.3, MIG-1.4, MIG-2.4). Breaking.
@@ -710,7 +710,7 @@ v16, from WS-FORECAST (R-FC-1, R-FC-2 and R-FC-4, docs/finance/forecasting.md). 
 
 `unforecast` is `[UnforecastItem { billId, loanAccountId, name, reason }]`: a bill or loan the forecast couldn't use, listed, never dropped silently. `shortfalls` is `[ForecastShortfall { date, loanAccountId, loanName, uncovered }]`: a payment below its interest and escrow; warn that the uncovered part isn't recorded (DEBT-2.2, DEBT-2.6).
 
-`loansCountedTwice` (v93) is `[LoanCountedTwice { loanAccountId, loanName, billId, billName, filing }]`, by loan. A loan comes once for each bill that may be its payment.
+`loansCountedTwice` (v93) is `[LoanCountedTwice { loanAccountId, loanName, billId, billName, filing, canPayLoan }]`, by loan. A loan comes once for each bill that may be its payment.
 
 `ScenarioChange` uses Actual's sign. Its amounts are stored integers with 2 implied decimals, a goal contribution included (CLS-12.15):
 - `.oneTime(date:accountId:categoryId:amount:)`

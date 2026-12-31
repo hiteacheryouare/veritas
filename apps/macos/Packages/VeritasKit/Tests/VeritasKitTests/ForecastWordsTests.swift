@@ -91,6 +91,20 @@ struct ForecastWordsTests {
 		#expect(words.shortfall(item) == "Mortgage, January 1, 2027: the payment is $20.00 short of its interest and escrow, and the difference isn't recorded.")
 	}
 
+	@Test func aLoanCountedTwiceNamesItsBillAndWhatToChoose() {
+		let named = LoanCountedTwice(loanAccountId: "car", loanName: "Car Loan", billId: "auto", billName: "Westfield Auto", filing: .bill, canPayLoan: true)
+		let caption = "The forecast takes out both the payment in Loan Details and this bill. If the bill is this loan's payment, choose Car Loan for Pay in it."
+		#expect(ForecastWords.countedTwice(named) == "Car Loan and Westfield Auto")
+		#expect(ForecastWords.countedTwiceCaption(named) == caption)
+		#expect(ForecastWords.countedTwiceSpoken(named) == "Car Loan and Westfield Auto may be counted twice. \(caption)")
+		#expect(ForecastWords.openBillSpoken(named) == "Open Bill, Westfield Auto")
+		let unnamed = LoanCountedTwice(loanAccountId: "car", loanName: "Car Loan", billId: "auto", billName: "", filing: .bill, canPayLoan: true)
+		#expect(ForecastWords.countedTwice(unnamed) == "Car Loan and Unnamed bill")
+		let scheduled = LoanCountedTwice(loanAccountId: "car", loanName: "Car Loan", billId: "auto", billName: "Auto", filing: .scheduled, canPayLoan: false)
+		#expect(ForecastWords.countedTwiceCaption(scheduled) == "The forecast takes out both the payment in Loan Details and this bill.")
+		#expect(ForecastWords.openBillSpoken(scheduled) == "Open Scheduled Transaction, Auto")
+	}
+
 	@Test func detailsEndsWithWhatTheBandIsAndWhatIsLeftOut() {
 		let estimate = "Past one month, the band is an estimate. Bills and paychecks count at their expected amounts, and a big cost with no bill can fall outside it."
 		let leftOut = "Market returns, inflation and changes in what things are worth are left out unless a what-if adds them."

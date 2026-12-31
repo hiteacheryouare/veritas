@@ -121,6 +121,29 @@ public struct ForecastWords: Sendable {
 	}
 	/// FC-4.3: only a range measured from past misses is a likely one.
 	public static func rangeLabel(_ method: ForecastBandMethod) -> String { method == .residuals ? "Likely range" : "Rough range" }
+	public static let doubleCounts = "May be counted twice"
+
+	public static func countedTwice(_ twice: LoanCountedTwice) -> String {
+		"\(twice.loanName) and \(billName(twice))"
+	}
+
+	public static func countedTwiceCaption(_ twice: LoanCountedTwice) -> String {
+		let both = "The forecast takes out both the payment in Loan Details and this bill."
+		return twice.canPayLoan ? "\(both) If the bill is this loan's payment, choose \(twice.loanName) for Pay in it." : both
+	}
+
+	public static func countedTwiceSpoken(_ twice: LoanCountedTwice) -> String {
+		"\(countedTwice(twice)) may be counted twice. \(countedTwiceCaption(twice))"
+	}
+
+	public static func openBillSpoken(_ twice: LoanCountedTwice) -> String {
+		"\(BillWords.open(twice.filing)), \(billName(twice))"
+	}
+
+	private static func billName(_ twice: LoanCountedTwice) -> String {
+		twice.billName.isEmpty ? BillWords.unnamed(twice.filing) : twice.billName
+	}
+
 	public static let noHistory = "No history yet"
 	public static let noHistoryMessage = "The forecast starts once you have one full month of transactions."
 	public static let addWhatIf = "New What-If"
