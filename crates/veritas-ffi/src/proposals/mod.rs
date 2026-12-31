@@ -15,6 +15,7 @@ mod tests;
 
 use veritas_domain::{CivilDate, CoreError, ProposalChangeKey, ProposalId};
 
+pub(crate) use group::KeptGroups;
 pub(crate) use inbox::pending_from_bridge;
 
 use crate::budget::{MoneyTone, civil_date, year_month};
@@ -323,7 +324,8 @@ impl Session {
 	) -> Result<ProposalDetail, FfiError> {
 		self.core.call(|session| {
 			let today = day(&today)?;
-			card::detail(session, &proposal_id, today, &picks)
+			let mut kept = self.core.kept_groups();
+			card::detail(session, &proposal_id, today, &picks, &mut kept)
 		})
 	}
 
@@ -366,8 +368,9 @@ impl Session {
 	) -> Result<Option<ProposalGroup>, FfiError> {
 		self.core.call(|session| {
 			let (today, id, month) = (day(&today)?, pid(&proposal_id), year_month(month)?);
-			group::rebuilt(session, &id, month, today, &picks)?
-				.map(|members| group::group(session, &id, &members, month, Some(&checked), today))
+			let mut kept = self.core.kept_groups();
+			kept.members(session, &id, month, today, &picks)?
+				.map(|members| group::group(session, &id, members, month, Some(&checked), today))
 				.transpose()
 		})
 	}

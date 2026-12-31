@@ -1,6 +1,6 @@
 //! PROP-11: the clean budget changes of one reply that share a card.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use veritas_bridge::proposal::{Op, ResolvedOp};
 use veritas_domain::{CivilDate, CoreError, ProposalId, YearMonth};
@@ -18,6 +18,61 @@ pub(super) const UNCHECKED_FOR: &str = "The AI app didn't say which amounts it s
 pub(super) struct Member {
 	card: super::ProposalCard,
 	op: ResolvedOp,
+}
+
+/// The members the last read worked out, for the ticks that follow it. A
+/// change to the budget or a new day starts it over.
+#[derive(Default)]
+pub(crate) struct KeptGroups {
+	as_of: Option<(u64, CivilDate)>,
+	groups: BTreeMap<(ProposalId, YearMonth), KeptGroup>,
+}
+
+struct KeptGroup {
+	picks: Vec<ProposalPick>,
+	members: Option<Vec<Member>>,
+}
+
+impl KeptGroups {
+	fn keep<B: Backend>(
+		&mut self,
+		session: &CoreSession<B>,
+		today: CivilDate,
+		at: (ProposalId, YearMonth),
+		group: KeptGroup,
+	) {
+		let as_of = Some((session.version(), today));
+		if self.as_of != as_of {
+			self.groups.clear();
+			self.as_of = as_of;
+		}
+		self.groups.insert(at, group);
+	}
+
+	/// A month's members as they are now.
+	pub(super) fn members<B: Backend>(
+		&mut self,
+		session: &mut CoreSession<B>,
+		proposal: &ProposalId,
+		month: YearMonth,
+		today: CivilDate,
+		picks: &[ProposalPick],
+	) -> Result<Option<&[Member]>, CoreError> {
+		let at = (proposal.clone(), month);
+		let is_kept = self.as_of == Some((session.version(), today))
+			&& self.groups.get(&at).is_some_and(|kept| kept.picks == picks);
+		if !is_kept {
+			let group = KeptGroup {
+				picks: picks.to_vec(),
+				members: rebuilt(session, proposal, month, today, picks)?,
+			};
+			self.keep(session, today, at.clone(), group);
+		}
+		Ok(self
+			.groups
+			.get(&at)
+			.and_then(|kept| kept.members.as_deref()))
+	}
 }
 
 /// Rule 1's month, and the envelopes the change puts in the table.
@@ -79,6 +134,7 @@ pub(super) fn groups<B: Backend>(
 	built: &[Built],
 	today: CivilDate,
 	picks: &[ProposalPick],
+	kept: &mut KeptGroups,
 ) -> Result<Vec<ProposalGroup>, CoreError> {
 	let mut months: Vec<YearMonth> = Vec::new();
 	for (month, _) in built.iter().filter_map(|built| place(built.op.as_ref()?)) {
@@ -88,9 +144,13 @@ pub(super) fn groups<B: Backend>(
 	}
 	let mut groups = Vec::new();
 	for month in months {
-		if let Some(members) = members(built.iter(), month, picks) {
-			groups.push(group(session, proposal, &members, month, None, today)?);
+		let members = members(built.iter(), month, picks);
+		if let Some(members) = &members {
+			groups.push(group(session, proposal, members, month, None, today)?);
 		}
+		let picks = picks.to_vec();
+		let at = (proposal.clone(), month);
+		kept.keep(session, today, at, KeptGroup { picks, members });
 	}
 	let first = |group: &ProposalGroup| {
 		built

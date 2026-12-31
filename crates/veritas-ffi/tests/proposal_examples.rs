@@ -2075,6 +2075,32 @@ fn g7_a_figure_that_moved_applies_nothing_and_the_group_is_worked_out_again() {
 	assert_ne!(book.checked(&["a", "b"]).fingerprint, shown.fingerprint);
 }
 
+// Ticks reuse what the page worked out, and only while nothing has changed.
+#[test]
+fn a_tick_follows_every_change_to_the_budget_since_the_page_was_read() {
+	let book = Grouped::three();
+	let all = ["a", "b", "c"];
+	let shown = book.only();
+	assert_eq!(book.checked(&all), shown);
+
+	let february = ym(2027, 2);
+	book.fixture.budget(february, "Rent", 380_000);
+	let moved = book.checked(&all);
+	assert_eq!(pairs(&moved), [(30_000, 19_000)]);
+	assert_eq!(moved, book.only());
+	book.fixture.session.undo().unwrap();
+	assert_eq!(book.checked(&all), shown);
+
+	book.fixture.budget(february, "Gifts", 6_000);
+	assert_eq!(book.checked(&["a", "b"]).change_ids, names(&["a", "b"]));
+	book.fixture.budget(february, "Groceries", 41_000);
+	assert!(book.groups().is_empty());
+	let (reply, checked) = (book.reply.clone(), names(&["a"]));
+	let session = &book.fixture.session;
+	let gone = session.proposal_group(reply, february, checked, Vec::new(), TODAY.to_owned());
+	assert_eq!(gone.unwrap(), None);
+}
+
 #[test]
 fn g8_one_undo_puts_a_whole_group_back() {
 	let book = Grouped::three();

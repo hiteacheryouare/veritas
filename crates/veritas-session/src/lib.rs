@@ -77,6 +77,7 @@ pub use session::{
 	Backend, Clock, DB_FILE, InterestProblem, METADATA_FILE, Session, SessionOptions,
 };
 pub use shared::SharedSession;
+pub use sheet::Trial;
 pub use snapshot::{
 	SNAPSHOTS_DIR, Snapshot, SnapshotReason, list_snapshots, prune_snapshots, restore_snapshot,
 	take_snapshot,

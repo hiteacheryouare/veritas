@@ -7,7 +7,7 @@ use veritas_domain::{
 	ProposalDecision, ProposalId, Row, SplitRole, Transaction, TransactionId, YearMonth,
 };
 use veritas_engine::EnvelopeSheet;
-use veritas_session::{Backend, ChangeSet, PlannedRows, Session as CoreSession, UndoName};
+use veritas_session::{Backend, ChangeSet, PlannedRows, Session as CoreSession, Trial, UndoName};
 
 use super::{
 	ProposalApproval, ProposalCardStatus, ProposalGroupApproval, ProposalPick, card, group,
@@ -281,16 +281,20 @@ impl veritas_session::Command for Approve {
 		sheet: &EnvelopeSheet,
 	) -> Result<Vec<Row>, CoreError> {
 		let mut rows: Vec<Row> = Vec::new();
-		for (index, (key, inner)) in self.changes.iter().enumerate() {
-			if index == 0 {
-				rows = veritas_session::Command::plan_with_sheet(inner, data, sheet)?;
-			} else {
-				let so_far = veritas_session::writes::applied(data, &rows);
-				let after = EnvelopeSheet::compute_over(&so_far, sheet.today(), sheet.range())?;
-				let next = veritas_session::Command::plan_with_sheet(inner, &so_far, &after)?;
-				rows.extend(next);
+		let mut trial = (self.changes.len() > 1).then(|| Trial::new(data, sheet));
+		for (key, inner) in &self.changes {
+			let mut next = match &mut trial {
+				Some(trial) => {
+					let (so_far, after) = trial.read(sheet.today())?;
+					veritas_session::Command::plan_with_sheet(inner, so_far, after)?
+				}
+				None => veritas_session::Command::plan_with_sheet(inner, data, sheet)?,
+			};
+			next.push(decided(key, ProposalDecision::Approved));
+			if let Some(trial) = &mut trial {
+				trial.apply(&next);
 			}
-			rows.push(decided(key, ProposalDecision::Approved));
+			rows.extend(next);
 		}
 		Ok(rows)
 	}

@@ -1,5 +1,5 @@
 use std::path::Path;
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use veritas_domain::{CoreError, LocalTime, NewBudget, ZoneOffset};
 use veritas_session::{
@@ -18,6 +18,7 @@ use crate::commands::Command;
 use crate::from_actual::{ActualEdit, ActualExportOptions};
 use crate::goals::GoalList;
 use crate::interest::LoanStarts;
+use crate::proposals::KeptGroups;
 use crate::records::NewBudgetOptions;
 use crate::records::{
 	AuditFinding, BackupInfo, CategoryHistory, Change, InterestProblem, NumberFormat, Overview,
@@ -88,6 +89,7 @@ pub(crate) struct Core<B: Backend> {
 	outbox: Arc<Outbox>,
 	subscribers: Subscribers,
 	next_subscription: Mutex<u64>,
+	kept_groups: Mutex<KeptGroups>,
 }
 
 impl<B: Backend> Core<B> {
@@ -99,6 +101,7 @@ impl<B: Backend> Core<B> {
 			outbox,
 			subscribers: Mutex::new(Vec::new()),
 			next_subscription: Mutex::new(0),
+			kept_groups: Mutex::default(),
 		}
 	}
 
@@ -165,6 +168,12 @@ impl<B: Backend> Core<B> {
 			)
 		})
 		.map(Core::new)
+	}
+
+	pub(crate) fn kept_groups(&self) -> MutexGuard<'_, KeptGroups> {
+		self.kept_groups
+			.lock()
+			.unwrap_or_else(PoisonError::into_inner)
 	}
 
 	/// Runs one call on the session, then hands what changed to subscribers.

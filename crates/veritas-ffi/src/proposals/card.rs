@@ -12,6 +12,7 @@ use veritas_session::csv_import::money_text;
 use veritas_session::{Backend, Session as CoreSession};
 
 use super::commands::{command, rule_draft};
+use super::group::KeptGroups;
 use super::inbox::{self, decision, load, source, time_text};
 use super::summary::{Filing, GoalBefore, UNREADABLE, Writer, counts_as};
 use super::vocabulary::{transaction_month, vocabulary};
@@ -345,6 +346,7 @@ pub(super) fn detail<B: Backend>(
 	proposal_id: &str,
 	today: CivilDate,
 	picks: &[ProposalPick],
+	kept: &mut KeptGroups,
 ) -> Result<ProposalDetail, CoreError> {
 	let id = ProposalId::new(proposal_id);
 	let (stored, parsed) = load(session.data()?, &id)?;
@@ -353,7 +355,7 @@ pub(super) fn detail<B: Backend>(
 	for change in &parsed.changes {
 		built.push(build(session, &id, &change.id, today, picks)?);
 	}
-	let groups = super::group::groups(session, &id, &built, today, picks)?;
+	let groups = super::group::groups(session, &id, &built, today, picks, kept)?;
 	Ok(ProposalDetail {
 		id: proposal_id.to_owned(),
 		title: parsed.title.clone(),

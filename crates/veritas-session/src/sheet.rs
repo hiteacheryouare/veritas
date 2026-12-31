@@ -1,6 +1,8 @@
 use std::collections::BTreeSet;
 
-use veritas_domain::{BudgetData, CivilDate, CoreError, EntityRef, TransactionId, YearMonth};
+use veritas_domain::{
+	BudgetData, Change, CivilDate, CoreError, EntityRef, Row, TransactionId, YearMonth,
+};
 use veritas_engine::{BudgetRange, EnvelopeSheet, SheetChange};
 
 use crate::bus::ChangeSet;
@@ -15,6 +17,45 @@ pub(crate) struct SheetCache {
 	/// rebuilt sheet keeps them, and only reopening the budget lets the range
 	/// shrink (PAR-1 rule 2).
 	created: Option<(BudgetRange, CivilDate)>,
+}
+
+/// A copy of the budget and its sheet to try changes on, one after another.
+/// The sheet follows each as it follows a commit.
+pub struct Trial {
+	data: BudgetData,
+	sheet: SheetCache,
+}
+
+impl Trial {
+	pub fn new(data: &BudgetData, sheet: &EnvelopeSheet) -> Trial {
+		Trial {
+			data: data.clone(),
+			sheet: SheetCache {
+				sheet: Some(sheet.clone()),
+				created: Some((sheet.range(), sheet.today())),
+			},
+		}
+	}
+
+	/// Applies `rows` and returns what they touched.
+	pub fn apply(&mut self, rows: &[Row]) -> BTreeSet<EntityRef> {
+		let mut entities = BTreeSet::new();
+		for row in rows {
+			let change = Change::put(&self.data, row.clone());
+			entities.insert(change.entity());
+			change.apply(&mut self.data);
+		}
+		let changed = ChangeSet {
+			entities,
+			everything: false,
+		};
+		self.sheet.refresh(&self.data, &changed);
+		changed.entities
+	}
+
+	pub fn read(&mut self, today: CivilDate) -> Result<(&BudgetData, &EnvelopeSheet), CoreError> {
+		Ok((&self.data, self.sheet.get(&self.data, today)?))
+	}
 }
 
 impl SheetCache {
