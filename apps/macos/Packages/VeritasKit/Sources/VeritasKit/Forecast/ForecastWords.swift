@@ -158,7 +158,8 @@ public struct ForecastWords: Sendable {
 	public func route(_ flow: ForecastFlow, accounts: [ForecastAccount]) -> String {
 		let other = flow.categoryName ?? flow.counterpartAccountId.flatMap { id in accounts.first { $0.accountId == id }?.name }
 		guard let other else { return flow.accountName }
-		return flow.kind == .income ? "\(other) → \(flow.accountName)" : "\(flow.accountName) → \(other)"
+		let receives = flow.kind == .income || (flow.kind == .transfer && flow.amount > 0)
+		return receives ? "\(other) → \(flow.accountName)" : "\(flow.accountName) → \(other)"
 	}
 
 	/// DEBT-2.2 and DEBT-2.6: the payment covers less than its interest and

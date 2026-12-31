@@ -146,10 +146,7 @@ public enum ErrorPresentation: Hashable, Sendable {
 		case .export:
 			ErrorAlert(title: "We couldn't export this budget", offersRetry: true)
 		case .maintaining:
-			ErrorAlert(
-				title: "We couldn't add the transactions and interest that are due",
-				message: "Your balances may be missing some of them. We'll try again every few minutes while this budget is open."
-			)
+			ErrorAlert(title: UnaddedEntries.nothingAdded.title, message: UnaddedEntries.nothingAdded.message)
 		}
 	}
 

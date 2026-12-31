@@ -5,6 +5,10 @@ import VeritasCore
 /// A bill open in the editor. Amounts are magnitudes, and the core works out
 /// their sign from `parties` (BL-9).
 public struct BillEditing: Hashable, Sendable {
+	private struct Dropped: Hashable, Sendable {
+		let envelope: String?
+	}
+
 	/// Tells this editor from the next one, also when both are new or for the same bill.
 	let opening = UUID()
 	/// Nil for a new bill.
@@ -16,8 +20,8 @@ public struct BillEditing: Hashable, Sendable {
 	public let opened: BillParties
 	/// What the core says to show for it as it stands.
 	public private(set) var form: BillForm?
-	/// The envelope a switch cleared, for switching back.
-	private var dropped: String?
+	/// The envelope a change cleared, for changing back.
+	private var dropped: Dropped?
 	/// The next dates and Paid's rule, for a saved bill.
 	public var detail: BillDetail?
 	/// The core's `Invalid` message, shown beside the fields.
@@ -76,24 +80,29 @@ public struct BillEditing: Hashable, Sendable {
 		parties = switchBill(parties: parties, to: happens)
 	}
 
-	/// The core's answer for the form as it stands. An envelope for money going another way is cleared, and comes back with it.
-	mutating func take(_ form: BillForm) {
-		let dropped = self.form?.dropsEnvelope == true
-		if form.dropsEnvelope, !dropped {
-			self.dropped = draft.categoryId
-			draft.categoryId = nil
-		} else if !form.dropsEnvelope, dropped, draft.categoryId == nil {
-			draft.categoryId = self.dropped
-		}
+	/// The core's answer for the form as it stands. An envelope that no longer fits is cleared, and comes back when it does.
+	/// The stored one stays as long as nobody changed who the money goes between.
+	mutating func take(_ form: BillForm, isIncome: (String?) -> Bool) {
 		parties = form.parties
 		self.form = form
+		let hasChanged = isNew || parties != opened
+		func fits(_ envelope: String?) -> Bool { !hasChanged || form.envelopes != .noIncome || !isIncome(envelope) }
+		if let before = dropped, !form.dropsEnvelope, fits(before.envelope) {
+			if !isNew || draft.categoryId == nil { draft.categoryId = before.envelope }
+			dropped = nil
+		} else if dropped == nil, form.dropsEnvelope || !fits(draft.categoryId) {
+			dropped = Dropped(envelope: draft.categoryId)
+			draft.categoryId = nil
+		}
+		if !fits(draft.categoryId) { draft.categoryId = nil }
 	}
 
-	/// Takes the core's answer to an earlier copy of this form.
-	public mutating func answer(from asked: BillEditing) {
-		form = asked.form
-		parties = asked.parties
-		dropped = asked.dropped
+	/// Takes the core's `answered` copy of this form as it was when `asked`.
+	public mutating func answer(from answered: BillEditing, to asked: BillEditing) {
+		if draft.categoryId == asked.draft.categoryId { draft.categoryId = answered.draft.categoryId }
+		form = answered.form
+		parties = answered.parties
+		dropped = answered.dropped
 	}
 
 	/// What a save sends.
@@ -393,11 +402,11 @@ public final class BillsModel {
 		return icon.map(IconChoice.icon) ?? .letter
 	}
 
-	/// "Checking → Rent": the account, then the category, or the payee when
-	/// there's no category, such as a transfer. Income reads the other way.
+	/// "Checking → Rent": the account, then the envelope, or the payee when
+	/// no envelope counts, such as a transfer. Income reads the other way.
 	public func route(_ bill: BillSummary) -> String {
 		let account = bill.accountName ?? names.account(bill.accountId) ?? "No account"
-		guard let other = names.category(bill.categoryId) ?? bill.payeeName ?? names.payee(bill.payeeId) else { return account }
+		guard let other = (bill.usesEnvelope ? names.category(bill.categoryId) : nil) ?? bill.payeeName ?? names.payee(bill.payeeId) else { return account }
 		return Self.receives(bill.scheduledAmount) ? "\(other) → \(account)" : "\(account) → \(other)"
 	}
 
@@ -426,9 +435,19 @@ public final class BillsModel {
 	public func read(_ editing: inout BillEditing) async -> Bool {
 		let (id, draft, today) = (editing.id, editing.savedDraft, today)
 		guard let form = (try? await workspace.quietly({ try await $0.billForm(id, draft, today: today) })) ?? nil, !Task.isCancelled else { return false }
-		editing.take(form)
-		if form.envelopes == .noIncome, names.isIncome(editing.draft.categoryId) { editing.draft.categoryId = nil }
+		editing.take(form, isIncome: names.isIncome)
 		return true
+	}
+
+	/// The same just before Save. When the interest can't be split off anymore, nothing is saved and the core says why.
+	public func readForSaving(_ editing: inout BillEditing) async -> Bool {
+		let splits = editing.parties.splitsInterest
+		guard await read(&editing) else { return false }
+		guard splits, !editing.parties.splitsInterest else { return true }
+		var refused = editing
+		refused.parties.splitsInterest = true
+		await save(refused)
+		return false
 	}
 
 	@discardableResult
@@ -456,7 +475,7 @@ public final class BillsModel {
 			id: bill.id, draft: draft, parties: form.parties, detail: detail,
 			extras: BillEditing.extras(of: bill), fixedParts: !bill.extrasEditable && bill.customRule
 		)
-		editing.take(form)
+		editing.take(form, isIncome: names.isIncome)
 		editing.shownIcon = icon(bill.id, stored: bill.icon)
 		self.editing = editing
 	}

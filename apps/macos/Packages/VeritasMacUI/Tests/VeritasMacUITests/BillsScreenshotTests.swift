@@ -3,7 +3,7 @@ import SwiftUI
 import Testing
 import VeritasCore
 import VeritasDesign
-import VeritasKit
+@testable import VeritasKit
 @testable import VeritasMacUI
 
 /// The Bills screen on the stub budget, light and dark, into target/screenshots/bills.
@@ -109,6 +109,108 @@ struct BillsScreenshotTests {
 			(BillEditor(model: model, editing: loan), { true })
 		}
 		#expect(!words.contains("Envelope"), "Principal takes the envelope's place: \(words)")
+	}
+
+	/// The editor in the shapes the stub can't give it, through the real core.
+	@Test func theEditorInEachShape() async throws {
+		try await withAllFeaturesBudget { workspace in
+			let model = try await Self.withALoan(workspace)
+			let checking = BillParty.account(accountId: TakeoverJourneyTests.checking)
+			let savings = BillParty.account(accountId: try #require(model.names.accounts.first { $0.name == "Rainy day" }).id)
+			let person = BillParty.payee(payeeId: try #require(model.names.payees.first { $0.transferAccountId == nil }).id)
+
+			@MainActor func new(_ filing: BillFiling, _ name: String, _ happens: BillHappens, from: BillParty, to: BillParty) async throws -> BillEditing {
+				await model.startNew(filing)
+				var editing = try #require(model.editing)
+				editing.turn(to: happens)
+				(editing.parties.from, editing.parties.to) = (from, to)
+				editing.draft.name = name
+				editing.draft.amount = .exact(amount: happens == .getPaid ? 18_000 : -18_000)
+				#expect(await model.read(&editing))
+				return editing
+			}
+			await model.startNew(.bill)
+			let blank = try #require(model.editing)
+			try await drawEditor(blank, model, named: "editor-new", says: [BillWords.pay])
+			let shapes = [
+				("editor-scheduled-pay", try await new(.scheduled, "Winter tires", .paySomeone, from: checking, to: person)),
+				("editor-scheduled-get-paid", try await new(.scheduled, "Deposit back", .getPaid, from: person, to: checking)),
+				("editor-scheduled-move", try await new(.scheduled, "Top up savings", .moveMoney, from: checking, to: savings)),
+				("editor-bill-money-in", try await new(.bill, "Roommate's share", .getPaid, from: person, to: checking))
+			]
+			for (name, editing) in shapes {
+				let title = try #require(editing.draft.name)
+				try await drawEditor(editing, model, named: name, says: ["180.00", title])
+			}
+		}
+	}
+
+	/// Before the interest is split off, after, and Save without an envelope for the principal. Nothing is saved.
+	@Test(arguments: [false, true]) func splittingOffTheInterest(_ isSmallest: Bool) async throws {
+		try await withAllFeaturesBudget { workspace in
+			let model = try await Self.withALoan(workspace)
+			let loan = try #require(model.names.accounts.first { $0.name == "Boat loan" }).id
+			let draft = BillDraft(
+				name: "Boat payment", payeeId: try #require(model.names.payees.first { $0.transferAccountId == TakeoverJourneyTests.checking }).id, accountId: loan,
+				amount: .exact(amount: 30_000), date: .repeat(repeat: BillRepeat(start: model.today, interval: 1, frequency: .monthly, patterns: [], weekend: nil, end: .never)),
+				categoryId: nil, autoPost: false
+			)
+			try #require(await workspace.perform(.createBill(billId: nil, bill: draft)))
+			await model.load()
+			let bill = try #require(model.bills.first { $0.name == "Boat payment" })
+			await model.edit(bill)
+			let editing = try #require(model.editing)
+			let window = editorWindow(editing, model, height: isSmallest ? WorkspaceWindow.minimumSize.height : 900)
+			defer { window.close() }
+			let suffix = isSmallest ? "-smallest-window" : ""
+			try await picture("editor-split-off-before" + suffix, window, says: [BillWords.comesOffTheLoan("300.00")])
+			try await ConfirmButtonPressTests.press("billEditor.splitInterest", in: window)
+			try await picture("editor-split-off-after" + suffix, window, says: [BillWords.keepWhole, BillWords.principal])
+			try await ConfirmButtonPressTests.press("billEditor.save", in: window)
+			try await picture("editor-principal-empty" + suffix, window, says: [BillWords.chooseEnvelope])
+			await model.load()
+			#expect(model.bills.first { $0.id == bill.id } == bill)
+		}
+	}
+
+	private static func withALoan(_ workspace: WorkspaceModel) async throws -> BillsModel {
+		let session = try #require(workspace.session)
+		_ = try await session.createAccount(NewAccount(name: "Rainy day", kind: .savings, startingBalance: 100_000), loan: nil)
+		_ = try await session.createAccount(NewAccount(name: "Boat loan", kind: .loan, startingBalance: 500_000), loan: LoanTerms(rateE8: 6_000_000, payment: 30_000, paymentDay: nil, lender: nil))
+		let model = BillsModel(workspace: workspace)
+		await model.load()
+		return model
+	}
+
+	private func editorWindow(_ editing: BillEditing, _ model: BillsModel, height: CGFloat = 900) -> TakeoverWindow {
+		TakeoverWindow(size: CGSize(width: WorkspaceWindow.minimumSize.width, height: height)) {
+			PresentedOnce(size: .medium) { BillEditor(model: model, editing: editing) }
+		}
+	}
+
+	private func drawEditor(_ editing: BillEditing, _ model: BillsModel, named name: String, says expected: [String]) async throws {
+		let window = editorWindow(editing, model)
+		defer { window.close() }
+		try await picture(name, window, says: expected)
+	}
+
+	private func picture(_ name: String, _ window: TakeoverWindow, says expected: [String]) async throws {
+		try FileManager.default.createDirectory(at: Self.output, withIntermediateDirectories: true)
+		_ = try await ConfirmButtonPressTests.enabled("billEditor.save", in: window)
+		var words: [String] = []
+		let isShown = await window.until {
+			words = ConfirmButtonPressTests.spoken(in: window.host)
+			return expected.allSatisfy { part in words.contains { $0.contains(part) } }
+		}
+		try #require(isShown, "\(name) doesn't say all of \(expected): \(words)")
+		window.window.makeFirstResponder(nil)
+		for (appearance, suffix) in [(NSAppearance.Name.aqua, "light"), (.darkAqua, "dark")] {
+			window.window.appearance = NSAppearance(named: appearance)
+			await window.settle(0.6)
+			let bitmap = try #require(window.host.bitmapImageRepForCachingDisplay(in: window.host.bounds))
+			window.host.cacheDisplay(in: window.host.bounds, to: bitmap)
+			try #require(bitmap.representation(using: .png, properties: [:])).write(to: Self.output.appending(path: "\(name)-\(suffix).png"))
+		}
 	}
 
 	/// A bank row toward a bill, in both reviews, through the real core.

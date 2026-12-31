@@ -22,6 +22,7 @@ struct BillEditor: View {
 	@State private var split: BillSplitModel
 	@State private var loans: BillLoanModel
 	@State private var isConfirmingPrincipal = false
+	@State private var focusesPrincipal = false
 	private let toasts: ToastCenter?
 	@FocusState private var isNameFocused: Bool
 	@AccessibilityFocusState private var isPrincipalFocused: Bool
@@ -70,6 +71,7 @@ struct BillEditor: View {
 						.font(.text(.caption))
 						.foregroundStyle(.textSecondary)
 						.fixedSize(horizontal: false, vertical: true)
+						.padding(.leading, Spacing.s4)
 						.accessibilityIdentifier("billEditor.replacesShutAccount")
 				}
 				loanCaption
@@ -83,6 +85,8 @@ struct BillEditor: View {
 							Text(BillWords.nextDates(next))
 								.font(.figures(.body))
 								.foregroundStyle(.textSecondary)
+								.multilineTextAlignment(.trailing)
+								.padding(.vertical, Spacing.s2)
 								.accessibilityIdentifier("billEditor.nextDates")
 						}
 					}
@@ -93,6 +97,7 @@ struct BillEditor: View {
 				if let problem {
 					ProblemNote(text: problem)
 						.accessibilityIdentifier("billEditor.problem")
+						.revealsInDialog("billEditor.problem")
 				}
 			}
 		} footer: {
@@ -165,10 +170,7 @@ struct BillEditor: View {
 		let asked = asking
 		guard await model.read(&asking), editing.parties == asked.parties, editing.pickedFiling == asked.pickedFiling else { return }
 		let answered = asking
-		Motion.perform(.settle) {
-			if editing.draft.categoryId == asked.draft.categoryId { editing.draft.categoryId = answered.draft.categoryId }
-			editing.answer(from: answered)
-		}
+		Motion.perform(.settle) { editing.answer(from: answered, to: asked) }
 		await loans.take(editing)
 	}
 
@@ -191,16 +193,6 @@ struct BillEditor: View {
 				}
 				.segmentedChoice()
 				.accessibilityIdentifier("billEditor.filing")
-			}
-			if editing.filing == .scheduled {
-				divider
-				LabeledRow(BillWords.whatHappens) {
-					Picker(BillWords.whatHappens, selection: Binding(get: { editing.parties.happens }, set: { choice in Motion.perform(.settle) { editing.turn(to: choice) } })) {
-						ForEach([BillHappens.paySomeone, .getPaid, .moveMoney], id: \.self) { Text(BillWords.happens($0)).tag($0) }
-					}
-					.segmentedChoice()
-					.accessibilityIdentifier("billEditor.whatHappens")
-				}
 			}
 			divider
 			LabeledRow("Icon") {
@@ -283,6 +275,16 @@ struct BillEditor: View {
 
 	private var who: some View {
 		GroupedRows {
+			if editing.filing == .scheduled {
+				LabeledRow(BillWords.whatHappens) {
+					Picker(BillWords.whatHappens, selection: Binding(get: { editing.parties.happens }, set: { choice in Motion.perform(.settle) { editing.turn(to: choice) } })) {
+						ForEach([BillHappens.paySomeone, .getPaid, .moveMoney], id: \.self) { Text(BillWords.happens($0)).tag($0) }
+					}
+					.segmentedChoice()
+					.accessibilityIdentifier("billEditor.whatHappens")
+				}
+				divider
+			}
 			LabeledRow("Name") {
 				TextField("Name", text: Binding(get: { editing.draft.name ?? "" }, set: { if !($0.isEmpty && editing.draft.name == nil) { editing.draft.name = $0 } }))
 					.veritasField()
@@ -294,17 +296,17 @@ struct BillEditor: View {
 			divider
 			switch editing.parties.happens {
 			case .paySomeone:
-				party(BillWords.pay, $editing.parties.to, id: "pay", spoken: "Pay, who gets paid", lists: editing.filing == .scheduled ? .people : .everyone)
+				party(BillWords.pay, $editing.parties.to, id: "pay", spoken: "Pay, who gets the money", lists: editing.filing == .scheduled ? .people : .everyone)
 				divider
-				party(BillWords.from, $editing.parties.from, id: "from", spoken: "From, account that pays", lists: .accounts)
+				party(BillWords.from, $editing.parties.from, id: "from", spoken: "From, the account that pays", lists: .accounts)
 			case .getPaid:
 				party(BillWords.from, $editing.parties.from, id: "from", spoken: "From, who pays you", lists: editing.filing == .scheduled ? .people : .everyone)
 				divider
-				party(BillWords.into, $editing.parties.to, id: "into", spoken: "Into, account that gets the money", lists: .accounts)
+				party(BillWords.into, $editing.parties.to, id: "into", spoken: "Into, the account the money goes into", lists: .accounts)
 			case .moveMoney:
-				party(BillWords.from, $editing.parties.from, id: "from", spoken: "From, account the money leaves", lists: .accounts)
+				party(BillWords.from, $editing.parties.from, id: "from", spoken: "From, the account the money leaves", lists: .accounts)
 				divider
-				party(BillWords.to, $editing.parties.to, id: "to", spoken: "To, account that gets the money", lists: .accounts)
+				party(BillWords.to, $editing.parties.to, id: "to", spoken: "To, the account that gets the money", lists: .accounts)
 			}
 			if split.isSplit {
 				EmptyView()
@@ -313,6 +315,18 @@ struct BillEditor: View {
 				PurposeEnvelopeRows(purpose: principal, title: BillWords.principal)
 					.containerIdentifier("billEditor.principal")
 					.accessibilityFocused($isPrincipalFocused)
+					.onAppear {
+						guard focusesPrincipal else { return }
+						focusesPrincipal = false
+						Task { isPrincipalFocused = true }
+					}
+				if let principalProblem {
+					ProblemNote(text: principalProblem)
+						.padding(.horizontal, Spacing.s4)
+						.padding(.bottom, Spacing.s2)
+						.accessibilityIdentifier("billEditor.principal.problem")
+						.revealsInDialog("billEditor.principal.problem")
+				}
 			} else if editing.form.map({ $0.envelopes != .hidden }) ?? true {
 				divider
 				LabeledRow("Envelope") {
@@ -336,7 +350,14 @@ struct BillEditor: View {
 	}
 
 	private var envelopeGroups: [EnvelopeGroup] {
-		editing.form?.envelopes == .noIncome ? model.names.categoryGroups.filter { !$0.isIncome } : model.names.categoryGroups
+		guard editing.form?.envelopes == .noIncome else { return model.names.categoryGroups }
+		return model.names.categoryGroups.compactMap { group in
+			guard group.isIncome else { return group }
+			// The stored one stays as it is until it's changed.
+			var kept = group
+			kept.envelopes.removeAll { $0.id != editing.draft.categoryId }
+			return kept.envelopes.isEmpty ? nil : kept
+		}
 	}
 
 	private enum Listed {
@@ -402,7 +423,7 @@ struct BillEditor: View {
 
 	private var loanNote: String? {
 		if let loan = loans.loan { return loan.hasPaymentsOutside ? BillWords.staysSpending(loan.name) : nil }
-		guard let opened = loans.opened, editing.parties.to != editing.opened.to else { return nil }
+		guard let opened = loans.opened, case .payee = editing.parties.to else { return nil }
 		return BillWords.becomesSpending(opened.name)
 	}
 
@@ -418,18 +439,23 @@ struct BillEditor: View {
 				}
 				if paysLoan { PurposeReclassifies(purpose: principal) }
 			}
+			.padding(.leading, Spacing.s4)
 		}
 	}
 
 	/// All of a payment kept on the loan's side comes off the loan, until its interest is split off (BL-9 rules 10 to 13).
 	@ViewBuilder private var splitOffer: some View {
-		if let offer = editing.form?.split, !split.isSplit {
+		if let offer = editing.form?.split, offer.whole > 0, !split.isSplit {
 			VStack(alignment: .leading, spacing: Spacing.s1) {
 				if splitsInterest {
-					ForEach(BillWords.splitLines(offer, format: model.format), id: \.self) { Text($0) }
-					Button(BillWords.keepWhole) { splitInterest(false) }
-						.buttonStyle(.accentLink)
-						.accessibilityIdentifier("billEditor.keepWhole")
+					let lines = BillWords.splitLines(offer, format: model.format)
+					ForEach(lines.dropLast(), id: \.self) { Text($0) }
+					HStack(alignment: .firstTextBaseline, spacing: Spacing.s1) {
+						Text(lines.last ?? "")
+						Button(BillWords.keepWhole) { splitInterest(false) }
+							.buttonStyle(.accentLink)
+							.accessibilityIdentifier("billEditor.keepWhole")
+					}
 				} else {
 					HStack(alignment: .firstTextBaseline, spacing: Spacing.s1) {
 						Text(BillWords.comesOffTheLoan(model.format.amount(offer.whole)))
@@ -443,6 +469,7 @@ struct BillEditor: View {
 			.font(.text(.caption))
 			.foregroundStyle(.textSecondary)
 			.fixedSize(horizontal: false, vertical: true)
+			.padding(.leading, Spacing.s4)
 			.containerIdentifier("billEditor.split.offer")
 		}
 	}
@@ -450,8 +477,8 @@ struct BillEditor: View {
 	private func splitInterest(_ splits: Bool) {
 		triedToSave = false
 		Motion.perform(.settle) { editing.parties.splitsInterest = splits }
+		focusesPrincipal = splits
 		guard splits, let offer = editing.form?.split else { return }
-		isPrincipalFocused = true
 		AccessibilityNotification.Announcement(BillWords.splitLines(offer, format: model.format).joined(separator: " ")).post()
 	}
 
@@ -798,22 +825,27 @@ struct BillEditor: View {
 	/// The rows as they're saved. One that turns out to pay a loan goes on only when Principal has nothing to ask.
 	private func readForSaving(_ saving: inout BillEditing) async -> Bool {
 		let asked = asksPrincipal
-		guard await model.read(&saving) else { return false }
-		editing.answer(from: saving)
+		let before = saving
+		let isReady = await model.readForSaving(&saving)
+		editing.answer(from: saving, to: before)
 		await loans.take(saving)
+		guard isReady else { return false }
 		guard asksPrincipal else { return true }
 		if !asked, principal.confirmation != nil { isConfirmingPrincipal = true }
 		return principal.isAnswered && (asked || principal.confirmation == nil)
 	}
 
 	private var saveTitle: String { editing.isNew ? "Create" : "Save" }
-	private var problem: String? { model.editing?.problem ?? low.problem ?? (amountKind == .between ? high.problem : nil) ?? split.problem ?? counts.problem ?? principalProblem }
+	private var problem: String? { model.editing?.problem ?? low.problem ?? (amountKind == .between ? high.problem : nil) ?? split.problem ?? counts.problem }
 
 	private func save() {
 		guard !press.isBusy, !NSEvent.isRepeatClick(), press.lines() != nil else { return }
 		triedToSave = true
-		guard !asksPrincipal || principal.isAnswered else { return }
-		$press.save(saveTitle, lines: { linesToRead }, why: { problem }, by: write) { _ in }
+		guard !asksPrincipal || principal.isAnswered else {
+			AccessibilityNotification.Announcement(BillWords.chooseEnvelope).post()
+			return
+		}
+		$press.save(saveTitle, lines: { linesToRead }, why: { problem ?? principalProblem }, by: write) { _ in }
 	}
 
 	private func write(having read: LinesToRead) async -> Bool {

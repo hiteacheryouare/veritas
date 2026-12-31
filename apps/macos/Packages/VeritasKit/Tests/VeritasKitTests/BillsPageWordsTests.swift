@@ -136,8 +136,8 @@ struct BillsPageWordsTests {
 			), with: editing)
 		}
 		for problem in [BillAccountProblem.otherClosed, .otherDeleted] {
-			#expect(notice(once, problem, newTo)?.contains("You mark it paid, and it waits") == true)
-			#expect(notice(once, problem, flow: .in, newTo)?.contains("You mark it received, and it waits") == true)
+			#expect(notice(once, problem, newTo)?.contains("\u{201C}You mark it paid\u{201D} and waits, unpaid,") == true)
+			#expect(notice(once, problem, flow: .in, newTo)?.contains("\u{201C}You mark it received\u{201D} and waits until") == true)
 			#expect(notice(monthly, problem, newTo)?.contains("come off Left to pay") == true)
 			#expect(notice(monthly, problem, flow: .move, newTo)?.contains("Left to pay") == false, "a move was never in it")
 			#expect(notice(monthly, problem, parties) == nil, "nothing replaced yet")
@@ -145,8 +145,8 @@ struct BillsPageWordsTests {
 			#expect(notice(monthly, problem, status: .upcoming, newTo) == nil, "no date has passed")
 		}
 		for problem in [BillAccountProblem.closed, .deleted] {
-			#expect(notice(once, problem, newFrom)?.contains("You mark it paid, and it waits") == true)
-			#expect(notice(once, problem, flow: .in, newFrom)?.contains("You mark it received, and it waits") == true)
+			#expect(notice(once, problem, newFrom)?.contains("\u{201C}You mark it paid\u{201D} and waits, unpaid,") == true)
+			#expect(notice(once, problem, flow: .in, newFrom)?.contains("\u{201C}You mark it received\u{201D} and waits until") == true)
 			#expect(notice(monthly, problem, newFrom)?.contains("come off Left to pay") == true)
 			#expect(notice(once, problem, newTo) == nil, "the shut account is still there")
 		}

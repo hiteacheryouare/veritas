@@ -41,8 +41,8 @@ public enum BillWords {
 		let shut: KeyPath<BillParties, BillParty?> = isFrom ? \.from : \.to
 		guard editing.parties[keyPath: shut] != editing.opened[keyPath: shut] else { return nil }
 		guard repeats else {
-			let waits = bill.isIncome ? "You mark it received, and it waits until you do" : "You mark it paid, and it waits, unpaid, until you do"
-			return "Its date has already passed, so we won't add it ourselves: saving switches it to \(waits)."
+			let choice = "\u{201C}\(youMark(bill.isIncome ? .getPaid : .paySomeone))\u{201D}"
+			return "Its date has already passed, so we won't add it ourselves. When you save, it switches to \(choice) and waits\(bill.isIncome ? "" : ", unpaid,") until you do."
 		}
 		let moves = "When you save, the next date moves to the first one from today, or to the last date if none are left, and we won't add the missed dates before it"
 		switch bill.flow {
