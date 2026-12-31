@@ -1637,7 +1637,7 @@ fn a_projected_line_that_matches_a_typed_one_is_not_typed() {
 	assert_eq!(january, cents(0));
 }
 
-/// forecasting.md FC-1, A stored payment's interest and escrow: the loan's own
+/// forecasting.md FC-1, A loan's interest and escrow: the loan's own
 /// flows repeat them, so no baseline does. What else is spent there stays.
 #[test]
 fn a_stored_payments_interest_and_escrow_are_in_no_baseline() {

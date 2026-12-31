@@ -221,6 +221,17 @@ impl Recurrence {
 		Ok(last)
 	}
 
+	/// The same repeat as if it had run since `from` or earlier, with no end.
+	/// `None` when the calendar runs out.
+	pub(crate) fn run_back_to(&self, from: NaiveDate) -> Option<Recurrence> {
+		let rules = self.rules.iter().map(|rule| rule.run_back_to(from));
+		Some(Recurrence {
+			rules: rules.collect::<Option<_>>()?,
+			open_ended: true,
+			..self.clone()
+		})
+	}
+
 	/// rschedule's `occursBetween`, inclusive at both ends, ignoring weekends.
 	pub fn occurs_between(&self, low: NaiveDate, high: NaiveDate) -> Result<bool, RecurError> {
 		Ok(self
@@ -331,6 +342,29 @@ fn days_in_month(first: NaiveDate) -> i64 {
 }
 
 impl RRule {
+	/// Moves its start back by whole intervals, so every date keeps its place.
+	fn run_back_to(&self, from: NaiveDate) -> Option<RRule> {
+		let start = match self.pattern {
+			Pattern::EveryPeriod => self.start,
+			Pattern::YearDay { .. } => self.start.with_ordinal(1)?,
+			Pattern::MonthDays(_) | Pattern::MonthWeekdays(_) => self.start.with_day(1)?,
+		};
+		let rule = RRule {
+			start,
+			count: None,
+			end: None,
+			..self.clone()
+		};
+		let steps = rule.period_of(from).min(0).checked_mul(self.interval)?;
+		let start = match self.frequency {
+			Frequency::Daily => add_days(start, steps)?,
+			Frequency::Weekly => add_days(start, steps.checked_mul(7)?)?,
+			Frequency::Monthly => add_months(start, steps)?,
+			Frequency::Yearly => add_months(start, steps.checked_mul(12)?)?,
+		};
+		Some(RRule { start, ..rule })
+	}
+
 	fn months_since_start(&self, date: NaiveDate) -> i64 {
 		i64::from(date.year() - self.start.year()) * 12 + i64::from(date.month())
 			- i64::from(self.start.month())
@@ -631,6 +665,60 @@ mod tests {
 	use serde_json::json;
 
 	use super::*;
+
+	/// Every date the repeat already gives, and the ones before them.
+	#[test]
+	fn a_repeat_run_back_keeps_its_dates_and_its_interval() {
+		for (config, from, before) in [
+			(
+				json!({"start": "2027-01-31", "frequency": "monthly", "endMode": "after_n_occurrences", "endOccurrences": 2}),
+				"2026-07-15",
+				vec!["2026-07-31", "2026-08-31", "2026-10-31", "2026-12-31"],
+			),
+			(
+				json!({"start": "2027-01-10", "frequency": "monthly", "interval": 3, "endMode": "never"}),
+				"2026-05-01",
+				vec!["2026-07-10", "2026-10-10"],
+			),
+			(
+				json!({"start": "2027-01-08", "frequency": "weekly", "interval": 2, "endMode": "never"}),
+				"2026-11-28",
+				vec!["2026-12-11", "2026-12-25"],
+			),
+			(
+				json!({"start": "2027-01-08", "frequency": "daily", "interval": 10, "endMode": "never"}),
+				"2026-12-18",
+				vec!["2026-12-19", "2026-12-29"],
+			),
+			(
+				json!({"start": "2027-03-05", "frequency": "yearly", "interval": 2, "endMode": "never"}),
+				"2022-01-01",
+				vec!["2023-03-05", "2025-03-05"],
+			),
+			(
+				json!({"start": "2027-01-15", "frequency": "monthly", "endMode": "never", "patterns": [{"value": 1, "type": "day"}, {"value": -1, "type": "day"}]}),
+				"2026-11-15",
+				vec!["2026-11-30", "2026-12-01", "2026-12-31", "2027-01-01"],
+			),
+			(
+				json!({"start": "2027-01-15", "frequency": "monthly", "endMode": "never", "patterns": [{"value": 2, "type": "TU"}]}),
+				"2026-11-01",
+				vec!["2026-11-10", "2026-12-08", "2027-01-12"],
+			),
+		] {
+			let own = Recurrence::parse(&config).unwrap();
+			let back = own.run_back_to(date(from)).unwrap();
+			let start = own.first_on_or_after(date("1990-01-01")).unwrap().unwrap();
+			let mut found = Vec::new();
+			let mut next = back.first_on_or_after(date(from)).unwrap();
+			while let Some(day) = next.filter(|day| *day < start) {
+				found.push(day.to_string());
+				next = back.first_on_or_after(day.succ_opt().unwrap()).unwrap();
+			}
+			assert_eq!(found, before, "{config}");
+			assert_eq!(next, Some(start), "{config}");
+		}
+	}
 
 	fn date(text: &str) -> NaiveDate {
 		NaiveDate::parse_from_str(text, "%Y-%m-%d").unwrap()

@@ -69,8 +69,8 @@ pub use recur::{Frequency, RecurError, Recurrence, WeekendSolveMode};
 pub use rule::{Item, ParsedRule, RuleSupport};
 pub use run::{BudgetPayees, PayeeDirectory, RuleBook, RunOutcome, reasons_in_parentheses};
 pub use schedule::{
-	ScheduleStatus, next_date, next_date_after, next_date_from, paid_window_start, schedule_dates,
-	status, upcoming_dates, upcoming_days, validate_schedule_date,
+	ScheduleStatus, dates_run_back, next_date, next_date_after, next_date_from, paid_window_start,
+	schedule_dates, status, upcoming_dates, upcoming_days, validate_schedule_date,
 };
 pub use sentence::{
 	Access, ActionOp, BillExtras, CANT_EDIT, Draft, NEVER_LINKS, Sentence, SentenceAction,

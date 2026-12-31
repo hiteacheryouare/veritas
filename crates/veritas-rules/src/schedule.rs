@@ -176,6 +176,25 @@ pub fn schedule_dates(
 	Ok(dates)
 }
 
+/// FC-1: the dates from `from` through `through` of a repeat run back before its
+/// start, as the app would have shown them. None for a one-time date.
+pub fn dates_run_back(
+	date: &DateValue,
+	from: CivilDate,
+	through: CivilDate,
+) -> Result<Vec<CivilDate>, RecurError> {
+	let DateValue::Recur(recurrence) = date else {
+		return Ok(Vec::new());
+	};
+	// A weekend move can bring a date in from the week before.
+	let week_before = from.naive().checked_sub_days(Days::new(7));
+	let Some(back) = week_before.and_then(|from| recurrence.run_back_to(from)) else {
+		return Ok(Vec::new());
+	};
+	let back = DateValue::Recur(Box::new(back));
+	schedule_dates(&back, from, Some(through), None)
+}
+
 /// The schedule editor's preview of a date (`dc/hooks/useScheduleEdit.ts:305-332`).
 /// A one-time day is shown when it is `today` or later. A recurrence is
 /// `getUpcomingDates` (`server/schedules/app.ts:513-532`): its first `count`

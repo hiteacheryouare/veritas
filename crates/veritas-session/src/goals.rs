@@ -77,9 +77,8 @@ pub fn goals(
 	classification: &Classification,
 ) -> Result<Vec<GoalView>, CoreError> {
 	let month = sheet.today().year_month();
-	let live: Vec<(&Goal, &Category)> = data
-		.goals
-		.values()
+	let live: Vec<(&Goal, &Category)> = veritas_forecast::goals_in_order(data)
+		.into_iter()
 		.filter_map(|goal| {
 			let category = data.categories.get(&goal.category)?;
 			(!category.tombstone).then_some((goal, category))
@@ -120,36 +119,24 @@ pub fn goals(
 			),
 			_ => (Vec::new(), false),
 		};
-		let order = data
-			.category_groups
-			.get(&category.group)
-			.map_or(f64::MAX, |g| g.sort_order);
-		views.push((
-			(order, category.sort_order),
-			GoalView {
-				goal: goal.clone(),
-				name: category.name.clone(),
-				state,
-				available,
-				spent,
-				progress_percent: progress_percent(state, available, goal.target),
-				progress_amount: match state {
-					GoalState::ReachedSpent => goal.target,
-					GoalState::Active | GoalState::Reached | GoalState::Closed => available,
-				},
-				suggestion,
-				pace,
-				later_budget,
-				new_activity,
+		views.push(GoalView {
+			goal: goal.clone(),
+			name: category.name.clone(),
+			state,
+			available,
+			spent,
+			progress_percent: progress_percent(state, available, goal.target),
+			progress_amount: match state {
+				GoalState::ReachedSpent => goal.target,
+				GoalState::Active | GoalState::Reached | GoalState::Closed => available,
 			},
-		));
+			suggestion,
+			pace,
+			later_budget,
+			new_activity,
+		});
 	}
-	views.sort_by(|(a, x), (b, y)| {
-		a.0.total_cmp(&b.0)
-			.then(a.1.total_cmp(&b.1))
-			.then_with(|| x.name.cmp(&y.name))
-	});
-	Ok(views.into_iter().map(|(_, view)| view).collect())
+	Ok(views)
 }
 
 fn pace(

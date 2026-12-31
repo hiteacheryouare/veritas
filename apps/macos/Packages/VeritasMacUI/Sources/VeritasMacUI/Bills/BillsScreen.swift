@@ -278,20 +278,7 @@ struct BillLane<Item, Card: View, Accessory: View>: View {
 		max(1, Int((width + Spacing.s4) / (BillsScreen.cardWidth + Spacing.s4)))
 	}
 
-	private struct Row: Identifiable {
-		let id: String
-		let items: [Item]
-	}
-
-	private var rows: [Row] {
-		let columns = Self.columns(in: width)
-		return stride(from: 0, to: items.count, by: columns).map { start in
-			Row(id: items[start][keyPath: itemID], items: Array(items[start..<min(start + columns, items.count)]))
-		}
-	}
-
 	var body: some View {
-		let columns = Self.columns(in: width)
 		VStack(alignment: .leading, spacing: Spacing.s2) {
 			if !title.isEmpty {
 				HStack {
@@ -300,20 +287,8 @@ struct BillLane<Item, Card: View, Accessory: View>: View {
 					accessory
 				}
 			}
-			Grid(alignment: .topLeading, horizontalSpacing: Spacing.s4, verticalSpacing: Spacing.s4) {
-				ForEach(rows) { row in
-					GridRow {
-						ForEach(row.items, id: itemID) { item in
-							card(item)
-						}
-						ForEach(row.items.count..<columns, id: \.self) { _ in
-							Color.clear.frame(maxWidth: .infinity, maxHeight: 0)
-						}
-					}
-				}
-			}
-			.frame(maxWidth: .infinity, alignment: .leading)
-			.onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+			CardRows(items: items, itemID: itemID, columns: Self.columns(in: width), card: card)
+				.onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
 		}
 		.containerIdentifier(id)
 	}

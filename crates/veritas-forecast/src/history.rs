@@ -150,7 +150,7 @@ impl History {
 	pub fn new(
 		budget: &BudgetData,
 		classification: &Classification,
-		bill_rows: &BillRows,
+		is_a_bills: impl Fn(&ClassifiedRow) -> bool,
 	) -> Result<History, CoreError> {
 		let mut series: BTreeMap<CategoryId, Series> = budget
 			.categories
@@ -200,7 +200,7 @@ impl History {
 				continue;
 			}
 			entry.first = Some(entry.first.map_or(row.date, |first| first.min(row.date)));
-			if bill_rows.has(row) {
+			if is_a_bills(row) {
 				continue;
 			}
 			let day = entry.days.entry(row.date).or_default();

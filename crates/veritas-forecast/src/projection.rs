@@ -2,8 +2,9 @@ use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 
 use veritas_domain::{
-	AccountId, BudgetData, CategoryId, CivilDate, CoreError, FormatPrefs, IncomeDelta, Money,
-	Scenario, ScenarioEventId, ScenarioId, ScheduleId, TransactionKind, YearMonth,
+	AccountId, BudgetData, CategoryId, CategoryKind, CivilDate, CoreError, FormatPrefs,
+	IncomeDelta, Money, Scenario, ScenarioEventId, ScenarioId, ScheduleId, TransactionId,
+	TransactionKind, YearMonth,
 };
 use veritas_engine::currency_text_at;
 use veritas_reports::{
@@ -14,6 +15,7 @@ use veritas_rules::LinkedRows;
 
 use crate::band::{Band, band};
 use crate::baseline::{Baseline, SEASON_MIN, WINDOW, complete_months};
+use crate::earlier::EarlierRows;
 use crate::flows::{FlowKind, Known, KnownFlow};
 use crate::history::{BillRows, History, Series, Side, balances, is_capitalized};
 use crate::math::{median, round_half_away, to_money};
@@ -123,13 +125,14 @@ fn whole_text(amount: Money, prefs: &FormatPrefs) -> String {
 fn schedule_categories(
 	classification: &Classification,
 	bill_rows: &BillRows,
+	earlier: &EarlierRows,
 ) -> BTreeMap<ScheduleId, CategoryId> {
 	let mut counts: BTreeMap<(&ScheduleId, &CategoryId), usize> = BTreeMap::new();
 	for row in classification.rows() {
 		let Some(category) = row.category.as_ref().filter(|_| row.is_primary()) else {
 			continue;
 		};
-		if let Some(schedule) = bill_rows.bill(row) {
+		if let Some(schedule) = bill_rows.bill(row).or_else(|| earlier.bill(row)) {
 			*counts.entry((schedule, category)).or_default() += 1;
 		}
 	}
@@ -144,6 +147,92 @@ fn schedule_categories(
 	}
 	best.into_iter()
 		.map(|(schedule, (_, category))| (schedule, category))
+		.collect()
+}
+
+/// FC-2: what a schedule's payments say a deposit with no envelope is.
+#[derive(Clone, Debug, Default)]
+struct Deposit {
+	/// More of them put money back in a spending envelope than paid income.
+	is_spending_back: bool,
+	/// The envelope it feeds.
+	category: Option<CategoryId>,
+}
+
+#[derive(Default)]
+struct Votes<'a> {
+	/// Each payment's spending envelopes, and whether it has an income line.
+	payments: BTreeMap<&'a TransactionId, (bool, BTreeSet<&'a CategoryId>)>,
+	/// Each income envelope's lines and their total.
+	income: BTreeMap<&'a CategoryId, (usize, i128)>,
+}
+
+impl Votes<'_> {
+	fn deposit(&self) -> Deposit {
+		let mut pays = 0;
+		let mut returns = 0;
+		let mut spending: BTreeMap<&CategoryId, usize> = BTreeMap::new();
+		for (is_pay, envelopes) in self.payments.values() {
+			if *is_pay {
+				pays += 1;
+			} else {
+				returns += 1;
+				for envelope in envelopes {
+					*spending.entry(envelope).or_default() += 1;
+				}
+			}
+		}
+		let is_spending_back = returns > pays;
+		let category = if is_spending_back {
+			most(&spending)
+		} else {
+			most(&self.income)
+		};
+		Deposit {
+			is_spending_back,
+			category,
+		}
+	}
+}
+
+/// The one with the most, ties to the lower id.
+fn most<T: Ord>(counts: &BTreeMap<&CategoryId, T>) -> Option<CategoryId> {
+	let best = counts.iter().rev().max_by_key(|(_, count)| *count);
+	best.map(|(id, _)| (*id).clone())
+}
+
+fn deposits(
+	budget: &BudgetData,
+	classification: &Classification,
+	bill_rows: &BillRows,
+	earlier: &EarlierRows,
+) -> BTreeMap<ScheduleId, Deposit> {
+	let mut votes: BTreeMap<&ScheduleId, Votes> = BTreeMap::new();
+	for row in classification.rows() {
+		let Some(category) = row.category.as_ref().filter(|_| row.is_primary()) else {
+			continue;
+		};
+		let Some(schedule) = bill_rows.bill(row).or_else(|| earlier.bill(row)) else {
+			continue;
+		};
+		let votes = votes.entry(schedule).or_default();
+		let payment = row.parent.as_ref().unwrap_or(&row.id);
+		match budget.category_kind(category) {
+			CategoryKind::Income => {
+				votes.payments.entry(payment).or_default().0 = true;
+				let (lines, total) = votes.income.entry(category).or_default();
+				*lines += 1;
+				*total += i128::from(row.amount.minor());
+			}
+			CategoryKind::Expense => {
+				let (_, spending) = votes.payments.entry(payment).or_default();
+				spending.insert(category);
+			}
+			CategoryKind::DebtPrincipal | CategoryKind::Savings => {}
+		}
+	}
+	let all = votes.into_iter();
+	all.map(|(schedule, votes)| (schedule.clone(), votes.deposit()))
 		.collect()
 }
 
@@ -209,12 +298,14 @@ pub struct Forecaster<'a> {
 	pub(crate) budget: &'a BudgetData,
 	pub(crate) linked: LinkedRows<'a>,
 	pub(crate) bill_rows: BillRows<'a>,
+	earlier: EarlierRows<'a>,
 	pub(crate) shared_splits: SharedSplits,
 	pub(crate) classification: Classification,
 	pub(crate) history: History,
 	pub(crate) season_min: i32,
 	/// FC-2: the most common category of each schedule's posted rows.
 	schedule_categories: BTreeMap<ScheduleId, CategoryId>,
+	deposits: BTreeMap<ScheduleId, Deposit>,
 }
 
 impl<'a> Forecaster<'a> {
@@ -223,17 +314,27 @@ impl<'a> Forecaster<'a> {
 		let linked = LinkedRows::new(budget);
 		let bill_rows = BillRows::new(&linked);
 		let shared_splits = SharedSplits::new(budget, &linked, &classification)?;
-		let history = History::new(budget, &classification, &bill_rows)?;
-		let schedule_categories = schedule_categories(&classification, &bill_rows);
+		let rows = classification.rows();
+		let earlier = match rows.iter().map(|row| row.date).max() {
+			Some(last) => EarlierRows::new(budget, &linked, &bill_rows, last)?,
+			None => EarlierRows::default(),
+		};
+		let history = History::new(budget, &classification, |row| {
+			bill_rows.has(row) || earlier.has(row)
+		})?;
+		let schedule_categories = schedule_categories(&classification, &bill_rows, &earlier);
+		let deposits = deposits(budget, &classification, &bill_rows, &earlier);
 		Ok(Forecaster {
 			budget,
 			linked,
 			bill_rows,
+			earlier,
 			shared_splits,
 			classification,
 			history,
 			season_min: SEASON_MIN,
 			schedule_categories,
+			deposits,
 		})
 	}
 
@@ -250,16 +351,25 @@ impl<'a> Forecaster<'a> {
 		&self.classification
 	}
 
-	/// FC-2: the category an income flow feeds. Its own category, or for a
-	/// schedule with none, the most common category of the rows it posted
-	/// (ties to the lower id).
+	/// FC-2: the category a flow feeds. Its own, or for a schedule with none, the
+	/// one its payments say.
 	fn feeding_category(&self, flow: &KnownFlow) -> Option<CategoryId> {
-		flow.category.clone().or_else(|| {
-			flow.schedule
-				.as_ref()
-				.and_then(|schedule| self.schedule_categories.get(schedule))
-				.cloned()
+		let own = flow.category.clone();
+		own.or_else(|| {
+			let schedule = flow.schedule.as_ref()?;
+			if flow.amount.is_negative() {
+				self.schedule_categories.get(schedule).cloned()
+			} else {
+				self.deposits.get(schedule)?.category.clone()
+			}
 		})
+	}
+
+	/// FC-2: whether money in from a schedule with no category lowers what was
+	/// spent, such as a roommate's share of the rent.
+	pub(crate) fn is_spending_back(&self, schedule: &ScheduleId) -> bool {
+		let deposit = self.deposits.get(schedule);
+		deposit.is_some_and(|deposit| deposit.is_spending_back)
 	}
 
 	/// The series that get a baseline: income categories fed by an active,
@@ -279,6 +389,7 @@ impl<'a> Forecaster<'a> {
 					&& row.is_primary()
 					&& !is_capitalized(row)
 					&& !self.bill_rows.has(row)
+					&& !self.earlier.has(row)
 					&& let Some(category) = &row.category
 				{
 					repeated.entry(category).or_default().push(row);
@@ -634,7 +745,8 @@ impl<'a> Forecaster<'a> {
 						row.decision,
 						Decision::MisfiledTransferCategory | Decision::AddedInterest
 					);
-				let is_known = self.bill_rows.has(row) || known.repeats(&row.id);
+				let is_known =
+					self.bill_rows.has(row) || self.earlier.has(row) || known.repeats(&row.id);
 				if row.is_primary() && spending && !covered && !is_known {
 					total = total
 						.checked_sub(row.amount.minor())
@@ -714,8 +826,9 @@ fn double_counts(
 			match baseline.side {
 				Side::Spending => known.iter().any(|flow| {
 					flow.kind == FlowKind::Expense
-						&& flow.category.as_ref() == Some(&baseline.category)
+						&& flow.amount.is_negative()
 						&& half(flow) && !flow.is_typed()
+						&& forecaster.feeding_category(flow).as_ref() == Some(&baseline.category)
 				}),
 				Side::Income => income.iter().any(|(flow, feeds)| {
 					feeds.as_ref().is_none_or(|fed| *fed == baseline.category) && half(flow)

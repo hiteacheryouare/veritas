@@ -135,8 +135,8 @@ pub use forecast::{
 	FlowCertainty, Forecast, ForecastAccount, ForecastBandMethod, ForecastBaseline,
 	ForecastCategory, ForecastFlow, ForecastFlowKind, ForecastHorizon, ForecastMonth,
 	ForecastProjection, ForecastShortfall, GoalEtaItem, GoalEtaStatus, IncomeChangeAmount,
-	LoanForecast, ScenarioCadence, ScenarioChange, ScenarioEventItem, ScenarioSummary,
-	UnforecastItem,
+	LoanCountedTwice, LoanForecast, ScenarioCadence, ScenarioChange, ScenarioEventItem,
+	ScenarioSummary, UnforecastItem,
 };
 pub use from_actual::{ActualEdit, ActualExportOptions, ActualExportReview};
 pub use goals::{GoalList, GoalPace, GoalState, GoalSummary, MonthAmount};
