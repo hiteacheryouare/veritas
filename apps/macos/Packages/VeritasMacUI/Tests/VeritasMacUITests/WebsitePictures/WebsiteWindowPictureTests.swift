@@ -39,7 +39,9 @@ struct WebsiteWindowPictureTests {
 			try await stage.fitSidebar()
 		},
 		Window(name: "wallet", screen: .wallet, height: roomForAPage),
-		Window(name: "accounts", screen: .accounts, height: roomForAPage),
+		Window(name: "accounts", screen: .accounts, height: roomForAPage) { _ in
+			AppPreferences.store.set(true, forKey: DetailsKind.clearing.storageKey)
+		},
 		Window(name: "bills", screen: .bills, height: roomForAPage),
 		Window(name: "bills-calendar", screen: .bills, height: roomForAPage) { stage in
 			for _ in 0..<3 {
@@ -96,6 +98,7 @@ struct WebsiteWindowPictureTests {
 		guard Picture.isAsked(window.name) else { return }
 		let appearances = try #require(WebsitePictures.onScreen[window.name])
 		try await PictureHousehold.open { workspace in
+			defer { AppPreferences.store.removeObject(forKey: DetailsKind.clearing.storageKey) }
 			for appearance in appearances {
 				try await Self.draw(window, appearance, of: workspace)
 			}
