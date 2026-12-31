@@ -159,16 +159,7 @@ enum ScreenPicture {
 		let base = try await capture(window)
 		let popovers = NSApp.windows.filter { $0.isVisible && $0 !== window && $0.frame.intersects(window.frame) && $0.level >= window.level }
 		guard !popovers.isEmpty else { return base }
-		let sRGB = try #require(CGColorSpace(name: CGColorSpace.sRGB))
-		let context = try #require(CGContext(
-			data: nil,
-			width: base.pixelsWide,
-			height: base.pixelsHigh,
-			bitsPerComponent: 8,
-			bytesPerRow: 0,
-			space: sRGB,
-			bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
-		))
+		let context = try Picture.canvas(width: base.pixelsWide, height: base.pixelsHigh)
 		let baseImage = try #require(base.cgImage)
 		context.draw(baseImage, in: CGRect(x: 0, y: 0, width: base.pixelsWide, height: base.pixelsHigh))
 		for popover in popovers {

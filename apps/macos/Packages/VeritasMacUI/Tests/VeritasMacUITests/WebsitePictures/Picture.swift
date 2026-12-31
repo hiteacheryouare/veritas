@@ -82,7 +82,7 @@ enum Picture {
 				drawn = try ScreenPicture.crop(try await ScreenPicture.capture(shown), to: rect)
 			}
 			if case .card = crop {
-				try write(ScreenPicture.crop(drawn, to: try card(in: drawn)), named: name, appearance)
+				try write(rounded(ScreenPicture.crop(drawn, to: try card(in: drawn)), radius: Radius.dialog), named: name, appearance)
 			} else {
 				try write(drawn, named: name, appearance)
 			}
@@ -163,6 +163,27 @@ enum Picture {
 		let left = try #require((0..<width).first { lifted($0, midY) })
 		let right = try #require((0..<width).last { lifted($0, midY) })
 		return CGRect(x: CGFloat(left), y: CGFloat(top), width: CGFloat(right - left + 1), height: CGFloat(bottom - top + 1)).applying(CGAffineTransform(scaleX: 1 / scale, y: 1 / scale))
+	}
+
+	/// Clears what lies outside the corners of a surface drawn with `.rect(cornerRadius:)`.
+	static func rounded(_ bitmap: NSBitmapImageRep, radius: CGFloat) throws -> NSBitmapImageRep {
+		let image = try #require(bitmap.cgImage)
+		let bounds = CGRect(x: 0, y: 0, width: image.width, height: image.height)
+		let context = try canvas(width: image.width, height: image.height)
+		context.addPath(RoundedRectangle(cornerRadius: radius * scale, style: .continuous).path(in: bounds).cgPath)
+		context.clip()
+		context.draw(image, in: bounds)
+		let rounded = NSBitmapImageRep(cgImage: try #require(context.makeImage()))
+		rounded.size = bitmap.size
+		return rounded
+	}
+
+	static func canvas(width: Int, height: Int) throws -> CGContext {
+		let sRGB = try #require(CGColorSpace(name: CGColorSpace.sRGB))
+		return try #require(CGContext(
+			data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+			space: sRGB, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+		))
 	}
 
 	/// A view at `width` and the height it asks for.
