@@ -19,9 +19,10 @@ enum ScreenPicture {
 		let workspace: WorkspaceModel
 		let center = TakeoverCenter()
 
-		init(_ workspace: WorkspaceModel, appearance: Picture.Appearance, defaults: UserDefaults) {
+		init(_ workspace: WorkspaceModel, appearance: Picture.Appearance, defaults: UserDefaults, height: CGFloat = size.height) {
 			self.workspace = workspace
-			window = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
+			let size = CGSize(width: ScreenPicture.size.width, height: height)
+			window = TallWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
 			window.animationBehavior = .none
 			window.isReleasedWhenClosed = false
 			window.appearance = NSAppearance(named: appearance.name)
@@ -40,6 +41,11 @@ enum ScreenPicture {
 			window.orderOut(nil)
 			window.close()
 		}
+	}
+
+	/// Keeps a height the screen can't show, so a long page is drawn whole. The window server still draws all of it.
+	private final class TallWindow: NSWindow {
+		override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
 	}
 
 	/// Makes this process the active app and `window` its key and main window, so controls and the
@@ -172,6 +178,32 @@ enum ScreenPicture {
 		let composite = NSBitmapImageRep(cgImage: composed)
 		composite.size = window.frame.size
 		return composite
+	}
+
+	/// The window right of the sidebar, ending a page margin below the last thing drawn in it.
+	static func page(of bitmap: NSBitmapImageRep) throws -> NSBitmapImageRep {
+		let height = CGFloat(bitmap.pixelsHigh) / Picture.scale
+		let end = min(height, try lastContent(of: bitmap, rightOf: Size.sidebar) + Spacing.s6)
+		return try crop(bitmap, to: CGRect(x: Size.sidebar, y: 0, width: CGFloat(bitmap.pixelsWide) / Picture.scale - Size.sidebar, height: end))
+	}
+
+	/// The lowest point, from the top, where the page differs from the background in its margin. The window's
+	/// edge and round corners are left out.
+	private static func lastContent(of bitmap: NSBitmapImageRep, rightOf sidebar: CGFloat) throws -> CGFloat {
+		let image = try #require(bitmap.cgImage)
+		let context = try Picture.canvas(width: image.width, height: image.height)
+		context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+		let pixels = try #require(context.data).assumingMemoryBound(to: UInt8.self)
+		let pixel = { (x: Int, y: Int, channel: Int) in Int(pixels[y * context.bytesPerRow + x * 4 + channel]) }
+		let scale = Int(Picture.scale)
+		let (left, right) = (Int(sidebar + Spacing.s3) * scale, image.width - Int(Spacing.s5) * scale)
+		let bottom = image.height - Int(Spacing.s2) * scale
+		let margin = (x: Int(sidebar + Spacing.s2) * scale, y: bottom)
+		let background = (0..<3).map { pixel(margin.x, margin.y, $0) }
+		let row = stride(from: bottom, through: 0, by: -1).first { y in
+			(left..<right).contains { x in (0..<3).contains { abs(pixel(x, y, $0) - background[$0]) > 3 } }
+		}
+		return CGFloat(try #require(row, "the page has something on it") + 1) / Picture.scale
 	}
 
 	/// `rect` in the window's points, top-left origin.

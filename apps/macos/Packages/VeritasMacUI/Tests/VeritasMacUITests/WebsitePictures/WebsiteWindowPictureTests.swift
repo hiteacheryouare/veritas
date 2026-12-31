@@ -13,21 +13,32 @@ import VeritasTestSupport
 @MainActor
 @Suite(.serialized, .processGlobals)
 struct WebsiteWindowPictureTests {
+	enum Cut: Sendable {
+		case whole
+		/// The page without the sidebar, ending below its last content.
+		case page
+	}
+
 	struct Window: Sendable, CustomTestStringConvertible {
 		let name: String
 		let screen: Screen
 		var appearances: [Picture.Appearance] = [.light, .dark]
+		var cut = Cut.page
+		var height = ScreenPicture.size.height
 		var prepare: @MainActor @Sendable (ScreenPicture.Stage) async throws -> Void = { _ in }
 
 		var testDescription: String { name }
 	}
 
+	/// Taller than any page, so nothing is below the fold; each picture is cut to its content.
+	nonisolated static let roomForAPage: CGFloat = 2_400
+
 	nonisolated static let windows: [Window] = [
-		Window(name: "window", screen: .budget),
-		Window(name: "wallet", screen: .wallet),
-		Window(name: "accounts", screen: .accounts),
-		Window(name: "bills", screen: .bills),
-		Window(name: "bills-calendar", screen: .bills) { stage in
+		Window(name: "window", screen: .budget, cut: .whole),
+		Window(name: "wallet", screen: .wallet, height: roomForAPage),
+		Window(name: "accounts", screen: .accounts, height: roomForAPage),
+		Window(name: "bills", screen: .bills, height: roomForAPage),
+		Window(name: "bills-calendar", screen: .bills, height: roomForAPage) { stage in
 			for _ in 0..<3 {
 				try await stage.choose(segment: 1, of: "bills.view")
 				try await stage.settle()
@@ -36,11 +47,11 @@ struct WebsiteWindowPictureTests {
 			}
 			Issue.record("the Bills calendar stays shown")
 		},
-		Window(name: "automations", screen: .automations),
-		Window(name: "dashboard", screen: .reports),
+		Window(name: "automations", screen: .automations, height: roomForAPage),
+		Window(name: "dashboard", screen: .reports, height: roomForAPage),
 		Window(name: "net-profit", screen: .netProfit),
 		Window(name: "sankey", screen: .sankey),
-		Window(name: "palette", screen: .budget, appearances: [.light]) { stage in
+		Window(name: "palette", screen: .budget, appearances: [.light], cut: .whole) { stage in
 			stage.workspace.isPaletteShown = true
 			try await stage.settle()
 			let field = try #require(stage.window.firstResponder as? NSTextView, "the palette's field has the keys")
@@ -83,23 +94,27 @@ struct WebsiteWindowPictureTests {
 		let appearances = try #require(WebsitePictures.onScreen[window.name])
 		try await PictureHousehold.open { workspace in
 			for appearance in appearances {
-				let suite = TestDefaults.suite("veritas-website-window")
-				let defaults = try #require(UserDefaults(suiteName: suite))
-				defer { defaults.removePersistentDomain(forName: suite) }
-				workspace.go(to: .screen(window.screen))
-				let stage = ScreenPicture.Stage(workspace, appearance: appearance, defaults: defaults)
-				defer { stage.close() }
-				try await ScreenPicture.bringForward(stage.window)
-				try await stage.settle()
-				try await window.prepare(stage)
-				try await stage.settle()
-				ScreenPicture.overlayScrollers(in: stage.window.contentView)
-				ScreenPicture.endHover(in: stage.window)
-				try await stage.settle()
-				try await Task.sleep(for: .seconds(1.5))
-				try Picture.write(try await ScreenPicture.capture(stage.window), named: window.name, appearance)
+				try await Self.draw(window, appearance, of: workspace)
 			}
 		}
+	}
+
+	private static func draw(_ window: Window, _ appearance: Picture.Appearance, of workspace: WorkspaceModel) async throws {
+		let suite = TestDefaults.suite("veritas-website-window")
+		let defaults = try #require(UserDefaults(suiteName: suite))
+		defer { defaults.removePersistentDomain(forName: suite) }
+		workspace.go(to: .screen(window.screen))
+		let stage = ScreenPicture.Stage(workspace, appearance: appearance, defaults: defaults, height: window.height)
+		defer { stage.close() }
+		try await ScreenPicture.bringForward(stage.window)
+		try await stage.settle()
+		try await window.prepare(stage)
+		try await stage.settle()
+		ScreenPicture.overlayScrollers(in: stage.window.contentView)
+		ScreenPicture.endHover(in: stage.window)
+		try await stage.settle()
+		try await Task.sleep(for: .seconds(1.5))
+		try Picture.write(try stage.cut(try await ScreenPicture.capture(stage.window), to: window.cut), named: window.name, appearance)
 	}
 }
 
@@ -108,6 +123,13 @@ extension ScreenPicture.Stage {
 	func settle() async throws {
 		let content = try #require(window.contentView)
 		_ = try await Picture.settled(content)
+	}
+
+	func cut(_ bitmap: NSBitmapImageRep, to cut: WebsiteWindowPictureTests.Cut) throws -> NSBitmapImageRep {
+		switch cut {
+		case .whole: return bitmap
+		case .page: return try ScreenPicture.page(of: bitmap)
+		}
 	}
 
 	/// Presses segment `index` of the segmented control `identifier`, as VoiceOver would.
