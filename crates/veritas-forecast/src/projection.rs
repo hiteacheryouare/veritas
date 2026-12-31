@@ -15,6 +15,7 @@ use veritas_rules::LinkedRows;
 
 use crate::band::{Band, band};
 use crate::baseline::{Baseline, SEASON_MIN, WINDOW, complete_months};
+use crate::earlier::EarlierRows;
 use crate::flows::{FlowKind, Known, KnownFlow};
 use crate::history::{BillRows, History, Series, Side, balances, is_capitalized};
 use crate::math::{median, round_half_away, to_money};
@@ -124,13 +125,14 @@ fn whole_text(amount: Money, prefs: &FormatPrefs) -> String {
 fn schedule_categories(
 	classification: &Classification,
 	bill_rows: &BillRows,
+	earlier: &EarlierRows,
 ) -> BTreeMap<ScheduleId, CategoryId> {
 	let mut counts: BTreeMap<(&ScheduleId, &CategoryId), usize> = BTreeMap::new();
 	for row in classification.rows() {
 		let Some(category) = row.category.as_ref().filter(|_| row.is_primary()) else {
 			continue;
 		};
-		if let Some(schedule) = bill_rows.bill(row) {
+		if let Some(schedule) = bill_rows.bill(row).or_else(|| earlier.bill(row)) {
 			*counts.entry((schedule, category)).or_default() += 1;
 		}
 	}
@@ -203,13 +205,14 @@ fn deposits(
 	budget: &BudgetData,
 	classification: &Classification,
 	bill_rows: &BillRows,
+	earlier: &EarlierRows,
 ) -> BTreeMap<ScheduleId, Deposit> {
 	let mut votes: BTreeMap<&ScheduleId, Votes> = BTreeMap::new();
 	for row in classification.rows() {
 		let Some(category) = row.category.as_ref().filter(|_| row.is_primary()) else {
 			continue;
 		};
-		let Some(schedule) = bill_rows.bill(row) else {
+		let Some(schedule) = bill_rows.bill(row).or_else(|| earlier.bill(row)) else {
 			continue;
 		};
 		let votes = votes.entry(schedule).or_default();
@@ -295,6 +298,7 @@ pub struct Forecaster<'a> {
 	pub(crate) budget: &'a BudgetData,
 	pub(crate) linked: LinkedRows<'a>,
 	pub(crate) bill_rows: BillRows<'a>,
+	earlier: EarlierRows<'a>,
 	pub(crate) shared_splits: SharedSplits,
 	pub(crate) classification: Classification,
 	pub(crate) history: History,
@@ -310,13 +314,17 @@ impl<'a> Forecaster<'a> {
 		let linked = LinkedRows::new(budget);
 		let bill_rows = BillRows::new(&linked);
 		let shared_splits = SharedSplits::new(budget, &linked, &classification)?;
-		let history = History::new(budget, &classification, &bill_rows)?;
-		let schedule_categories = schedule_categories(&classification, &bill_rows);
-		let deposits = deposits(budget, &classification, &bill_rows);
+		let earlier = EarlierRows::new(budget, &linked, &bill_rows)?;
+		let history = History::new(budget, &classification, |row| {
+			bill_rows.has(row) || earlier.has(row)
+		})?;
+		let schedule_categories = schedule_categories(&classification, &bill_rows, &earlier);
+		let deposits = deposits(budget, &classification, &bill_rows, &earlier);
 		Ok(Forecaster {
 			budget,
 			linked,
 			bill_rows,
+			earlier,
 			shared_splits,
 			classification,
 			history,
@@ -377,6 +385,7 @@ impl<'a> Forecaster<'a> {
 					&& row.is_primary()
 					&& !is_capitalized(row)
 					&& !self.bill_rows.has(row)
+					&& !self.earlier.has(row)
 					&& let Some(category) = &row.category
 				{
 					repeated.entry(category).or_default().push(row);

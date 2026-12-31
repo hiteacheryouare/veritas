@@ -9,6 +9,7 @@
 mod backtest;
 mod band;
 mod baseline;
+mod earlier;
 mod flows;
 mod goal;
 mod history;

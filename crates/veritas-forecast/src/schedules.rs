@@ -187,12 +187,12 @@ fn compare_order(
 const UNREADABLE: &str = "one of its conditions can't be read";
 
 /// What a schedule's rule says the transaction looks like.
-struct Bill {
-	date: DateValue,
-	account: AccountId,
-	payee: Option<String>,
-	amount: ScheduleAmount,
-	category: Option<CategoryId>,
+pub(crate) struct Bill {
+	pub date: DateValue,
+	pub account: AccountId,
+	pub payee: Option<String>,
+	pub amount: ScheduleAmount,
+	pub category: Option<CategoryId>,
 }
 
 /// One date a schedule still needs money for.
@@ -296,7 +296,7 @@ fn cents(value: f64) -> Result<Money, String> {
 	Ok(Money::from_minor(rounded as i64))
 }
 
-fn bill(rule: &ParsedRule) -> Result<Bill, String> {
+pub(crate) fn bill(rule: &ParsedRule) -> Result<Bill, String> {
 	if rule.unreadable.is_some() {
 		return Err(UNREADABLE.to_owned());
 	}
