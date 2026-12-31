@@ -25,9 +25,8 @@ enum SheetPictures {
 				let loan = LoanDetailsModel(workspace: workspace, accountID: try await PictureHousehold.account("Car Loan", in: workspace), accountName: "Car Loan")
 				await loan.load()
 				try #require(loan.form != nil)
-				try await dialog("loan-details", [.light, .dark], size: .small) { window in
-					try await ConfirmButtonPressTests.press("loan.more", in: window)
-					_ = try await ConfirmButtonPressTests.find("loan.lender", in: window)
+				try await dialog("loan-details", [.light, .dark], size: .small) { view in
+					try await Picture.disclose("loan.more", showing: "loan.lender", in: view)
 				} content: {
 					LoanDetailsSheet(model: loan) {}
 				}
@@ -110,15 +109,14 @@ enum SheetPictures {
 		_ name: String,
 		_ appearances: [Picture.Appearance] = [.light],
 		size: TakeoverSize,
-		prepare: (TakeoverWindow) async throws -> Void = { _ in },
+		prepare: (NSView) async throws -> Void = { _ in },
 		content: @escaping () -> Content
 	) async throws {
 		let window = TakeoverWindow(size: ScreenPicture.size) { PresentedOnce(size: size, content: content).tint(Color.accentFill).background(.surfaceWindow) }
 		defer { window.close() }
 		try #require(await window.until { !window.center.entries.isEmpty }, "\(name) opens")
-		try await prepare(window)
 		await window.settle(1)
 		window.window.makeFirstResponder(nil)
-		try await Picture.take(name, appearances, in: window, crop: .card)
+		try await Picture.take(name, appearances, in: window, crop: .card, prepare: prepare)
 	}
 }

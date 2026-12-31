@@ -66,12 +66,18 @@ enum Picture {
 		}
 	}
 
-	/// Draws what `window` shows in each appearance and writes it, cropped, to the website's folder.
-	static func take(_ name: String, _ appearances: [Appearance], in window: TakeoverWindow, crop: Crop = .whole) async throws {
+	/// Draws what `window` shows in each appearance and writes it, cropped, to the website's folder. `prepare` runs
+	/// once the view is in the window it is drawn in, since moving it there can reset what a view opened.
+	static func take(
+		_ name: String, _ appearances: [Appearance], in window: TakeoverWindow, crop: Crop = .whole,
+		prepare: (NSView) async throws -> Void = { _ in }
+	) async throws {
 		let shown = onScreen ? try await show(window.host) : nil
 		defer { shown?.contentView = nil; shown?.close() }
 		if shown != nil { await window.settle(1.5) }
 		let drawing = shown ?? window.window
+		try await prepare(window.host)
+		await window.settle(1)
 		for appearance in appearances {
 			drawing.appearance = NSAppearance(named: appearance.name)
 			drawing.makeFirstResponder(nil)
@@ -229,14 +235,31 @@ enum Picture {
 
 	/// Where the element with `identifier` sits in `view`, in the view's own coordinates, ready for `settled(_:in:)`.
 	static func frame(of identifier: String, in view: NSView) throws -> CGRect {
+		let window = try #require(view.window)
+		let element = try #require(try element(identifier, in: view), "\(identifier) is on screen")
+		let screen = try #require((element.perform(NSSelectorFromString("accessibilityAttributeValue:"), with: "AXFrame")?.takeUnretainedValue() as? NSValue)?.rectValue, "\(identifier) has a frame")
+		let inWindow = window.convertFromScreen(screen)
+		return view.convert(inWindow, from: nil)
+	}
+
+	/// Opens the disclosure `button` unless `content`, which it holds, already shows.
+	static func disclose(_ button: String, showing content: String, in view: NSView) async throws {
+		guard try element(content, in: view) == nil else { return }
+		let disclosure = try #require(try element(button, in: view), "\(button) is on screen")
+		_ = disclosure.perform(NSSelectorFromString("accessibilityPerformPress"))
+		for _ in 0..<100 {
+			if try element(content, in: view) != nil { return }
+			try await Task.sleep(for: .milliseconds(50))
+		}
+		Issue.record("\(button) shows \(content)")
+	}
+
+	private static func element(_ identifier: String, in view: NSView) throws -> NSObject? {
 		let assistive = NSSelectorFromString("accessibilitySetValue:forAttribute:")
 		(NSApplication.shared as NSObject).perform(assistive, with: true as NSNumber, with: "AXEnhancedUserInterface")
 		defer { (NSApplication.shared as NSObject).perform(assistive, with: false as NSNumber, with: "AXEnhancedUserInterface") }
 		let window = try #require(view.window)
 		_ = window.accessibilityHitTest(window.convertPoint(toScreen: CGPoint(x: view.bounds.midX, y: view.bounds.midY)))
-		let element = try #require(ConfirmButtonPressTests.element(identifier, in: view), "\(identifier) is on screen")
-		let screen = try #require((element.perform(NSSelectorFromString("accessibilityAttributeValue:"), with: "AXFrame")?.takeUnretainedValue() as? NSValue)?.rectValue, "\(identifier) has a frame")
-		let inWindow = window.convertFromScreen(screen)
-		return view.convert(inWindow, from: nil)
+		return ConfirmButtonPressTests.element(identifier, in: view)
 	}
 }
