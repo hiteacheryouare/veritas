@@ -94,7 +94,7 @@ struct SpendingPointTests {
 struct SankeyHighlightTests {
 	let none = ReportLabels(hidden: false, archived: false, deleted: false, closedGoal: false, needsReview: false)
 
-	/// Paycheck and Interest into Income; Income to Housing and Everyday;
+	/// Paycheck and Interest into Total; Total to Housing and Everyday;
 	/// Housing to Rent; Everyday to Groceries and Dining.
 	private var report: SankeyReport {
 		func node(_ kind: SankeyNodeKind, _ id: String?, _ name: String, _ value: Int64, _ column: UInt8) -> SankeyNode {
@@ -147,7 +147,7 @@ struct SankeyHighlightTests {
 	}
 
 	@Test func clickingAFlowOpensTheNodeItCarriesMoneyFor() {
-		#expect(report.drillNode(.flow(0))?.name == "Paycheck", "a source's flow into Income opens the source")
+		#expect(report.drillNode(.flow(0))?.name == "Paycheck", "a source's flow into Total opens the source")
 		#expect(report.drillNode(.flow(6))?.name == "Dining out")
 		#expect(report.drillNode(.flow(2))?.name == "Housing")
 		#expect(report.drillNode(.node(5))?.name == "Rent")

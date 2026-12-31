@@ -37,7 +37,7 @@ fn income_index(graph: &Sankey) -> Option<usize> {
 		.position(|node| node.kind == NodeKind::Income)
 }
 
-/// Every (node, value) flowing into Income, then every one flowing out of it.
+/// Every (node, value) flowing into Total, then every one flowing out of it.
 type Named = Vec<(String, i64)>;
 
 fn sides(graph: &Sankey) -> (Named, Named) {

@@ -86,6 +86,50 @@ struct SankeyKeyboardTests {
 		#expect(await window.until(5) { opened.nodes.last?.key.id == "groceries" })
 	}
 
+	/// In a month that spends more than comes in, Total has nothing to open. The window is never shown.
+	@Test func onlyWhatAnswersAPressIsAButtonToVoiceOver() async throws {
+		let none = ReportLabels(hidden: false, archived: false, deleted: false, closedGoal: false, needsReview: false)
+		func node(_ kind: SankeyNodeKind, _ id: String?, _ name: String, _ value: Int64, count: UInt64, column: UInt8) -> SankeyNode {
+			SankeyNode(key: SankeyNodeKey(kind: kind, id: id), name: name, value: value, labels: none, count: count, column: column)
+		}
+		let report = SankeyReport(
+			first: "2026-11", last: "2026-11",
+			nodes: [
+				node(.incomeCategory, "paycheck", "Paycheck", 40_000, count: 2, column: 0), node(.shortfall, nil, "", 20_000, count: 0, column: 0),
+				node(.income, nil, "", 60_000, count: 0, column: 1), node(.category, "groceries", "Groceries", 50_000, count: 3, column: 2),
+				node(.unallocated, nil, "", 10_000, count: 0, column: 2)
+			],
+			flows: [
+				SankeyFlow(from: 0, to: 2, value: 40_000), SankeyFlow(from: 1, to: 2, value: 20_000),
+				SankeyFlow(from: 2, to: 3, value: 50_000), SankeyFlow(from: 2, to: 4, value: 10_000)
+			]
+		)
+		let size = CGSize(width: 800, height: 480)
+		let host = NSHostingView(rootView: SankeyCanvas(report: report, format: MoneyFormat(currencySymbol: "")) { _ in }.frame(width: size.width, height: size.height))
+		let window = NSWindow(contentRect: CGRect(origin: .zero, size: size), styleMask: [.borderless], backing: .buffered, defer: true)
+		window.isReleasedWhenClosed = false
+		window.contentView = host
+		defer { window.close() }
+		let assistive = NSSelectorFromString("accessibilitySetValue:forAttribute:")
+		(NSApplication.shared as NSObject).perform(assistive, with: true as NSNumber, with: "AXEnhancedUserInterface")
+		defer { (NSApplication.shared as NSObject).perform(assistive, with: false as NSNumber, with: "AXEnhancedUserInterface") }
+		func isButton(_ id: String) async throws -> Bool {
+			for _ in 0..<250 {
+				host.layoutSubtreeIfNeeded()
+				_ = window.accessibilityHitTest(window.convertPoint(toScreen: CGPoint(x: size.width / 2, y: size.height / 2)))
+				if let element = Press.element("sankey.\(id)", in: host) { return Press.attribute("AXRole", of: element) as? String == NSAccessibility.Role.button.rawValue }
+				try await Task.sleep(for: .milliseconds(20))
+			}
+			return try #require(nil, "\(id) is in the accessibility tree")
+		}
+		for id in ["node.incomeCategory.paycheck", "node.shortfall", "node.category.groceries", "flow.income.category.groceries"] {
+			#expect(try await isButton(id), "\(id) is a button")
+		}
+		for id in ["node.income", "node.unallocated", "flow.income.unallocated"] {
+			#expect(try await !isButton(id), "\(id) opens nothing")
+		}
+	}
+
 	private func isFocused(_ identifier: String, in window: TakeoverWindow) -> Bool {
 		guard let button = Press.element(identifier, in: window.host), button.responds(to: NSSelectorFromString("isAccessibilityFocused")) else { return false }
 		return button.value(forKey: "accessibilityFocused") as? Bool == true

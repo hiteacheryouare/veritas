@@ -7,7 +7,7 @@ import VeritasCore
 struct SankeyLabelTests {
 	private let none = ReportLabels(hidden: false, archived: false, deleted: false, closedGoal: false, needsReview: false)
 
-	/// Two paychecks into Income, eight groups of up to twelve categories each,
+	/// Two paychecks into Total, eight groups of up to twelve categories each,
 	/// most of them a few dollars: far more nodes than a column has room to label.
 	private var crowdedReport: SankeyReport {
 		func node(_ kind: SankeyNodeKind, _ id: String?, _ name: String, _ value: Int64, _ column: UInt8) -> SankeyNode {
