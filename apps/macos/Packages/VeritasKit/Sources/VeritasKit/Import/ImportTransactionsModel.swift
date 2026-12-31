@@ -2,6 +2,13 @@ import Foundation
 import Observation
 import VeritasCore
 
+public extension ImportPreviewRow {
+	/// The row already here that this one looks like.
+	var match: ImportExistingRow? {
+		if case .matched(let existing, _) = status { existing } else { nil }
+	}
+}
+
 /// File, "Import Transactions…": one statement of an OFX, QFX or QIF file
 /// into one account. The core reads and reviews the file and decides what each
 /// row is. This model keeps what the user chose and sends it back to be applied.
@@ -169,10 +176,12 @@ public final class ImportTransactionsModel: Identifiable {
 	}
 
 	public var addCount: Int { preview?.rows.filter { $0.adds(action(for: $0)) }.count ?? 0 }
-	public var linkCount: Int { preview?.rows.filter { action(for: $0) == .attach }.count ?? 0 }
+	/// Rows linked to one the person entered, or to interest we added.
+	public var linkCount: Int { preview?.rows.filter { action(for: $0) == .attach && $0.match?.imported != true }.count ?? 0 }
+	public var importedLinkCount: Int { preview?.rows.filter { action(for: $0) == .attach && $0.match?.imported == true }.count ?? 0 }
 	/// Bank lines that take over the interest we worked out.
 	public var interestCount: Int { preview?.rows.filter { action(for: $0) == .asInterest && !$0.adds(.asInterest) }.count ?? 0 }
-	private var writes: Int { addCount + linkCount + interestCount }
+	private var writes: Int { addCount + linkCount + importedLinkCount + interestCount }
 
 	/// A file in another currency than the budget waits for the user's yes.
 	public var needsCurrencyConfirmation: Bool { preview?.currencyMismatch != nil }
@@ -186,12 +195,9 @@ public final class ImportTransactionsModel: Identifiable {
 		return writes > 0 || value != nil
 	}
 
-	/// Matched rows that stay out of the books, so a false match is never hidden.
-	public var matchedLeftOutCount: Int {
-		preview?.rows.filter { row in
-			if case .matched = row.status { action(for: row) == .skip } else { false }
-		}.count ?? 0
-	}
+	/// Rows matching the person's own that stay out of the books, so a false match is never hidden.
+	public var matchedLeftOutCount: Int { preview?.rows.filter { action(for: $0) == .skip && $0.match?.imported == false }.count ?? 0 }
+	public var importedLeftOutCount: Int { preview?.rows.filter { action(for: $0) == .skip && $0.match?.imported == true }.count ?? 0 }
 
 	public var choices: [ImportChoice] {
 		bills.choices(preview?.rows ?? [], picked: picked).sorted { $0.row < $1.row }

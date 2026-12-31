@@ -243,6 +243,22 @@ struct ImportTransactionsModelTests {
 		)
 	}
 
+	@Test func aMatchToAnEarlierImportIsCountedOnItsOwnAndOnlyWhileLeftOut() async throws {
+		let earlier = ImportExistingRow(
+			transactionId: "earlier", date: "2026-01-06", amount: -4_599, payee: "Fernwood Market", notes: nil, reconciled: false, imported: true
+		)
+		let (model, _, _) = await model(preview([
+			row(0, .new), row(1, .matched(existing: existing, others: 0)), row(2, .matched(existing: earlier, others: 0))
+		]))
+		let matched = try #require(model.preview?.rows[2])
+		#expect(model.matchedLeftOutCount == 1 && model.importedLeftOutCount == 1)
+		model.choose(.attach, for: matched)
+		#expect(model.linkCount == 0 && model.importedLinkCount == 1 && model.importedLeftOutCount == 0)
+		#expect(model.choices == [ImportChoice(row: 2, action: .attach, existing: "earlier")])
+		model.choose(.add, for: matched)
+		#expect(model.addCount == 2 && model.importedLinkCount == 0 && model.importedLeftOutCount == 0)
+	}
+
 	@Test func theCountsReadAsRows() {
 		#expect(ImportWords.rows(1) == "1 row")
 		#expect(ImportWords.rows(12) == "12 rows")

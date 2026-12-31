@@ -17,7 +17,10 @@ struct ImportTransactionsSheet: View {
 				Text(ImportWords.intoAccount(file: model.fileName, account: model.accountName))
 					.foregroundStyle(.textSecondary)
 				if model.preview != nil {
-					Text(ImportWords.summary(adding: model.addCount, linking: model.linkCount, interest: model.interestCount, matchedLeftOut: model.matchedLeftOutCount))
+					Text(ImportWords.summary(
+						adding: model.addCount, linking: model.linkCount, linkingToImported: model.importedLinkCount, interest: model.interestCount,
+						matchedLeftOut: model.matchedLeftOutCount, importedLeftOut: model.importedLeftOutCount
+					))
 						.fixedSize(horizontal: false, vertical: true)
 						.accessibilityIdentifier("import.summary")
 				}
@@ -141,7 +144,7 @@ private struct GroupView: View {
 		switch group.kind {
 		case .interest: InterestWords.isThisTheInterest
 		case .new: "New"
-		case .matched: "These look like transactions you entered"
+		case .matched: ImportWords.matchedHeading(group.rows.compactMap(\.match))
 		case .heldBack: "Not selected"
 		}
 	}
@@ -198,7 +201,7 @@ private struct RowView: View {
 			}
 			if case .matched(let existing, let others) = row.status {
 				VStack(alignment: .leading, spacing: Spacing.s2) {
-					Text(yours(existing, others: others)).font(.text(.caption)).foregroundStyle(.textSecondary)
+					Text(ImportWords.already(existing, others: others, format: model.format)).font(.text(.caption)).foregroundStyle(.textSecondary)
 					Picker(ImportWords.choiceLabel(for: summary), selection: Binding(get: { model.action(for: row) }, set: { model.choose($0, for: row) })) {
 						ForEach(row.allowedActions, id: \.self) { Text(label($0)).tag($0) }
 					}
@@ -228,18 +231,9 @@ private struct RowView: View {
 		"\(summary), \(row.date), \(model.format.currency(row.amount))"
 	}
 
-	private func yours(_ existing: ImportExistingRow, others: UInt32) -> String {
-		var line = "Yours: \(existing.date), \(model.format.currency(existing.amount))"
-		if let payee = existing.payee { line += ", \(payee)" }
-		if let notes = existing.notes, !notes.isEmpty { line += ", \(notes)" }
-		if existing.reconciled { line += ". It's reconciled, so linking changes nothing else about it." }
-		if others > 0 { line += others == 1 ? " 1 other also fits." : " \(others) others also fit." }
-		return line
-	}
-
 	private func label(_ action: ImportRowAction) -> String {
 		switch action {
-		case .attach: ImportWords.link
+		case .attach: ImportWords.link(to: row.match)
 		case .add: ImportWords.addAsNew
 		case .skip: ImportWords.leaveOut
 		case .asInterest: ImportWords.useAmount(model.format.currency(row.amount))
