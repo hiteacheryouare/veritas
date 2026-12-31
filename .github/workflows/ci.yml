@@ -43,7 +43,7 @@ jobs:
   rust:
     name: rust
     needs: plan
-    if: ${{ !cancelled() && (needs.plan.result != 'success' || contains(needs.plan.outputs.jobs, '"rust"')) }}
+    if: ${{ !cancelled() && (!needs.plan.outputs.jobs || contains(needs.plan.outputs.jobs, '"rust"')) }}
     runs-on: macos-latest
     timeout-minutes: 45
     steps:
@@ -87,7 +87,7 @@ jobs:
   vault-linux:
     name: vault on Linux
     needs: plan
-    if: ${{ !cancelled() && (needs.plan.result != 'success' || contains(needs.plan.outputs.jobs, '"vault"')) }}
+    if: ${{ !cancelled() && (!needs.plan.outputs.jobs || contains(needs.plan.outputs.jobs, '"vault"')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -107,7 +107,7 @@ jobs:
   perf:
     name: perf
     needs: plan
-    if: ${{ !cancelled() && (needs.plan.result != 'success' || contains(needs.plan.outputs.jobs, '"perf"')) }}
+    if: ${{ !cancelled() && (!needs.plan.outputs.jobs || contains(needs.plan.outputs.jobs, '"perf"')) }}
     runs-on: macos-latest
     timeout-minutes: 45
     steps:
@@ -138,7 +138,7 @@ jobs:
   docs:
     name: docs
     needs: plan
-    if: ${{ !cancelled() && (needs.plan.result != 'success' || contains(needs.plan.outputs.jobs, '"docs"')) }}
+    if: ${{ !cancelled() && (!needs.plan.outputs.jobs || contains(needs.plan.outputs.jobs, '"docs"')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     defaults:
@@ -170,7 +170,7 @@ jobs:
   oracle:
     name: oracle
     needs: plan
-    if: ${{ !cancelled() && (needs.plan.result != 'success' || contains(needs.plan.outputs.jobs, '"oracle"')) }}
+    if: ${{ !cancelled() && (!needs.plan.outputs.jobs || contains(needs.plan.outputs.jobs, '"oracle"')) }}
     runs-on: macos-latest
     timeout-minutes: 15
     defaults:
@@ -196,7 +196,7 @@ jobs:
   swift:
     name: swift
     needs: plan
-    if: ${{ !cancelled() && (needs.plan.result != 'success' || contains(needs.plan.outputs.jobs, '"swift"')) }}
+    if: ${{ !cancelled() && (!needs.plan.outputs.jobs || contains(needs.plan.outputs.jobs, '"swift"')) }}
     runs-on: macos-latest
     timeout-minutes: 30
     steps:
@@ -228,7 +228,7 @@ jobs:
   app-build:
     name: app build
     needs: plan
-    if: ${{ !cancelled() && (needs.plan.result != 'success' || contains(needs.plan.outputs.jobs, '"app"')) }}
+    if: ${{ !cancelled() && (!needs.plan.outputs.jobs || contains(needs.plan.outputs.jobs, '"app"')) }}
     runs-on: xcode-27
     timeout-minutes: 75
     steps:
@@ -295,7 +295,7 @@ jobs:
   window-tests:
     name: window tests (${{ matrix.shard }})
     needs: plan
-    if: ${{ !cancelled() && (needs.plan.result != 'success' || contains(needs.plan.outputs.jobs, '"windows"')) }}
+    if: ${{ !cancelled() && (!needs.plan.outputs.jobs || contains(needs.plan.outputs.jobs, '"windows"')) }}
     runs-on: xcode-27
     timeout-minutes: 90
     strategy:

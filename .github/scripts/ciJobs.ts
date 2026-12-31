@@ -10,18 +10,23 @@ const SCREENS: Job[] = ['swift', 'app', 'windows'];
 /// The first match decides. `scripts` and `merge-bar` always run, so an empty list means only those.
 const AFFECTS: [RegExp, readonly Job[]][] = [
 	[/^crates\/veritas-vault\//, ['vault', 'rust', 'swift', 'app']],
-	[/^(crates\/veritas-ffi|contracts)\//, [...CORE, 'windows']],
+	[/^crates\/(veritas-actual\/manifest|veritas-engine\/tests\/fixtures)\//, [...CORE, 'oracle']],
+	[/^(crates\/veritas-(ffi|mcp)|contracts)\//, [...CORE, 'windows']],
 	[/^(crates|xtask)\//, CORE],
 	[/^fixtures\/synthetic\//, [...CORE, 'windows', 'oracle']],
 	[/^tools\/actual-oracle\//, ['oracle', 'rust']],
 	[/^apps\/docs\/src\/(data\/screenshots\.ts$|assets\/screenshots\/)/, ['docs', 'windows']],
 	[/^apps\/docs\//, ['docs']],
 	[/^apps\/macos\/VeritasUITests\//, ['app']],
+	[/^apps\/macos\/[^/]+\.entitlements$/, [...SCREENS, 'rust']],
+	[/^apps\/macos\/Packages\/VeritasKit\/Sources\/VeritasKit\/Bridge\//, [...SCREENS, 'rust']],
+	[/^apps\/macos\/Packages\/VeritasMacUI\/Sources\/VeritasMacUI\/Resources\/BankLogos\//, [...SCREENS, 'rust']],
 	[/^apps\/macos\//, SCREENS],
 	[/^design\//, ['swift', 'windows', 'docs']],
 	[/^docs\//, ['rust']],
 	[/^\.github\/scripts\/swiftTests/, SCREENS],
 	[/^\.github\/scripts\/windowTests/, ['windows']],
+	[/^\.github\/workflows\/ci\.yml$/, ['rust', 'oracle', 'docs']],
 	[/^\.(github|claude|agents)\//, []],
 	[/^(PLAN|AGENTS|CLAUDE)\.md$/, []]
 ];
