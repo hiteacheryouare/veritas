@@ -17,7 +17,7 @@ enum SheetPictures {
 				move.toID = try await PictureHousehold.account("Savings", in: workspace)
 				move.typeAmount("200.00")
 				await move.refreshPreview()
-				try await dialog("move-money", size: .medium) { MoveMoneySheet(model: move) }
+				try await dialog("move-money", size: .medium, identities: workspace.identities) { MoveMoneySheet(model: move) }
 			}
 		},
 		WebsitePicture(name: "bill-editor", appearances: [.light], drawsOnScreen: true) {
@@ -31,7 +31,7 @@ enum SheetPictures {
 				editing.rule?.patterns = [.day(day: 3), .day(day: -1)]
 				editing.rule?.end = .afterOccurrences(count: 24)
 				try #require(editing.rule?.patterns.count == 2, "the bill repeats")
-				try await dialog("bill-editor", size: .medium) { view in
+				try await dialog("bill-editor", size: .medium, identities: workspace.identities) { view in
 					try await Picture.disclose("billEditor.more", showing: "billEditor.addPattern", in: view)
 				} content: {
 					BillEditor(model: bills, editing: editing)
@@ -43,7 +43,7 @@ enum SheetPictures {
 				let loan = LoanDetailsModel(workspace: workspace, accountID: try await PictureHousehold.account("Car Loan", in: workspace), accountName: "Car Loan")
 				await loan.load()
 				try #require(loan.form != nil)
-				try await dialog("loan-details", [.light, .dark], size: .small) { view in
+				try await dialog("loan-details", [.light, .dark], size: .small, identities: workspace.identities) { view in
 					try await Picture.disclose("loan.more", showing: "loan.lender", in: view)
 				} content: {
 					LoanDetailsSheet(model: loan) {}
@@ -71,7 +71,7 @@ enum SheetPictures {
 					}
 				}
 				await pay.refresh()
-				try await dialog("bill-loan-pay", size: .medium) { BillPaySheet(pay: pay, model: bills) }
+				try await dialog("bill-loan-pay", size: .medium, identities: workspace.identities) { BillPaySheet(pay: pay, model: bills) }
 			}
 		},
 		WebsitePicture(name: "refinance-split", appearances: [.light], drawsOnScreen: true) {
@@ -101,7 +101,7 @@ enum SheetPictures {
 				await deposit.choose(.envelope(fees), for: deposit.splits[1])
 				deposit.splits[0].amount.type("10,000.00")
 				deposit.splits[1].amount.type("-4,000.00")
-				try await dialog("refinance-split", size: .medium) { TransactionSheet(model: deposit) }
+				try await dialog("refinance-split", size: .medium, identities: workspace.identities) { TransactionSheet(model: deposit) }
 			}
 		},
 		WebsitePicture(name: "rule-editor", appearances: [.light], drawsOnScreen: true) {
@@ -112,13 +112,13 @@ enum SheetPictures {
 					rule.conditions.contains { if case .text(let text) = $0.value { text == "MOSSBELL" } else { false } }
 				}, "the household has the Mossbell rule")
 				rules.edit(greenleaf)
-				try await dialog("rule-editor", size: .large) { RuleEditorSheet(model: rules) }
+				try await dialog("rule-editor", size: .large, identities: workspace.identities) { RuleEditorSheet(model: rules) }
 			}
 		},
 		WebsitePicture(name: "magic-money-consent", appearances: [.light], drawsOnScreen: true) {
 			try await PictureHousehold.open { workspace in
 				let bridge = try #require(workspace.bridge)
-				try await dialog("magic-money-consent", size: .medium) { AIAccessConsent(workspace: workspace, bridge: bridge) }
+				try await dialog("magic-money-consent", size: .medium, identities: workspace.identities) { AIAccessConsent(workspace: workspace, bridge: bridge) }
 			}
 		}
 	]
@@ -127,10 +127,13 @@ enum SheetPictures {
 		_ name: String,
 		_ appearances: [Picture.Appearance] = [.light],
 		size: TakeoverSize,
+		identities: IdentityDirectory,
 		prepare: (NSView) async throws -> Void = { _ in },
 		content: @escaping () -> Content
 	) async throws {
-		let window = TakeoverWindow(size: ScreenPicture.size) { PresentedOnce(size: size, content: content).tint(Color.accentFill).background(.surfaceWindow) }
+		let window = TakeoverWindow(size: ScreenPicture.size) {
+			PresentedOnce(size: size) { content().environment(\.identities, identities) }.tint(Color.accentFill).background(.surfaceWindow)
+		}
 		defer { window.close() }
 		try #require(await window.until { !window.center.entries.isEmpty }, "\(name) opens")
 		await window.settle(1)

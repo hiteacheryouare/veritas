@@ -3,6 +3,7 @@ import PDFKit
 import SwiftUI
 import Testing
 import VeritasDesign
+import VeritasKit
 @testable import VeritasMacUI
 
 /// The website's pictures: drawn at 2x in light and dark, settled, cropped, and written
@@ -57,10 +58,11 @@ enum Picture {
 		}
 	}
 
-	/// A view in an invisible window, with the window's own background and tint.
-	static func stage(_ size: CGSize, @ViewBuilder content: () -> some View) -> TakeoverWindow {
+	/// A view in an invisible window, with the window's own background and tint, and the budget's envelope emoji and icons.
+	static func stage(_ size: CGSize, identities: IdentityDirectory, @ViewBuilder content: () -> some View) -> TakeoverWindow {
 		TakeoverWindow(size: size) {
 			content()
+				.environment(\.identities, identities)
 				.background(.surfaceWindow)
 				.veritasRootTint()
 		}
@@ -195,10 +197,10 @@ enum Picture {
 	}
 
 	/// A view at `width` and the height it asks for.
-	static func fitted(width: CGFloat, @ViewBuilder content: () -> some View) -> TakeoverWindow {
+	static func fitted(width: CGFloat, identities: IdentityDirectory, @ViewBuilder content: () -> some View) -> TakeoverWindow {
 		let view = content()
 		let probe = NSHostingView(rootView: view.frame(width: width).veritasRootTint())
-		return stage(CGSize(width: width, height: probe.fittingSize.height)) { view.frame(width: width) }
+		return stage(CGSize(width: width, height: probe.fittingSize.height), identities: identities) { view.frame(width: width) }
 	}
 
 	/// Pages of a PDF side by side, each `height` points tall, as one light picture.

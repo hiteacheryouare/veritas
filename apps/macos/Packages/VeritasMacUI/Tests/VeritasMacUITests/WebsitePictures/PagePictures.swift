@@ -17,7 +17,7 @@ enum PagePictures {
 			try await PictureHousehold.open { workspace in
 				let screen = BudgetScreenModel(workspace: workspace, month: PictureHousehold.month)
 				await screen.load()
-				let window = Picture.stage(CGSize(width: width, height: 1_000)) {
+				let window = Picture.stage(CGSize(width: width, height: 1_000), identities: workspace.identities) {
 					BudgetScreen(workspace: workspace, screen: screen)
 				}
 				defer { window.close() }
@@ -29,7 +29,7 @@ enum PagePictures {
 				let goals = GoalsScreenModel(workspace: workspace)
 				await goals.load()
 				goals.showArchive(true)
-				let window = Picture.stage(CGSize(width: width, height: 680)) {
+				let window = Picture.stage(CGSize(width: width, height: 680), identities: workspace.identities) {
 					GoalsScreen(workspace: workspace, goals: goals)
 				}
 				defer { window.close() }
@@ -43,7 +43,7 @@ enum PagePictures {
 				let laptop = try #require(goals.open.first { $0.name == "New Laptop" })
 				try #require(await goals.retarget(laptop, target: laptop.available, date: nil))
 				goals.focus(laptop.id)
-				let window = Picture.stage(CGSize(width: width, height: 680)) {
+				let window = Picture.stage(CGSize(width: width, height: 680), identities: workspace.identities) {
 					GoalsScreen(workspace: workspace, goals: goals)
 				}
 				defer { window.close() }
@@ -55,7 +55,7 @@ enum PagePictures {
 				let statements = StatementsModel(workspace: workspace, today: PictureHousehold.today)
 				await statements.load()
 				try #require(statements.document != nil, "the balance sheet loads")
-				let window = Picture.stage(CGSize(width: width, height: 1_500)) {
+				let window = Picture.stage(CGSize(width: width, height: 1_500), identities: workspace.identities) {
 					StatementsScreen(workspace: workspace, model: statements)
 				}
 				defer { window.close() }
@@ -67,7 +67,7 @@ enum PagePictures {
 				let forecast = ForecastModel(workspace: workspace, today: { PictureHousehold.today })
 				await forecast.load()
 				try #require(forecast.horizon == 12 && forecast.selected != nil && !forecast.goalRows.isEmpty, "a year ahead, with the goals")
-				let window = Picture.stage(CGSize(width: width, height: 1_300)) {
+				let window = Picture.stage(CGSize(width: width, height: 1_300), identities: workspace.identities) {
 					ForecastScreen(workspace: workspace, model: forecast)
 				}
 				defer { window.close() }
@@ -78,7 +78,7 @@ enum PagePictures {
 			try await wrapped { workspace, model in
 				let biggest = try #require(model.moments.firstIndex { $0.kind == .shape }, "the year has a biggest month")
 				model.show(biggest)
-				let window = Picture.stage(ScreenPicture.size) { WrappedStoryView(workspace: workspace, model: model) }
+				let window = Picture.stage(ScreenPicture.size, identities: workspace.identities) { WrappedStoryView(workspace: workspace, model: model) }
 				defer { window.close() }
 				try await Picture.take("wrapped-story", [.dark], in: window)
 			}
@@ -87,7 +87,7 @@ enum PagePictures {
 			try await wrapped { workspace, model in
 				model.showWall()
 				model.hidesAmounts = true
-				let window = Picture.stage(ScreenPicture.size) { WrappedStoryView(workspace: workspace, model: model) }
+				let window = Picture.stage(ScreenPicture.size, identities: workspace.identities) { WrappedStoryView(workspace: workspace, model: model) }
 				defer { window.close() }
 				try await Picture.take("wrapped-wall", [.dark], in: window)
 			}
@@ -118,7 +118,7 @@ enum PagePictures {
 				await model.paste()
 				try #require(model.problem == nil, "the reply reads: \(model.problem ?? "")")
 				try #require(model.waiting.flatMap(\.suggestions).count == 2, "two suggestions wait")
-				let window = Picture.stage(CGSize(width: width, height: 1_600)) {
+				let window = Picture.stage(CGSize(width: width, height: 1_600), identities: workspace.identities) {
 					MagicMoneyScreen(workspace: workspace, model: model)
 				}
 				defer { window.close() }
@@ -140,7 +140,7 @@ enum PagePictures {
 				let screen = BudgetScreenModel(workspace: workspace, month: PictureHousehold.month)
 				await screen.fit(MonthsLayout.fitting(pageWidth: width))
 				await screen.open()
-				let window = Picture.stage(CGSize(width: width, height: 1_000)) {
+				let window = Picture.stage(CGSize(width: width, height: 1_000), identities: workspace.identities) {
 					BudgetScreen(workspace: workspace, screen: screen)
 				}
 				defer { window.close() }
@@ -151,7 +151,7 @@ enum PagePictures {
 			try await PictureHousehold.open { workspace in
 				let checking = try await PictureHousehold.account("Checking", in: workspace)
 				let register = RegisterModel(workspace: workspace, scope: .account(accountId: checking))
-				let window = Picture.stage(CGSize(width: width, height: 1_000)) {
+				let window = Picture.stage(CGSize(width: width, height: 1_000), identities: workspace.identities) {
 					AccountRegisterScreen(workspace: workspace, accountID: checking, register: register)
 				}
 				defer { window.close() }
@@ -167,7 +167,7 @@ enum PagePictures {
 				let reconcile = ReconcileModel(workspace: workspace, accountID: checking)
 				await reconcile.check(cleared)
 				try #require(reconcile.isBalanced)
-				let window = Picture.stage(CGSize(width: width, height: 1_000)) {
+				let window = Picture.stage(CGSize(width: width, height: 1_000), identities: workspace.identities) {
 					AccountRegisterScreen(workspace: workspace, accountID: checking, reconcile: reconcile)
 				}
 				defer { window.close() }
@@ -177,7 +177,7 @@ enum PagePictures {
 		WebsitePicture(name: "savings-interest-waiting", appearances: [.light, .dark]) {
 			try await PictureHousehold.open { workspace in
 				let savings = try await PictureHousehold.account("Savings", in: workspace)
-				let window = Picture.stage(CGSize(width: width, height: 1_000)) {
+				let window = Picture.stage(CGSize(width: width, height: 1_000), identities: workspace.identities) {
 					AccountRegisterScreen(workspace: workspace, accountID: savings)
 				}
 				defer { window.close() }
@@ -200,7 +200,7 @@ enum PagePictures {
 				let forecast = ForecastModel(workspace: workspace, today: today)
 				await forecast.load()
 				try #require(forecast.projections.count == 3, "the baseline and both what-ifs")
-				let window = Picture.stage(CGSize(width: width, height: 1_300)) {
+				let window = Picture.stage(CGSize(width: width, height: 1_300), identities: workspace.identities) {
 					ForecastScreen(workspace: workspace, model: forecast)
 				}
 				defer { window.close() }
@@ -217,7 +217,7 @@ enum PagePictures {
 				let bridge = try #require(workspace.bridge)
 				await bridge.turnOn()
 				try #require(bridge.isOn, "access for AI apps is on")
-				let window = Picture.stage(CGSize(width: width, height: 1_100)) {
+				let window = Picture.stage(CGSize(width: width, height: 1_100), identities: workspace.identities) {
 					MagicMoneyScreen(workspace: workspace)
 				}
 				defer { window.close() }
@@ -292,7 +292,7 @@ enum PagePictures {
 	/// The import's last page at the app window's size, grown to show the whole list where the screen has room.
 	private static func upgradePage(_ flow: OnboardingFlow) async throws -> TakeoverWindow {
 		func stage(height: CGFloat) async -> TakeoverWindow {
-			let window = Picture.stage(CGSize(width: ScreenPicture.size.width, height: height)) { OnboardingView(flow: flow, chooseZip: {}) }
+			let window = Picture.stage(CGSize(width: ScreenPicture.size.width, height: height), identities: .empty) { OnboardingView(flow: flow, chooseZip: {}) }
 			await window.settle(1)
 			return window
 		}
