@@ -2530,6 +2530,19 @@ impl<'a, 'r> ComingPayments<'a, 'r> {
 		}))
 	}
 
+	/// LN-3 (Several bills, one loan): whether a date of this bill takes the
+	/// loan's interest and escrow.
+	pub fn takes_interest(
+		&mut self,
+		loan: &AccountId,
+		bill: &ScheduleId,
+		date: CivilDate,
+	) -> Result<bool, CoreError> {
+		let through = date.max(self.loans.today);
+		let book = self.loans.book(loan, through)?;
+		Ok(book.takes_interest(bill, book.month_of(Some(bill), date)))
+	}
+
 	/// What a loan still owes after everything entered ahead or counted so far.
 	pub fn owed_at_end(&mut self, loan: &AccountId) -> Result<Money, CoreError> {
 		let end = self.loans.through;

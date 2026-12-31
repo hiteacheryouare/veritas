@@ -413,13 +413,26 @@ fn moved(flows: &ScheduledFlows, account: &str, on: &str) -> i64 {
 /// A transfer's schedule, which Actual keeps on either of its accounts.
 fn move_schedule<'a>(
 	book: &'a mut Book,
+	accounts: (&str, &str),
+	when: (Value, &str),
+	amount: i64,
+) -> &'a mut Schedule {
+	named_move(book, "Payment", accounts, when, amount)
+}
+
+fn named_move<'a>(
+	book: &'a mut Book,
+	name: &str,
 	(on, other): (&str, &str),
 	(when, next): (Value, &str),
 	amount: i64,
 ) -> &'a mut Schedule {
 	let amount = condition("amount", "is", json!(amount));
-	schedule(book, "Payment", when.clone(), amount.clone(), None, next);
-	let rule = book.budget.rules.get_mut(&RuleId::new("rule-Payment"));
+	schedule(book, name, when.clone(), amount.clone(), None, next);
+	let rule = book
+		.budget
+		.rules
+		.get_mut(&RuleId::new(format!("rule-{name}")));
 	let payee = Book::transfer_payee(other);
 	rule.unwrap().conditions_json = json!([
 		condition("account", "is", json!(on)),
@@ -428,7 +441,7 @@ fn move_schedule<'a>(
 		amount,
 	])
 	.to_string();
-	let id = ScheduleId::new("Payment");
+	let id = ScheduleId::new(name);
 	book.budget.schedules.get_mut(&id).unwrap()
 }
 
@@ -1620,4 +1633,122 @@ fn fc_2_a_one_time_bill_is_forecast_for_a_loan_never_paid() {
 	assert_eq!(moved(&flows, "CHK", "2027-01-01"), -35_000);
 	assert_eq!(moved(&flows, "LOAN", "2027-01-01"), 29_475);
 	assert_eq!(flows.flows.len(), 2);
+}
+
+/// 1105000 owed at 600 bps after a last payment nothing mapped, whose one
+/// expense line is interest, and a bill for each of `bills`: its account, the
+/// day it starts on, and its amount.
+fn unmapped(owed: i64, bills: &[(&str, &str, i64)]) -> Book {
+	let mut book = Book::household();
+	book.account("A", false);
+	last_payment(
+		&mut book,
+		owed + 29_475,
+		29_475,
+		&[("Loan interest", 5_525)],
+	);
+	let meta = book.budget.account_meta.get_mut(&acct("LOAN")).unwrap();
+	(meta.loan_payment, meta.loan_payment_day) = (None, None);
+	for (at, (account, on, amount)) in bills.iter().enumerate() {
+		let when = (monthly_on(on), *on);
+		named_move(
+			&mut book,
+			&format!("Bill {at}"),
+			(account, "LOAN"),
+			when,
+			-amount,
+		);
+	}
+	book
+}
+
+/// Each date's interest, principal, and what is owed after it.
+fn paid_down(flows: &ScheduledFlows, mut owed: i64) -> Vec<(String, i64, i64, i64)> {
+	let dates: std::collections::BTreeSet<_> = flows.flows.iter().map(|flow| flow.date).collect();
+	dates
+		.into_iter()
+		.map(|on| {
+			let on_day = flows.flows.iter().filter(|flow| flow.date == on);
+			let (spent, principal): (Vec<_>, Vec<_>) =
+				on_day.partition(|flow| flow.kind == FlowKind::Expense);
+			let sum = |flows: Vec<&veritas_forecast::KnownFlow>| -> i64 {
+				flows.iter().map(|flow| -flow.amount.minor()).sum()
+			};
+			let principal = sum(principal);
+			owed -= principal;
+			(on.to_string(), sum(spent), principal, owed)
+		})
+		.collect()
+}
+
+#[test]
+fn fc_2_two_bills_on_one_loan_share_its_interest_and_its_payoff() {
+	let owed = 1_105_000;
+	let book = unmapped(
+		owed,
+		&[("CHK", "2027-01-15", 5_000), ("CHK", "2027-01-01", 35_000)],
+	);
+	let flows = at_year_end(&book);
+	let expected = [
+		("2027-01-01", 5525, 29_475, 1_075_525),
+		("2027-01-15", 0, 5_000, 1_070_525),
+		("2027-02-01", 5353, 29_647, 1_040_878),
+		("2027-02-15", 0, 5_000, 1_035_878),
+		("2027-03-01", 5179, 29_821, 1_006_057),
+		("2027-03-15", 0, 5_000, 1_001_057),
+	];
+	let expected =
+		expected.map(|(on, interest, principal, owed)| (on.to_owned(), interest, principal, owed));
+	assert_eq!(paid_down(&flows, owed), expected, "Fred's example");
+	assert_eq!(flows.loans, [acct("LOAN")], "listed once");
+	assert_eq!(flows.estimated_splits, [acct("LOAN")]);
+	let bill = |on: &str| {
+		let mut on_day = flows.flows.iter().filter(|flow| flow.date == date(on));
+		on_day.next().unwrap().schedule.clone().unwrap()
+	};
+	assert_eq!(bill("2027-01-15"), ScheduleId::new("Bill 0"));
+	assert_eq!(bill("2027-02-01"), ScheduleId::new("Bill 1"));
+}
+
+#[test]
+fn fc_2_bills_that_tie_share_a_months_interest_and_stop_at_the_payoff() {
+	let bills = [("CHK", "2027-01-01", 35_000), ("A", "2027-01-01", 35_000)];
+	let flows = at_year_end(&unmapped(100_000, &bills));
+	let interest = |on: &str| -> Vec<i64> {
+		let on_day = flows.flows.iter().filter(|flow| flow.date == date(on));
+		let spent = on_day.filter(|flow| flow.kind == FlowKind::Expense);
+		spent.map(|flow| -flow.amount.minor()).collect()
+	};
+	assert_eq!(interest("2027-01-01"), [250, 250]);
+	let paid: i64 = flows
+		.flows
+		.iter()
+		.map(|flow| match flow.kind {
+			FlowKind::Transfer { .. } => -flow.amount.minor(),
+			_ => 0,
+		})
+		.sum();
+	assert_eq!(paid, 100_000, "never past the payoff");
+	assert!(flows.flows.iter().any(|flow| flow.account == acct("A")));
+}
+
+#[test]
+fn fc_2_a_loan_that_never_owed_anything_is_listed_and_one_paid_off_is_not() {
+	let reason = "nothing owed on this loan is recorded yet, so we can't work out its payments until you enter what you owe.";
+	let mut book = never_paid(Some(600));
+	let rows = &mut book.budget.transactions;
+	rows.retain(|_, row| row.account != acct("LOAN"));
+	let flows = at_year_end(&book);
+	assert_eq!(left_out(&book), [("LOAN".to_owned(), reason.to_owned())]);
+	assert!(flows.flows.is_empty() && flows.loans.is_empty());
+
+	let mut paid = never_paid(Some(600));
+	paid.opening("LOAN", "2026-12-20", 1_105_000);
+	assert!(left_out(&paid).is_empty(), "nothing is missing");
+	assert!(at_year_end(&paid).flows.is_empty());
+
+	book.opening("LOAN", "2027-01-20", -1_105_000);
+	let later = at_year_end(&book);
+	assert!(left_out(&book).is_empty(), "it owes from January");
+	assert_eq!(moved(&later, "CHK", "2027-02-01"), -35_000);
 }
