@@ -165,6 +165,8 @@ public extension EnvironmentValues {
 	@Entry var takeoverNote: AnyView?
 	/// The tallest a dialog's card may be in this window.
 	@Entry internal var takeoverMaxHeight: CGFloat = .infinity
+	/// Whether a dialog's body takes all the height its title and footer leave, for a card that doesn't hug.
+	@Entry internal var takeoverFillsHeight = false
 	@Entry internal var isSecondaryConfirmAction = false
 	@Entry internal var takeoverAnswer = TakeoverAnswer()
 }
@@ -454,6 +456,7 @@ private struct TakeoverLayer: View {
 		values.takeoverAnswer = TakeoverAnswer(isTaken: { !center.takesAnswer(id) }, take: { center.answer(id) })
 		values.isEnabled = isTop
 		values.takeoverMaxHeight = height ?? maxHeight
+		values.takeoverFillsHeight = entry.size == .large
 		return values
 	}
 
@@ -507,6 +510,7 @@ public struct TakeoverDialog<Content: View, Footer: View>: View {
 	let footer: Footer
 	@Environment(\.dismissTakeover) private var dismiss
 	@Environment(\.takeoverMaxHeight) private var maxHeight
+	@Environment(\.takeoverFillsHeight) private var fillsHeight
 	@Environment(\.takeoverNote) private var note
 	@Environment(\.rendersOffscreen) private var rendersOffscreen
 	@Environment(\.colorSchemeContrast) private var contrast
@@ -666,7 +670,7 @@ public struct TakeoverDialog<Content: View, Footer: View>: View {
 		} action: { _, overflowing in
 			isOverflowing = overflowing
 		}
-		.frame(height: bodyHeight.map { height in available.map { min(height, $0) } ?? height } ?? available)
+		.frame(height: fillsHeight ? available : bodyHeight.map { height in available.map { min(height, $0) } ?? height } ?? available)
 	}
 
 	private func reveal(_ id: String, with scroller: ScrollViewProxy) {
