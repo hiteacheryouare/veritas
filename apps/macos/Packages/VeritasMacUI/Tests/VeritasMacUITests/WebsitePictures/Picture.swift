@@ -196,13 +196,6 @@ enum Picture {
 		))
 	}
 
-	/// A view at `width` and the height it asks for.
-	static func fitted(width: CGFloat, identities: IdentityDirectory, @ViewBuilder content: () -> some View) -> TakeoverWindow {
-		let view = content()
-		let probe = NSHostingView(rootView: view.frame(width: width).veritasRootTint())
-		return stage(CGSize(width: width, height: probe.fittingSize.height), identities: identities) { view.frame(width: width) }
-	}
-
 	/// Pages of a PDF side by side, each `height` points tall, as one light picture.
 	static func pages(_ data: Data, _ indices: [Int], height: CGFloat, gap: CGFloat = 16) throws -> NSBitmapImageRep {
 		let pdf = try #require(PDFDocument(data: data))
