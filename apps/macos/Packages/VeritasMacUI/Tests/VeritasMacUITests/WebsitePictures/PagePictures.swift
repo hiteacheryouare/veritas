@@ -169,7 +169,7 @@ enum PagePictures {
 					MagicMoneyScreen(workspace: workspace)
 				}
 				defer { window.close() }
-				try await Picture.take("magic-money-connect", [.light], in: window)
+				try await Picture.take("magic-money-connect", [.light], in: window, crop: .element("magicMoney.connect", margin: Spacing.s4))
 				await bridge.turnOff()
 			}
 		}
