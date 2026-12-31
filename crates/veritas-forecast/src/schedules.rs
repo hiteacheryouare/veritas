@@ -766,7 +766,7 @@ impl Forecaster<'_> {
 		let Some((_, lead, _)) = charged.or(dues.first()) else {
 			return Ok(());
 		};
-		let (payment, not_repeated, escrow_source, so_far, known, zero_interest) = &bills[*lead].1;
+		let (payment, not_repeated, _, so_far, known, zero_interest) = &bills[*lead].1;
 		let of_loan: Vec<LoanDue> = dues.iter().map(|(due, ..)| *due).collect();
 		let all = match self.tracked_parts(payment, &bills, &dues, coming)? {
 			Some(all) => all,
@@ -804,7 +804,15 @@ impl Forecaster<'_> {
 		}
 		result.loans.push(loan.clone());
 		result.not_repeated.extend(not_repeated.iter().cloned());
-		result.escrow_sources.extend(escrow_source.clone());
+		for (at, (_, (_, _, source, ..))) in bills.iter().enumerate() {
+			let is_taken = at == *lead
+				|| dues
+					.iter()
+					.any(|(due, of, _)| *of == at && due.takes_charges);
+			let source = source.as_ref().filter(|_| is_taken);
+			let new = source.filter(|source| !result.escrow_sources.contains(source));
+			result.escrow_sources.extend(new.cloned());
+		}
 		if !known {
 			result.estimated_splits.push(loan.clone());
 		}

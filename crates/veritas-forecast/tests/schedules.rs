@@ -1781,7 +1781,13 @@ fn fc_2_each_bill_on_a_loan_repeats_its_own_escrow() {
 		(9_000, "Groceries".to_owned()),
 	);
 	assert_eq!(escrow("CHK", "2027-01-01"), std::slice::from_ref(&small));
-	assert_eq!(escrow("A", "2027-01-01"), [big]);
+	assert_eq!(escrow("A", "2027-01-01"), [big.clone()]);
+	let named: Vec<_> = flows
+		.escrow_sources
+		.iter()
+		.map(|of| (of.amount.minor(), of.category.as_ref().unwrap().to_string()))
+		.collect();
+	assert_eq!(named, [big.clone(), small.clone()]);
 	assert_eq!(escrow("CHK", "2027-02-01"), [small]);
 	assert!(escrow("A", "2027-02-01").is_empty());
 }
