@@ -74,10 +74,10 @@ struct WorkspaceView: View {
 			// AppKit's constraint passes there. Each page fits 674 on its own (PageMinimumWidthTests).
 			page
 				.frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity)
+				.modifier(ToastClearance())
 				.id(pageID)
 				.motionTransition(pageTransition)
 				.onAppear { if !loadsOnArrival { Signposts.pageReady() } }
-				.contentMargins(.bottom, toasts?.current == nil ? 0 : Size.controlLarge + 2 * Spacing.s5, for: .scrollContent)
 			CardFlightLayer(flight: cardFlight)
 		}
 		.coordinateSpace(.named(CardFlight.space))
@@ -291,4 +291,19 @@ struct WorkspaceView: View {
 private struct PageID: Hashable {
 	let directory: URL?
 	let destination: Destination
+}
+
+/// Room for the undo toast under a page's last row. It stays once a toast has shown, until the page is left, or the toast
+/// would move the rows under the pointer as it goes.
+private struct ToastClearance: ViewModifier {
+	@Environment(ToastCenter.self) private var toasts: ToastCenter?
+	@State private var hasShown = false
+
+	private var isShowing: Bool { toasts?.current != nil }
+
+	func body(content: Content) -> some View {
+		content
+			.contentMargins(.bottom, isShowing || hasShown ? Size.controlLarge + 2 * Spacing.s5 : 0, for: .scrollContent)
+			.onChange(of: isShowing, initial: true) { if isShowing { hasShown = true } }
+	}
 }

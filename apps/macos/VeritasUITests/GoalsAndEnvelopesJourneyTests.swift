@@ -150,9 +150,8 @@ final class GoalsAndEnvelopesJourneyTests: XCTestCase {
 		app.typeKey(.rightArrow, modifierFlags: [])
 		let tires = app.descendants(matching: .any)["goal.tires"]
 		XCTAssertTrue(waitUntil { tires.isSelected })
-		menuSearch(app, "Close Goal…")
 		let close = app.descendants(matching: .any)["sheet.split"]
-		XCTAssertTrue(close.buttons["split.confirm"].waitForExistence(timeout: 5))
+		menuSearch(app, "Close Goal…") { close.buttons["split.confirm"].waitForExistence(timeout: 5) }
 		XCTAssertTrue(waitUntil { close.buttons["split.confirm"].isEnabled })
 		app.typeKey(.return, modifierFlags: [])
 		XCTAssertTrue(close.waitForDisappearance(), "Return closes the goal")
@@ -161,8 +160,7 @@ final class GoalsAndEnvelopesJourneyTests: XCTestCase {
 		let vet = app.descendants(matching: .any)["goal.vet"]
 		app.typeKey(.downArrow, modifierFlags: [])
 		XCTAssertTrue(waitUntil { vet.isSelected }, "↓ moves from Winter tires, now archived, to the next archived goal")
-		menuSearch(app, "Reopen Goal")
-		XCTAssertTrue(waitUntil { !vet.label.contains("Closed") }, vet.label)
+		menuSearch(app, "Reopen Goal") { waitUntil { !vet.label.contains("Closed") } }
 	}
 
 	/// GOAL-3: the over-limit warning shows as soon as the envelope is picked.
@@ -186,7 +184,7 @@ final class GoalsAndEnvelopesJourneyTests: XCTestCase {
 
 	/// Shift-⌘-/ searches the menus; Return runs the highlighted item.
 	@MainActor
-	private func menuSearch(_ app: XCUIApplication, _ item: String) {
+	private func menuSearch(_ app: XCUIApplication, _ item: String, hasRun: () -> Bool) {
 		app.typeKey("/", modifierFlags: [.command, .shift])
 		app.typeText(item)
 		// A result reads with its menu's path in front, as "Goal > Close Goal…".
@@ -201,7 +199,8 @@ final class GoalsAndEnvelopesJourneyTests: XCTestCase {
 		}
 		XCTAssertTrue(row.isSelected, "↓ highlights \(item)")
 		app.typeKey(.return, modifierFlags: [])
-		XCTAssertTrue(results.waitForNonExistence(timeout: 5), "Return runs \(item) and the menu closes")
+		XCTAssertTrue(hasRun(), "Return runs \(item)")
+		XCTAssertTrue(results.waitForNonExistence(timeout: 5), "the Help menu closes once \(item) has run")
 	}
 
 	@MainActor

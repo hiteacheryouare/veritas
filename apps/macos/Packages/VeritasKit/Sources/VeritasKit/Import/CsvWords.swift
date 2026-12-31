@@ -56,7 +56,6 @@ public enum CsvWords {
 	public static let chooseCategory = "Choose an envelope"
 
 	public static let reviewHeading = "Review"
-	public static let needsChoiceHeading = "These look like transactions you entered"
 	public static let payingBillsHeading = "These look like bills and paychecks you were expecting"
 	public static let interestHeading = "New"
 	public static let heldBackHeading = "Not selected"
@@ -267,7 +266,7 @@ public enum CsvWords {
 	public static func planLines(_ summary: CsvSummary, format: MoneyFormat) -> [String] {
 		[
 			rowsAdded(inFile: summary.rowsInFile, added: summary.added),
-			leftOut(importedBefore: summary.importedBefore, matched: summary.matchedLeftOut),
+			leftOut(importedBefore: summary.importedBefore, matched: summary.matchedLeftOut, imported: summary.importedLeftOut),
 			summary.added == 0 ? nil : moneyTotals(moneyIn: summary.moneyIn, moneyOut: summary.moneyOut, format: format)
 		].compactMap { $0 }
 	}
@@ -284,12 +283,13 @@ public enum CsvWords {
 	}
 
 	/// "We're leaving out 1 that was imported before and 2 that match entries you made."
-	static func leftOut(importedBefore: UInt32, matched: UInt32) -> String? {
+	static func leftOut(importedBefore: UInt32, matched: UInt32, imported: UInt32) -> String? {
 		let reasons = [
 			importedBefore == 0 ? nil : importedBefore == 1 ? "1 that was imported before" : "\(importedBefore) that were imported before",
-			matched == 0 ? nil : matched == 1 ? "1 that matches an entry you made" : "\(matched) that match entries you made"
+			matched == 0 ? nil : ImportWords.matchingEntries(Int(matched)),
+			imported == 0 ? nil : ImportWords.matchingImports(Int(imported))
 		].compactMap { $0 }
-		return reasons.isEmpty ? nil : "We're leaving out \(reasons.joined(separator: " and "))."
+		return reasons.isEmpty ? nil : "We're leaving out \(ImportWords.list(reasons))."
 	}
 
 	/// CL12, after the import.
@@ -341,8 +341,9 @@ public enum CsvWords {
 		}
 	}
 
-	public static func summary(added: Int, linked: Int) -> String {
-		ImportWords.summary(adding: added, linking: linked)
+	/// `toImported` is how many of `linked` are to a row an earlier file brought in.
+	public static func summary(added: Int, linked: Int, toImported: Int = 0) -> String {
+		ImportWords.summary(adding: added, linking: linked - toImported, linkingToImported: toImported)
 	}
 
 	public static func updateSaved(_ name: String) -> String { "Update \(name)" }

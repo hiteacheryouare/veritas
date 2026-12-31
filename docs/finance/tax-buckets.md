@@ -127,6 +127,7 @@ PDF copy: the title is "Tax summary". The PDF opens on a Veritas cover with the 
 ## TAX-8 Known limits, shown to the user
 
 - Totals are only what was recorded. `w2_income` is the sum of the rows in that bucket. If a paycheck is not split into gross and withholding rows (CLS-10), the deposit is counted as recorded.
+- The `w2_income` total always carries a note under it, on the Tax page and in the PDF, in TAX-4's neutral tone: it counts what was recorded, a paycheck recorded as one deposit counts at take-home pay, and that is usually less than the wages on a W-2. The CSVs are unchanged.
 - Interest earned inside an off-budget account is an `adjustment` (CLS-4 rows 11 and 11b) and is not counted unless it is recorded in an on-budget income category. Interest Veritas records there is listed below the totals, outside them, and is in no bucket (interest.md INT-10.7).
 - **Interest income** counts rows recorded in an income envelope with that bucket, in the calendar year of the row's date. Interest still waiting to be added is not counted, and the summary gives how many entries dated in the year are waiting. When counted rows are still our estimate, the summary gives their total.
 - **Loan interest** reaches a bucket only when it was paid, as a payment's part whose envelope or tag has one. Interest added to a loan never does, although it is in Expenses (CLS-4 row 11a). A later payment that covers added interest is principal in these books, so in such a year the summary points to the lender's year-end statement for the interest paid.

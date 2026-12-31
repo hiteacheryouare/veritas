@@ -47,15 +47,51 @@ struct TaxPDFTests {
 		}
 	}
 
+	/// Enough W-2 rows that one meets the end of a page. Their notes wrap.
+	private var wrappingNotes: TaxDocument {
+		let wages = TaxBucketTotal(bucket: .w2Income, inflow: true, total: 412_000, count: 2, negative: true)
+		let summary = TaxSummary(year: 2026, buckets: Array(repeating: wages, count: 24), detail: [], conflicts: 0, waitingInterest: [], offBudgetInterest: [], paidAddedInterest: false, summaryCsv: "", detailCsv: "")
+		return TaxDocument(summary: summary, entity: "Home", currencyCode: "USD", format: MoneyFormat())
+	}
+
+	@Test func aNoteWrapsInsideTheMarginsAndStaysWithItsRow() throws {
+		let document = wrappingNotes
+		let pdf = try #require(PDFDocument(data: TaxPDF.data(document)))
+		#expect(pdf.reportPages.count > 1)
+		let words = TaxBuckets.takeHomeNote.split(separator: " ")
+		let (beginning, ending) = (words.prefix(3).joined(separator: " "), try #require(words.last.map(String.init)))
+		var rows = 0
+		for (index, page) in pdf.reportPages.enumerated() {
+			let text = try #require(page.string)
+			let edges = TaxPDF.side - 1...TaxPDF.width - TaxPDF.side + 1
+			for at in 0..<page.numberOfCharacters {
+				let character = page.characterBounds(at: at)
+				guard character.width > 0 else { continue }
+				#expect(edges.contains(character.minX) && edges.contains(character.maxX), "page \(index + 1), character \(at)")
+			}
+			let begun = text.components(separatedBy: beginning).count - 1
+			#expect(text.components(separatedBy: ending).count - 1 == begun, "page \(index + 1) has each note whole")
+			let ends = pdf.findString(ending).filter { $0.pages.first == page }.map { $0.bounds(for: page).minY }
+			#expect(ends.allSatisfy { $0 > TaxPDF.bottom }, "page \(index + 1) leaves its bottom margin clear")
+			rows += begun
+		}
+		#expect(rows == document.buckets.count)
+	}
+
 	@Test func eachPageAsAnImage() async throws {
-		let pdf = try #require(PDFDocument(data: TaxPDF.data(try await document())))
+		try write(try await document(), to: "tax-pdf")
+		try write(wrappingNotes, to: "tax-pdf-notes")
+	}
+
+	private func write(_ document: TaxDocument, to name: String) throws {
+		let pdf = try #require(PDFDocument(data: TaxPDF.data(document)))
 		let output = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../../../../../../target/screenshots/tax").standardizedFileURL
 		try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
 		for index in 0..<pdf.pageCount {
 			let page = try #require(pdf.page(at: index))
 			let image = page.thumbnail(of: CGSize(width: 1224, height: 1584), for: .mediaBox)
 			let png = try #require(image.tiffRepresentation.flatMap(NSBitmapImageRep.init(data:))?.representation(using: .png, properties: [:]))
-			try png.write(to: output.appending(path: "tax-pdf-page-\(index + 1).png"))
+			try png.write(to: output.appending(path: "\(name)-page-\(index + 1).png"))
 		}
 	}
 

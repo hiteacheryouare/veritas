@@ -4,7 +4,7 @@ import VeritasDesign
 import VeritasKit
 
 /// The plan before anything is written: what the file adds, what it leaves
-/// out and why, the rows that look like ones the user entered, and whether to
+/// out and why, the rows that look like ones already here, and whether to
 /// remember the mapping (CSV-6.4).
 struct CsvReviewStep: View {
 	@Bindable var model: CsvImportModel
@@ -55,7 +55,7 @@ struct CsvReviewStep: View {
 				ForEach(preview.warnings, id: \.self) { Text($0).foregroundStyle(.textSecondary) }
 				rows(InterestWords.isThisTheInterest, interest, id: "interest", preview: preview)
 				rows(CsvWords.payingBillsHeading, payingBills, id: "bills", preview: preview)
-				rows(CsvWords.needsChoiceHeading, matched, id: "matched", preview: preview)
+				rows(ImportWords.matchedHeading(matched.compactMap(\.row.match)), matched, id: "matched", preview: preview)
 				rows(CsvWords.interestHeading, moreInterest, id: "moreInterest", preview: preview)
 				rows(CsvWords.heldBackHeading, heldBack, id: "heldBack", preview: preview)
 				if let balance = preview.ledgerBalance {
@@ -156,9 +156,9 @@ private struct ChoiceRow: View {
 			if model.action(for: row) == .add {
 				BillOfferRows(row: row, answers: Binding(get: { model.bills }, set: { model.answer($0) }), format: model.format)
 			}
-			if case .matched(let existing, _) = row.status {
+			if case .matched(let existing, let others) = row.status {
 				VStack(alignment: .leading, spacing: Spacing.s2) {
-					Text("Yours: \(existing.date), \(model.format.currency(existing.amount))" + (existing.payee.map { ", \($0)" } ?? ""))
+					Text(ImportWords.already(existing, others: others, format: model.format))
 						.font(.text(.caption)).foregroundStyle(.textSecondary)
 					Picker(ImportWords.choiceLabel(for: summary), selection: Binding(get: { model.action(for: row) }, set: { model.choose($0, for: row) })) {
 						ForEach(row.allowedActions, id: \.self) { Text(label($0)).tag($0) }
@@ -181,7 +181,7 @@ private struct ChoiceRow: View {
 
 	private func label(_ action: ImportRowAction) -> String {
 		switch action {
-		case .attach: ImportWords.link
+		case .attach: ImportWords.link(to: row.match)
 		case .add: ImportWords.addAsNew
 		case .skip: ImportWords.leaveOut
 		case .asInterest: ImportWords.useAmount(model.format.currency(row.amount))
