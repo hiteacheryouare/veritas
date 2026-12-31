@@ -201,7 +201,7 @@ struct InterestReadsTests {
 	@Test func aRateIsSavedWithEveryChangeMadeAfterItWasAskedAbout() async throws {
 		try await saves([
 			"rate": { $0.rateText = "430" }, "from": { $0.from = try day("2026-02-01") }, "forgiven interest": { $0.forgives = true }
-		], open: {
+		], open: { () async throws -> RateEditorModel in
 			let editor = RateEditorModel(workspace: workspace, accountID: "carloan", current: nil, isLoan: true, canForgive: true)
 			editor.rateText = "425"
 			_ = await editor.save(having: editor.linesToRead)
@@ -211,7 +211,7 @@ struct InterestReadsTests {
 
 		func rate(_ rateE8: Int64) -> FoundInterestRate { FoundInterestRate(rateE8: rateE8, basis: .interestRate, method: .daily, isHigh: true) }
 		session.answer = .either(interest: 4_000, first: rate(6_500_000), second: rate(151_000_000))
-		try await saves(["the other rate": { $0.picksSecond = true }], open: {
+		try await saves(["the other rate": { $0.picksSecond = true }], open: { () async throws -> FindRateModel in
 			let find = FindRateModel(workspace: workspace, accountID: "carloan", accountName: "Car loan", isLoan: true, balance: 900_000, finding: nil)
 			await find.workOut()
 			return find
@@ -253,7 +253,7 @@ struct InterestReadsTests {
 		try await saves([
 			"value": { $0.rows[0].field.type("40000.00") }, "rate": { $0.rates[0].text = "430" }, "the same rate": { $0.rates[0].isSame = true },
 			"never ask": { $0.rates[0].stopsAsking = true }
-		], open: {
+		], open: { () async throws -> UpdateAllValuesModel in
 			let values = try await opened()
 			_ = await values.save(having: values.linesToRead)
 			return values
