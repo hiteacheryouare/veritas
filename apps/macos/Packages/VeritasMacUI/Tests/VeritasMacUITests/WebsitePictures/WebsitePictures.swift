@@ -30,7 +30,6 @@ enum WebsitePictures {
 		"onboarding-lesson",
 		"onboarding-envelopes",
 		"onboarding-assign",
-		"cover-overspending",
 		"close-envelope",
 		"forecast",
 		"statements",

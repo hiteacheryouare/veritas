@@ -4,6 +4,7 @@ import Testing
 import VeritasCore
 import VeritasDesign
 import VeritasKit
+import VeritasTestSupport
 @testable import VeritasMacUI
 
 /// The page width a 1392-point window leaves beside the sidebar.
@@ -169,6 +170,11 @@ enum PagePictures {
 				try await Picture.take("what-ifs", [.light], in: window, crop: .rect(CGRect(x: 0, y: 0, width: width, height: 740)))
 			}
 		},
+		WebsitePicture(name: "cover-overspending", appearances: [.light], drawsOnScreen: true) {
+			try await PictureHousehold.open { workspace in
+				try await coverPopover(of: try await PictureHousehold.envelope("Dining Out", in: workspace), in: workspace)
+			}
+		},
 		WebsitePicture(name: "magic-money-connect", appearances: [.light], drawsOnScreen: true) {
 			try await PictureHousehold.open { workspace in
 				let bridge = try #require(workspace.bridge)
@@ -183,6 +189,35 @@ enum PagePictures {
 			}
 		}
 	]
+
+	/// The app's window with Cover open from an overspent envelope, cut to the popover and its row.
+	private static func coverPopover(of envelope: String, in workspace: WorkspaceModel) async throws {
+		let suite = TestDefaults.suite("veritas-website-cover")
+		let defaults = try #require(UserDefaults(suiteName: suite))
+		defer { defaults.removePersistentDomain(forName: suite) }
+		workspace.go(to: .screen(.budget))
+		let stage = ScreenPicture.Stage(workspace, appearance: .light, defaults: defaults)
+		defer { stage.close() }
+		try await ScreenPicture.bringForward(stage.window)
+		try await stage.settle()
+		let figure = try #require(try await stage.element("envelope.\(envelope).cover"), "the envelope is overspent")
+		_ = figure.perform(NSSelectorFromString("accessibilityPerformPress"))
+		func opened() -> NSWindow? { NSApp.windows.first { $0.isVisible && $0.parent === stage.window } }
+		for _ in 0..<100 where opened() == nil { try await Task.sleep(for: .milliseconds(50)) }
+		let popover = try #require(opened(), "Cover opens")
+		popover.makeKey()
+		popover.makeFirstResponder(nil)
+		try await stage.rest()
+
+		let content = try #require(stage.window.contentView)
+		let row = try Picture.frame(of: "envelope.\(envelope)", in: content)
+		let frame = popover.frame
+		try #require(content.bounds.contains(row), "the overspent row is on screen")
+		let over = CGRect(x: frame.minX - stage.window.frame.minX, y: stage.window.frame.maxY - frame.maxY, width: frame.width, height: frame.height)
+		let bitmap = try await ScreenPicture.captureWithPopovers(stage.window)
+		let cut = row.union(over).insetBy(dx: -Spacing.s3, dy: -Spacing.s3).intersection(content.bounds)
+		try Picture.write(try ScreenPicture.crop(bitmap, to: cut), named: "cover-overspending", .light)
+	}
 
 	/// The import's last page at the app window's size, grown to show the whole list where the screen has room.
 	private static func upgradePage(_ flow: OnboardingFlow) async throws -> TakeoverWindow {
