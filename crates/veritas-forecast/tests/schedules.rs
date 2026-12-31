@@ -2072,3 +2072,31 @@ fn fc_2_only_what_the_forecast_takes_out_twice_is_listed() {
 	};
 	assert!(listed(&paid_off).is_empty(), "nothing is owed");
 }
+
+fn projected(book: &Book) -> veritas_forecast::Projection {
+	let forecaster = Forecaster::new(&book.budget).unwrap();
+	let known = flows(book).flows;
+	forecaster.project(date(TODAY), &known, None).unwrap()
+}
+
+const HALF_YEAR: [&str; 6] = [
+	"2026-07", "2026-08", "2026-09", "2026-10", "2026-11", "2026-12",
+];
+
+#[test]
+fn fc_2_a_bill_with_no_envelope_is_listed_where_its_rows_are_counted_twice() {
+	let listed = |amount: i64| {
+		let mut book = Book::household();
+		for month in HALF_YEAR {
+			book.spend("Rent", &format!("{month}-20"), -165_000);
+		}
+		book.spend("Rent", "2027-01-01", amount).bill("Rent");
+		let is = condition("amount", "is", json!(amount));
+		let when = monthly_on("2026-07-01");
+		schedule(&mut book, "Rent", when, is, None, "2027-02-01");
+		projected(&book).possible_double_counts
+	};
+	assert_eq!(listed(-165_000), [cat("Rent")]);
+	assert!(listed(-400_000).is_empty(), "more than twice as much");
+	assert!(listed(165_000).is_empty(), "money back is no bill");
+}

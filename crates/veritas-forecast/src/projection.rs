@@ -714,8 +714,9 @@ fn double_counts(
 			match baseline.side {
 				Side::Spending => known.iter().any(|flow| {
 					flow.kind == FlowKind::Expense
-						&& flow.category.as_ref() == Some(&baseline.category)
+						&& flow.amount.is_negative()
 						&& half(flow) && !flow.is_typed()
+						&& forecaster.feeding_category(flow).as_ref() == Some(&baseline.category)
 				}),
 				Side::Income => income.iter().any(|(flow, feeds)| {
 					feeds.as_ref().is_none_or(|fed| *fed == baseline.category) && half(flow)
