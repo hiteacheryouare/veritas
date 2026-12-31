@@ -112,6 +112,19 @@ enum PagePictures {
 	]
 
 	nonisolated static let accounts: [WebsitePicture] = [
+		WebsitePicture(name: "magic-money-suggestions", appearances: [.light], drawsOnScreen: true) {
+			try await PictureHousehold.open { workspace in
+				let model = ProposalsModel(workspace: workspace, pasteboard: CopiedReply(copied: try await reply(to: workspace)))
+				await model.paste()
+				try #require(model.problem == nil, "the reply reads: \(model.problem ?? "")")
+				try #require(model.waiting.flatMap(\.suggestions).count == 2, "two suggestions wait")
+				let window = Picture.stage(CGSize(width: width, height: 1_600)) {
+					MagicMoneyScreen(workspace: workspace, model: model)
+				}
+				defer { window.close() }
+				try await Picture.take("magic-money-suggestions", [.light], in: window, crop: .element("magicMoney.suggestions", margin: Spacing.s4))
+			}
+		},
 		WebsitePicture(name: "import-actual", appearances: [.light], drawsOnScreen: true) {
 			try await PictureHousehold.open(asImported: true) { workspace in
 				let flow = try #require(workspace.onboarding)
@@ -241,6 +254,39 @@ enum PagePictures {
 		let bitmap = try await ScreenPicture.captureWithPopovers(stage.window)
 		let cut = row.union(over).insetBy(dx: -Spacing.s3, dy: -Spacing.s3).intersection(content.bounds)
 		try Picture.write(try ScreenPicture.crop(bitmap, to: cut), named: "cover-overspending", .light)
+	}
+
+	private struct CopiedReply: TextPasteboard {
+		let copied: String
+
+		func copy(_: String) {}
+		func text() -> String? { copied }
+	}
+
+	/// An AI app's whole reply, as it would be copied from its chat.
+	private static func reply(to workspace: WorkspaceModel) async throws -> String {
+		let asOf = "\(PictureHousehold.today)T09:00:00Z"
+		let export = try #require(try await workspace.quietly { try await $0.aiSnapshot(aiSnapshotDefaults(), today: PictureHousehold.today, asOf: asOf) })
+		let snapshot = try #require(try JSONSerialization.jsonObject(with: Data(export.json.utf8)) as? [String: Any])
+		let budget = try #require(snapshot["budgetId"] as? String)
+		let groceries = try await PictureHousehold.envelope("Groceries", in: workspace)
+		let repairs = try await PictureHousehold.envelope("Home Repairs", in: workspace)
+		return """
+		Here are two changes for December.
+
+		```json
+		{
+		  "format": "veritas.proposal",
+		  "version": 1,
+		  "basedOn": { "budgetId": "\(budget)", "asOf": "\(asOf)" },
+		  "title": "December tune-up",
+		  "changes": [
+		    { "id": "c1", "op": "budget.set", "month": "2026-12", "category": { "categoryId": "\(groceries)", "name": "Groceries" }, "amount": "600.00", "expect": { "budgeted": "560.00" }, "reason": "Holiday meals usually cost more, so this gives you a little extra room for the rest of December." },
+		    { "id": "c2", "op": "budget.move", "month": "2026-12", "from": { "categoryId": "\(repairs)", "name": "Home Repairs" }, "to": { "toBudget": true }, "amount": "100.00", "expect": { "fromAvailable": "1500.00" }, "reason": "Home Repairs has $1,500.00 waiting, so $100.00 of it can be free for something closer." }
+		  ]
+		}
+		```
+		"""
 	}
 
 	/// The import's last page at the app window's size, grown to show the whole list where the screen has room.
