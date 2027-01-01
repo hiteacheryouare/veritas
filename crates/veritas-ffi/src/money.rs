@@ -390,10 +390,47 @@ pub struct BalancePoint {
 	pub balance: i64,
 }
 
-#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct BalanceHistory {
 	pub points: Vec<BalancePoint>,
-	pub change: Option<f64>,
+	pub change: Option<BalanceChange>,
+}
+
+/// v94, ST-9.7. `debt` is what a loan shows instead (ST-9.10).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Record)]
+pub struct BalanceChange {
+	pub tenths: i64,
+	pub debt: Option<DebtChange>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Record)]
+pub struct DebtChange {
+	/// The size of the change, in tenths of a percent.
+	pub tenths: i64,
+	pub way: DebtWay,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum DebtWay {
+	Less,
+	More,
+	Same,
+}
+
+impl From<register::BalanceChange> for BalanceChange {
+	fn from(change: register::BalanceChange) -> Self {
+		BalanceChange {
+			tenths: change.tenths,
+			debt: change.debt.map(|debt| DebtChange {
+				tenths: debt.tenths,
+				way: match debt.way {
+					register::DebtWay::Less => DebtWay::Less,
+					register::DebtWay::More => DebtWay::More,
+					register::DebtWay::Same => DebtWay::Same,
+				},
+			}),
+		}
+	}
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
@@ -739,7 +776,7 @@ impl Session {
 						balance: point.balance.minor(),
 					})
 					.collect(),
-				change: history.change.filter(|_| !valued),
+				change: history.change.filter(|_| !valued).map(Into::into),
 			})
 		})
 	}

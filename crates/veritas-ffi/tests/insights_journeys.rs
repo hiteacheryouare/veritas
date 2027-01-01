@@ -4341,3 +4341,84 @@ fn a_bill_set_to_pay_its_loan_keeps_the_payments_to_who_it_paid_before() {
 	let [_, after] = set_to_pay_its_loan(None, false, 5..=8, 9..11);
 	assert_eq!(after, (0, 150_000));
 }
+
+/// A forecast is read from the budget and none of it is written back.
+#[test]
+fn a_forecast_writes_nothing_to_the_budget() {
+	let scratch = Scratch::new("forecast-reads");
+	let session = import(&scratch);
+	let read = || {
+		let exported = block_on(session.export_json(CancelToken::new())).unwrap();
+		let file = String::from_utf8(exported.bytes).unwrap();
+		let state = session.state().unwrap();
+		(file, state.can_undo, state.undo_name)
+	};
+	let before = read();
+	block_on(session.forecast(TODAY.to_owned(), Vec::new(), CancelToken::new())).unwrap();
+	assert_eq!(read(), before);
+}
+
+/// The Budget screen keeps Actual's figures and the reports don't, on purpose:
+/// a starting balance is budget income but not report income, and principal is
+/// activity in its envelope but not spending.
+#[test]
+fn the_budget_screen_and_the_reports_differ_only_where_they_mean_to() {
+	let (_scratch, session) = fresh("two-screens", "USD");
+	let checking = new_account(
+		&session,
+		"Checking",
+		veritas_ffi::NewAccountKind::Checking,
+		500_000,
+		None,
+	);
+	let loan = new_account(
+		&session,
+		"Car loan",
+		veritas_ffi::NewAccountKind::AutoLoan,
+		1_000_000,
+		None,
+	);
+	let shown = || session.budget_month(NOVEMBER, TODAY.to_owned()).unwrap();
+	let principal = veritas_ffi::CategoryKind::DebtPrincipal;
+	let mut rows = shown().groups.into_iter().flat_map(|group| group.envelopes);
+	let envelope = rows.find(|row| row.kind == principal).unwrap().id;
+	let to_loan = session
+		.payees()
+		.unwrap()
+		.into_iter()
+		.find(|payee| payee.transfer_account_id.as_deref() == Some(loan.as_str()))
+		.unwrap()
+		.id;
+	perform(
+		&session,
+		Command::AddTransaction {
+			transaction: TransactionDraft {
+				id: None,
+				account_id: checking,
+				date: "2026-11-10".to_owned(),
+				amount: -40_000,
+				payee_id: Some(to_loan),
+				payee_name: None,
+				category_id: Some(envelope.clone()),
+				notes: None,
+				cleared: true,
+				splits: Vec::new(),
+			},
+		},
+	);
+
+	let budget = shown();
+	let report = block_on(session.net_profit(NOVEMBER, NOVEMBER, CancelToken::new())).unwrap();
+	let mut envelopes = budget.groups.iter().flat_map(|group| &group.envelopes);
+	let activity = envelopes.find(|row| row.id == envelope).unwrap().spent;
+	assert_eq!((budget.income, activity), (500_000, -40_000));
+	let total = &report.total;
+	assert_eq!(
+		(
+			total.income.total,
+			total.expenses.total,
+			total.debt_paydown.total
+		),
+		(0, 0, 40_000)
+	);
+}

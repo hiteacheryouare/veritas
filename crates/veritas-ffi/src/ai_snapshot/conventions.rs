@@ -88,7 +88,7 @@ pub(super) const ALWAYS: [(&str, &str); 24] = [
 	),
 	(
 		"C-21",
-		"Bills, paychecks and scheduled transactions are not in any figure above until they post. A payment to a merchant is spending when it posts. A payment to a credit card or a transfer to savings is moving money. A payment to a loan is interest, escrow and fees (spending) plus principal (not spending). A scheduled deposit is not income until it posts.",
+		"Bills, paychecks and scheduled transactions are not in any figure above until they post. A payment to a merchant is spending when it posts. A payment to a credit card or a transfer to savings is moving money. A payment to a loan is interest, escrow and fees (spending) plus principal (not spending). A scheduled deposit is not income until it posts. A bill's direction is out when a budget account pays it, even into the user's own card, loan or savings. It is in when money from outside the budget, or income, reaches a budget account. Anything else is move, such as money drawn back from savings outside the budget. Do not read direction from the amount's sign: a transfer written from the account that receives it has a positive amount, and its transfersTo is the account that pays.",
 	),
 	(
 		"C-22",
