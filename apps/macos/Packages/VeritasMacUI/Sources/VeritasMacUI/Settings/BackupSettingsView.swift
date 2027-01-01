@@ -16,11 +16,10 @@ struct BackupSettingsView<BudgetsOnThisMac: View>: View {
 			backups
 			HStack {
 				Button("Back Up Now", action: backUpNow)
+					.buttonStyle(.secondary)
 					.disabled(settings.folderState.url == nil || settings.isBackingUp)
 					.accessibilityIdentifier("settings.backUpNow")
-				if settings.isBackingUp {
-					ProgressView().controlSize(.small)
-				}
+				WhenBusy(settings.isBackingUp) { WorkingMark("Backing up") }
 			}
 			.settingsTarget("backups.now")
 			budgetsOnThisMac
@@ -41,7 +40,7 @@ struct BackupSettingsView<BudgetsOnThisMac: View>: View {
 			title: { "Restore the budget to \(When.text($0.takenAt))?" },
 			message: { _ in SnapshotWords.restoreMessage }
 		) { snapshot in
-			ConfirmButton("Restore") { Task { await settings.restoreSnapshot(id: snapshot.id) } }
+			ConfirmButton("Restore", waitingFor: { await settings.restoreSnapshot(id: snapshot.id) })
 		}
 	}
 
@@ -55,9 +54,11 @@ struct BackupSettingsView<BudgetsOnThisMac: View>: View {
 						.truncationMode(.middle)
 						.accessibilityIdentifier("settings.backupFolder")
 					Button("Choose…", action: chooseOwnFolder)
+						.buttonStyle(.secondary)
 						.accessibilityIdentifier("settings.chooseBackupFolder")
 					if settings.hasOwnFolder {
 						Button("Use Default") { Task { await settings.chooseBackupFolder(nil) } }
+							.buttonStyle(.secondary)
 							.accessibilityIdentifier("settings.useDefaultBackupFolder")
 					}
 				}
@@ -72,6 +73,7 @@ struct BackupSettingsView<BudgetsOnThisMac: View>: View {
 						.truncationMode(.middle)
 						.accessibilityIdentifier("settings.defaultBackupFolder")
 					Button("Choose…", action: chooseDefaultFolder)
+						.buttonStyle(.secondary)
 						.accessibilityIdentifier("settings.chooseDefaultBackupFolder")
 				}
 			}

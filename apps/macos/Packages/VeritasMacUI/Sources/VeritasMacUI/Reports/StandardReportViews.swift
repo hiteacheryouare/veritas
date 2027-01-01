@@ -18,6 +18,7 @@ struct StandardReportView: View {
 		} sections: {
 			sections
 		}
+		.dimsWhileReloading(model.isLoading && model.hasLoaded)
 		.onFiscalYearChange { await model.fiscalYearChanged() }
 		.containerIdentifier("report.\(model.kind.rawValue)")
 	}

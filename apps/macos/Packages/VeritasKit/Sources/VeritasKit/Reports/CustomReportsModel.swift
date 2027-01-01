@@ -153,6 +153,9 @@ public final class CustomReportsModel: Identifiable {
 
 	public var hasHiddenReports: Bool { items.contains(where: \.hidden) }
 
+	public private(set) var loadsInFlight = 0
+	public var isLoading: Bool { loadsInFlight > 0 }
+
 	public func load() async {
 		if let items = await workspace.report({ try await $0.customReports() }) {
 			self.items = items
@@ -168,6 +171,8 @@ public final class CustomReportsModel: Identifiable {
 			failure = nil
 		}
 		self.choice = choice
+		loadsInFlight += 1
+		defer { loadsInFlight -= 1 }
 		switch choice {
 		case .standard(let kind):
 			view = nil

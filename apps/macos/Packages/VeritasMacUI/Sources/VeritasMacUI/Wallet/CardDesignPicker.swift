@@ -222,7 +222,7 @@ struct CardDesignPicker: View {
 		} label: {
 			CardFace(art, strip: .art)
 				.overlay { CardRing(color: .focusRing, isShown: isChosen) }
-				.overlay { CardRing(color: Color(nsColor: .keyboardFocusIndicatorColor), gap: Spacing.s1, isShown: focus == .tiles && (pointedAt ?? chosen) == id) }
+				.overlay { CardRing(color: Color.focusRing, gap: Spacing.s1, isShown: focus == .tiles && (pointedAt ?? chosen) == id) }
 				.contentShape(CardOutline())
 				.motion(.instant, value: isChosen)
 		}
@@ -331,7 +331,7 @@ private struct ColorwaySwatch: View {
 				.frame(width: Size.control, height: Size.control)
 				.padding(Spacing.s0)
 				.overlay { ring(.focusRing, outset: Spacing.s0).opacity(isChosen ? 1 : 0) }
-				.overlay { ring(Color(nsColor: .keyboardFocusIndicatorColor), outset: Spacing.s1).opacity(isPointedAt ? 1 : 0) }
+				.overlay { ring(Color.focusRing, outset: Spacing.s1).opacity(isPointedAt ? 1 : 0) }
 				.contentShape(.circle)
 				.motion(.instant, value: isChosen)
 		}

@@ -57,7 +57,12 @@ public final class NetProfitModel {
 	public var canGoForward: Bool { period.last < thisMonth }
 	public var canGoBack: Bool { true }
 
+	public private(set) var loadsInFlight = 0
+	public var isLoading: Bool { loadsInFlight > 0 }
+
 	public func load() async {
+		loadsInFlight += 1
+		defer { loadsInFlight -= 1 }
 		let period = period
 		let answer = await workspace.attempt { try await $0.netProfit(first: period.first, last: period.last) }
 		guard period == self.period, let answer else { return }

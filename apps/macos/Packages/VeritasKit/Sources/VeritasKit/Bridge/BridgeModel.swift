@@ -30,6 +30,7 @@ public final class BridgeModel {
 
 	public private(set) var budgetId: String?
 	public private(set) var isOn = false
+	public private(set) var isTurningOn = false
 	public private(set) var problem: String?
 	/// Whether this window runs the bridge: it is writable and holds the budget's presence lock.
 	public private(set) var isEngaged = false
@@ -143,6 +144,8 @@ public final class BridgeModel {
 	public func turnOn() async {
 		guard let budgetId, folder != nil, !isOn else { return }
 		isOn = true
+		isTurningOn = true
+		defer { isTurningOn = false }
 		await engage()
 		if isEngaged {
 			defaults.set(true, forKey: Self.onKey(budgetId))

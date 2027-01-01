@@ -53,6 +53,13 @@ struct AIAppAccessToggle: View {
 	}
 
 	private var toggle: some View {
+		HStack(spacing: Spacing.s2) {
+			WhenBusy(bridge.isTurningOn) { WorkingMark("Turning on AI access") }
+			accessSwitch
+		}
+	}
+
+	private var accessSwitch: some View {
 		Toggle(MagicMoneyWords.accessToggle, isOn: Binding(
 			get: { bridge.isOn },
 			set: { isOn in

@@ -7,7 +7,7 @@ import VeritasKit
 @MainActor
 struct SavePress {
 	/// How long a save takes before its button shows it.
-	private static let noticeable = Duration.milliseconds(250)
+	private static let noticeable = Duration.seconds(Motion.Duration.readyGate)
 
 	private var drawn = LinesToRead()
 	private var opening = OpeningPress()
@@ -142,7 +142,7 @@ struct SaveButton: View {
 			.accessibilityLabel(title)
 			.disabled(press.isWaiting)
 			.overlay {
-				if press.isWaiting(on: title) { ProgressView().controlSize(.small).accessibilityHidden(true) }
+				if press.isWaiting(on: title) { WorkingMark() }
 			}
 	}
 }

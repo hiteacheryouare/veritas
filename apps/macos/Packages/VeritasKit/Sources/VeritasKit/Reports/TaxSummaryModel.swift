@@ -38,7 +38,12 @@ public final class TaxSummaryModel {
 	public var years: [Int32] { Array((thisYear - 9)...thisYear).reversed() }
 	public var canGoForward: Bool { year < thisYear }
 
+	public private(set) var loadsInFlight = 0
+	public var isLoading: Bool { loadsInFlight > 0 }
+
 	public func load() async {
+		loadsInFlight += 1
+		defer { loadsInFlight -= 1 }
 		let year = year
 		let answer = await workspace.attempt { session in
 			(try await session.statementEntity(), try await session.taxSummary(year: year))

@@ -221,9 +221,7 @@ struct AccountsStep: View {
 				.accessibilityIdentifier("onboarding.addAccount")
 			}
 		} actions: {
-			if flow.isBusy {
-				ProgressView().controlSize(.small)
-			}
+			WhenBusy(flow.isBusy) { WorkingMark() }
 			Button(OnboardingWords.Chrome.continue, action: advance)
 				.primaryAction()
 				.disabled(!flow.canContinue)
@@ -315,9 +313,7 @@ struct EnvelopesStep: View {
 				}
 			}
 		} actions: {
-			if flow.isBusy {
-				ProgressView().controlSize(.small)
-			}
+			WhenBusy(flow.isBusy) { WorkingMark() }
 			Button(OnboardingWords.Chrome.continue, action: advance)
 				.primaryAction()
 				.disabled(!flow.canContinue)

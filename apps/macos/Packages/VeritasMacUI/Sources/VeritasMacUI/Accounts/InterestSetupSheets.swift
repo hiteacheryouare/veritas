@@ -76,13 +76,13 @@ struct SavingsInterestSheet: View {
 		} footer: {
 			Button("Cancel", role: .cancel) { dismiss() }
 				.buttonStyle(.secondary)
-			Button(model.hasRate ? "Save" : InterestWords.turnOn) {
+			BusyButton(model.hasRate ? "Save" : InterestWords.turnOn, isBusy: model.isSaving) {
 				guard !NSEvent.isRepeatClick() else { return }
 				Task { if await model.save() { dismiss() } }
 			}
 			.buttonStyle(.primary)
 			.keyboardShortcut(.defaultAction)
-			.disabled(model.isSaving || model.needsEnvelope || (!model.hasRate && model.rateText.isEmpty))
+			.disabled(model.needsEnvelope || (!model.hasRate && model.rateText.isEmpty))
 			.accessibilityIdentifier("savings.save")
 		}
 		.task { await model.load() }

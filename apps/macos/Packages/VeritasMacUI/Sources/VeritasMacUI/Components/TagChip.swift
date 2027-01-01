@@ -24,11 +24,19 @@ struct TagChipPaint {
 /// A tag as a rounded chip, drawn the same for SwiftUI and for AppKit text.
 @MainActor
 enum TagChipImage {
-	private static var cache: [String: NSImage] = [:]
+	private struct Key: Hashable {
+		let name: String
+		let color: String?
+		let hidden: Bool
+		let pointSize: CGFloat
+		let accent: ColorToken
+	}
+
+	private static var cache: [Key: NSImage] = [:]
 	private static let padding = CGSize(width: 7, height: 1)
 
 	static func image(name: String, color: String?, hidden: Bool, font: NSFont) -> NSImage {
-		let key = "\(name)|\(color ?? "")|\(hidden)|\(font.pointSize)"
+		let key = Key(name: name, color: color, hidden: hidden, pointSize: font.pointSize, accent: .accent)
 		if let hit = cache[key] { return hit }
 		let paint = TagChipPaint(color: color)
 		let text = NSAttributedString(string: "#" + name, attributes: [.font: font, .foregroundColor: paint.label])

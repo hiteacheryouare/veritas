@@ -40,6 +40,7 @@ struct ForecastScreen: View {
 				ForecastLists(workspace: workspace, model: model, forecast: forecast)
 			}
 		}
+		.dimsWhileReloading(model.isLoading && model.forecast != nil)
 		.loads(model.forecast == nil, failure: model.failure, in: workspace) { await model.load() }
 		.overlay {
 			if model.failure == nil, model.forecast != nil, !hasHistory {
@@ -52,6 +53,7 @@ struct ForecastScreen: View {
 		.focused($hasKeyFocus)
 		.restoresKeyFocus($hasKeyFocus)
 		.defaultFocus($hasKeyFocus, true)
+		.pageSwallowsArrows()
 		.toolbar {
 			ToolbarItem(placement: .primaryAction) {
 				Picker("Horizon", selection: $model.horizon) {

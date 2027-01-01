@@ -67,6 +67,9 @@ struct WorkspaceWindow: View {
 			}
 	}
 
+	@State private var showsOpening = false
+	@State private var openingLine = "Opening budget"
+
 	@ViewBuilder private var window: some View {
 		@Bindable var model = model
 		// A modifier on an if/else belongs to each branch, so an overlay here would start over when the budget replaces the blank window.
@@ -80,12 +83,12 @@ struct WorkspaceWindow: View {
 				)
 			} else if let lesson = model.lessonReplay {
 				LessonReplayView(lesson: lesson, close: model.endLessonReplay)
-			} else if model.phase == .open, Self.buildsWorkspace(during: splash?.stage) {
+			} else if model.phase == .open, Self.buildsWorkspace(during: splash?.stage), model.openingName != nil || !showsOpening {
 				WorkspaceView(model: model, tour: tour)
 					.environment(\.launchCovers, splash?.isShown == true)
 					.environment(\.sidebarLockupMoved, splash?.isShown == true ? { sidebarLockup = $0 } : nil)
-			} else if model.phase == .open || !model.hasRestored {
-				Color.clear
+			} else if model.phase == .open || !model.hasRestored || model.openingName != nil || showsOpening {
+				ScreenState(kind: .loading, line: openingLine)
 			} else {
 				FirstScreenView(
 					model: model,
@@ -104,6 +107,10 @@ struct WorkspaceWindow: View {
 		}
 		.frame(minWidth: Self.minimumSize.width, minHeight: Self.minimumSize.height)
 		.background(.surfaceWindow)
+		.busyGate(model.openingName != nil, shows: $showsOpening)
+		.onChange(of: model.openingName, initial: true) { _, name in
+			if let name { openingLine = "Opening \(name)" }
+		}
 		.environment(\.identities, model.identities)
 		.environment(\.tagDirectory, model.tagDirectory)
 		.environment(\.setTagColor, tagColorSetter)

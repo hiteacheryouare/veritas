@@ -63,12 +63,13 @@ struct ExperienceStep: View {
 			}
 			.disabled(flow.isWaitingForBudget)
 		} actions: {
-			if flow.isWaitingForBudget {
-				ProgressView()
-					.controlSize(.small)
-				Text(OnboardingWords.Import.working)
-					.font(.text(.body))
-					.foregroundStyle(.textSecondary)
+			WhenBusy(flow.isWaitingForBudget) {
+				HStack(spacing: Spacing.s2) {
+					WorkingMark()
+					Text(OnboardingWords.Import.working)
+						.font(.text(.body))
+						.foregroundStyle(.textSecondary)
+				}
 			}
 			Button(OnboardingWords.Chrome.continue, action: advance)
 				.primaryAction()
