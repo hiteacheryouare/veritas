@@ -22,10 +22,16 @@ export const coverEngraving = (seed: string) => {
 	const swing = pick(10, 20);
 	const period = pick(5, 9) * 32;
 	const rows = 9;
-	const lines = Array.from({ length: rows }, (_, row) => lace(width, ((row + 0.5) / rows) * height, swing, period, 4)).flat();
-	const medal = [
-		...guillocheRing(dial.x, dial.y, dial.radius - 24, 11, pick(20, 44), 7),
-		...rosette(dial.x, dial.y, dial.radius - 42, pick(7, 16), pick(8, 12)),
-	];
-	return { width, height, tone, dial, lines, medal };
+	const waveStrands = 4;
+	const wave = lace(width + period, 0, swing, period, 1)[0];
+	const waveShifts = Array.from({ length: rows * waveStrands }, (_, i) => ({
+		x: -((i % waveStrands) / waveStrands) * period,
+		y: Math.round(((Math.floor(i / waveStrands) + 0.5) / rows) * height * 10) / 10,
+	}));
+	const ringPetals = pick(20, 44);
+	const ringStrands = 7;
+	const ring = guillocheRing(dial.x, dial.y, dial.radius - 24, 11, ringPetals, 1)[0];
+	const ringTurns = Array.from({ length: ringStrands }, (_, i) => Math.round((i / ringStrands) * (360 / ringPetals) * 1000) / 1000);
+	const petals = rosette(dial.x, dial.y, dial.radius - 42, pick(7, 16), 1)[0];
+	return { width, height, tone, dial, wave, waveShifts, ring, ringTurns, petals };
 };
