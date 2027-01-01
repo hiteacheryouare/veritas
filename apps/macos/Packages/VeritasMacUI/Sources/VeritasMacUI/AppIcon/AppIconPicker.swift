@@ -213,7 +213,7 @@ struct AppIconPicker: View {
 			}
 			.padding(Spacing.s0)
 			.overlay { ring(Color.focusRing, outset: Spacing.s0, isShown: isSelected) }
-			.overlay { ring(Color(nsColor: .keyboardFocusIndicatorColor), outset: Spacing.s0 * 2, isShown: focused == choice) }
+			.overlay { ring(Color.focusRing, outset: Spacing.s0 * 2, isShown: focused == choice) }
 			.contentShape(.rect)
 			.motion(.instant, value: isSelected)
 		}
