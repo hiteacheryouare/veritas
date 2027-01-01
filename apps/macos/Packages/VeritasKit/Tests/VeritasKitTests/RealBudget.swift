@@ -35,9 +35,9 @@ final class RealBudget {
 	}
 
 	/// Imports the fixture, runs `body`, then closes the budget and deletes the scratch
-	/// folder whether or not `body` throws. It's December 15, 2026 unless the caller pinned a day.
+	/// folder whether or not `body` throws. It's December 30, 2026 unless the caller pinned a day.
 	static func with(_ fixture: String = "all-features", _ body: (RealBudget) async throws -> Void) async throws {
-		try await AppClock.$override.withValue(AppClock.override ?? AppClock(day: "2026-12-15")) {
+		try await AppClock.$override.withValue(AppClock.override ?? AppClock(day: "2026-12-30")) {
 			let budgets = URL.temporaryDirectory.appending(path: "veritas-real-\(UUID().uuidString)", directoryHint: .isDirectory)
 			let (library, panels) = Self.library(in: budgets)
 			let workspace = WorkspaceModel(library: library, format: MoneyFormat(), panels: panels, preferences: InMemoryDefaults())
