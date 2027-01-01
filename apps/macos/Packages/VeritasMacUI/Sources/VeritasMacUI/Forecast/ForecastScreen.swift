@@ -52,6 +52,7 @@ struct ForecastScreen: View {
 		.focused($hasKeyFocus)
 		.restoresKeyFocus($hasKeyFocus)
 		.defaultFocus($hasKeyFocus, true)
+		.pageSwallowsArrows()
 		.toolbar {
 			ToolbarItem(placement: .primaryAction) {
 				Picker("Horizon", selection: $model.horizon) {
