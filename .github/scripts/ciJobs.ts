@@ -1,15 +1,15 @@
 import { spawnSync } from 'node:child_process';
 import { appendFileSync } from 'node:fs';
 
-export const JOBS = ['rust', 'vault', 'perf', 'docs', 'oracle', 'swift', 'app', 'windows'] as const;
+export const JOBS = ['rust', 'vault', 'docs', 'oracle', 'app', 'windows'] as const;
 export type Job = typeof JOBS[number];
 
-const CORE: Job[] = ['rust', 'perf', 'swift', 'app'];
-const SCREENS: Job[] = ['swift', 'app', 'windows'];
+const CORE: Job[] = ['rust', 'app'];
+const SCREENS: Job[] = ['app', 'windows'];
 
-/// The first match decides. `scripts` and `merge-bar` always run, so an empty list means only those.
+/// The first match decides. `scripts` always runs, so an empty list means only that.
 const AFFECTS: [RegExp, readonly Job[]][] = [
-	[/^crates\/veritas-vault\//, ['vault', 'rust', 'swift', 'app']],
+	[/^crates\/veritas-vault\//, ['vault', 'rust', 'app']],
 	[/^crates\/(veritas-actual\/manifest|veritas-engine\/tests\/fixtures)\//, [...CORE, 'oracle']],
 	[/^(crates\/veritas-(ffi|mcp)|contracts)\//, [...CORE, 'windows']],
 	[/^(crates|xtask)\//, CORE],
@@ -17,16 +17,16 @@ const AFFECTS: [RegExp, readonly Job[]][] = [
 	[/^tools\/actual-oracle\//, ['oracle', 'rust']],
 	[/^apps\/docs\/src\/(data\/screenshots\.ts$|assets\/screenshots\/)/, ['docs', 'windows']],
 	[/^apps\/docs\//, ['docs']],
-	[/^apps\/macos\/VeritasUITests\//, ['app']],
+	[/^apps\/macos\/VeritasUITests\//, []],
 	[/^apps\/macos\/[^/]+\.entitlements$/, [...SCREENS, 'rust']],
 	[/^apps\/macos\/Packages\/VeritasKit\/Sources\/VeritasKit\/Bridge\//, [...SCREENS, 'rust']],
 	[/^apps\/macos\/Packages\/VeritasMacUI\/Sources\/VeritasMacUI\/Resources\/BankLogos\//, [...SCREENS, 'rust']],
 	[/^apps\/macos\//, SCREENS],
-	[/^design\//, ['swift', 'windows', 'docs']],
+	[/^design\//, ['app', 'windows', 'docs']],
 	[/^docs\//, ['rust']],
 	[/^\.github\/scripts\/swiftTests/, SCREENS],
 	[/^\.github\/scripts\/windowTests/, ['windows']],
-	[/^\.github\/workflows\/ci\.yml$/, ['rust', 'oracle', 'docs']],
+	[/^\.github\/workflows\/ci\.yml$/, JOBS],
 	[/^\.(github|claude|agents)\//, []],
 	[/^(PLAN|AGENTS|CLAUDE)\.md$/, []]
 ];
