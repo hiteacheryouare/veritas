@@ -20,3 +20,14 @@ export const guideGroups = {
 
 export type GuideGroup = keyof typeof guideGroups;
 export const guideGroupIds = Object.keys(guideGroups) as [GuideGroup, ...GuideGroup[]];
+
+export const learnGroups = {
+	budget: 'Budgeting',
+	pay: 'Pay and taxes',
+	credit: 'Credit and debt',
+	save: 'Saving and investing',
+	protect: 'Protecting your money',
+} as const;
+
+export type LearnGroup = keyof typeof learnGroups;
+export const learnGroupIds = Object.keys(learnGroups) as [LearnGroup, ...LearnGroup[]];

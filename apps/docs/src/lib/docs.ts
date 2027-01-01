@@ -1,5 +1,5 @@
 import { getCollection, type CollectionEntry } from 'astro:content';
-import { guideGroupIds, guideGroups, type SectionId } from './sections.ts';
+import { guideGroupIds, guideGroups, learnGroupIds, learnGroups, type LearnGroup, type SectionId } from './sections.ts';
 import { withBase } from './url.ts';
 
 export type Doc = CollectionEntry<'docs'>;
@@ -7,7 +7,8 @@ export type Doc = CollectionEntry<'docs'>;
 export const slugOf = (doc: Doc) => doc.id.replace(/^[^/]+\//, '');
 export const hrefOf = (doc: Doc) => withBase(`/${doc.data.section}/${slugOf(doc)}/`);
 
-const groupRank = (doc: Doc) => (doc.data.group ? guideGroupIds.indexOf(doc.data.group) : 0);
+const groupIds: readonly string[] = [...guideGroupIds, ...learnGroupIds];
+const groupRank = (doc: Doc) => (doc.data.group ? groupIds.indexOf(doc.data.group) : groupIds.length);
 
 export const docsIn = async (section: SectionId) => {
 	const docs = await getCollection('docs', (doc) => doc.id.startsWith(`${section}/`));
@@ -30,6 +31,13 @@ export const docByRef = async (ref: string) => {
 	const doc = all.find(({ id }) => id.replace(/\.mdx$/, '') === ref);
 	if (!doc) throw new Error(`No article "${ref}"`);
 	return doc;
+};
+
+export const learnByGroup = async () => {
+	const docs = await docsIn('learn');
+	const grouped = learnGroupIds.map((id) => ({ id, title: learnGroups[id] as string, docs: docs.filter((doc) => doc.data.group === id) }));
+	const loose = docs.filter((doc) => !learnGroupIds.includes(doc.data.group as LearnGroup));
+	return [...grouped, { id: 'more', title: 'More articles', docs: loose }].filter((group) => group.docs.length > 0);
 };
 
 const linkTo = (doc?: Doc) => doc && { href: hrefOf(doc), title: doc.data.title };

@@ -1,3 +1,5 @@
+@use "mixins" as *;
+
 @layer custom {
 	.prose {
 		--bs-content-font-size: 1.125rem;
@@ -45,7 +47,11 @@
 			text-align: left;
 
 			&:is([align='right'], .num) { text-align: right; }
+
+			@include below(575px) { padding-inline: 0.3rem; }
 		}
+
+		table:not([class]) { @include below(575px) { font-size: 0.875rem; } }
 
 		kbd {
 			display: inline-block;

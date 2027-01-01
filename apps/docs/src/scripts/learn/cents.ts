@@ -20,3 +20,7 @@ export const enhance = (widget: HTMLElement) => {
 	widget.querySelector<HTMLElement>(':scope > .fallback')?.setAttribute('hidden', '');
 	widget.dataset.enhanced = '';
 };
+
+export const showPercent = (ratio: number | null, digits = 0) => (ratio === null ? '–' : `${(ratio * 100).toFixed(digits)}%`);
+
+export const readCents = (input: HTMLInputElement, max = 100000000) => Math.min(parseCents(input.value) ?? 0, max);

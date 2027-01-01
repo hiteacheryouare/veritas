@@ -3,7 +3,7 @@ import type { ImageMetadata } from 'astro';
 import { Image } from 'astro:assets';
 import Cover from '../components/art/cover.astro';
 import ArticleTitle from '../components/docs/articleTitle.astro';
-import { adviceNote, byline, usOnlyNote } from '../data/articleNotes.ts';
+import { byline, usOnlyNote } from '../data/articleNotes.ts';
 import { longDate } from '../lib/format.ts';
 import { withBase } from '../lib/url.ts';
 import Base from './base.astro';
@@ -51,7 +51,7 @@ const { title, description, slug, updated, minutes, hero, usOnly = false } = Ast
 				<slot name="toc" />
 			</div>
 			<article>
-				<p class="notes" data-pagefind-ignore>{usOnly && <span>{usOnlyNote}</span>} <span>{adviceNote}</span></p>
+				{usOnly && <p class="notes" data-pagefind-ignore>{usOnlyNote}</p>}
 				<div class="prose article-prose">
 					<slot />
 				</div>

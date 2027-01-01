@@ -10,6 +10,7 @@ import Sources from '../../components/docs/sources.astro';
 import Tip from '../../components/docs/tip.astro';
 import Toc from '../../components/docs/toc.astro';
 import { learnComponents } from '../../components/learn/index.ts';
+import { adviceNote } from '../../data/articleNotes.ts';
 import Article from '../../layouts/article.astro';
 import { articlePaths, slugOf } from '../../lib/docs.ts';
 import { readingMinutes } from '../../lib/reading.ts';
@@ -27,8 +28,18 @@ Astro.locals.citations = { sources, seen: new Map() };
 	<Content components={{ Cite, Figure, Screenshot, Tip, ...learnComponents }} />
 	<Fragment slot="after">
 		<Faq questions={faq} />
+		<p class="advice" data-pagefind-ignore>{adviceNote}</p>
 		<Sources sources={sources} />
 		<Related refs={related} />
 		<PrevNext prev={prev} next={next} />
 	</Fragment>
 </Article>
+
+<style>
+	.advice {
+		max-width: 44rem;
+		margin: 3rem 0 0;
+		color: var(--bs-fg-3);
+		font-size: 0.95rem;
+	}
+</style>
