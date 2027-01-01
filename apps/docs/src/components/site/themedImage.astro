@@ -1,0 +1,39 @@
+---
+import type { ImageMetadata } from 'astro';
+import { getImage } from 'astro:assets';
+
+interface Props {
+	light?: ImageMetadata;
+	dark?: ImageMetadata;
+	alt: string;
+	widths: number[];
+	sizes: string;
+	important?: boolean;
+}
+
+const { light, dark, alt, widths, sizes, important = false } = Astro.props;
+const both = light !== undefined && dark !== undefined;
+
+const variants = await Promise.all(
+	[{ source: light, mode: 'for-light' }, { source: dark, mode: 'for-dark' }].flatMap(({ source, mode }) => (source ? [{ source, mode }] : [])).map(async ({ source, mode }) => ({
+		source,
+		mode: both ? mode : undefined,
+		image: await getImage({ src: source, format: 'webp', sizes, widths: widths.filter((width) => width < source.width).concat(source.width) }),
+	})),
+);
+---
+
+{variants.map(({ source, mode, image }) => (
+	<img
+		class:list={[mode]}
+		src={image.src}
+		srcset={image.srcSet.attribute}
+		sizes={sizes}
+		alt={alt}
+		width={source.width}
+		height={source.height}
+		loading="lazy"
+		fetchpriority={important ? 'high' : undefined}
+		decoding="async"
+	/>
+))}

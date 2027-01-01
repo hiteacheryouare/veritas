@@ -1,0 +1,61 @@
+---
+import System from 'bootstrap-icons/icons/circle-half.svg';
+import Dark from 'bootstrap-icons/icons/moon.svg';
+import Light from 'bootstrap-icons/icons/sun.svg';
+import { themeLabels } from '../../lib/theme.ts';
+---
+
+<button type="button" class="bar-button" data-theme-toggle aria-label={themeLabels.system} title={themeLabels.system}>
+	<System class="system" aria-hidden="true" />
+	<Light class="light" aria-hidden="true" />
+	<Dark class="dark" aria-hidden="true" />
+</button>
+
+<script>
+	import { nextTheme, parseTheme, themeKey, themeLabels, type ThemeChoice } from '../../lib/theme.ts';
+
+	const root = document.documentElement;
+	const buttons = document.querySelectorAll<HTMLButtonElement>('[data-theme-toggle]');
+	const current = () => parseTheme(root.dataset.bsTheme);
+
+	const show = (choice: ThemeChoice) => {
+		if (choice === 'system') delete root.dataset.bsTheme;
+		else root.dataset.bsTheme = choice;
+		for (const button of buttons) {
+			button.ariaLabel = themeLabels[choice];
+			button.title = themeLabels[choice];
+		}
+	};
+
+	const save = (choice: ThemeChoice) => {
+		try {
+			if (choice === 'system') localStorage.removeItem(themeKey);
+			else localStorage.setItem(themeKey, choice);
+		} catch {
+			return;
+		}
+	};
+
+	for (const button of buttons) {
+		button.addEventListener('click', () => {
+			const choice = nextTheme(current(), matchMedia('(prefers-color-scheme: dark)').matches);
+			save(choice);
+			show(choice);
+		});
+	}
+
+	window.addEventListener('storage', (event) => {
+		if (event.key === themeKey || event.key === null) show(parseTheme(event.newValue));
+	});
+
+	show(current());
+</script>
+
+<style>
+	.light, .dark { display: none; }
+
+	:global([data-bs-theme='light']) .light,
+	:global([data-bs-theme='dark']) .dark { display: block; }
+
+	:global(:root[data-bs-theme]) .system { display: none; }
+</style>

@@ -1,0 +1,126 @@
+---
+import type { ImageMetadata } from 'astro';
+import { Image } from 'astro:assets';
+import Cover from '../components/art/cover.astro';
+import ArticleTitle from '../components/docs/articleTitle.astro';
+import { adviceNote, byline, usOnlyNote } from '../data/articleNotes.ts';
+import { longDate } from '../lib/format.ts';
+import { withBase } from '../lib/url.ts';
+import Base from './base.astro';
+
+interface Props {
+	title: string;
+	description: string;
+	slug: string;
+	updated: Date;
+	minutes: number;
+	hero?: { src: ImageMetadata; alt: string };
+	usOnly?: boolean;
+}
+
+const { title, description, slug, updated, minutes, hero, usOnly = false } = Astro.props;
+---
+
+<Base title={`${title} | Veritas`} description={description} current="learn" ogType="article">
+	<Fragment slot="head">
+		<meta property="article:modified_time" content={updated.toISOString()} />
+		<slot name="head" />
+	</Fragment>
+	<div data-pagefind-body>
+		<header class="article-hero">
+			<div class="container hero-grid">
+				<div class="page-head">
+					<p class="back no-print" data-pagefind-ignore><a href={withBase('/learn/')} data-pagefind-meta="section:Learn">All Learn articles</a></p>
+					<ArticleTitle title={title} />
+					<p class="lede">{description}</p>
+					<p class="meta" data-pagefind-ignore>
+						<span>By {byline}</span>
+						<time datetime={updated.toISOString().slice(0, 10)}>{longDate(updated)}</time>
+						<span>{minutes}-minute read</span>
+					</p>
+				</div>
+				<div class="hero-art">
+					{hero
+						? <Image src={hero.src} alt={hero.alt} widths={[640, 1280]} sizes="(min-width: 64rem) 36rem, 100vw" loading="eager" fetchpriority="high" />
+						: <Cover seed={slug} />}
+				</div>
+			</div>
+		</header>
+		<div class="container article-grid">
+			<div class="toc-column">
+				<slot name="toc" />
+			</div>
+			<article>
+				<p class="notes" data-pagefind-ignore>{usOnly && <span>{usOnlyNote}</span>} <span>{adviceNote}</span></p>
+				<div class="prose article-prose">
+					<slot />
+				</div>
+				<slot name="after" />
+			</article>
+		</div>
+	</div>
+</Base>
+
+<style lang="scss">
+	@use 'bootstrap/scss/layout/breakpoints' as *;
+
+	.article-hero { background: var(--vt-sheet); }
+
+	.hero-grid {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		gap: 2rem 4rem;
+		align-items: center;
+		padding-block: clamp(1.5rem, 4vw, 3.5rem);
+
+		@include media-breakpoint-up(lg) { grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); }
+	}
+
+	.page-head { margin: 0; }
+
+	.back {
+		margin: 0 0 1rem;
+		font-weight: 600;
+
+		a { text-decoration: none; }
+		a:hover { text-decoration: underline; }
+	}
+
+	.hero-art {
+		overflow: hidden;
+		border-radius: 12px;
+		box-shadow: 0 40px 80px -50px var(--vt-shadow);
+
+		:global(img) { display: block; width: 100%; height: auto; aspect-ratio: 8 / 5; object-fit: cover; }
+	}
+
+	.article-grid {
+		display: grid;
+		grid-template-columns: minmax(0, 44rem);
+		gap: 1.5rem 4rem;
+		justify-content: center;
+		padding-block: clamp(1.5rem, 4vw, 3rem) 5rem;
+
+		@include media-breakpoint-up(xl) { grid-template-columns: 13rem minmax(0, 44rem) 13rem; }
+	}
+
+	article {
+		min-width: 0;
+
+		@include media-breakpoint-up(xl) { grid-column: 2; }
+	}
+
+	.notes {
+		margin-bottom: 2rem;
+		padding-bottom: 1rem;
+		border-bottom: 1px solid var(--bs-border-color);
+		color: var(--bs-fg-3);
+		font-size: 0.95rem;
+	}
+
+	.article-prose { --bs-content-font-size: 1.1875rem; }
+
+	@media print {
+		.hero-grid, .article-grid { display: block; }
+	}
+</style>

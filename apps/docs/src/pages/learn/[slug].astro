@@ -1,0 +1,34 @@
+---
+import { render } from 'astro:content';
+import Cite from '../../components/docs/cite.astro';
+import Faq from '../../components/docs/faq.astro';
+import Figure from '../../components/docs/figure.astro';
+import PrevNext from '../../components/docs/prevNext.astro';
+import Related from '../../components/docs/related.astro';
+import Screenshot from '../../components/docs/screenshot.astro';
+import Sources from '../../components/docs/sources.astro';
+import Tip from '../../components/docs/tip.astro';
+import Toc from '../../components/docs/toc.astro';
+import { learnComponents } from '../../components/learn/index.ts';
+import Article from '../../layouts/article.astro';
+import { articlePaths, slugOf } from '../../lib/docs.ts';
+import { readingMinutes } from '../../lib/reading.ts';
+
+export const getStaticPaths = () => articlePaths('learn');
+
+const { doc, prev, next } = Astro.props;
+const { title, description, updated, hero, usOnly, sources, faq, related } = doc.data;
+const { Content, headings } = await render(doc);
+Astro.locals.citations = { sources, seen: new Map() };
+---
+
+<Article title={title} description={description} slug={slugOf(doc)} updated={updated} minutes={readingMinutes(doc.body ?? '')} hero={hero} usOnly={usOnly}>
+	<Toc slot="toc" headings={headings} />
+	<Content components={{ Cite, Figure, Screenshot, Tip, ...learnComponents }} />
+	<Fragment slot="after">
+		<Faq questions={faq} />
+		<Sources sources={sources} />
+		<Related refs={related} />
+		<PrevNext prev={prev} next={next} />
+	</Fragment>
+</Article>

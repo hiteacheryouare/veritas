@@ -1,0 +1,48 @@
+---
+import { coverEngraving } from '../../lib/cover.ts';
+
+interface Props {
+	seed: string;
+	class?: string;
+}
+
+const { seed, class: className } = Astro.props;
+const { width, height, tone, dial, lines, medal } = coverEngraving(seed);
+const inset = 18;
+---
+
+<svg class:list={['cover', tone, className]} viewBox={`0 0 ${width} ${height}`} aria-hidden="true" focusable="false" data-pagefind-ignore>
+	<rect class="field" width={width} height={height} />
+	<g class="waves">{lines.map((d) => <path d={d} />)}</g>
+	<circle class="field" cx={dial.x} cy={dial.y} r={dial.radius} />
+	<circle class="rule heavy" cx={dial.x} cy={dial.y} r={dial.radius} />
+	<g class="medal">{medal.map((d) => <path d={d} />)}</g>
+	<circle class="rule" cx={dial.x} cy={dial.y} r={dial.radius - 10} />
+	<circle class="center" cx={dial.x} cy={dial.y} r={dial.radius * 0.1} />
+	<rect class="rule" x={inset} y={inset} width={width - 2 * inset} height={height - 2 * inset} rx="4" />
+	<rect class="rule faint" x={inset + 7} y={inset + 7} width={width - 2 * (inset + 7)} height={height - 2 * (inset + 7)} rx="2" />
+</svg>
+
+<style>
+	.cover {
+		--cover-field: #23169c;
+		--cover-line: #b9b2f2;
+		--cover-center: var(--vt-mint);
+
+		display: block;
+		width: 100%;
+		height: auto;
+	}
+
+	.blue { --cover-field: #004a65; --cover-line: #ade4ff; --cover-center: #f5f5f7; }
+	.violet { --cover-field: #5a4bc4; --cover-line: #e4e0fa; --cover-center: #f5f5f7; }
+
+	.field { fill: var(--cover-field); }
+	path { fill: none; stroke: var(--cover-line); stroke-width: 0.8; }
+	.waves path { opacity: 0.45; }
+	.medal path { opacity: 0.9; }
+	.rule { fill: none; stroke: var(--cover-line); stroke-width: 1.2; }
+	.heavy { stroke-width: 2.5; }
+	.faint { opacity: 0.5; }
+	.center { fill: var(--cover-center); }
+</style>

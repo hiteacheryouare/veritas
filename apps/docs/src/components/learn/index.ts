@@ -1,11 +1,11 @@
-import IrregularCalculator from "./IrregularCalculator.astro";
-import IrregularSawtooth from "./IrregularSawtooth.astro";
-import UnexpectedExpensesChart from "./UnexpectedExpensesChart.astro";
-import ZeroSumBalance from "./ZeroSumBalance.astro";
+import IrregularCalculator from './irregularCalculator.astro';
+import IrregularSawtooth from './irregularSawtooth.astro';
+import UnexpectedExpensesChart from './unexpectedExpensesChart.astro';
+import ZeroSumBalance from './zeroSumBalance.astro';
 
 export const learnComponents = {
-  IrregularCalculator,
-  IrregularSawtooth,
-  UnexpectedExpensesChart,
-  ZeroSumBalance,
+	IrregularCalculator,
+	IrregularSawtooth,
+	UnexpectedExpensesChart,
+	ZeroSumBalance,
 };

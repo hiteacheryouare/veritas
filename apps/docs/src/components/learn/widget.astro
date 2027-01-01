@@ -1,0 +1,45 @@
+---
+interface Props {
+	kind: string;
+	title: string;
+	caption?: string;
+}
+
+const { kind, title, caption } = Astro.props;
+---
+
+<figure class="widget wide" data-widget={kind} aria-label={title}>
+	<div class="fallback">
+		<slot name="fallback" />
+	</div>
+	<div class="live" hidden>
+		<slot />
+	</div>
+	{caption && <figcaption>{caption}</figcaption>}
+</figure>
+
+<style lang="scss" is:global>
+	.widget {
+		margin: 2.75rem 0;
+		padding: clamp(1rem, 3vw, 1.75rem);
+		border: 1px solid var(--bs-border-color);
+		border-radius: 12px;
+		background: var(--bs-bg-1);
+		font-size: 1rem;
+		line-height: 1.5;
+
+		> figcaption {
+			margin-top: 1rem;
+			font-size: 0.9rem;
+			color: var(--bs-fg-3);
+		}
+
+		.fallback table { margin: 0; }
+	}
+
+	@media print {
+		.widget { border-color: #999; print-color-adjust: exact; }
+		.widget .live { display: none !important; }
+		.widget .fallback { display: block !important; }
+	}
+</style>

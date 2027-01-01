@@ -1,0 +1,46 @@
+---
+import { render } from 'astro:content';
+import ArticleTitle from '../../components/docs/articleTitle.astro';
+import Cite from '../../components/docs/cite.astro';
+import Faq from '../../components/docs/faq.astro';
+import Figure from '../../components/docs/figure.astro';
+import PrevNext from '../../components/docs/prevNext.astro';
+import Related from '../../components/docs/related.astro';
+import Screenshot from '../../components/docs/screenshot.astro';
+import Sources from '../../components/docs/sources.astro';
+import Tip from '../../components/docs/tip.astro';
+import Toc from '../../components/docs/toc.astro';
+import Guide from '../../layouts/guide.astro';
+import { articlePaths } from '../../lib/docs.ts';
+import { longDate } from '../../lib/format.ts';
+import { readingMinutes } from '../../lib/reading.ts';
+
+export const getStaticPaths = () => articlePaths('guide');
+
+const { doc, prev, next } = Astro.props;
+const { title, description, updated, sources, faq, related } = doc.data;
+const { Content, headings } = await render(doc);
+Astro.locals.citations = { sources, seen: new Map() };
+---
+
+<Guide title={title} description={description} ogType="article">
+	<meta slot="head" property="article:modified_time" content={updated.toISOString()} />
+	<Toc slot="toc" headings={headings} />
+	<article data-pagefind-body data-pagefind-meta="section:Guide">
+		<header class="page-head">
+			<ArticleTitle title={title} />
+			<p class="lede">{description}</p>
+			<p class="meta" data-pagefind-ignore>
+				<span>{readingMinutes(doc.body ?? '')}-minute read</span>
+				<span>Updated <time datetime={updated.toISOString().slice(0, 10)}>{longDate(updated)}</time></span>
+			</p>
+		</header>
+		<div class="prose">
+			<Content components={{ Cite, Figure, Screenshot, Tip }} />
+		</div>
+		<Faq questions={faq} />
+		<Sources sources={sources} />
+	</article>
+	<Related refs={related} />
+	<PrevNext prev={prev} next={next} />
+</Guide>
