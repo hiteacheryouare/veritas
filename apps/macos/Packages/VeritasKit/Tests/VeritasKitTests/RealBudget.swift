@@ -34,23 +34,25 @@ final class RealBudget {
 			.standardizedFileURL
 	}
 
-	/// Imports the fixture, runs `body`, then closes the budget and deletes the
-	/// scratch folder whether or not `body` throws.
+	/// Imports the fixture, runs `body`, then closes the budget and deletes the scratch
+	/// folder whether or not `body` throws. It's December 15, 2026 unless the caller pinned a day.
 	static func with(_ fixture: String = "all-features", _ body: (RealBudget) async throws -> Void) async throws {
-		let budgets = URL.temporaryDirectory.appending(path: "veritas-real-\(UUID().uuidString)", directoryHint: .isDirectory)
-		let (library, panels) = Self.library(in: budgets)
-		let workspace = WorkspaceModel(library: library, format: MoneyFormat(), panels: panels, preferences: InMemoryDefaults())
-		let budget = RealBudget(budgets: budgets, workspace: workspace, library: library)
-		defer { try? FileManager.default.removeItem(at: budgets) }
-		await workspace.importActualZip(Self.fixture(fixture))
-		do {
-			try #require(workspace.phase == .open, "the import opened: \(String(describing: workspace.alert))")
-			try await body(budget)
-		} catch {
+		try await AppClock.$override.withValue(AppClock.override ?? AppClock(day: "2026-12-15")) {
+			let budgets = URL.temporaryDirectory.appending(path: "veritas-real-\(UUID().uuidString)", directoryHint: .isDirectory)
+			let (library, panels) = Self.library(in: budgets)
+			let workspace = WorkspaceModel(library: library, format: MoneyFormat(), panels: panels, preferences: InMemoryDefaults())
+			let budget = RealBudget(budgets: budgets, workspace: workspace, library: library)
+			defer { try? FileManager.default.removeItem(at: budgets) }
+			await workspace.importActualZip(Self.fixture(fixture))
+			do {
+				try #require(workspace.phase == .open, "the import opened: \(String(describing: workspace.alert))")
+				try await body(budget)
+			} catch {
+				await workspace.closeBudget()
+				throw error
+			}
 			await workspace.closeBudget()
-			throw error
 		}
-		await workspace.closeBudget()
 	}
 
 	/// The budget's `.veritas` file.
