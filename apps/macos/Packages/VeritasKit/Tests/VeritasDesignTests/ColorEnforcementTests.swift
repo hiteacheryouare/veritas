@@ -36,11 +36,18 @@ struct ColorEnforcementTests {
 		Rule(#"0x[0-9a-fA-F]{6}\b"#, "a hex color")
 	]
 
+	/// These hold everywhere, VeritasDesign and the exempt files included: each draws the system's accent.
+	static let systemAccent: [Rule] = [
+		Rule(#"Color\([ \t]*nsColor:[ \t]*\."#, "an AppKit color written short"),
+		Rule(#"keyboardFocusIndicatorColor|controlAccentColor|\bselected\w+Color\b"#, "a color that follows the system's accent"),
+		Rule(#"NSHosting(?:View|Controller)(?:<[^>\n]*>)?\((?![^\n]*\.veritasRootTint\(\))"#, "a hosting view without the root tint")
+	]
+
 	/// Every rule broken in `source`, by 1-based line, with comments not counting.
-	static func violations(in source: String) -> [(line: Int, name: String)] {
+	static func violations(in source: String, of rules: [Rule] = forbidden) -> [(line: Int, name: String)] {
 		let text = ComponentEnforcementTests.normalised(source) as NSString
 		let whole = NSRange(location: 0, length: text.length)
-		return forbidden.flatMap { rule in
+		return rules.flatMap { rule in
 			rule.regex.matches(in: text as String, range: whole).map { match in
 				let before = text.substring(to: match.range.location)
 				return (before.utf16.reduce(1) { $1 == 10 ? $0 + 1 : $0 }, rule.name)
@@ -68,6 +75,31 @@ struct ColorEnforcementTests {
 			}
 		}
 		#expect(found.isEmpty, "\(found.joined(separator: "\n"))")
+	}
+
+	@Test func nothingDrawsTheSystemAccent() throws {
+		var found: [String] = []
+		for folder in Self.sources + ["VeritasKit/Sources/VeritasDesign"] {
+			let root = Self.packages.appending(path: folder).standardizedFileURL
+			let files = try #require(FileManager.default.enumerator(at: root, includingPropertiesForKeys: nil), "\(folder) doesn't resolve")
+			for file in files.compactMap({ $0 as? URL }) where file.pathExtension == "swift" {
+				let source = try String(contentsOf: file, encoding: .utf8)
+				found += Self.violations(in: source, of: Self.systemAccent).map { "\(file.lastPathComponent):\($0.line) uses \($0.name)" }
+			}
+		}
+		#expect(found.isEmpty, "\(found.joined(separator: "\n"))")
+	}
+
+	@Test func theAccentScanCatchesEachLeak() {
+		let leaks = [
+			"Color(nsColor: .keyboardFocusIndicatorColor)", "Color(nsColor: .labelColor)", "NSColor.controlAccentColor",
+			"view.color = .selectedContentBackgroundColor", "NSHostingView(rootView: content)", "NSHostingController<Root>(rootView: root)"
+		]
+		for leak in leaks {
+			#expect(!Self.violations(in: leak, of: Self.systemAccent).isEmpty, "\(leak)")
+		}
+		#expect(Self.violations(in: "NSHostingView(rootView: content.veritasRootTint())", of: Self.systemAccent).isEmpty)
+		#expect(Self.violations(in: "Color(nsColor: paint.label)", of: Self.systemAccent).isEmpty)
 	}
 
 	@Test func theScanCatchesAHardCodedColor() {

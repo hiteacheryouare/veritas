@@ -330,7 +330,7 @@ enum CardChartRoom {
 	static let legendRowGap = Spacing.s2
 	static let legendGap = Spacing.s2
 	/// A caption line as SwiftUI sets it, measured once, so a row never clips its name.
-	@MainActor static let legendRow: CGFloat = max(10, ceil(NSHostingView(rootView: Text(verbatim: "Ag").font(.text(.caption)).fixedSize()).fittingSize.height))
+	@MainActor static let legendRow: CGFloat = max(10, ceil(NSHostingView(rootView: Text(verbatim: "Ag").font(.text(.caption)).fixedSize().veritasRootTint()).fittingSize.height))
 	private static let slack: CGFloat = 0.5
 
 	struct Plan: Equatable {
