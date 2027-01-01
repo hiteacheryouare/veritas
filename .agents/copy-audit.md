@@ -2,7 +2,7 @@
 
 Every user-facing string in the Mac app, checked against `.agents/VOICE.md` and `.agents/copy-patterns.md`, as of `dev` at 9eae6f66 (2026-12-23). Strings that already work aren't listed, only counted. Nothing here has been changed in the app yet.
 
-Rewrites marked **needs Fred** keep the money claim as it is, but Fred signs off before they ship, and several of them are quoted word for word in `docs/finance/` specs or pinned by tests that change in the same PR. Rewrites marked **unverified** depend on behavior we couldn't confirm in the code.
+Rewrites marked **needs Fred** keep the money claim as it is, but ask Fred before they ship, and several of them are quoted word for word in `docs/finance/` specs or pinned by tests that change in the same PR. Rewrites marked **unverified** depend on behavior we couldn't confirm in the code.
 
 ## Summary
 
