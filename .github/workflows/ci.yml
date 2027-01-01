@@ -40,12 +40,21 @@ jobs:
         run: node .github/scripts/ciJobs.ts
 
   # Apple Silicon, because the R-PERF budgets and the shipped app both live there.
+  # Each half takes about 17 minutes of tests.
   rust:
-    name: rust
+    name: rust (${{ matrix.half }})
     needs: plan
     if: ${{ !cancelled() && (!needs.plan.outputs.jobs || contains(needs.plan.outputs.jobs, '"rust"')) }}
     runs-on: macos-latest
     timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - half: screens
+            crates: -p veritas-ffi -p veritas-reports -p veritas-providers -p veritas-bridge -p veritas-mcp
+          - half: books
+            crates: --workspace --exclude veritas-ffi --exclude veritas-reports --exclude veritas-providers --exclude veritas-bridge --exclude veritas-mcp
     steps:
       - uses: actions/checkout@v7
 
@@ -73,17 +82,18 @@ jobs:
           cargo xtask reference
 
       - name: Formatting
+        if: ${{ matrix.half == 'screens' }}
         run: cargo fmt --all --check
 
       - name: Clippy
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.half == 'screens' }}
         run: cargo clippy --workspace --all-targets -- -D warnings
 
       - name: Test
         if: ${{ !cancelled() }}
         env:
           VERITAS_REQUIRE_ORACLE: 1
-        run: cargo test --workspace --no-fail-fast
+        run: cargo test ${{ matrix.crates }} --no-fail-fast
 
   # A budget's card numbers have to open on every system, so the encryption is
   # built and tested away from macOS. Not a required check.
