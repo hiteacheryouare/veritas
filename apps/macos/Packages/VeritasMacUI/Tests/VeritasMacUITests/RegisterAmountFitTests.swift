@@ -181,6 +181,8 @@ struct RegisterAmountFitTests {
 	@Test func draggingAFigureColumnNarrowerStopsAtItsWidestFigure() async throws {
 		let (window, table) = try await register(.account(accountId: "checking"))
 		defer { window.close() }
+		window.setContentSize(CGSize(width: 1300, height: 700))
+		_ = try await settledFit(in: window)
 		let before = try column(.amount, of: table).width
 		let floor = table.minimumWidth(of: .amount)
 		try #require(floor < before - 10, "the widest figure, \(floor), leaves room to narrow from \(before)")
