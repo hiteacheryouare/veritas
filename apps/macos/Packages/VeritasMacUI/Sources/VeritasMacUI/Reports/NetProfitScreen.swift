@@ -47,6 +47,7 @@ struct NetProfitScreen: View {
 		.focused($hasKeyFocus)
 		.restoresKeyFocus($hasKeyFocus)
 		.defaultFocus($hasKeyFocus, true)
+		.pageSwallowsArrows()
 		.focusedSceneValue(\.budgetMonths, BudgetMonthActions(
 			canGoBack: true,
 			canGoForward: model.canGoForward,

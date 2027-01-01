@@ -108,7 +108,7 @@ struct BudgetScreen: View {
 				screen.moveSelectionToGroup(by: step)
 				SelectionSpeech.say(Self.spokenSelection(screen))
 			case .moveMonth(let step):
-				guard isMultiMonth else { return .ignored }
+				guard isMultiMonth else { return .handled }
 				Task { await screen.moveFocus(by: step) }
 			}
 			return .handled

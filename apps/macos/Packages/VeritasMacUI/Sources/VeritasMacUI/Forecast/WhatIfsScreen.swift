@@ -54,6 +54,7 @@ struct WhatIfsScreen: View {
 		.focused($hasKeyFocus)
 		.restoresKeyFocus($hasKeyFocus)
 		.defaultFocus($hasKeyFocus, true)
+		.pageSwallowsArrows()
 		.toolbar {
 			ToolbarItem(placement: .primaryAction) {
 				Button { isCreating = true } label: {
