@@ -113,7 +113,12 @@ public final class StandardReportModel {
 		await load()
 	}
 
+	public private(set) var loadsInFlight = 0
+	public var isLoading: Bool { loadsInFlight > 0 }
+
 	public func load() async {
+		loadsInFlight += 1
+		defer { loadsInFlight -= 1 }
 		let period = period
 		let kind = kind
 		switch kind {

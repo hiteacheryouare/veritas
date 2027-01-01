@@ -41,6 +41,7 @@ struct NetProfitScreen: View {
 				}
 			}
 		}
+		.dimsWhileReloading(model.isLoading && model.report != nil)
 		.loads(model.report == nil, failure: model.failure, in: workspace) { await model.load() }
 		.focusable()
 		.focusEffectDisabled()

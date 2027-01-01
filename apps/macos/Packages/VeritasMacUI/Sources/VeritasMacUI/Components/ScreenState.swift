@@ -13,27 +13,32 @@ struct ScreenState: View {
 	}
 
 	let kind: Kind
+	/// Said under the spinner in place of a rotating line.
+	var line: String?
 	var action: (title: String, run: () -> Void)?
 	var isActionDisabled = false
 	var identifier = "screenState"
 	@State private var isLoadingShown = false
+	@State private var isLineShown = false
 
 	var body: some View {
 		Group {
 			switch kind {
 			case .loading:
-				// A load that finishes inside the ready gate never flashes a spinner.
 				VStack(spacing: Spacing.s3) {
-					ProgressView()
-						.controlSize(.small)
-						.accessibilityLabel("Loading")
-					LoadingLine(pool: DelightWords.loadingLines)
+					WorkingMark("Loading")
+					if let line {
+						Text(line)
+							.font(.text(.caption))
+							.foregroundStyle(.textSecondary)
+							.shown(isLineShown)
+							.busyGate(true, after: Motion.Duration.loadingLineDelay, shows: $isLineShown)
+					} else {
+						LoadingLine(pool: DelightWords.loadingLines)
+					}
 				}
 				.shown(isLoadingShown)
-				.task {
-					try? await Task.sleep(for: .seconds(Motion.Duration.readyGate))
-					Motion.perform(.fast) { isLoadingShown = true }
-				}
+				.busyGate(true, says: line, shows: $isLoadingShown)
 				.accessibilityHidden(!isLoadingShown)
 			case .empty(let title, let message, let emoji, let symbol):
 				EmptyState(title, emoji: emoji, symbol: symbol, message: message) { actionButton }

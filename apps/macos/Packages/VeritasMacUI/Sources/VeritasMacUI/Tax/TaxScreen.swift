@@ -26,6 +26,7 @@ struct TaxScreen: View {
 				if !model.buckets.isEmpty { buckets }
 			}
 		}
+		.dimsWhileReloading(model.isLoading && model.hasLoaded)
 		.loads(!model.hasLoaded, failure: model.failure, in: workspace) { await model.load() }
 		.overlay {
 			if model.hasLoaded, model.failure == nil, !hasRows {

@@ -126,6 +126,8 @@ public final class WorkspaceModel {
 	/// reopen. `phase` is `.empty` until then, but the window has no budget to
 	/// offer yet, so it shouldn't show the screen for having none.
 	public private(set) var hasRestored = false
+	/// The budget on its way while launch or a switch leaves no page to show.
+	public private(set) var openingName: String?
 	public private(set) var overview: BudgetOverview?
 	/// A card the Wallet opens on, once.
 	public var pendingCardID: String?
@@ -538,6 +540,8 @@ public final class WorkspaceModel {
 		let library = library
 		let recents = recents
 		if asking { askExperience(whileBringing: DocumentNames.name(of: document)) }
+		if !hasRestored { openingName = DocumentNames.name(of: document) }
+		defer { openingName = nil }
 		recents.hold(document)
 		isCheckingUpgradeOffer = true
 		defer { isCheckingUpgradeOffer = false }
@@ -587,8 +591,12 @@ public final class WorkspaceModel {
 		if isOpen(document) { return }
 		guard await mayReplaceBudget() else { return }
 		dropFailure()
-		if phase == .open { await closeBudget() }
+		if phase == .open {
+			openingName = DocumentNames.name(of: document)
+			await closeBudget()
+		}
 		await reopen(document: document, asking: true)
+		openingName = nil
 	}
 
 	/// Opens the file that came while onboarding or the lesson was up. An import that failed
@@ -2133,6 +2141,8 @@ public final class WorkspaceModel {
 		if overview.map({ RecentBudgets.key($0.document) }) == budget.id { return }
 		guard await mayReplaceBudget() else { return }
 		dropFailure()
+		openingName = budget.name ?? DocumentNames.name(of: budget.document)
+		defer { openingName = nil }
 		await closeBudget()
 		await reopen(document: budget.document, asking: true)
 		if phase != .open { recents.forgetMissing() }

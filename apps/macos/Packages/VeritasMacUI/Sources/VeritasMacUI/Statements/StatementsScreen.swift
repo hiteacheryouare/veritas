@@ -28,6 +28,7 @@ struct StatementsScreen: View {
 					if model.failure == nil, let document = model.document { paper(document) }
 				}
 				.frame(maxWidth: .infinity, minHeight: 420, alignment: .top)
+				.dimsWhileReloading(model.isLoading && model.document != nil)
 				.loads(model.document == nil, failure: model.failure, in: workspace) { await model.load() }
 			}
 		}

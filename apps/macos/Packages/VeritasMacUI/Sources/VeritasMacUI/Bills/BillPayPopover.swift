@@ -170,7 +170,7 @@ struct BillAmountPopover: View {
 				Button("Cancel", role: .cancel, action: close)
 					.buttonStyle(.secondary)
 					.keyboardShortcut(.cancelAction)
-				Button("Save", action: save)
+				BusyButton("Save", isBusy: isSaving, action: save)
 					.buttonStyle(.primary)
 					.keyboardShortcut(.defaultAction)
 					.accessibilityIdentifier("\(id).save")

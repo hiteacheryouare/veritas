@@ -89,6 +89,7 @@ public final class ProposalsModel {
 	}
 
 	public var format: MoneyFormat { workspace.format }
+	public private(set) var isImporting = false
 	public var isReadOnly: Bool { workspace.readOnly != nil }
 
 	/// Replies with something left to decide, newest first.
@@ -197,6 +198,8 @@ public final class ProposalsModel {
 
 	public func importText(_ text: String, source: ProposalSource) async {
 		problem = nil
+		isImporting = true
+		defer { isImporting = false }
 		guard await workspace.change(inline: { problem = $0 }, { try await $0.importProposal(text: text, source: source) }) != nil else { return }
 		await load()
 	}

@@ -62,10 +62,9 @@ struct CardPicturePlacer: View {
 			Button("Cancel", role: .cancel) { dismiss() }
 				.buttonStyle(.secondary)
 				.accessibilityIdentifier("cardPicture.cancel")
-			Button(WalletFormWords.usePictureButton) { save() }
+			BusyButton(WalletFormWords.usePictureButton, isBusy: isSaving) { save() }
 				.buttonStyle(.primary)
 				.keyboardShortcut(.defaultAction)
-				.disabled(isSaving)
 				.accessibilityIdentifier("cardPicture.use")
 		}
 		.tracksUnsavedEdits([placing.crop.zoom, placing.crop.offset.width, placing.crop.offset.height])

@@ -79,10 +79,7 @@ struct FirstScreenView: View {
 				.disabled(isWorking)
 			}
 		} actions: {
-			if isWorking {
-				ProgressView()
-					.controlSize(.small)
-			}
+			WhenBusy(isWorking) { WorkingMark() }
 			Button(OnboardingWords.Chrome.continue) { if let chosen { start(chosen) } }
 				.buttonStyle(.primary)
 				.controlSize(.extraLarge)

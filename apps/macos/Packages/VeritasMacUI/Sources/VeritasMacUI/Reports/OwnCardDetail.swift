@@ -23,6 +23,7 @@ struct OwnCardDetail: View {
 
 	var body: some View {
 		page
+			.dimsWhileReloading(model.isLoading)
 			.loads(false, failure: model.failure, in: workspace) { await model.load() }
 			.toolbar {
 				ToolbarItem(placement: .primaryAction) {

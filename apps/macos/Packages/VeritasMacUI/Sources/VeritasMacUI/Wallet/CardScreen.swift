@@ -43,7 +43,7 @@ struct CardScreen: View {
 				if let shown = card.card {
 					CardHeader(model: card, art: CardArt(shown, in: workspace.cards), account: accounts.account(accountID), lamp: lamp, changeDesign: wallet.isReadOnly ? nil : { form = .design(shown) }, openEnvelope: workspace.openEnvelope)
 				}
-				SearchField(WalletWords.searchThisCard, text: $search, identifier: "card.search")
+				SearchField(WalletWords.searchThisCard, text: $search, identifier: "card.search", isSearching: register.isSearching)
 					.frame(maxWidth: 260)
 					.controlSize(.large)
 					.task(id: search) { await applySearch() }

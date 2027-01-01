@@ -215,13 +215,8 @@ private struct SuggestionDecisions: View {
 					.disabled(!canApprove)
 					.accessibilityLabel(approveLabel ?? approveTitle)
 					.opacity(showsSpinner ? 0 : 1)
-					.overlay { if showsSpinner { ProgressView().controlSize(.small) } }
-					.task(id: isWaiting) {
-						showsSpinner = false
-						guard isWaiting else { return }
-						try? await Task.sleep(for: .milliseconds(250))
-						if !Task.isCancelled { showsSpinner = true }
-					}
+					.overlay { if showsSpinner { WorkingMark() } }
+					.busyGate(isWaiting, shows: $showsSpinner)
 					.accessibilityIdentifier(identifiers.approve)
 			}
 		}

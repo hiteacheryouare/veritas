@@ -404,7 +404,7 @@ struct RegisterFilters: View {
 	private var controls: some View {
 		HStack(spacing: Spacing.s2) {
 			RegisterRangePicker(register: register)
-			SearchField("Search payees, envelopes or notes", text: $search, identifier: "register.search", isFocused: $isSearchFocused)
+			SearchField("Search payees, envelopes or notes", text: $search, identifier: "register.search", isFocused: $isSearchFocused, isSearching: register.isSearching)
 				.frame(minWidth: 220, idealWidth: 260, maxWidth: 260)
 				.layoutPriority(1)
 				.onSubmit { Task { await applySearch() } }
