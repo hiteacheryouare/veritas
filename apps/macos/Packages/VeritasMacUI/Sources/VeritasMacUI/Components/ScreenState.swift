@@ -8,8 +8,6 @@ struct ScreenState: View {
 	enum Kind {
 		case loading
 		case empty(title: String, message: String? = nil, emoji: String? = nil, symbol: String = "tray")
-		/// An empty screen whose title rotates per visit (design/system.md §9).
-		case rotating(titles: [String], message: String, symbol: String)
 	}
 
 	let kind: Kind
@@ -32,8 +30,6 @@ struct ScreenState: View {
 							.foregroundStyle(.textSecondary)
 							.shown(isLineShown)
 							.busyGate(true, after: Motion.Duration.loadingLineDelay, shows: $isLineShown)
-					} else {
-						LoadingLine(pool: DelightWords.loadingLines)
 					}
 				}
 				.shown(isLoadingShown)
@@ -41,8 +37,6 @@ struct ScreenState: View {
 				.accessibilityHidden(!isLoadingShown)
 			case .empty(let title, let message, let emoji, let symbol):
 				EmptyState(title, emoji: emoji, symbol: symbol, message: message) { actionButton }
-			case .rotating(let titles, let message, let symbol):
-				EmptyState(titles: titles, symbol: symbol, message: message) { actionButton }
 			}
 		}
 		.padding(Spacing.s6)

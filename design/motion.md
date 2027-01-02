@@ -341,7 +341,6 @@ The register (`NSTableView`) is separate. A single row the user adds or deletes 
 
 | Loop | Where | Reduce Motion |
 |---|---|---|
-| Loading line | Under a spinner after `delay-loading-line` | The line swaps at once instead of cross-fading |
 | Autumn leaves | Sidebar header, October and November | None fall; the landed ones stay |
 
 Every loop pauses while its window is inactive.
@@ -449,7 +448,7 @@ Screens never write a duration, a curve or a spring. They name a preset.
 - **No hand-rolled timing.** A test in `VeritasDesignTests` scans `VeritasMacUI/Sources`, `VeritasKit` and the app target, and fails on `withAnimation`, `withTransaction`, `Transaction(animation:)`, a transaction's `.animation` set by hand, the `.animation(` modifier, phase and keyframe animators, Core Animation, `.spring(`, `.timingCurve(`, the ease curves, a linear animation, a system spring, `NSAnimationContext`, `.animator()`, `.transition(` (use `.motionTransition`) or a digit roll outside `VeritasDesign`. Only a `TimelineView`'s schedule argument is exempt: it sets a redraw rate, not a timing, and the rest of the line is still scanned. The test fails if a source folder doesn't resolve or holds no Swift files.
 - **Parity.** `TokenParityTests` checks every duration, curve and spring against `tokens.css`, as it does for `duration-fast` and `duration-sheet` today.
 - **Reduce Motion.** For every preset, the reduced form has no offset, scale or spring, and no duration above `fast`.
-- **Loops.** A test lists every looping view (the loading line, the autumn leaves) and proves each holds still under Reduce Motion and pauses when its window is inactive, the way ArenaSwap's Cypress test does.
+- **Loops.** A test lists every looping view (the autumn leaves) and proves each holds still under Reduce Motion and pauses when its window is inactive.
 - **Debug time scale.** In debug builds, a launch argument `-MotionTimeScale 5` slows every motion five times, so timings can be judged by eye. macOS has no system-wide slow-animation switch like the iOS Simulator's.
 
 ### Docs that mirror this one

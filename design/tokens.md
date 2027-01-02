@@ -252,8 +252,7 @@ Glass buttons keep the system's border shape. Nested shapes are concentric: inne
 | `duration-frost` | 6000 ms | grown | December's frost growing in from the header's edges, once a year |
 | `duration-year-roll` | 600 ms | nothing | The year's last digits rolling over in January's title, after `delay-year-roll` |
 | `delay-year-roll` | 250 ms | 0 | The old year holds long enough to be read |
-| `delay-loading-line` | 1200 ms | same | When a loading line appears under the spinner |
-| `period-loading-line` | 3500 ms | swaps at once | How long each loading line stays |
+| `delay-loading-line` | 1200 ms | same | When the line about a wait appears under its spinner |
 | `spring-settle` | 320 ms, bounce 0 | 0 | Layout moves: reorder, drop, collapse, the coach mark |
 | `spring-morph` | 400 ms, bounce 0 | 150 ms fade | A card growing into its page |
 | `spring-push` | 320 ms, bounce 0 | 150 ms fade | A row's page pushing in |

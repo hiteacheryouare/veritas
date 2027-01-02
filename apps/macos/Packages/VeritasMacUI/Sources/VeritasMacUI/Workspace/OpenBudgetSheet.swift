@@ -16,7 +16,7 @@ struct OpenBudgetSheet: View {
 		TakeoverDialog("Open budget") {
 			VStack(alignment: .leading, spacing: Spacing.s4) {
 				if recents.entries.isEmpty {
-					EmptyState(titles: DelightWords.Empty.recentBudgetsTitles, message: DelightWords.Empty.recentBudgetsMessage)
+					EmptyState(DelightWords.Empty.recentBudgetsTitle, message: DelightWords.Empty.recentBudgetsMessage)
 				} else {
 					List(recents.entries, selection: $selection) { budget in
 						HStack {

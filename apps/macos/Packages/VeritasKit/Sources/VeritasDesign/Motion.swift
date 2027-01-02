@@ -128,10 +128,8 @@ public extension Motion {
 		public static let yearRoll = 0.6
 		public static let yearRollDelay = 0.25
 		public static let goalReached = 0.9
-		/// When a loading line appears under the spinner.
+		/// When the line about a wait appears under its spinner.
 		public static let loadingLineDelay = 1.2
-		/// How long each loading line stays.
-		public static let loadingLinePeriod = 3.5
 		/// How long the undo toast stays when the pointer isn't over it.
 		public static let toast = 6.0
 	}

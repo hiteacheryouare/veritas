@@ -56,7 +56,7 @@ struct RulesScreen: View {
 		.loads(!model.hasLoaded, failure: model.failure, in: workspace) { await model.load() }
 		.overlay {
 			if model.hasLoaded, model.failure == nil, model.rules.isEmpty {
-				EmptyState(titles: DelightWords.Empty.rulesTitles, message: DelightWords.Empty.rulesMessage) {
+				EmptyState(DelightWords.Empty.rulesTitle, message: DelightWords.Empty.rulesMessage) {
 					Button("New Rule") { model.startNew() }
 						.buttonStyle(.primary)
 						.controlSize(.large)

@@ -271,13 +271,13 @@ System `NSPopover` via `.veritasPopover` (or `NSPopover.raised` from AppKit), wh
 
 ### Empty states
 
-`EmptyState`: symbol, `text-heading` title (`text-headline` in full-window layouts), one plain sentence that says what fills the screen, at most two buttons (one primary). Each screen has a pool of three to five titles that rotate per visit; the sentence and the buttons never rotate. See section 9.
+`EmptyState`: a blank coin (a symbol for a search that found nothing), `text-heading` title (`text-headline` in full-window layouts), one plain sentence that says what fills the screen, at most two buttons (one primary). Each screen has one title, and it never changes between visits. See section 9.
 
 ### Loading
 
 When a page's figures can't load, `ScreenState(kind: .failed)` takes the content's place with what happened and Try Again. Old figures never stay up after a failed reload, since the page can't vouch for them.
 
-`ScreenState(kind: .loading)`: nothing for 250 ms, then a spinner. Any spinner, once shown, stays at least 400 ms, and old figures dim to 55% while new ones take more than 400 ms. Past 1.2 s a loading line fades in under it and changes every 3.5 s. Long operations with a known size (import, export) show determinate progress and the line under it.
+`ScreenState(kind: .loading)`: nothing for 250 ms, then a spinner. Any spinner, once shown, stays at least 400 ms, and old figures dim to 55% while new ones take more than 400 ms. Past 1.2 s, a wait we can name gets one plain line under the spinner, such as what is being opened. It never changes. Long operations with a known size (import, export) show determinate progress and the line under it.
 
 ### Segmented controls
 
@@ -304,7 +304,7 @@ Every motion is a named token (`motion.md`). Screens never write a duration, cur
 | Curves | `standard`, `exit`, `overlay`, `linear` (determinate progress only) |
 | Set pieces | `launch`, `launchDrawOn`, `assigned`, `goalReached`, `coinTurn`, `postmark`, `billArrives`, `frost`, `yearRoll` |
 
-Takeover dialogs use `overlay` for the scrim, blur and card. Notices fold in with `settle`. The autumn leaves and the loading line are the only loops, and each has a Reduce Motion test.
+Takeover dialogs use `overlay` for the scrim, blur and card. Notices fold in with `settle`. The autumn leaves are the only loop, and they have a Reduce Motion test.
 
 ## 7. Accessibility
 
@@ -378,30 +378,13 @@ The accent is an app preference (`accent`, with `accentCustom` holding P as a he
 
 | Allowed | Never |
 |---|---|
-| Empty-state titles, loading lines, the launch splash, Wrapped, onboarding's hello and last screen, the About window, celebrations, seasonal layers, release notes | Amounts and anything next to one, errors, confirmations, notices, the register, the budget grid, Settings descriptions, Magic Money's answers |
+| Empty-state titles, the launch splash, Wrapped, onboarding's hello and last screen, the About window, celebrations, seasonal layers, release notes | Amounts and anything next to one, errors, confirmations, notices, the register, the budget grid, Settings descriptions, Magic Money's answers |
 
 A joke is always paired with the plain fact. Never two exclamation points, never more than one emoji in a line, never an emoji in place of a word, never a joke about the person's own money.
 
-### Copy pools
+### Empty-page words
 
-Each pool is a list in code, picked at random per visit (empty states) or per line change (loading). Starter lines, for tone:
-
-Loading lines (each ends with a single "…" character):
-- "Carrying the one…"
-- "Lining up the decimal points…"
-- "Licking the envelopes…"
-- "Asking the receipts what happened…"
-- "Checking under the couch cushions…"
-- "Finding the receipt from March…"
-- "Ironing the twenties…"
-- "Balancing the books on one finger…"
-
-Empty states (rotating title, fixed sentence):
-- Bills: "Quiet month for bills." / "No bills on the calendar." with "Bills you add show here with their next due date."
-- Goals: "No goals yet. Dream a little. 🎯" / "Nothing to save for? Lucky." with "A goal is an envelope with a target amount and, if you like, a date to reach it by."
-- Suggestions: "Your AI hasn't sent anything back." / "Inbox zero, AI edition." with "Changes an AI app suggests land here for you to approve."
-
-The full pools (40+ loading lines, 3 to 5 titles per empty screen) are written with the content-writer pass and reviewed by Ryan.
+Each empty page has one title and one sentence, kept together in `DelightWords.Empty`. Nothing in the app picks its words at random, and a wait never tells a joke: its line names the work or there is no line.
 
 ### Celebrations
 

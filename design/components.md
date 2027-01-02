@@ -345,16 +345,17 @@ The system keeps open and save panels, the quit-time prompt and permission promp
 
 ## Empty states
 
-`EmptyState(titles: ["No bills yet 🧾", "Quiet month for bills."], symbol: "calendar", message: "Bills you add show here with their next due date.") { Button(…).buttonStyle(.primary) }`
+`EmptyState("No bills or paychecks yet.", message: "…") { Button(…).buttonStyle(.primary) }`
 
-- The symbol in a soft accent circle that settles from 85% as the words fade in (`sheet`), a `text-heading` title (`text-headline` in full-window layouts), one sentence that says what fills the screen, at most two actions.
-- `titles` is the rotating pool (`system.md` §9). One is picked per visit; the message and actions never rotate.
+- A blank coin (`BlankCoin`, 64, or 88 in a full window) that fades in with the words (`sheet`), a `text-heading` title (`text-headline` in full-window layouts), one sentence that says what fills the screen, at most two actions.
+- A search that found nothing isn't an empty page, so it passes a `symbol`, which takes the coin's place in a soft accent circle.
+- Each screen has one title. It never changes between visits (`system.md` §9).
 - One emoji may end a title. It is drawn and not spoken (`interaction.md`, Emoji).
 - Every page-level empty view uses this component, including Magic Money's and Reports'.
 
 ## Loading
 
-`ScreenState(kind: .loading)`: nothing for 250 ms, then a spinner that fades in over `fast`. After `delay-loading-line` a loading line fades in under it and changes every `period-loading-line`. Determinate work shows a linear progress bar on `track` with the line under it. Every sheet and dialog that loads uses this, never a bare `ProgressView`.
+`ScreenState(kind: .loading)`: nothing for 250 ms, then a spinner that fades in over `fast`. When we know what the wait is for, `line` says so in plain words: it fades in under the spinner after `delay-loading-line` and stays. Otherwise the spinner is alone. Determinate work shows a linear progress bar on `track` with the line under it. Every sheet and dialog that loads uses this, never a bare `ProgressView`.
 
 Every other wait goes through `busyGate`: nothing for 250 ms, then shown for at least 400 ms.
 

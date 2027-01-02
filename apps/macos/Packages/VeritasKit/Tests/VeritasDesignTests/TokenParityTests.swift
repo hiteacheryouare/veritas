@@ -46,7 +46,7 @@ struct TokenParityTests {
 
 	static let otherMirrored: Set<String> = Set(motions.keys).union([
 		"delay-page", "duration-stage", "duration-highlight", "easing-standard", "easing-exit", "easing-overlay", "line-tight", "line-body",
-		"duration-assigned", "duration-goal-reached", "duration-coin-turn", "duration-postmark", "duration-bill-arrives", "duration-frost", "duration-year-roll", "delay-year-roll", "delay-loading-line", "period-loading-line", "shadow-card", "shadow-card-raised", "shadow-dialog"
+		"duration-assigned", "duration-goal-reached", "duration-coin-turn", "duration-postmark", "duration-bill-arrives", "duration-frost", "duration-year-roll", "delay-year-roll", "delay-loading-line", "shadow-card", "shadow-card-raised", "shadow-dialog"
 	])
 
 	let css: String
@@ -111,7 +111,6 @@ struct TokenParityTests {
 			#expect(value(name, in: reduced) == "0ms", "--\(name) draws nothing that moves with Reduce Motion")
 		}
 		#expect(value("delay-loading-line") == milliseconds(Motion.Duration.loadingLineDelay))
-		#expect(value("period-loading-line") == milliseconds(Motion.Duration.loadingLinePeriod))
 		#expect(value("easing-standard") == bezier(.standard))
 		#expect(value("easing-exit") == bezier(.exit))
 		#expect(value("easing-overlay") == bezier(.overlay))

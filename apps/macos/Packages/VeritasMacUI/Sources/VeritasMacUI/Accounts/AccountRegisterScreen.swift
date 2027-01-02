@@ -272,7 +272,7 @@ struct AccountRegisterScreen: View {
 				if !register.hasLoaded {
 					ScreenState(kind: .loading)
 				} else if isEmpty {
-					EmptyState(titles: DelightWords.Empty.registerTitles, message: DelightWords.Empty.registerMessage) {
+					EmptyState(DelightWords.Empty.registerTitle, message: DelightWords.Empty.registerMessage) {
 						Button("Add Transaction") { editing = TransactionEditorModel(workspace: workspace, accountID: accountID) }
 							.buttonStyle(.primary)
 							.disabled(register.isReadOnly)

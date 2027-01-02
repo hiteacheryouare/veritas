@@ -135,7 +135,7 @@ struct BillsScreen: View {
 	private static func cardID(_ billId: String) -> String { "card.\(billId)" }
 
 	private var emptyState: some View {
-		EmptyState(titles: DelightWords.Empty.billsTitles, message: DelightWords.Empty.billsMessage) {
+		EmptyState(DelightWords.Empty.billsTitle, message: DelightWords.Empty.billsMessage) {
 			Button(BillWords.new(.bill)) { start(.bill) }
 				.buttonStyle(.primary)
 				.disabled(model.isReadOnly)
