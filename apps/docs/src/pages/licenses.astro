@@ -1,74 +1,89 @@
 ---
+import { devDependencies } from '../../package.json';
+import { appPackages, sitePackages } from '../data/licenses.ts';
 import Legal from '../layouts/legal.astro';
+import { repo } from '../lib/links.ts';
 import { withBase } from '../lib/url.ts';
 
-const repo = 'https://github.com/hiteacheryouare/veritas';
 const notices = `${repo}/blob/mega/THIRD_PARTY_NOTICES.md`;
-
-const software = [
-	{ name: 'Actual Budget', license: 'MIT License', href: 'https://github.com/actualbudget/actual', use: 'Parts of the budget math, rules, and report and dashboard calculations are ported from its source.' },
-	{ name: 'recharts', license: 'MIT License', href: 'https://github.com/recharts/recharts', use: 'The value printed under each node of the Money flow report follows its calculation.' },
-	{ name: 'fdlibm, as adapted in V8', license: 'the fdlibm notice and the V8 BSD license', href: 'https://github.com/v8/v8', use: 'The math the Monte Carlo report uses for its random draws.' },
-	{ name: 'Bootstrap Icons', license: 'MIT License', href: 'https://github.com/twbs/icons', use: 'The Veritas coin is drawn after its coin icon.' },
-	{ name: 'rmcp, the Rust MCP SDK', license: 'MIT License and Apache License 2.0', href: 'https://github.com/modelcontextprotocol/rust-sdk', use: 'The helper an AI app talks to when you connect one, along with the smaller crates it brings in, each under a permissive license.' },
-];
-
-const site = [
-	{ name: 'Hanken Grotesk', license: 'SIL Open Font License 1.1', href: 'https://github.com/marcologous/hanken-grotesk', use: 'The typeface of this website.' },
-	{ name: 'Astro', license: 'MIT License', href: 'https://github.com/withastro/astro', use: 'Builds this website into static pages.' },
-	{ name: 'Sass', license: 'MIT License', href: 'https://github.com/sass/dart-sass', use: "Compiles this website's styles." },
-	{ name: 'Bootstrap', license: 'MIT License', href: 'https://github.com/twbs/bootstrap', use: 'The layout, buttons, menus and dialogs of this website.' },
-	{ name: 'Bootstrap Icons', license: 'MIT License', href: 'https://github.com/twbs/icons', use: 'The icons on this website.' },
-	{ name: 'Pagefind', license: 'MIT License', href: 'https://github.com/Pagefind/pagefind', use: 'Searches the guide and Learn in your browser.' },
-];
+const versionOf = (name: string) => devDependencies[name as keyof typeof devDependencies];
 ---
 
 <Legal
-	title="Licenses and credits"
+	title="Licenses"
 	description="The license Veritas is released under, and the open-source software and typefaces it builds on."
 	current="licenses"
-	lede="Veritas is open source under the ISC License, and it builds on other people's open-source work. This page lists each piece and the license it comes under."
 >
 	<h2 id="veritas">Veritas</h2>
-	<p>The Mac app and the engine that does its math are released under the ISC License.</p>
+	<p>The ISC License, set out in full below, governs the Veritas app for the Mac, the engine that performs its calculations, the helper that Magic Money uses and this website.</p>
 	<blockquote class="license">
 		<p>Copyright 2026 Lattice & Company, Ryan Mullin, and contributors.</p>
 		<p>Permission to use, copy, modify, and/or distribute this software for any purpose with or without fee is hereby granted, provided that the above copyright notice and this permission notice appear in all copies.</p>
 		<p>THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.</p>
 	</blockquote>
 
-	<h2 id="app">In the app</h2>
-	<dl>
-		{software.map((s) => (
-			<Fragment>
-				<dt><a href={s.href}>{s.name}</a>, {s.license}</dt>
-				<dd>{s.use}</dd>
-			</Fragment>
-		))}
-	</dl>
-	<p>The full text of every notice is in <a href={notices}>THIRD_PARTY_NOTICES.md</a> in the source, and the app carries the same text as its acknowledgements.</p>
+	<h2 id="app">Software in the app</h2>
+	<p>Veritas is built upon the software listed below, each item of which remains subject to the license stated against it. Parts of the budget calculations, rules and reports are ported from Actual Budget's source, and the table names each ported work. Follow any entry for the full text of its license. The same text is included inside the app, as <code>Acknowledgements.md</code> in its Resources folder, and in <a href={notices}>THIRD_PARTY_NOTICES.md</a>.</p>
+	<div class="wide">
+		<table>
+			<thead><tr><th scope="col">Package</th><th scope="col">Version</th><th scope="col">License</th><th scope="col">Used for</th></tr></thead>
+			<tbody>
+				{appPackages.map((entry) => (
+					<tr><th scope="row"><a href={entry.href}>{entry.name}</a></th><td>{entry.version}</td><td class="whole">{entry.license}</td><td class="whole">{entry.use}</td></tr>
+				))}
+			</tbody>
+		</table>
+	</div>
 
-	<h2 id="site">On this website</h2>
-	<dl>
-		{site.map((s) => (
-			<Fragment>
-				<dt><a href={s.href}>{s.name}</a>, {s.license}</dt>
-				<dd>{s.use}</dd>
-			</Fragment>
-		))}
-	</dl>
-	<p>The full text of these notices is in <a href={withBase("/third-party-notices.txt")}>the website's third-party notices</a>.</p>
+	<h2 id="site">Software on this website</h2>
+	<p>This website is built with the software below. The entries marked <em>served</em> are sent to your browser with its pages; the others run only when the site is built.</p>
+	<div class="wide">
+		<table>
+			<thead><tr><th scope="col">Package</th><th scope="col">Version</th><th scope="col">License</th><th scope="col">Used for</th></tr></thead>
+			<tbody>
+				{sitePackages.map((entry) => (
+					<tr><th scope="row"><a href={entry.href}>{entry.name}</a>{entry.served && <em> served</em>}</th><td>{versionOf(entry.package)}</td><td class="whole">{entry.license}</td><td class="whole">{entry.use}</td></tr>
+				))}
+			</tbody>
+		</table>
+	</div>
+	<p>The full text of these notices is in <a href={withBase('/third-party-notices.txt')}>the website's third-party notices</a>.</p>
 
-	<h2 id="credits">Credits</h2>
-	<p>Every screenshot on this site shows a sample budget made up for the purpose. The households, payees and amounts in them aren't anyone's real money.</p>
-	<p>Apple, Mac, macOS and App Sandbox are trademarks of Apple Inc. Veritas is an independent project and isn't affiliated with Apple, or with the makers of any software listed here.</p>
+	<h2 id="typefaces">Typefaces</h2>
+	<p>The typefaces below are served from this website and remain subject to the license stated against each. The app uses the system typefaces of macOS and includes none of its own.</p>
+	<div class="wide">
+		<table>
+			<thead><tr><th scope="col">Family</th><th scope="col">By</th><th scope="col">License</th></tr></thead>
+			<tbody><tr><th scope="row"><a href="https://github.com/marcologous/hanken-grotesk">Hanken Grotesk</a></th><td class="whole">The Hanken Grotesk Project Authors</td><td class="whole">SIL Open Font License 1.1</td></tr></tbody>
+		</table>
+	</div>
+	<p>The Veritas wordmark is drawn as outlines, and no font file is used to set it or included with it.</p>
 </Legal>
 
-<style>
-	.license {
-		font-size: 0.95rem;
-		line-height: 1.6;
-	}
+<style lang="scss">
+	@use '../styles/mixins' as *;
 
+	.license { font-size: 0.95rem; line-height: 1.6; }
 	.license p + p { margin-top: 0.9em; }
+
+	table { width: 100%; max-width: 60rem; }
+	tbody th { font-weight: 600; }
+	tbody th em { color: var(--bs-fg-3); font-weight: 400; }
+	th, td { vertical-align: top; }
+
+	@include below(700px) {
+		thead { display: none; }
+		tbody { display: block; }
+
+		tr {
+			display: grid;
+			grid-template-columns: 1fr auto;
+			padding-block: 0.6rem;
+			border-bottom: 1px solid var(--bs-border-color);
+		}
+
+		tbody :is(th, td) { padding: 0.1rem 0 !important; border: 0 !important; }
+		.whole { grid-column: 1 / -1; color: var(--bs-fg-3); }
+		td:empty { display: none; }
+	}
 </style>

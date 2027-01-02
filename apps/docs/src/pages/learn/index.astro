@@ -14,7 +14,6 @@ const groups = await learnByGroup();
 	<div class="container learn">
 		<header class="page-head">
 			<h1>{title}</h1>
-			<p class="lede">How household money works, from splitting a paycheck among envelopes to reading a credit report. The articles are for anyone, whether this is your first budget or your twentieth year of keeping the books, and they work the same with pen and paper or any app. Each one follows a worked example with its arithmetic shown and lists the sources its figures come from. Articles about rules in the United States say so at the top.</p>
 		</header>
 		{groups.map((group) => (
 			<section aria-labelledby={`group-${group.id}`}>

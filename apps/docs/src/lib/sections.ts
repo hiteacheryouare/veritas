@@ -1,6 +1,6 @@
 export const sections = {
-	guide: { title: 'Guide', description: 'How to use Veritas, from the first launch to the year-end report.' },
-	learn: { title: 'Learn', description: 'Articles on budgeting and personal finance, written for anyone.' },
+	guide: { title: 'Guide', description: 'Step-by-step help with every part of Veritas, from setting up a budget to exporting it.' },
+	learn: { title: 'Learn', description: 'Articles about budgeting, saving, loans and credit that anyone can read.' },
 } as const;
 
 export type SectionId = keyof typeof sections;

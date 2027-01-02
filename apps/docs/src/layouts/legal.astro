@@ -1,18 +1,17 @@
 ---
 import LegalNav from '../components/docs/legalNav.astro';
+import { published } from '../data/published.ts';
 import { longDate } from '../lib/format.ts';
 import type { LegalPage } from '../lib/links.ts';
 import Base from './base.astro';
 
 interface Props {
 	title: string;
-	description: string;
+	description?: string;
 	current: LegalPage;
-	lede?: string;
-	updated?: Date;
 }
 
-const { title, description, current, lede, updated } = Astro.props;
+const { title, description, current } = Astro.props;
 ---
 
 <Base title={`${title} | Veritas`} description={description} current={current}>
@@ -22,8 +21,7 @@ const { title, description, current, lede, updated } = Astro.props;
 		<article>
 			<header class="page-head">
 				<h1>{title}</h1>
-				{lede && <p class="lede">{lede}</p>}
-				{updated && <p class="meta"><span>Updated <time datetime={updated.toISOString().slice(0, 10)}>{longDate(updated)}</time></span></p>}
+				<p class="meta"><span>Last updated <time datetime={published.toISOString().slice(0, 10)}>{longDate(published)}</time></span></p>
 			</header>
 			<div class="prose">
 				<slot />

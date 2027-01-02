@@ -10,7 +10,6 @@ const groups = await guideByGroup();
 <Guide title={title} description={description}>
 	<header class="page-head">
 		<h1>{title}</h1>
-		<p class="lede">Each article covers one part of the app, in the order you're likely to need it. If you're opening Veritas for the first time, start with setting up your first budget.</p>
 	</header>
 	{groups.map((group) => (
 		<section aria-labelledby={`group-${group.id}`}>
