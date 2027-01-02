@@ -9,7 +9,7 @@ use veritas_session::CancelToken as CoreCancel;
 
 use crate::FfiError;
 
-/// v94. Hears how far an import or an export has got, on the thread that does
+/// v96. Hears how far an import or an export has got, on the thread that does
 /// the work. Work that hasn't counted its rows yet says nothing.
 #[uniffi::export(with_foreign)]
 pub trait ProgressListener: Send + Sync {
@@ -48,7 +48,7 @@ impl CancelToken {
 		self.token.cancel();
 	}
 
-	/// v94. Who hears how far the work has got. Call it before the work starts.
+	/// v96. Who hears how far the work has got. Call it before the work starts.
 	/// Only the first listener is kept.
 	pub fn report_to(&self, listener: Arc<dyn ProgressListener>) {
 		self.token.report_to(Arc::new(Listening(listener)));

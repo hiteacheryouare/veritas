@@ -5,7 +5,7 @@
 	reason = "integration tests fail by panicking"
 )]
 
-//! v94. What the Mac app hears while a file is imported or exported, and what
+//! v96. What the Mac app hears while a file is imported or exported, and what
 //! a cancel half way leaves behind.
 
 use std::future::Future;

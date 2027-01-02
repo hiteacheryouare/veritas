@@ -993,7 +993,7 @@ impl Session {
 		self.core.perform(command)
 	}
 
-	/// v94. `perform` for `importTransactions` and `importCsv`, off the main
+	/// v96. `perform` for `importTransactions` and `importCsv`, off the main
 	/// thread: it says how many rows it has gone over and it can be cancelled,
 	/// which leaves the budget as it was. Any other command runs to its end.
 	pub async fn perform_import(

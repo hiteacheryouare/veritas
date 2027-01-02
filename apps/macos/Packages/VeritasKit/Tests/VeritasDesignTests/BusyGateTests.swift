@@ -22,10 +22,18 @@ struct BusyGateTests {
 	@Test func aShortWaitShowsNothing() async throws {
 		let (work, window) = hosted()
 		defer { window.close() }
-		work.isBusy = true
-		try await Task.sleep(for: .milliseconds(80))
-		work.isBusy = false
-		try await Task.sleep(for: .milliseconds(400))
+		var wasShort = false
+		for _ in 0..<50 where !wasShort {
+			try #require(await until { !work.isShown })
+			let began = ContinuousClock.now
+			work.isBusy = true
+			try await Task.sleep(for: .milliseconds(80))
+			work.isBusy = false
+			await Task.yield()
+			wasShort = .now - began < .milliseconds(200)
+			try await Task.sleep(for: .milliseconds(400))
+		}
+		try #require(wasShort, "the main thread was never free long enough to have a short wait")
 		#expect(!work.isShown)
 	}
 
