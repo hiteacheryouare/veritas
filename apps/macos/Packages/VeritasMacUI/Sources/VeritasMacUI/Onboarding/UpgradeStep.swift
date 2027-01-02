@@ -24,9 +24,9 @@ struct UpgradeStep: View {
 				.secondaryAction()
 				.disabled(flow.isBusy)
 				.accessibilityIdentifier("upgrade.skip")
-			UpgradeButton(title: UpgradeWords.setUpBudget, model: model, isLong: isLong, action: advance)
+			UpgradeButton(title: UpgradeWords.setUpBudget, model: model, action: advance)
 				.primaryAction()
 		}
-		.noticesWait(model.isApplying, isLong: $isLong)
+		.busyGate(model.isApplying, shows: $isLong)
 	}
 }

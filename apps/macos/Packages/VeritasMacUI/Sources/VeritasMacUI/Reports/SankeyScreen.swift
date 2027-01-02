@@ -51,6 +51,7 @@ struct SankeyScreen: View {
 		.overlay {
 			if isEmpty { ScreenState(kind: .empty(title: "No income or spending in \(model.title)")) }
 		}
+		.dimsWhileReloading(model.isLoading && model.report != nil)
 		.loads(model.report == nil, failure: model.failure, in: workspace) { await model.load() }
 		.focusable()
 		.focusEffectDisabled()

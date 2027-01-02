@@ -293,9 +293,16 @@ public final class RegisterModel {
 	}
 
 	public func setFilter(_ change: (inout RegisterFilter) -> Void) async {
+		let old = filter.search
 		change(&filter)
+		let isSearch = filter.search != old
+		if isSearch { searchesInFlight += 1 }
+		defer { if isSearch { searchesInFlight -= 1 } }
 		await load()
 	}
+
+	public private(set) var searchesInFlight = 0
+	public var isSearching: Bool { searchesInFlight > 0 }
 
 	public var selectedRows: [RegisterRow] {
 		loadedRows.filter { selection.contains($0.id) }

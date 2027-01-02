@@ -54,6 +54,7 @@ struct BudgetSwitcher: View {
 					.imageScale(.small)
 					.foregroundStyle(.textSecondary)
 					.accessibilityHidden(true)
+				WhenBusy(model.openingName != nil) { WorkingMark("Opening") }
 			}
 			.keepsSnowClear("budget.name")
 			.frame(maxWidth: .infinity, alignment: .leading)

@@ -18,9 +18,7 @@ struct BackupSettingsView<BudgetsOnThisMac: View>: View {
 				Button("Back Up Now", action: backUpNow)
 					.disabled(settings.folderState.url == nil || settings.isBackingUp)
 					.accessibilityIdentifier("settings.backUpNow")
-				if settings.isBackingUp {
-					ProgressView().controlSize(.small)
-				}
+				WhenBusy(settings.isBackingUp) { WorkingMark("Backing up") }
 			}
 			.settingsTarget("backups.now")
 			budgetsOnThisMac
@@ -41,7 +39,7 @@ struct BackupSettingsView<BudgetsOnThisMac: View>: View {
 			title: { "Restore the budget to \(When.text($0.takenAt))?" },
 			message: { _ in SnapshotWords.restoreMessage }
 		) { snapshot in
-			ConfirmButton("Restore") { Task { await settings.restoreSnapshot(id: snapshot.id) } }
+			ConfirmButton("Restore", waitingFor: { await settings.restoreSnapshot(id: snapshot.id) })
 		}
 	}
 

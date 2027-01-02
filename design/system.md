@@ -277,7 +277,7 @@ System `NSPopover` via `.veritasPopover` (or `NSPopover.raised` from AppKit), wh
 
 When a page's figures can't load, `ScreenState(kind: .failed)` takes the content's place with what happened and Try Again. Old figures never stay up after a failed reload, since the page can't vouch for them.
 
-`ScreenState(kind: .loading)`: nothing for 250 ms, then a spinner. Past 1.2 s a loading line fades in under it and changes every 3.5 s. Long operations with a known size (import, export) show determinate progress and the line under it.
+`ScreenState(kind: .loading)`: nothing for 250 ms, then a spinner. Any spinner, once shown, stays at least 400 ms, and old figures dim to 55% while new ones take more than 400 ms. Past 1.2 s a loading line fades in under it and changes every 3.5 s. Long operations with a known size (import, export) show determinate progress and the line under it.
 
 ### Segmented controls
 

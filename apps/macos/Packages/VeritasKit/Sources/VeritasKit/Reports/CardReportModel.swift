@@ -39,7 +39,12 @@ public final class CardReportModel {
 	}
 
 	/// Only the answer to the period still on screen lands.
+	public private(set) var loadsInFlight = 0
+	public var isLoading: Bool { loadsInFlight > 0 }
+
 	public func load() async {
+		loadsInFlight += 1
+		defer { loadsInFlight -= 1 }
 		guard let kind = card.kind else { return }
 		let asked = period
 		let id = card.id

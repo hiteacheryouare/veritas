@@ -30,6 +30,7 @@ struct CustomReportPane: View {
 				}
 			}
 		}
+		.dimsWhileReloading(model.isLoading && !isLoading)
 		.loads(isLoading, failure: model.shownFailure, in: model.workspace) { await model.load() }
 	}
 }
