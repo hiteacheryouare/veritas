@@ -19,7 +19,7 @@ struct UpdateValueSheet: View {
 			content
 		} footer: {
 			if let delete {
-				Button("Delete Value…", role: .destructive) { delete() }
+				Button("Delete Value", role: .destructive) { delete() }
 					.buttonStyle(.destructive)
 					.accessibilityIdentifier("updateValue.delete")
 			} else {
@@ -170,7 +170,7 @@ struct ValueHistorySheet: View {
 							ValueHistoryRow(value: value, format: model.format)
 								.contextMenu {
 									Button("Edit Value…") { edit(value) }
-									Button("Delete Value…", role: .destructive) { delete(value) }
+									Button("Delete Value", role: .destructive) { delete(value) }
 								}
 								.disabled(model.isReadOnly)
 						}
@@ -379,22 +379,6 @@ private struct RateCheckRow: View {
 				Button(row.stopsAsking ? InterestWords.keepAsking : InterestWords.dontAskAgain) { row.stopsAsking.toggle() }
 			}
 			.labelStyle(.iconOnly)
-		}
-	}
-}
-
-extension View {
-	/// VAL-3.4: Delete asks first, with the opening-value prompt or the VAL-2.7 line.
-	func confirmsValueDeletion(_ pending: Binding<(value: AssetValue, words: AssetValueDelete)?>, format: MoneyFormat, delete: @escaping (AssetValue) -> Void) -> some View {
-		takeoverConfirm(
-			item: Binding(get: { pending.wrappedValue }, set: { pending.wrappedValue = $0 }),
-			title: { "Delete the value on \(RegisterRow.full($0.value.date))?" },
-			message: { found in
-				let words = [found.words.prompt, found.words.effect].compactMap(\.self)
-				return words.isEmpty ? nil : words.joined(separator: " ")
-			}
-		) { found in
-			ConfirmButton("Delete Value", role: .destructive) { delete(found.value) }
 		}
 	}
 }

@@ -78,12 +78,6 @@ public final class AssetValuesModel {
 		}
 	}
 
-	/// VAL-3.4's prompt and VAL-2.7's line, read before Delete is confirmed.
-	public func deletion(_ value: AssetValue) async -> AssetValueDelete? {
-		let today = today()
-		return await workspace.report { try await $0.assetValueDeletePreview(value.id, today: today) }
-	}
-
 	@discardableResult
 	public func delete(_ value: AssetValue) async -> Bool {
 		problem = nil

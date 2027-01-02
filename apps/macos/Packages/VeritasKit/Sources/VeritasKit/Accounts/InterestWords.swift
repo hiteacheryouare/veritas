@@ -143,9 +143,8 @@ public struct InterestWords: Equatable, Sendable {
 	public static let allRates = "All Rates…"
 	public static let ratesTitle = "Interest rates"
 	public static let editRate = "Edit Rate…"
-	public static let deleteRateMenu = "Delete Rate…"
 	public static let deleteRate = "Delete Rate"
-	public static let deleteLastTitle = "Delete the last rate?"
+	public static let deletedRate = "Deleted the rate"
 	public static let stretchesHeading = "When we add interest"
 	public static let notBeingPaid = "Not being paid"
 	public static let keptWhole = "Payments kept whole"
@@ -155,7 +154,6 @@ public struct InterestWords: Equatable, Sendable {
 	public static let stillGoing = "Still going"
 
 	public var todayChoice: String { "Today, \(DatePreferences.text(civil: today, withYear: false))" }
-	public static func deleteLastBody(_ account: String) -> String { "This turns off interest for \(endWithPeriod(account))" }
 
 	public func covers(_ rate: InterestRate) -> String {
 		switch (rate.from, rate.until) {

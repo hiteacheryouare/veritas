@@ -176,7 +176,7 @@ The full API is in `components.md`. Every component reads tokens only and suppor
 | `primary` | `.glassProminent` + `.tint(accent.fill-glass)` | Prominent glass in the accent, `on-fill` label | The one action a view or dialog is for. One per view |
 | `secondary` | `.glass` | Clear glass, `text-primary` label | Every other button with a background |
 | `ghost` | Veritas `.ghost` | `accent.ink` label, `accent.soft` on hover, no glass | Actions among content: Show all, Clear, a row's Paid |
-| `destructive` | `.glass`, label `danger.ink` | Clear glass, red label | Delete or Discard that opens a confirm |
+| `destructive` | `.glass`, label `danger.ink` | Clear glass, red label | Delete or Discard |
 | `destructiveProminent` | `.glassProminent` + `.tint(danger.fill)` | Prominent glass in red | Only the confirming button of a danger confirm |
 | `icon` | Toolbar: system glass. Content: Veritas `.icon` | Symbol only. In content: `text-secondary`, `surface-hover` on hover | ⓘ, ×, + |
 | `link` | Veritas `.accentLink` | `accent.ink`, no padding | Inline in a sentence |
@@ -242,6 +242,8 @@ Every sheet, confirmation and alert Veritas draws is a takeover: the window behi
 Anatomy: title row 56 tall (`text-title` semibold, × on the trailing edge; a long title takes a second line and the row grows), body padded `space-5`, footer 64 tall with buttons trailing and `space-3` apart, Cancel left of the primary. The footer's top hairline shows only while the body scrolls under it. Card: `radius-dialog`, `edge-grouped` hairline, `shadow-dialog`.
 
 Behavior: Esc and × close (and a click on the scrim, except while a form has unsaved edits). Return triggers the primary. The page behind is disabled and hidden from VoiceOver; focus goes to the first field, or the primary when there is none, and returns to the page on close. Opening a dialog from a dialog replaces it, except a confirm, which stacks over its dialog with a second scrim and no second blur.
+
+Only what Undo can't bring back gets a confirm (Ryan, 2027-01-01): a whole budget, a file, a saved CSV mapping, a forgotten card password. Anything else is deleted at once and offers the undo toast.
 
 Confirm variant: 400 wide, no × (Cancel does that), title states the action as a question ("Delete "Groceries 2025"?"), one sentence of consequence, then Cancel and the confirming button. It may have one switch above the buttons, when the choice changes what the message says. The card holds the height of the taller message. An irreversible destructive confirm uses `destructiveProminent` and makes Cancel the Return button.
 

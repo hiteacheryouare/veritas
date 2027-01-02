@@ -204,9 +204,7 @@ struct ProposalsModelTests {
 		let model = await opened()
 		let batch = try #require(model.waiting.first)
 		#expect(model.canDismissAll(batch))
-		model.dismissalRequest = batch
-		model.dismissalRequest = nil
-		#expect(await model.confirmDismissal(of: batch) == 1, "the confirm closes before its action's task runs")
+		#expect(await model.dismissAll(in: batch) == 1)
 		#expect(session.dismissedAll == 1)
 	}
 

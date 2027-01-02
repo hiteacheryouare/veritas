@@ -561,23 +561,6 @@ struct TransferTests {
 		}
 	}
 
-	@Test func deletingTheLoansSideNamesTheWholePayment() async {
-		// DEBT-6 A.5: the core deletes the split the counterpart came from.
-		var loanSide = TransferFakeSession.transfer("m", account: "carloan", other: "checking", amount: 33_180, counterpart: "l1")
-		loanSide.counterpartParentId = "p"
-		var payment = TransferFakeSession.transfer("p", account: "checking", other: "carloan", amount: -41_200, counterpart: nil)
-		payment.transferAccountId = nil
-		payment.lines = [
-			RegisterLine(id: "l1", amount: -33_180, payeeId: "to-carloan", payeeName: "Car loan", categoryId: "carloan-cat", categoryName: "Car Loan", notes: nil, transferAccountId: "carloan", counterpartId: "m"),
-			RegisterLine(id: "l2", amount: -8_020, payeeId: "lender", payeeName: "Lender", categoryId: "interest", categoryName: "Loan interest", notes: nil, transferAccountId: nil, counterpartId: nil)
-		]
-		session.rows["p"] = payment
-		let register = RegisterModel(workspace: await workspace(), scope: .account(accountId: "carloan"))
-		let payments = await register.paymentsDeleted(with: [loanSide])
-		#expect(payments.map(\.id) == ["p"])
-		#expect(register.describe(payments[0]) == "checking: To Car loan 331.80, Loan interest 80.20")
-	}
-
 	@Test func editingASplitKeepsItsTransferLine() async {
 		// DEBT-6: re-saving a loan payment must not turn its principal line into an expense.
 		let payment = RegisterRow(

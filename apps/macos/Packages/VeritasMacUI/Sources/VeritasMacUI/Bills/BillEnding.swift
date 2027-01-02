@@ -17,6 +17,12 @@ extension BillsModel {
 		toasts?.offerUndo(BillWords.posted(card.nameInSentence), in: workspace, step: step)
 	}
 
+	func deleteOfferingUndo(_ billId: String, toasts: ToastCenter?) async {
+		guard let name = bill(billId)?.nameInSentence else { return }
+		var step: Int?
+		if await delete(billId, saved: { step = $0 }) { toasts?.offerUndo(BillWords.deleted(name), in: workspace, step: step) }
+	}
+
 	func payOfferingUndo(_ pay: BillPayModel, having read: LinesToRead, usingNewInterest: Bool = false, toasts: ToastCenter?) async -> Bool {
 		var step: Int?
 		let name = pay.card.nameInSentence
@@ -28,7 +34,7 @@ extension BillsModel {
 	}
 }
 
-/// The dialogs both pages open: the editor, the icon picker and Delete….
+/// The dialogs both pages open: the editor and the icon picker.
 struct BillDialogs: ViewModifier {
 	@Bindable var model: BillsModel
 	@Environment(ToastCenter.self) private var toasts: ToastCenter?
@@ -48,15 +54,6 @@ struct BillDialogs: ViewModifier {
 						return saved ? nil : problem ?? ""
 					}
 				}
-			}
-			.takeoverConfirm(item: $model.deleting, title: { BillWords.confirmDelete($0.name) }, message: { _ in BillWords.deleteMessage }) { doomed in
-				ConfirmButton(BillWords.delete(doomed.filing), role: .destructive) {
-					Task {
-						var step: Int?
-						if await model.delete(doomed.id, saved: { step = $0 }) { toasts?.offerUndo(BillWords.deleted(doomed.name), in: model.workspace, step: step) }
-					}
-				}
-				.accessibilityIdentifier("bill.\(doomed.id).confirmDelete")
 			}
 	}
 }

@@ -11,7 +11,7 @@ The rules behind these are in `system.md`. Veritas uses Apple's controls and sty
 | `.primary` | `.glassProminent`, `.tint(accent.fill)` | Prominent glass in the accent, `accent.on-fill` label, semibold | The one action a view or dialog is for: Save, Add transaction, Import. One per view |
 | `.secondary` | `.glass` | Clear glass, `text-primary` label, medium | Every other button with a background: Cancel, Choose…, Back Up Now |
 | `.ghost` | Veritas | `accent.ink` label, no fill; `accent.soft` on hover, `accent.wash-strong` pressed | Actions among content: Show all, Clear, a row's Paid. Not `.plain`, which SwiftUI owns |
-| `.destructive` | `.glass` | Clear glass, `danger.ink` label | Delete, Discard, Remove, where a confirm follows |
+| `.destructive` | `.glass` | Clear glass, `danger.ink` label | Delete, Discard, Remove |
 | `.destructiveProminent` | `.glassProminent`, `.tint(danger.fill)` | Prominent glass in red, `danger.on-fill` label | Only the confirming button of a danger confirm |
 | `.icon` | Toolbar: system glass. Content: Veritas | Symbol only; in content `text-secondary`, `surface-hover` on hover, `radius-field` | Row and header buttons: ⓘ, ×, + |
 | `.accentLink` | Veritas | `accent.ink`, no padding, 70% pressed | Inline links inside a sentence |

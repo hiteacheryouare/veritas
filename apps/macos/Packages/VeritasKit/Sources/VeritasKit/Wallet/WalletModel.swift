@@ -190,6 +190,10 @@ public final class WalletModel {
 		return .holdsMoney(balance > 0 ? WalletFormWords.putAwayLeft(card.name, amount: amount) : WalletFormWords.putAwayShort(card.name, amount: amount))
 	}
 
+	public func asksToPutAway(_ card: WalletCard) -> Bool {
+		!card.isDeletedWhenPutAway || puttingAway(card) != .ready
+	}
+
 	/// What the switch would erase, or `nil` when nothing is saved.
 	public func erasedWhenPutAway(_ card: WalletCard) -> String? {
 		let secrets = workspace.cardSecrets

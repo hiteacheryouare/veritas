@@ -14,8 +14,6 @@ struct CardScreen: View {
 	@State private var accounts: AccountsModel
 	@State private var editing: TransactionEditorModel?
 	@State private var moving: MoveMoneyModel?
-	@State private var deleting: [RegisterRow] = []
-	@State private var deletingPayments: [RegisterRow] = []
 	@State private var putAway: WalletCard?
 	@State private var form: CardForm?
 	@State private var search = ""
@@ -54,10 +52,7 @@ struct CardScreen: View {
 			// A short window takes its height from the rows, never from the figure.
 			.fixedSize(horizontal: false, vertical: true)
 			RegisterTable(model: register, notes: notes, caption: { card.setAside($0) }) { open($0) } delete: { rows in
-				Task {
-					deletingPayments = await register.paymentsDeleted(with: rows)
-					deleting = rows
-				}
+				RegisterDeletion.delete(rows, from: register, in: workspace, toasts: toasts)
 			}
 			.overlay { tableState }
 			.waits(!register.hasLoaded)
@@ -74,7 +69,6 @@ struct CardScreen: View {
 		.takeover(item: $moving, size: .medium) { MoveMoneySheet(model: $0) }
 		.cardForms($form, in: wallet)
 		.confirmsPuttingAway($putAway, in: wallet, updateBalance: { form = .money($0, .updateBalance) }) { putAway($0) }
-		.confirmsDeletion(of: $deleting, payments: deletingPayments, in: register, workspace: workspace)
 		.task(id: workspace.changeCount) { await load() }
 		.onChange(of: isUsedUp, initial: true) { was, used in
 			isNoticed = was && used
@@ -184,7 +178,7 @@ struct CardScreen: View {
 			changeDesign: { form = .design($0) },
 			edit: { form = .edit($0) },
 			copy: { card, field in Task { await workspace.copyCardDetail(field, of: card.id, toasts: toasts, fromMenu: true) } },
-			putAway: { putAway = $0 },
+			putAway: { if wallet.asksToPutAway($0) { putAway = $0 } else { putAway($0) } },
 			bringBack: { card in Task { if await wallet.bringBack(card) { toasts?.offerUndo(WalletWords.broughtBack(card.name), in: workspace) } } }
 		)
 	}
@@ -228,30 +222,18 @@ extension View {
 			item: card,
 			title: { WalletWords.putAwayTitle($0.name, deletes: $0.isDeletedWhenPutAway) },
 			message: { card in
-				if case .holdsMoney(let why) = wallet.puttingAway(card) { why } else { WalletWords.putAwayMessage(deletes: card.isDeletedWhenPutAway) }
+				if case .holdsMoney(let why) = wallet.puttingAway(card) { why } else { WalletWords.putAwayMessage }
 			},
 			option: { card in wallet.erasedWhenPutAway(card).map { ConfirmOption($0, isOn: Binding { wallet.erasesDetails } set: { wallet.erasesDetails = $0 }, identifier: "card.putAway.erase") } }
 		) { card in
 			let isReady = wallet.puttingAway(card) == .ready
-			ConfirmButton(!isReady ? WalletWords.updateBalance : card.isDeletedWhenPutAway ? WalletWords.delete : WalletWords.putAwayConfirm) {
+			ConfirmButton(isReady ? WalletWords.putAwayConfirm : WalletWords.updateBalance) {
 				if isReady { confirm(card) } else { updateBalance(card) }
 			}
 			.accessibilityIdentifier(isReady ? "card.putAway.confirm" : "card.putAway.updateBalance")
 		}
 		.onChange(of: card.wrappedValue?.id) { _, opened in
 			if opened != nil { wallet.erasesDetails = false }
-		}
-	}
-
-	/// Only a card with a number or a PIN is asked about, because removing it erases them.
-	func confirmsRemoving(_ card: Binding<WalletCard?>, secrets: CardSecrets, confirm: @escaping (WalletCard) -> Void) -> some View {
-		takeoverConfirm(
-			item: card,
-			title: { WalletWords.removeTitle($0.name) },
-			message: { WalletWords.removeMessage(number: secrets.has(.number, on: $0.id), pin: secrets.has(.pin, on: $0.id)) }
-		) { card in
-			ConfirmButton(WalletWords.removeConfirm, role: .destructive) { confirm(card) }
-				.accessibilityIdentifier("card.remove.confirm")
 		}
 	}
 }

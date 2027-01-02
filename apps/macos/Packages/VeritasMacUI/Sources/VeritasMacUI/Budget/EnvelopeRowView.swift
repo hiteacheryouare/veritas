@@ -173,15 +173,6 @@ struct EnvelopeRowView: View {
 					await screen.renameEnvelope(envelope.id, to: name)
 				}
 			}
-			.takeoverConfirm("Delete \(envelope.name)?", isPresented: Binding(get: { removal == .delete }, set: { if !$0 { removal = nil } })) {
-				ConfirmButton("Delete Envelope", role: .destructive) {
-					Task {
-						if await screen.delete(envelope.id) {
-							toasts?.offerUndo("Deleted \(envelope.name)", in: workspace)
-						}
-					}
-				}
-			}
 			.takeoverConfirm(archiveTitle, isPresented: Binding(get: { isArchive }, set: { if !$0 { removal = nil } }), message: archiveMessage) {
 				ConfirmButton("Delete and Move History…", role: .destructive) { isMovingHistory = true }
 					.confirmSecondary()
@@ -414,10 +405,19 @@ struct EnvelopeRowView: View {
 				.accessibilityIdentifier("envelope.archive")
 			Button("Delete…") {
 				Task {
-					removal = await screen.removal(for: envelope.id)
-					if case .archive = removal { archivedHistory = removal }
+					let found = await screen.removal(for: envelope.id)
+					switch found {
+					case .delete:
+						if await screen.delete(envelope.id) { toasts?.offerUndo("Deleted \(envelope.name)", in: workspace) }
+					case .archive:
+						removal = found
+						archivedHistory = found
+					case nil:
+						break
+					}
 				}
 			}
+			.accessibilityIdentifier("envelope.delete")
 		}
 		.disabled(screen.isReadOnly)
 	}

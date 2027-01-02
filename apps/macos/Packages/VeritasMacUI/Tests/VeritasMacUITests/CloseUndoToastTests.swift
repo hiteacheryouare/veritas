@@ -88,27 +88,20 @@ struct CloseUndoToastTests {
 		}
 	}
 
-	/// The confirm closes in the same turn its button runs, so the delete can't read which one was asked about afterwards.
-	@Test func confirmingADeleteDeletesTheOneAskedAboutAndOffersUndo() async throws {
+	@Test func deletingABillDeletesItAtOnceAndUndoBringsBackTheSameOne() async throws {
 		try await withAllFeaturesBudget { workspace in
 			let bills = BillsModel(workspace: workspace)
 			await bills.load()
 			let bill = try #require(bills.bills.first { $0.state == .active })
 			let toasts = ToastCenter.held()
-			let window = TakeoverWindow { Color.clear.modifier(BillDialogs(model: bills)).environment(toasts) }
-			defer { window.close() }
-			bills.askToDelete(bill.id)
-			try #require(await window.until { window.center.isActive })
-			await window.settle(0.5)
 
-			try await ConfirmButtonPressTests.press("bill.\(bill.id).confirmDelete", in: window)
+			await bills.deleteOfferingUndo(bill.id, toasts: toasts)
 
-			#expect(await window.until { toasts.current != nil }, "the toast offers Undo")
 			#expect(bills.bill(bill.id) == nil)
 			#expect(toasts.current?.message.contains(bill.shownName) == true)
 			await toasts.undoCurrent()
 			await bills.load()
-			#expect(bills.bill(bill.id) == bill, "Undo brings back the same one")
+			#expect(bills.bill(bill.id) == bill)
 		}
 	}
 

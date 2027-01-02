@@ -120,10 +120,7 @@ struct RealCoreProposalsTests {
 			await model.importText(try await budget.proposalText(title: "Newer", amount: "500.00"), source: .paste)
 			#expect(model.waiting.map(\.summary.title) == ["Newer", "Older"], "both replies are on the page, the newest first")
 
-			model.dismissalRequest = first
-			#expect(model.waiting.count == 2, "asking dismisses nothing")
-			model.dismissalRequest = nil
-			#expect(await model.confirmDismissal(of: first) == 1, "the confirm closes before its action's task runs")
+			#expect(await model.dismissAll(in: first) == 1)
 			#expect(model.waiting.map(\.summary.title) == ["Newer"])
 			#expect(model.earlier.map(\.summary.title) == ["Older"])
 			#expect(budget.workspace.overview?.undoName == "Dismiss Suggestions")
@@ -135,20 +132,20 @@ struct RealCoreProposalsTests {
 		}
 	}
 
-	@Test func removingAskedFirstThenTakesTheProposalOutAndUndoBringsItBack() async throws {
+	@Test func removingTakesTheProposalOutInOneStepAndUndoBringsItBack() async throws {
 		try await RealBudget.with { budget in
 			let (model, _) = model(budget, pasting: try await budget.proposalText())
 			await model.paste()
-			let asked = try #require(model.summaries.first)
-			model.removalRequest = asked
-			#expect(model.summaries.count == 1, "asking removes nothing")
-
-			model.removalRequest = nil
-			await model.confirmRemoval(of: asked)
+			let summary = try #require(model.summaries.first)
+			let steps = budget.workspace.stepCount
+			var offered: [Int] = []
+			async let second = model.remove(summary)
+			let first = await model.remove(summary) { offered.append($0) }
+			#expect(await first != second, "a double press removes it once")
+			#expect(budget.workspace.stepCount == steps + 1 && offered == (first ? [budget.workspace.stepCount] : []), "and offers Undo for that step")
 			#expect(model.summaries.isEmpty)
 			#expect(model.all.isEmpty)
 			#expect(budget.workspace.pendingProposalChanges == 0)
-			#expect(model.removalRequest == nil)
 
 			await budget.workspace.undo()
 			await model.load()

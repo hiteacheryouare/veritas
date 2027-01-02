@@ -75,22 +75,12 @@ final class SuggestionsJourneyTests: XCTestCase {
 	}
 
 	@MainActor
-	func testDismissingEverythingInAReplyAsksFirstAndUndoes() {
+	func testDismissingEverythingInAReplyOffersUndo() {
 		let app = openSuggestions(pasting: "proposal")
 		app.buttons["shareWithAI.pasteReply"].click()
 		let dismissAll = app.buttons["suggestions.dismissAll.proposal-1"]
 		XCTAssertTrue(dismissAll.waitForExistence(timeout: 5))
 		dismissAll.click()
-		let confirm = app.buttons["suggestions.dismissAll.confirm"]
-		XCTAssertTrue(confirm.waitForExistence(timeout: 5))
-		// The page behind a dialog is hidden from accessibility, so it's read again once the dialog is cancelled.
-		app.buttons["takeover.cancel"].click()
-		XCTAssertTrue(confirm.waitForDisappearance())
-		XCTAssertTrue(app.buttons["suggestion.approve.c1"].waitForExistence(timeout: 5), "asking dismisses nothing")
-		XCTAssertTrue(app.buttons["suggestion.approve.c2"].exists, "asking dismisses nothing")
-		dismissAll.click()
-		XCTAssertTrue(confirm.waitForExistence(timeout: 5))
-		confirm.click()
 		XCTAssertTrue(app.buttons["suggestion.approve.c1"].waitForNonExistence(timeout: 5))
 		XCTAssertTrue(app.buttons["toast.undo"].waitForExistence(timeout: 5))
 		assertEarlier(app, "c2", says: "Dismissed")

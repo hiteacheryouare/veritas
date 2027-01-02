@@ -83,7 +83,7 @@ All four sizes share the scrim, blur, card and anatomy in `system.md` §5. The c
 ```
 
 - Destructive and irreversible: Delete is `destructiveProminent`, Cancel takes Return.
-- Destructive and undoable: Delete takes Return, and the action lands in Edit › Undo.
+- Destructive and undoable: no confirm. It happens at once, with an undo toast, and lands in Edit › Undo. A delete that asks for a choice (an envelope with history) still opens its dialog.
 - A confirm opened over a dialog stacks over it with a second scrim, no second blur.
 
 ## 2. Onboarding, full window
@@ -338,9 +338,9 @@ The footer holds Details leading, then Dismiss (`ghost`) and Approve (`secondary
 | Working | Buttons disabled, a small spinner in Approve's place after 250 ms |
 | Approved or dismissed | The card folds away (`exit`), the next one moves up (`settle`), and the undo toast shows. It joins Earlier |
 
-- The part opens with its own title, Suggestions, in `text-title` like the two cards beside it. A batch is one section, newest first. Dismiss All needs a confirm. There is still no button that approves a whole reply. A group's button covers only the rows in front of the person and says how many (PROP-11).
+- The part opens with its own title, Suggestions, in `text-title` like the two cards beside it. A batch is one section, newest first. Dismiss All acts at once and offers Undo. There is still no button that approves a whole reply. A group's button covers only the rows in front of the person and says how many (PROP-11).
 - Approve is one undoable step, for one card or for a group.
-- Earlier has a card per reply, with when it arrived, then a row for each past suggestion: its sentence and the outcome in words. A reply with nothing left to decide has Remove, which asks first.
+- Earlier has a card per reply, with when it arrived, then a row for each past suggestion: its sentence and the outcome in words. A reply with nothing left to decide has Remove, which acts at once and offers Undo.
 - Details starts open for experienced people and keeps each person's choice (`system.md` §15). Each card opens on its own, and cards that arrive later start the way the last one was left.
 - Light and dark: `surface-grouped` cards; the stale card uses `warning.wash`, where `text-secondary` and `warning.ink` hold 4.5:1.
 - Keyboard: ↑ / ↓ move between cards and through a group's rows. Space opens Details on a card, and checks or unchecks a group's row. ⌘Return approves what is selected, or the group's checked rows. ⌘⌫ dismisses the same. Focus moves to the next card as the decided one leaves. Only the keys and a decision scroll the page. A click leaves the card where it is.
@@ -966,7 +966,7 @@ Grid:
 - **Needs you** holds missed and due ones (BL-7 rule 13), and any that failed to post, with the reason in `danger.ink` under the name. When its amount is About or Between, Mark Paid… sits before Post Today, since the real figure may differ (as Edit… does for interest, §23). Bills' cards already lead with it.
 - **Paused** and **Finished** are collapsed lanes with counts. Paused ones count in no figure. A finished row says how it ended, in rule 15's terms: posted with its date and amount, ended with its last payment, or ended and never posted. It can still be re-filed.
 - When a row counts in Left to pay on Bills, its second line says so, so the two pages explain each other.
-- ⋯ on a row: Edit…, Mark Paid…, Skip Once, Post for its date (when that isn't today), Post Today, Pause, End, Change Icon…, File As, Delete….
+- ⋯ on a row: Edit…, Mark Paid…, Skip Once, Post for its date (when that isn't today), Post Today, Pause, End, Change Icon…, File As, Delete.
 - **Rules** is today's page: stages as sections, sentences as rows. The explanation of stages moves to one WhatsThis on the first stage's title. Its search is a `SearchField` once there are more than ten.
 - **The rule editor** opens with one condition and one action as sentences with blanks. "Add a condition", "Add an action", matching any or all, the stage, and the count of transactions it would change are there from the start as text; the stage and advanced operators are under More Options.
 - At the 927 minimum the toolbar has 675: the title takes about 90, the switch 153, ⋯ 36 and "New Scheduled Transaction" 226, so it all stays visible. `ToolbarFitTests` covers this page.
@@ -1464,8 +1464,8 @@ The menu, by kind. A line is a separator.
 
 - Copy items are left out when nothing is saved, not dimmed.
 - A credit card account always has one face (WAL-1.4), so its last one can't be removed. Closing the account takes it off the page.
-- Removing a face writes no money, so it has an undo toast and no confirm. A counted transit card with a saved number or PIN gets a danger `confirm`, because Undo brings that back only until the budget closes.
-- A gift card with no rows has [Delete Card…] in place of [Put Away…] (GC-7.6).
+- Removing a face writes no money, so it has an undo toast and no confirm. Undo brings back a saved number and PIN too.
+- A gift card with no rows has [Delete Card] in place of [Put Away…] (GC-7.6). It deletes at once and offers Undo.
 - In Used up the menu is [Bring Back], Copy, [Edit Card…].
 
 ### A card's register
@@ -1536,7 +1536,7 @@ One line under Account says both cards will show the same figure, when the accou
 | Number, PIN, Expires | As for a gift card |
 
 - **Making an existing account a card** (WAL-5.3): an account's ⋯ and context menu have [Make It a Gift Card…] and [Make It a Transit Card…] when the account can be one. The same takeover opens without the balance rows.
-- **Edit Card…** is this takeover with the kind fixed. Number and PIN show dots, [Replace] and [Erase…]. Replace opens an empty field, and leaving it empty keeps the saved one: only Erase, which is confirmed, loses it. Both can be backed out of with [Keep Current]. Changing the envelope says how much budget moves with it before Save (GC-2.8). Switching how a transit card counts asks what the card says, or says what will be counted as spent (TR-3.5).
+- **Edit Card…** is this takeover with the kind fixed. Number and PIN show dots, [Replace] and [Erase]. Replace opens an empty field, and leaving it empty keeps the saved one: only Erase loses it, once the card is saved. Both can be backed out of with [Keep Current], and Undo brings an erased one back. Changing the envelope says how much budget moves with it before Save (GC-2.8). Switching how a transit card counts asks what the card says, or says what will be counted as spent (TR-3.5).
 - The body scrolls at the smallest window. The kind control and the card stay in the scroll: at 560 tall, pinning them would leave three rows.
 
 ### Money dialogs
@@ -1645,7 +1645,7 @@ Interest has no page. It lives on the accounts that have it, in five places a pe
 - **Savings:** Interest rate is the third supporting figure. While the table is filtered, "Filtered balance" takes its place, because `lead` holds three.
 - **Loans:** the lead is "Balance owed", positive, as of today. "Including interest" and "Interest rate" are beside it. Cleared and Uncleared move to Details and keep their sign. An overpaid loan's lead says it is overpaid, with the amount, and has no "Including interest".
 - **Change it in one step.** Clicking the rate opens a `veritasPopover`, 320 wide, with the rate selected. Type, Return, done: it applies from today. From is the only other field. "All Rates…" is `ghost` in the footer. A loan's popover adds that it wants the interest rate and not the APR. On a loan whose interest builds every day it also has More Options, with one checkbox: "Interest a payment doesn't cover is forgiven" (INT-4.11). It belongs to the rate because it starts and ends on a date, as a rate does.
-- **All rates:** a medium takeover, newest first, each row the dates it covers and the rate. A future rate sits on top. ⋯ has Edit Rate… and Delete Rate…. "Add a Rate…" leads the footer. A loan's sheet has a second section listing each stretch when it wasn't being paid, with the interest added in it. Changing or deleting one shows what happens to its interest first, in the list of interest changes, and Back reopens the popover with the dates typed.
+- **All rates:** a medium takeover, newest first, each row the dates it covers and the rate. A future rate sits on top. ⋯ has Edit Rate… and Delete Rate. "Add a Rate…" leads the footer. A loan's sheet has a second section listing each stretch when it wasn't being paid, with the interest added in it. Changing or deleting one shows what happens to its interest first, in the list of interest changes, and Back reopens the popover with the dates typed.
 - **Details** holds what someone checks once: when interest arrives, whether we ask, and how far the last estimate was from the bank's figure, when it was off.
 - **No rate:** the figure's place holds "Add a Rate…" as an accent link, on savings accounts and loans only. Any other account that can have interest gets it from ⋯. A valued account and a credit card don't list it. An on-budget loan offers Move Off Budget first.
 

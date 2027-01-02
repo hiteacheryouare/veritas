@@ -13,7 +13,6 @@ struct CardFormSheet: View {
 	@State private var accounts: AccountsModel
 	@State private var isAddingAccount = false
 	@State private var showsMore: Bool
-	@State private var erasing: CardDetailField?
 	/// What the field shows. The model refuses digits, and a field keeps what was typed until its own text changes.
 	@State private var lastFour: String
 	@FocusState private var isNameFocused: Bool
@@ -68,14 +67,6 @@ struct CardFormSheet: View {
 			model.kind, model.name, model.look, model.counting, model.balance.text, model.source.kind, model.source.paidFromID, model.source.fee.text, model.envelope,
 			model.followsPurchases, model.number, model.pin, model.accountID, model.lastFour, model.nameOnCard, model.expiryKind, model.expires
 		] as [AnyHashable], isReady: model.isLoaded)
-		.takeoverConfirm(
-			item: $erasing,
-			title: { WalletFormWords.eraseTitle(number: $0 == .number, pin: $0 == .pin) },
-			message: { _ in WalletFormWords.eraseMessage }
-		) { field in
-			ConfirmButton(WalletFormWords.eraseConfirm, role: .destructive) { model[detail: field].erase() }
-				.accessibilityIdentifier("cardForm.erase.confirm")
-		}
 		.containerIdentifier("sheet.cardForm")
 	}
 
@@ -229,7 +220,7 @@ struct CardFormSheet: View {
 								Task { @MainActor in focusedDetail = field }
 							}
 							.accessibilityIdentifier("cardForm.\(field).replace")
-							Button(WalletFormWords.erase) { erasing = field }
+							Button(WalletFormWords.erase) { model[detail: field].erase() }
 								.accessibilityIdentifier("cardForm.\(field).erase")
 						}
 						.buttonStyle(.ghost)

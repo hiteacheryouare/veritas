@@ -728,7 +728,7 @@ final class RegisterNSTable: NSTableView {
 	override func keyDown(with event: NSEvent) {
 		switch event.keyCode {
 		case 36, 76: coordinator?.openSelected()
-		case 51, 117: coordinator?.deleteSelected()
+		case 51, 117: if !event.isARepeat { coordinator?.deleteSelected() }
 		default: super.keyDown(with: event)
 		}
 	}

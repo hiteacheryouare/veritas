@@ -11,10 +11,10 @@ struct WhatIfsScreen: View {
 	@State private var model: WhatIfsModel
 	@State private var isCreating = false
 	@State private var renaming: ScenarioSummary?
-	@State private var deleting: ScenarioSummary?
 	@State private var editing: EventEditing?
 	@State private var opened: ScenarioSummary?
 	@FocusState private var hasKeyFocus: Bool
+	@Environment(ToastCenter.self) private var toasts: ToastCenter?
 
 	init(workspace: WorkspaceModel, model: WhatIfsModel? = nil) {
 		self.workspace = workspace
@@ -32,7 +32,7 @@ struct WhatIfsScreen: View {
 						scenario: scenario,
 						open: { opened = scenario },
 						rename: { renaming = scenario },
-						delete: { deleting = scenario },
+						delete: { delete(scenario) },
 						addEvent: { editing = EventEditing(scenario: scenario, event: nil) }
 					)
 				}
@@ -72,16 +72,14 @@ struct WhatIfsScreen: View {
 		.takeover(item: $renaming, size: .small) { RenameWhatIfSheet(model: model, scenario: $0) }
 		.takeover(item: $opened, size: .medium) { WhatIfEventsSheet(model: model, id: $0.id, name: $0.name) }
 		.takeover(item: $editing, size: .medium) { EventSheet(model: model, editing: $0) }
-		.takeoverConfirm(
-			item: $deleting,
-			title: { "Delete \($0.name)?" },
-			message: { ForecastWords.deleteConsequence(events: $0.events.count) }
-		) { scenario in
-			ConfirmButton("Delete What-If", role: .destructive) { guard !NSEvent.isRepeatClick() else { return }; Task { _ = await model.delete(scenario.id) } }
-				.accessibilityIdentifier("whatIfs.delete.confirm")
-		}
 		.task(id: workspace.changeCount) { await model.load() }
 		.containerIdentifier("screen.whatIfs")
+	}
+
+	private func delete(_ scenario: ScenarioSummary) {
+		Task {
+			if await model.delete(scenario.id) { toasts?.offerUndo("Deleted \(scenario.name)", in: workspace) }
+		}
 	}
 }
 
@@ -164,7 +162,8 @@ private struct WhatIfCard: View {
 				Button(ForecastWords.addEvent, action: addEvent)
 				Divider()
 				Button("Rename…", action: rename)
-				Button("Delete…", role: .destructive, action: delete)
+				Button("Delete", role: .destructive, action: delete)
+					.accessibilityIdentifier("whatIfs.delete.\(scenario.id)")
 			}
 			.disabled(model.isReadOnly)
 			.padding(Spacing.s2)

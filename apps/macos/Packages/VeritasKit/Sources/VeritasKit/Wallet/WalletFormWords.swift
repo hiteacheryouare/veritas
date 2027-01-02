@@ -148,8 +148,7 @@ public enum WalletFormWords {
 	public static let hide = "Hide"
 	public static let copy = "Copy"
 	public static let replace = "Replace"
-	public static let erase = "Erase…"
-	public static let eraseConfirm = "Erase"
+	public static let erase = "Erase"
 	public static let erasedOnSave = "Erased when you save"
 	public static let newNumber = "New number"
 	public static let newPIN = "New PIN"
@@ -160,14 +159,6 @@ public enum WalletFormWords {
 	public static let spokenShown = "Shown"
 	public static let locked = "Locked card details"
 	public static let detailDamaged = "This can't be read, because it was changed outside Veritas or came from another card."
-	public static func eraseTitle(number: Bool, pin: Bool) -> String {
-		switch (number, pin) {
-		case (true, false): "Erase the number?"
-		case (false, true): "Erase the PIN?"
-		default: "Erase the number and PIN?"
-		}
-	}
-	public static let eraseMessage = "This erases it when you save, and Undo can bring it back only until you close the budget. Older backups and snapshots still hold it, encrypted."
 	public static let keepSaved = "Keep Current"
 	public static let optional = "Optional"
 

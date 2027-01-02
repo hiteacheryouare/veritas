@@ -82,18 +82,8 @@ public enum WalletWords {
 	public static let putAway = "Put Away…"
 	public static let bringBack = "Bring Back"
 	public static let removeCard = "Remove Card"
-	public static let removeConfirm = removeCard
-	public static func removeTitle(_ name: String) -> String { "Remove \(name)?" }
-	public static func removeMessage(number: Bool, pin: Bool) -> String {
-		let saved = switch (number, pin) {
-		case (true, false): "number"
-		case (false, true): "PIN"
-		default: "number and PIN"
-		}
-		let them = number != pin ? "it" : "them"
-		return "This erases its \(saved), and Undo can bring \(them) back only until you close the budget. Older backups and snapshots still hold \(them), encrypted."
-	}
-	public static let deleteCard = "Delete Card…"
+
+	public static let deleteCard = "Delete Card"
 	public static func removed(_ name: String) -> String { "Removed \(name)" }
 	public static func broughtBack(_ name: String) -> String { "Brought back \(name)" }
 	static func broughtBack(count: Int) -> String { "Brought back \(count) cards" }
@@ -103,12 +93,9 @@ public enum WalletWords {
 
 	// MARK: Putting a card away
 
-	public static let delete = "Delete Card"
 	public static let putAwayConfirm = "Put Away"
 	public static func putAwayTitle(_ name: String, deletes: Bool) -> String { deletes ? "Delete \(name)?" : "Put \(name) away?" }
-	public static func putAwayMessage(deletes: Bool) -> String {
-		deletes ? "It has no transactions, so this deletes it, along with any number or PIN saved on it." : "It moves from the sidebar to Used up on the Wallet page."
-	}
+	public static let putAwayMessage = "It moves from the sidebar to Used up on the Wallet page."
 	public static func didPutAway(_ name: String, deletes: Bool) -> String { deletes ? "Deleted \(name)" : "Put away \(name)" }
 
 	// MARK: One card's page

@@ -590,18 +590,9 @@ public enum BillWords {
 		}
 	}
 
-	public static let deleteEllipsis = "Delete…"
-	public static func confirmDelete(_ name: String) -> String { "Delete \(name)?" }
-	public static let deleteMessage = "This removes its unpaid dates and keeps every transaction it already added. Undo brings it back."
+	public static let delete = "Delete"
 	/// Under a paid card or a calendar day whose schedule was deleted, whatever it was filed as.
 	public static let deletedFoot = "Deleted"
-	public static func delete(_ filing: BillFiling) -> String {
-		switch filing {
-		case .bill: "Delete Bill"
-		case .paycheck: "Delete Paycheck"
-		case .scheduled: "Delete Scheduled Transaction"
-		}
-	}
 	public static func deleted(_ name: String) -> String { "Deleted \(name)" }
 	public static func ended(_ name: String) -> String { "Ended \(name)" }
 	public static func posted(_ name: String) -> String { "Posted \(name)" }

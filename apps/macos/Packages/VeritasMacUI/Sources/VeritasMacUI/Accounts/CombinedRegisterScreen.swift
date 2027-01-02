@@ -13,9 +13,8 @@ struct CombinedRegisterScreen: View {
 	@State private var register: RegisterModel
 	@State private var editing: TransactionEditorModel?
 	@State private var moving: MoveMoneyModel?
-	@State private var deleting: [RegisterRow] = []
-	@State private var deletingPayments: [RegisterRow] = []
 	@State private var search = ""
+	@Environment(ToastCenter.self) private var toasts: ToastCenter?
 
 	init(workspace: WorkspaceModel, kind: CombinedRegister, register: RegisterModel? = nil) {
 		self.workspace = workspace
@@ -58,10 +57,7 @@ struct CombinedRegisterScreen: View {
 			.padding(.top, Spacing.s2)
 			.padding(.bottom, Spacing.s3)
 			RegisterTable(model: register, notes: notesContext, open: open) { rows in
-				Task {
-					deletingPayments = await register.paymentsDeleted(with: rows)
-					deleting = rows
-				}
+				RegisterDeletion.delete(rows, from: register, in: workspace, toasts: toasts)
 			}
 			.overlay {
 				if !register.hasLoaded {
@@ -118,7 +114,6 @@ struct CombinedRegisterScreen: View {
 		.takeover(item: $editing, size: .medium, onDismiss: { workspace.presentWithholdingOffer() }) { TransactionSheet(model: $0) }
 		.takeover(item: $moving, size: .medium) { MoveMoneySheet(model: $0) }
 		.takeover(item: $register.linking, onDismiss: { Task { await register.refreshMakeTransfer() } }) { LinkMoneySheet(model: $0) }
-		.confirmsDeletion(of: $deleting, payments: deletingPayments, in: register, workspace: workspace)
 		.task(id: workspace.changeCount) { await register.load() }
 		.containerIdentifier("screen.register")
 		.accessibilityLabel(kind.title)

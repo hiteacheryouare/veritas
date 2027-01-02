@@ -61,12 +61,18 @@ struct RealCoreCardSecretsTests {
 			let wallet = WalletModel(workspace: budget.workspace)
 			let card = try await addCard(to: budget, secrets)
 			#expect(wallet.erasedWhenPutAway(card) == nil, "a card with no rows is deleted, and its number goes with it")
+			#expect(!wallet.asksToPutAway(card))
+			#expect(await wallet.putAway(card))
+			#expect(budget.workspace.cards.card(card.id) == nil && !secrets.has(.number, on: card.id) && !secrets.has(.pin, on: card.id))
+			await budget.workspace.undo()
+			#expect(budget.workspace.cards.card(card.id) != nil && secrets.has(.number, on: card.id) && secrets.has(.pin, on: card.id), "one undo brings back the card, its number and its PIN")
 			for (amount, seen) in [(500, 0), (0, 500)] as [(Int64, Int64)] {
 				try #require(await budget.workspace.perform(.wallet(
 					command: .updateBalance(cardId: card.id, rowId: UUID().uuidString.lowercased(), says: amount, seen: seen, categoryId: nil), today: Self.today
 				)), "\(String(describing: budget.workspace.alert))")
 			}
 			let used = try #require(budget.workspace.cards.card(card.id))
+			#expect(wallet.asksToPutAway(used), "its rows stay, so this puts it away")
 			#expect(wallet.erasedWhenPutAway(used) == WalletFormWords.alsoErase(number: true, pin: true) && !wallet.erasesDetails)
 			#expect(await wallet.putAway(used))
 			#expect(secrets.has(.number, on: card.id) && secrets.has(.pin, on: card.id))

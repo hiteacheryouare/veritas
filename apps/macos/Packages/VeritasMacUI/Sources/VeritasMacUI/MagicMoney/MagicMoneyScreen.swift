@@ -93,27 +93,6 @@ struct MagicMoneyScreen: View {
 			}
 			return .handled
 		}
-		.takeoverConfirm(
-			item: $model.dismissalRequest,
-			title: { MagicMoneyWords.dismissAllQuestion($0.suggestions.count) }
-		) { batch in
-			ConfirmButton(MagicMoneyWords.dismissAll) {
-				let document = workspace.overview?.document
-				Task {
-					let count = await model.confirmDismissal(of: batch) { offerUndo(ProposalWords.dismissedAll($0), step: $1, for: document) }
-					if count == 0, model.problem != nil { showProblem() }
-				}
-			}
-			.accessibilityIdentifier("suggestions.dismissAll.confirm")
-		}
-		.takeoverConfirm(
-			item: $model.removalRequest,
-			title: { _ in MagicMoneyWords.removeQuestion },
-			message: { _ in MagicMoneyWords.removeLine }
-		) { summary in
-			ConfirmButton(MagicMoneyWords.remove, role: .destructive) { Task { await model.confirmRemoval(of: summary) } }
-				.accessibilityIdentifier("suggestions.remove.confirm")
-		}
 		.readsBeforeSaving(model.linesToRead, $press)
 		.task(id: workspace.changeCount) {
 			names = await workspace.budgetNames()
@@ -140,7 +119,7 @@ struct MagicMoneyScreen: View {
 		SnapshotCard(workspace: workspace, names: names, isPrimary: workspace.bridge?.isOn != true, proposals: model, pasteReply: { Task { await takeReply { await model.paste() } } }, openReply: { Task { await openFile() } })
 			.id(MagicMoneyPart.snapshot)
 		if !model.earlier.isEmpty {
-			EarlierSuggestions(model: model, format: model.format)
+			EarlierSuggestions(model: model, format: model.format, remove: remove)
 		}
 	}
 
@@ -165,7 +144,7 @@ struct MagicMoneyScreen: View {
 				VStack(alignment: .leading, spacing: Spacing.s2) {
 					SuggestionBatchHeader(batch: batch) {
 						if batch.suggestions.count > 1 {
-							Button(MagicMoneyWords.dismissAll) { model.dismissalRequest = batch }
+							Button(MagicMoneyWords.dismissAll) { dismissAll(in: batch) }
 								.buttonStyle(.ghost)
 								.disabled(!model.canDismissAll(batch))
 								.accessibilityIdentifier("suggestions.dismissAll.\(batch.id)")
@@ -313,6 +292,24 @@ struct MagicMoneyScreen: View {
 		Task {
 			let isDone = await model.dismiss(suggestion) { offerUndo(ProposalWords.dismissed, step: $0, for: document) }
 			if !isDone, let problem = model.cardProblems[suggestion.id] { AccessibilityNotification.Announcement(problem).post() }
+		}
+	}
+
+	private func dismissAll(in batch: SuggestionBatch) {
+		guard !NSEvent.isRepeatClick(), model.canDismissAll(batch) else { return }
+		let document = workspace.overview?.document
+		Task {
+			let count = await model.dismissAll(in: batch) { offerUndo($0 == 1 ? ProposalWords.dismissed : ProposalWords.dismissedAll($0), step: $1, for: document) }
+			if count == 0, model.problem != nil { showProblem() }
+		}
+	}
+
+	private func remove(_ summary: ProposalSummary) {
+		guard !NSEvent.isRepeatClick() else { return }
+		let document = workspace.overview?.document
+		Task {
+			let isDone = await model.remove(summary) { offerUndo(ProposalWords.removed, step: $0, for: document) }
+			if !isDone, model.problem != nil { showProblem() }
 		}
 	}
 

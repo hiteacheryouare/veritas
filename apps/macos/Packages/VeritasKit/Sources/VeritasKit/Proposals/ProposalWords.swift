@@ -26,6 +26,7 @@ public enum ProposalWords {
 	public static func approvedAll(_ count: Int) -> String { "Approved \(count) suggestions" }
 	public static let dismissed = "Dismissed the suggestion"
 	public static func dismissedAll(_ count: Int) -> String { "Dismissed \(count) suggestions" }
+	public static let removed = "Removed the suggestions"
 
 	public static func state(_ state: ProposalChangeState) -> String? {
 		switch state {

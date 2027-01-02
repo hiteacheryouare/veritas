@@ -248,10 +248,8 @@ final class GoalsAndEnvelopesJourneyTests: XCTestCase {
 		XCTAssertTrue(waitUntil { water.label.hasPrefix("Water and sewer") }, water.label)
 		water.rightClick()
 		app.menuItems["Delete…"].click()
-		let delete = app.buttons["Delete Envelope"]
-		XCTAssertTrue(delete.waitForExistence(timeout: 5), "no history, so a plain delete")
-		delete.click()
-		XCTAssertTrue(water.waitForDisappearance())
+		XCTAssertTrue(water.waitForDisappearance(), "no history, so it goes at once")
+		XCTAssertTrue(app.buttons["toast.undo"].waitForExistence(timeout: 5), "the toast offers Undo")
 	}
 
 	@MainActor

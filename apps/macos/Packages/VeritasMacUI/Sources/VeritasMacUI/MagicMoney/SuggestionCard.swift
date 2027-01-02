@@ -339,6 +339,7 @@ private struct UnresolvedPicker: View {
 struct EarlierSuggestions: View {
 	let model: ProposalsModel
 	let format: MoneyFormat
+	let remove: (ProposalSummary) -> Void
 
 	var body: some View {
 		let batches = model.earlier
@@ -348,7 +349,7 @@ struct EarlierSuggestions: View {
 					VStack(alignment: .leading, spacing: Spacing.s3) {
 						SuggestionBatchHeader(batch: batch) {
 							if batch.summary.pending == 0 {
-								Button(MagicMoneyWords.remove) { model.removalRequest = batch.summary }
+								Button(MagicMoneyWords.remove) { remove(batch.summary) }
 									.buttonStyle(.ghost)
 									.disabled(model.isReadOnly)
 									.accessibilityIdentifier("suggestions.remove.\(batch.id)")

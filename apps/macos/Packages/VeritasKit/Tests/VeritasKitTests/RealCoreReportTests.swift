@@ -190,7 +190,7 @@ struct RealCoreReportTests {
 			#expect(stored == [["\(card.x)", "\(card.y)", "\(card.width)", "\(card.height)"]], "the frame the screen shows is the stored one")
 
 			let markdown = try #require(model.sheet?.cards.first { $0.kind == .markdown && $0.config.content == notes.content })
-			await model.remove(markdown)
+			#expect(await model.remove(markdown))
 			#expect(!(model.sheet?.cards.contains { $0.id == markdown.id } ?? true))
 
 			model.pageID = Self.deepDive
@@ -212,7 +212,13 @@ struct RealCoreReportTests {
 			let sortOrders = try await budget.sqlite("SELECT CAST(sort_order AS INTEGER) FROM dashboard_pages WHERE tombstone = 0 ORDER BY sort_order").map { $0[0] }
 			#expect(sortOrders == ["16384", "32768", "49152"], "every page renumbered as Actual's dashboard-move does")
 			await model.createDashboard(named: "Scratch")
-			await model.deleteDashboard()
+			#expect(await model.deleteDashboard())
+			#expect(model.sheets.map(\.name) == ["Main", "Travel", "Deep dive"])
+			await budget.workspace.undo()
+			await model.load()
+			#expect(model.sheets.map(\.name) == ["Main", "Travel", "Deep dive", "Scratch"], "one undo brings the page back")
+			await budget.workspace.redo()
+			await model.load()
 			#expect(model.sheets.map(\.name) == ["Main", "Travel", "Deep dive"])
 			let edited = model.sheets
 

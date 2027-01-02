@@ -110,6 +110,7 @@ public final class RegisterModel {
 	/// Goes up whenever the rows change, so the table reloads.
 	public private(set) var revision = 0
 	public var selection: Set<String> = []
+	@ObservationIgnored private var deleting: Set<String> = []
 	/// Whether the core would make a transfer of the two selected rows.
 	public private(set) var canMakeTransfer = false
 	/// Mark as Move Money, while it asks where the money is from (LN-17).
@@ -319,29 +320,13 @@ public final class RegisterModel {
 		await setCleared([row.id], !row.cleared)
 	}
 
-	/// DEBT-6 A.5: deleting a loan's side of a payment deletes the whole
-	/// split it came from, so the confirmation names what goes with it.
-	public func paymentsDeleted(with rows: [RegisterRow]) async -> [RegisterRow] {
-		var payments: [RegisterRow] = []
-		for id in Set(rows.compactMap(\.counterpartParentId)).sorted() {
-			if let payment = await workspace.report({ try await $0.registerRow(id) }) { payments.append(payment) }
-		}
-		return payments
-	}
-
-	/// "Checking: To Car loan 331.80, Loan interest 80.20", for a payment's confirmation.
-	public func describe(_ payment: RegisterRow) -> String {
-		let lines = payment.lines.map { line in
-			let name = line.transferAccountId == nil ? (line.categoryName ?? EnvelopeWords.uncategorized) : "To \(line.payeeName ?? "")"
-			return "\(name) \(format.amount(abs(line.amount)))"
-		}
-		return "\(payment.accountName): \(lines.joined(separator: ", "))"
-	}
-
 	/// One undo step. The core skips a row that another row's delete already took, such as a transfer's other side.
 	@discardableResult
 	public func delete(_ ids: [String]) async -> Bool {
-		guard !ids.isEmpty, await workspace.perform(.deleteTransactions(transactionIds: ids)) else { return false }
+		guard !ids.isEmpty, deleting.isDisjoint(with: ids) else { return false }
+		deleting.formUnion(ids)
+		defer { deleting.subtract(ids) }
+		guard await workspace.perform(.deleteTransactions(transactionIds: ids)) else { return false }
 		selection.subtract(ids)
 		return true
 	}
