@@ -18,7 +18,10 @@ final class UnshownWindow {
 	func close() { window.close() }
 
 	/// SwiftUI builds its accessibility nodes only for an assistive app, which announces itself with this attribute.
-	func element(_ identifier: String) async throws -> NSObject {
+	func element(_ identifier: String) async throws -> NSObject { try await Self.element(identifier, in: host) }
+
+	static func element(_ identifier: String, in host: NSView) async throws -> NSObject {
+		let window = try #require(host.window)
 		let assistive = NSSelectorFromString("accessibilitySetValue:forAttribute:")
 		(NSApplication.shared as NSObject).perform(assistive, with: true as NSNumber, with: "AXEnhancedUserInterface")
 		defer { (NSApplication.shared as NSObject).perform(assistive, with: false as NSNumber, with: "AXEnhancedUserInterface") }
