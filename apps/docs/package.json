@@ -13,6 +13,7 @@
 		"build": "ASTRO_TELEMETRY_DISABLED=1 astro build && pagefind --site dist",
 		"preview": "ASTRO_TELEMETRY_DISABLED=1 astro preview",
 		"check": "ASTRO_TELEMETRY_DISABLED=1 astro check",
+		"art": "node scripts/exportArt.ts",
 		"lint": "oxlint .",
 		"test": "node --test 'src/**/*.test.ts' 'build/**/*.test.ts'"
 	},
