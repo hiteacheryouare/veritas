@@ -94,7 +94,6 @@ extension CoinBack {
 	}
 }
 
-/// The stamp on the budget's birthday, pressed on once that day.
 struct BirthdayStamp: View {
 	let age: UInt32
 	let seasonal: SeasonalState

@@ -1,6 +1,5 @@
 import SwiftUI
 
-/// The lines coins, stamps and banknotes are engraved with. Pure geometry.
 enum Engraving {
 	static func at(_ center: CGPoint, _ radius: CGFloat, _ angle: Double) -> CGPoint {
 		CGPoint(x: center.x + radius * cos(angle), y: center.y + radius * sin(angle))
@@ -25,7 +24,6 @@ enum Engraving {
 		}
 	}
 
-	/// The same crossing strands laid along a straight band.
 	static func band(from start: CGPoint, width: CGFloat, sway: CGFloat, waves: Int, strands: Int) -> [Path] {
 		(0..<strands).map { strand in
 			let phase = Double(strand) / Double(strands) * 2 * .pi
@@ -105,7 +103,6 @@ extension EnvironmentValues {
 }
 
 extension GraphicsContext {
-	/// Draws in the 64-unit square every mark is designed on.
 	func onGrid(_ size: CGSize) -> GraphicsContext {
 		var context = self
 		let scale = min(size.width, size.height) / 64

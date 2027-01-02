@@ -1,6 +1,5 @@
 import SwiftUI
 
-/// A perforated postage stamp worth the budget's age.
 public struct PostageStamp: View {
 	public static let length = Motion.Duration.postmark
 	private static let grid = CGSize(width: 40, height: 48)

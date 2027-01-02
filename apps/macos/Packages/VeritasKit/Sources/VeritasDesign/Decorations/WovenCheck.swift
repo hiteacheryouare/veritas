@@ -1,6 +1,5 @@
 import SwiftUI
 
-/// The check that comes with "All assigned": fine lines weave a ring, then the check draws inside it.
 public struct WovenCheck: View {
 	public static let length = Motion.Duration.assigned
 

@@ -1,8 +1,6 @@
 import SwiftUI
 
-/// What the lockup's coin shows when a day turns it over.
 public enum CoinBack: Hashable, Sendable {
-	/// A year, by its last two digits.
 	case year(Int)
 	case pumpkin, snowflake, firework
 	case tree, dreidel, crescent
@@ -63,7 +61,6 @@ public enum CoinBack: Hashable, Sendable {
 		return lines.strokedPath(StrokeStyle(lineWidth: 4.4, lineCap: .round, lineJoin: .round)).normalized(eoFill: false)
 	}()
 
-	/// Three rings of sparks, each leaning a little further, with none of them touching.
 	private static let burst: Path = {
 		var path = Path()
 		for (ring, count) in [(0, 8), (1, 8)] {
@@ -124,7 +121,6 @@ public enum CoinBack: Hashable, Sendable {
 	}()
 }
 
-/// The coin turned over: a disc with the day's device cut out of it.
 public struct CoinBackMark: View {
 	private let back: CoinBack
 	private let size: CGFloat
@@ -163,7 +159,6 @@ public struct CoinBackMark: View {
 	}
 }
 
-/// The lockup with its coin turned over to `back`, or the plain lockup when there is none.
 public struct TurnedLockup: View {
 	private let capHeight: CGFloat
 	private let back: CoinBack?
@@ -191,7 +186,6 @@ public struct TurnedLockup: View {
 	}
 }
 
-/// The coin turning once from its $ to its back.
 public struct CoinTurn: View {
 	let back: CoinBack
 	let size: CGFloat

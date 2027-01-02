@@ -2,7 +2,6 @@ import SwiftUI
 import VeritasDesign
 import VeritasKit
 
-/// A drawing that plays once and then rests.
 enum OneTimeEffect {
 	case assigned, goalReached, loanPaidOff, cardSpent
 	case coin, frost, stamp, yearRoll
@@ -14,7 +13,6 @@ extension EnvironmentValues {
 	@Entry var effectStarted: (@MainActor (OneTimeEffect) -> Void)? = nil
 }
 
-/// Where a one-time drawing stands.
 enum PlayPhase: Equatable {
 	/// Due, but nobody could see it yet.
 	case waiting

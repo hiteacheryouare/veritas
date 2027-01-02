@@ -133,7 +133,6 @@ public struct FrostPane: View {
 		time = nil
 	}
 
-	/// One moment of it, for a picture.
 	public init(at time: Double, clearOf: [CGRect] = []) {
 		start = nil
 		self.clearOf = clearOf

@@ -409,7 +409,6 @@ struct MonthStepper: View {
 		.motion(.instant, value: screen.isAwayFromThisMonth())
 	}
 
-	/// The month on screen, when there's only one.
 	private var month: Month? { screen.sheets.count == 1 ? screen.sheet?.month : nil }
 
 	private func stepper(_ seasonal: SeasonalState) -> some View {

@@ -44,7 +44,6 @@ public enum Celebrations {
 	}
 }
 
-/// What a command did besides what was asked of it.
 public struct CommandNews: Sendable {
 	public var interest: InterestEffect?
 	/// Loans it brought to exactly 0 owed (CEL-1).

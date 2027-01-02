@@ -55,7 +55,6 @@ public enum Season: String, CaseIterable, Sendable {
 	}
 }
 
-/// What the sidebar's coin shows on its other side.
 public enum CoinSide: Equatable, Hashable, Sendable {
 	case year(Int)
 	case pumpkin, firework, snowflake
@@ -285,7 +284,6 @@ public enum SeasonalSettings {
 	}
 }
 
-/// What the seasonal touches show right now.
 public struct SeasonalState: Equatable, Sendable {
 	/// The coin is dated for this many days of January.
 	static let datedDays = 10
@@ -293,7 +291,6 @@ public struct SeasonalState: Equatable, Sendable {
 	public let layers: Set<SeasonalLayer>
 	/// The budget's age on its birthday, for its stamp and the switcher's subtitle.
 	public let budgetAge: UInt32?
-	/// The season starting today, in the person's hemisphere.
 	public let season: Season?
 	/// The year whose Wrapped is open, in December.
 	public private(set) var wrappedYear: Int?
@@ -345,12 +342,10 @@ public struct SeasonalState: Equatable, Sendable {
 		wrappedYear = month.map { Int($0.year) }.flatMap { layers.contains(.wrappedRibbon) && years.contains($0) ? $0 : nil }
 	}
 
-	/// Whether a budget month is the January whose year rolls over.
 	public func rollsYear(_ shown: Month) -> Bool {
 		layers.contains(.newYear) && shown == month
 	}
 
-	/// Whether a budget month is the one ending today.
 	public func turnsCorner(_ shown: Month) -> Bool {
 		layers.contains(.monthEnd) && shown == month
 	}

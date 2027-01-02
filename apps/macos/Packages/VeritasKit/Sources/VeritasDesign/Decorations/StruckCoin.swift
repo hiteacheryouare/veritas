@@ -1,6 +1,5 @@
 import SwiftUI
 
-/// A coin's engraved face: a rim, reeds, beads and a field for what's struck on it.
 struct CoinFace: View {
 	let size: CGFloat
 	let ink: Color
@@ -51,10 +50,8 @@ public struct GoalMedal<Icon: View>: View {
 	}
 }
 
-/// The ring closing and turning over to its medal, as a function of the time since it began.
 public enum GoalStrike {
 	public struct Frame: Equatable, Sendable {
-		/// How much of the ring is drawn.
 		public let fraction: Double
 		/// How wide the turning coin is, 1 face on and 0 edge on.
 		public let width: Double
@@ -73,7 +70,6 @@ public enum GoalStrike {
 	}
 }
 
-/// A blank waiting to be struck, for a page with nothing on it yet.
 public struct BlankCoin: View {
 	private let size: CGFloat
 

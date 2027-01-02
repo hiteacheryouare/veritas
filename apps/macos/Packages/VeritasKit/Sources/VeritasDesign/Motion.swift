@@ -117,22 +117,16 @@ public extension Motion {
 		public static let rapidRepeat = 0.15
 		/// How long a control a search just opened stays highlighted.
 		public static let highlight = 1.4
-		/// The ring and check that draw when every dollar is assigned.
 		public static let assigned = 1.1
 		/// A takeover dialog's backdrop and card, matching Bootstrap 6's Dialog.
 		public static let overlay = 0.30
-		/// The sidebar's coin turning over to the day's side.
 		public static let coinTurn = 0.5
-		/// A postmark or a stamp landing.
 		public static let postmark = 0.28
-		/// A paid-off loan's last bill arriving, before its postmark lands.
 		public static let billArrives = 0.4
-		/// December's frost growing across the sidebar header, once.
 		public static let frost = 6.0
 		/// The year's last digit rolling over, and how long it waits first.
 		public static let yearRoll = 0.6
 		public static let yearRollDelay = 0.25
-		/// A goal's ring closing and turning over to its medal.
 		public static let goalReached = 0.9
 		/// When a loading line appears under the spinner.
 		public static let loadingLineDelay = 1.2

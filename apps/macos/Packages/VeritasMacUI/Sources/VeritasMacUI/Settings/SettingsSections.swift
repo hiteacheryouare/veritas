@@ -498,7 +498,6 @@ struct SeasonalSettingsRows: View {
 	@AppStorage(PretendDay.storageKey, store: AppPreferences.store) private var pretend = PretendDay.real.rawValue
 	@State private var stored = SeasonalSettings.stored()
 
-	/// The days whose touch is on, and the one picked.
 	private var days: [PretendDay] {
 		PretendDay.allCases.filter { day in day.rawValue == pretend || (day.layer.map { SeasonalSettings.isOn($0) } ?? true) }
 	}

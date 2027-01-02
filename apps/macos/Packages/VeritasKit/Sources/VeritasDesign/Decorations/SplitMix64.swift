@@ -4,7 +4,6 @@ struct SplitMix64 {
 
 	init(seed: UInt64) { state = seed }
 
-	/// A value in 0 ..< 1.
 	mutating func next() -> Double {
 		state &+= 0x9E37_79B9_7F4A_7C15
 		var z = state

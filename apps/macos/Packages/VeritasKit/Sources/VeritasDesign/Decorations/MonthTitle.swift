@@ -1,6 +1,5 @@
 import SwiftUI
 
-/// A month's title whose year rolls up from the year before, once. At rest it's plain text.
 public struct YearRoll: View {
 	public static let length = Motion.Duration.yearRollDelay + Motion.Duration.yearRoll
 
@@ -61,7 +60,6 @@ public struct YearRoll: View {
 	}
 }
 
-/// A calendar page behind a month's title, its bottom corner folded up on the month's last day, with the next page showing under it.
 struct TurnedPage: View {
 	private static let fold: CGFloat = 7.5
 

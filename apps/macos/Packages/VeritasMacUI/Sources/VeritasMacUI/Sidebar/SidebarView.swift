@@ -299,6 +299,7 @@ private struct SectionRow: View {
 			if let wrappedYear {
 				Spacer(minLength: Spacing.s2)
 				CoinBackMark(.year(wrappedYear), size: Size.sidebarCoin)
+					.foregroundStyle(Color.accent)
 			}
 			if badge > 0 {
 				Spacer(minLength: Spacing.s2)

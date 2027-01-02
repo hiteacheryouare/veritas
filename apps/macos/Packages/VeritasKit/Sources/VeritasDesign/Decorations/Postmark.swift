@@ -4,7 +4,6 @@ import SwiftUI
 /// Everything scales from `height`, the ring's diameter.
 public struct Postmark: View {
 	public static let length = Motion.Duration.postmark
-	/// The whole mark's width for a ring one unit tall.
 	public static let aspectRatio: CGFloat = 2.3
 
 	private let words: String
@@ -35,7 +34,6 @@ public struct Postmark: View {
 		.accessibilityHidden(true)
 	}
 
-	/// The stamp coming down: it lands small, then settles to size.
 	static func press(at time: Double) -> (scale: CGFloat, opacity: Double) {
 		let share = min(max(time / length, 0), 1)
 		if share < 0.6 {

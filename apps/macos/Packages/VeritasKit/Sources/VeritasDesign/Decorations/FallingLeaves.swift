@@ -46,7 +46,6 @@ public enum LeafFall {
 		)
 	}
 
-	/// Leaves on the ground, gathered toward the right, away from the budget's name.
 	static func settled(_ leaf: Int, in area: CGSize) -> Pose {
 		let places = [0.07, 0.3, 0.34, 0.56, 0.69, 0.72, 0.84, 0.9, 0.945]
 		return Pose(
@@ -167,7 +166,6 @@ public final class LeafView: NSView {
 		return !isHiddenOrHasHiddenAncestor && window?.occlusionState.contains(.visible) == true
 	}
 
-	/// Whether leaves are moving right now.
 	public var isFalling: Bool { air.speed > 0 && falling.first?.animation(forKey: "fall") != nil }
 
 	func show(isRunning: Bool, isStill: Bool, moment: Double?) {
