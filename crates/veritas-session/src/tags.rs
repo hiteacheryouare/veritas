@@ -254,7 +254,7 @@ pub fn rename_tag(data: &BudgetData, name: &str, to: &str) -> Result<Vec<Row>, C
 		Some(taken) if !taken.tombstone => return Err(name_taken()),
 		Some(_) => {
 			return Err(CoreError::Invalid(
-				"A tag you deleted had that name, so choose another one.".to_owned(),
+				"You had a tag with that name before, so choose another one.".to_owned(),
 			));
 		}
 		None => {}
@@ -1367,7 +1367,7 @@ mod tests {
 		for (to, why) in [
 			("foo", "already have a tag"),
 			("old", "already have a tag"),
-			("gone", "tag you deleted"),
+			("gone", "had a tag with that name before"),
 			("two words", "can't be blank"),
 			("", "can't be blank"),
 			("#x", "can't be blank"),
