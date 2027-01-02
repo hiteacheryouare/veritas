@@ -20,8 +20,9 @@ This page assumes the house or car is an off-budget account with a value, and th
 
 The steps below move the balance Veritas shows, so compare it with the principal on the lender's payoff statement before you start.
 
-- **Veritas shows less.** Usually a payment was recorded as one plain transfer and took its interest off the balance. [A payment recorded as one transfer](../loans-and-assets/#a-payment-recorded-as-one-transfer) shows how to split it. A fee the lender added that you never recorded is the other common cause.
-- **Veritas shows more.** If we've been adding the loan's interest to its balance, that interest is part of what the payoff settles. Put only the interest the payoff asks for beyond that balance on the interest line.
+- **Veritas shows less.** Usually a payment was recorded as one plain transfer and took its interest off the balance. On a loan whose interest is set up, the loan's page lists it under Needs you with **Split Payment…**, and [A loan payment recorded as one transfer](../transactions/#a-loan-payment-recorded-as-one-transfer) shows how to split it. A fee the lender added that you never recorded is the other common cause. Record it before you reconcile, because a reconciliation adjustment isn't an expense and would hide it.
+- **Veritas shows more.** If we've been adding the loan's interest to its balance, as we do while a loan is marked Not right now or its payments are kept whole, that interest is part of what the payoff settles. Click the rate beside Balance owed, press **All Rates…**, and under **When we add interest** use the stretch's **Edit Stretch…** to end it the day before the sale, so we add interest through that day. Then move the whole balance in step 1, and put on the interest line only the interest the payoff asks for beyond that balance. Fees and escrow go on lines of their own.
+- **The payoff is less than the balance.** Lower the last Interest row in the loan's register by the difference first, so the loan reads what the payoff asks.
 
 [Reconcile](../reconcile/) whatever difference is left.
 
@@ -29,17 +30,30 @@ The steps below move the balance Veritas shows, so compare it with the principal
 
 At closing, the buyer's money pays your lender first, then the selling costs, and you get the rest. Your closing statement has every figure.
 
+The payoff's interest is what built up between your last payment and the payoff day, or on a monthly mortgage, from the end of the month your last payment covered. It isn't in the loan's balance, so it goes on a spending line of its own in step 2, at the closing statement's figure.
+
 1. **Pay off the loan from the house.** Choose Transactions › **Move Money…** with the house as From and the mortgage as To, for the mortgage's balance, dated the day of the sale. Both accounts are off budget, so there's nothing more to choose, and the mortgage reads 0.
 2. **Record the deposit as one split.** In checking, add a **Deposit** for exactly what the bank shows, dated the day it arrived. Press **Split**, and add:
    - a line from the house for the sale price less the mortgage's balance. In the line's envelope menu, choose the house under Accounts. The envelope under it starts on your Savings envelope.
    - a line with a minus sign for the payoff's interest, in the envelope you use for loan interest.
    - a line with a minus sign for the selling costs, in the envelope you keep for the house.
-3. **Close both accounts.** Right-click the house on the Accounts screen and choose **Close Account…**. Type 0 for its value, dated the day of the deposit, and press **Close Account**. Then close the mortgage, which closes without asking anything. If a bill pays the mortgage, its card says "Paid off", and **End Bill** moves it to Ended.
+3. **Close both accounts.** Right-click the house on the Accounts screen and choose **Close Account…**. The sheet asks you to "Enter what it was worth on the closing date, or 0 if it's gone." Type 0, set the date to the day of the deposit and press **Close Account**. We won't take a date before the account's last entry, which here is the deposit's line from the house. Then close the mortgage, which closes without asking anything. If a bill pays the mortgage, its card says "Paid off", and **End Bill** moves it to Ended.
 4. **Move budget out of Savings.** The money from the house landed in Savings, not To Budget. [Move budget](../move-budget/) from Savings to cover the interest and selling costs, and the rest to wherever it goes next.
 
 Do it in that order, because a closed account isn't offered on a split line. If the close sheet asks where to move a balance instead of asking for a value, the house has never had a value. Cancel, choose **Update Value…**, enter 0 dated the day of the deposit, and close it again.
 
 Afterward, your reports count the interest and selling costs as spending, and the money drawn out of the house as a withdrawal from savings, not income. The difference between the sale price and the house's last value is a change in value.
+
+### An example
+
+Say the house was last valued at $365,000.00 and sells for $400,000.00. The mortgage's balance is $280,000.00, and the closing statement shows $700.00 of interest on the payoff and $24,000.00 of selling costs, so $95,300.00 reaches checking.
+
+1. Move $280,000.00 from House to Mortgage. The mortgage reads 0.
+2. Add a $95,300.00 deposit in checking, split into $120,000.00 from House (the sale price less the mortgage's balance), −$700.00 in Interest and Fees, and −$24,000.00 in the envelope you keep for the house. The three lines add up to $95,300.00.
+3. Close House with a value of 0, then close Mortgage.
+4. Move budget from Savings: $24,700.00 to the two envelopes that paid the costs, and the rest wherever it goes next.
+
+The Net profit report shows that month's $24,700.00 of interest and selling costs under Expenses, and the $120,000.00 as Savings of −$120,000.00: money drawn back out of what you owned, not income. The house sold for $35,000.00 more than its last value, which is recorded as a change in value, so your net worth ends $10,300.00 higher, the gain less the costs.
 
 A car with nothing owed on it skips step 1. If the whole price reached checking, one Move money from the car into checking is enough. **Where is this money from?** starts on **Savings or investments**. Then close the car with a value of 0.
 
@@ -54,6 +68,8 @@ If the car sells for less than you owe, the buyer's money still goes to the lend
 3. Close the car with a value of 0.
 
 The part you paid counts as debt paydown, and the interest as spending.
+
+Say the car was worth $15,000.00, you owe $18,000.00, and it sells for $14,000.00, with $40.00 of interest on the payoff. Move $14,000.00 from the car to the car loan. Then move $4,040.00 from checking to the car loan and type 40.00 as Interest. The loan reads 0. That month shows $4,000.00 of debt paydown and $40.00 of expenses. The car sold for $1,000.00 less than its last value, so your net worth falls $1,040.00.
 
 ## Trade in a car
 
@@ -71,6 +87,17 @@ When you owe more than the dealer allows:
 - Move the difference from the new loan to the old loan. That's the part rolled into the new loan.
 - Move the car's price from the new loan to the new car.
 
+For example, say the old car was valued at $15,000.00 and the new one costs $30,000.00.
+
+| | You owe $10,000.00, the dealer allows $16,000.00 | You owe $18,000.00, the dealer allows $14,000.00 |
+|---|---|---|
+| Old car → old loan | $10,000.00 | $14,000.00 |
+| Old car → new car | $6,000.00 | none |
+| New loan → old loan | none | $4,000.00 |
+| New loan → new car | $24,000.00 | $30,000.00 |
+| The new loan owes | $24,000.00 | $34,000.00 |
+| The old car's change in value | up $1,000.00 | down $1,000.00 |
+
 If the old car drops below 0, we ask for its value after the move. Press **Update Value…**, type 0 and save. Then close the old car and the old loan.
 
 None of this is income, spending or debt paydown. The difference between the dealer's allowance and the old car's last value is a change in value. Cash you put down, and taxes and fees at the dealer, are recorded as [Buy a car with a loan](../home-and-mortgage/#buy-a-car-with-a-loan) describes. Give the new loan a [bill](../loan-bills/) and end the old one.
@@ -80,6 +107,8 @@ The dealer's payoff usually includes interest. Check the old loan's balance agai
 ## When the car is a total loss
 
 The insurer pays your lender, and the car is gone. Move what the insurer paid from the car to the car loan, then close the car with a value of 0. The difference between the car's last value and the insurer's payment is a change in value.
+
+Interest goes on building on what's still owed, and for the days before the insurer paid, on the larger balance. The insurer's money isn't a payment from your budget, so when the loan's interest is set up, your next payment's Interest line counts all of it from your last payment.
 
 If the insurer paid less than you owe, the loan still owes the rest, and its bill goes on as before, unless gap coverage pays it ([CFPB](https://www.consumerfinance.gov/ask-cfpb/am-i-required-to-purchase-an-extended-warranty-or-guaranteed-asset-protection-gap-insurance-from-a-lender-or-dealer-to-get-an-auto-loan-en-807/)). Record a gap payment like the insurer's, or as a **Deposit** in the loan's register if the car is already closed. It isn't income or debt paydown.
 
@@ -92,7 +121,11 @@ When a lender forgives what's left on a loan, record it as one entry in the loan
 
 The balance falls by that amount and your net worth rises by it. It isn't income or debt paydown. The Owner's equity statement shows it on its own line, **Other changes in loan balances**. Canceled debt can be taxable, as [IRS Topic 431](https://www.irs.gov/taxtopics/tc431) explains.
 
-A settlement, where the lender accepts less than you owe, is two entries. Record what you paid with [Move money](../move-money/#pay-a-loan), then add what the loan still owes as forgiven. Check the payment's Interest line against your settlement letter, because a settled loan has often gone months without a payment and the sheet fills in the interest built up since.
+A settlement, where the lender accepts less than you owe, is two entries. Record what you paid with [Move money](../move-money/#pay-a-loan), then add what the loan still owes as forgiven. Check the payment's Interest line against your settlement letter, because a settled loan has often gone months without a payment and the sheet fills in the interest built up since. We count a payment's interest first. Leave our figure unless the letter gives a different one.
+
+Say the loan owes $10,000.00 and the lender settles for $6,000.00. If the sheet fills in $300.00 of interest, the payment is $300.00 of interest and $5,700.00 of principal, and the deposit that clears the loan is $4,300.00.
+
+If we've been adding the loan's interest to its balance because you weren't paying it, that interest is already in the balance and the Interest field starts empty. Leave it empty unless the letter counts more of the payment as interest than we added, and then type the difference. Say we added $300.00, so the loan reads $10,300.00, and the letter counts $350.00 as interest: type 50.00. The payment is then $50.00 of interest and $5,950.00 of principal, and the deposit that clears the loan is $4,350.00. If the sheet says some of the $50.00 would be counted twice, press **Keep $50.00**, because the letter's figure is the right one. The loan's page then asks **Are you paying this loan again?**, and **Just This Once** is the answer.
 
 ## Repossession
 
@@ -106,6 +139,18 @@ Whatever the loan still reads is the deficiency, which you may still owe ([CFPB]
 
 ## Interest after the loan is done with
 
-A loan can stop being paid before it stops owing, like a deficiency you're still working out with the lender. If the lender keeps charging interest, open **Loan Details…**, set **Paying it now?** to **Not right now**, and leave **Pause its bill** on. Then answer **Is interest still building?** from the lender's statement. [A loan you're not paying right now](../loans-and-assets/#a-loan-youre-not-paying-right-now) explains both answers.
+A loan can stop being paid before it stops owing, like a deficiency you're still working out with the lender. If the lender keeps charging interest, open **Loan Details…**, set **Paying it now?** to **Not right now**, and leave **Pause its bill** on. Then answer **Is interest still building?** from the lender's statement. With Yes, we add the loan's interest to its balance each month, starting with what built since your last payment, and the line under the card says what saving adds before you save. With No, nothing more is added. [A loan you're not paying right now](../loans-and-assets/#a-loan-youre-not-paying-right-now) explains both answers and what each does to your reports.
+
+When a loan whose interest is set up goes 90 days without a payment and has no bill still coming due, its page asks **Are you still paying this loan?**, and **Not Right Now…** opens the same choices.
 
 When the last of it is paid or forgiven, record it as above and close the loan once it reads 0.
+
+## When something looks wrong
+
+**The loan doesn't read 0 after the payoff move.** Its balance didn't match the payoff statement's principal. Go back to [Check the balance first](#check-the-balance-first), fix the difference, and adjust the move.
+
+**The close sheet asks where to move money instead of asking for a value.** The house or car has never had a value. Cancel, choose **Update Value…**, enter 0 and close it again.
+
+**The sale shows up as income.** The deposit wasn't split, or its first line sits in an income envelope instead of coming from the house. Open it and choose the house under Accounts in that line's envelope menu, as in step 2.
+
+**Savings jumped after the sale.** That's the money from the house, which lands in Savings until you move budget out of it.

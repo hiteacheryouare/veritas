@@ -20,18 +20,23 @@ This page assumes your loans are off-budget accounts, as [Loans, assets and thei
 
 ## A new servicer
 
-When your loan is sold or a different company starts collecting the payments, it's the same debt. Keep the account, with its history and its bill.
+When a letter says your loan has been sold, or that a different company will collect the payments from next month, it's the same debt with a new name on the statements. Keep the account you have, along with its history, its bill and any report card filtered to it.
 
 1. Right-click the loan on the Accounts screen and choose **Loan Details…**.
 2. Under **More Options**, change **Lender** to the new company.
 
-The bill pays the loan account, not a company, so it carries on as it is. If you have a [rule](../automations/#rules) that matches the old servicer's name in your bank file, change it to the name your bank shows for the new one.
+The bill pays the loan account, not a company, so it carries on as it is.
+
+What can stop matching is your bank file. If you made a [rule](../automations/#rules) that turns the old servicer's name into a payment to the loan, such as imported payee contains "OLD SERVICER", the new company's name won't match it. Open the rule from **Rules** and change the text to the name your bank shows for the new servicer. Until you do, the new servicer's payments import as ordinary spending, so check the first month's rows after the switch.
 
 ## Refinance a loan
 
 A refinance is a new loan that pays off the old one. Everything you need is on the closing statement: the new loan's amount, the payoff for the old loan, and the closing costs. The payoff is a little more than the old balance because it includes interest up to the payoff day. That interest is a closing cost.
 
-Before you start, check that the old loan's balance in Veritas matches the principal on the payoff statement. If Veritas shows less, look for a [payment recorded as one transfer](../loans-and-assets/#a-payment-recorded-as-one-transfer), or a payment or fee you haven't recorded. Then [reconcile](../reconcile/) whatever difference is left.
+Before you start, check that the old loan's balance in Veritas matches the principal on the payoff statement.
+
+- **Veritas shows less.** Look for a payment recorded as one plain transfer, which took its interest off the balance along with the principal. On a loan whose interest is set up, the loan's page lists it under Needs you with **Split Payment…**, as [A loan payment recorded as one transfer](../transactions/#a-loan-payment-recorded-as-one-transfer) describes. Record any payment or fee that's missing too, before anything else, because a reconciliation adjustment isn't an expense and would hide it. Then [reconcile](../reconcile/) whatever difference is left.
+- **Veritas shows more** because it has been adding the old loan's interest to its balance, as it does while a loan is marked Not right now or its payments are kept whole. Click the rate beside Balance owed on the loan's page and press **All Rates…**. Under **When we add interest**, choose **Edit Stretch…** from the stretch's ⋯ menu and set that stretch to end the day before the payoff, so we add the interest through that day. Then move the whole balance in step 2, and count only the part of the payoff above that balance as a closing cost.
 
 1. **Add the new loan.** On the Accounts screen, press **New Account**, choose the loan's type and leave **Owed today** at 0. Type its rate and payment, and fill in Loan details, including **First payment due** from your closing papers.
 2. **Pay off the old loan from the new one.** Choose Transactions › **Move Money…** with the new loan as From and the old loan as To, for the old loan's balance, dated the payoff date. The old loan now reads 0 and the new one owes what the old one did. This move is in none of your report figures, because you owe the same as before.
@@ -56,6 +61,15 @@ A line going the other way from the transaction takes a minus sign, so on a depo
 
 <Screenshot name="refinance-split" alt="The Add transaction sheet for a deposit to Checking from the closing agent, split into money from New Mortgage in Loan Principal and the closing costs as a negative line in Interest and Fees." />
 
+### An example with cash out
+
+Say the old mortgage's balance is $100,000.00, the closing costs come to $4,000.00, and the new mortgage is $110,000.00.
+
+- Step 2 moves $100,000.00 from New Mortgage to Old Mortgage.
+- The new loan's other $10,000.00 paid the $4,000.00 of costs and sent $6,000.00 to your bank. So the transaction in checking is a deposit of $6,000.00 with two lines: $10,000.00 from New Mortgage in Loan Principal, and −$4,000.00 in Interest and Fees.
+
+Afterward Old Mortgage reads 0 and New Mortgage owes $110,000.00. That month has $4,000.00 of expenses and a debt paydown of −$10,000.00, because you owe $10,000.00 more than before, and your net worth is $4,000.00 lower. In the budget, move $4,000.00 of the new money in Loan Principal to Interest and Fees, and the other $6,000.00 to wherever you plan to use it.
+
 ### When the figures fall differently
 
 Only the transaction in checking changes:
@@ -67,7 +81,7 @@ Only the transaction in checking changes:
 | Costs paid in cash | A payment for the costs alone | Unchanged |
 | Cash in | A payment, with a line to the new loan for what you paid down | Higher by what you paid down |
 
-On a cash in, the line to the new loan comes out of Loan Principal, so budget it there first. In every case the closing costs count as spending, and your net worth falls by the costs and nothing more.
+On a cash in, you brought money to closing, so the new loan is smaller than the old balance. The line to the new loan reads "→ To New Mortgage", for the old balance less the new loan's amount. It comes out of Loan Principal, so budget it there first. In every case the closing costs count as spending, and your net worth falls by the costs and nothing more.
 
 ## Consolidate several loans
 

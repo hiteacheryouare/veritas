@@ -34,6 +34,8 @@ If your statement shows nothing due next month, or a due date a month or more la
 - For each date your statement shows as paid, choose **Skip Once**. A skipped date records nothing and drops out of Left to pay, the reminders and the forecast.
 - For a date that's partly covered, choose Change Amount for (date)… and type what's still due.
 
+Each is one step on **Edit › Undo**, so you can put a date back if the statement turns out to say something else.
+
 A mortgage lender that holds early money as a prepaid installment uses it for that month's whole payment, interest and escrow included. In that case, type the interest and escrow your statement shows for both months in the Mark Paid sheet, so Principal is only what's left, then skip the month it covered. The next time you mark the bill paid, Escrow starts at the doubled figure, so type one month's escrow over it.
 
 Paying next month's bill early needs none of this. Once this month's date is paid, the card moves on to next month's, and **Mark Paid…** pays it whenever you send it.
@@ -68,6 +70,16 @@ With Interest and Escrow matching the letter, Principal comes to the whole balan
 
 If we've been adding the loan's interest to its balance, as we do while it's marked Not right now, part of the letter's interest is already in the balance. Type only the rest. If you type more than that, the sheet says how much would be counted twice, and **Use** sets the right figure.
 
+### A worked payoff
+
+Say the loan reads $10,100.00, and $100.00 of that is interest we added while it was marked Not right now. The payoff letter asks for $10,150.00, and says $150.00 of it is interest.
+
+- Type $10,150.00 as the amount.
+- Only $50.00 of the letter's interest is new, so Interest should be $50.00 and Principal $10,100.00.
+- If you type the letter's whole $150.00 as Interest, the sheet says "We already added this loan's interest through (date), so $100.00 of this $150.00 would be counted twice." Press **Use $50.00** and it's fixed.
+
+That works the same on a loan whose interest builds every day and one that builds by the month, on any day of the month.
+
 This relies on the principal in Veritas matching your lender's, so check that first.
 
 Afterward, the bill's card says "Paid off" with **End Bill**. To close the loan, right-click it on the Accounts screen and choose **Close Account…**. If it doesn't read exactly 0, [reconcile](../reconcile/) it against the lender's final statement first.
@@ -84,4 +96,14 @@ When the refund reaches checking:
 
 The refund lowers that month's debt paydown, and your net worth doesn't change. It also adds to what's in Loan Principal, so [move budget](../move-budget/) from there to wherever you want it.
 
-A mortgage can bring a second refund: whatever was left in escrow. It was never part of the loan's balance, so record it as a deposit in checking in your escrow envelope, where it lowers what escrow cost you.
+A mortgage can bring a second refund: whatever was left in escrow. It was never part of the loan's balance, so it's an ordinary deposit, not a move from the loan. Record it in checking in the envelope your escrow payments used, where it lowers what escrow cost you and doesn't count as income. If your lender puts it toward the escrow on a new loan instead, no money reaches you and there's nothing to record.
+
+## When something looks wrong
+
+**The loan doesn't read 0 after the last payment.** The principal in Veritas didn't match your lender's. Open the loan's register, compare each payment's principal with the lender's statements, and fix the one that's off, or [reconcile](../reconcile/) against the final statement.
+
+**The next bill date still wants a full payment after you paid ahead.** Your lender moved the due date, but the bill doesn't know yet. Use **Skip Once** on each date the statement shows as paid.
+
+**Interest on an extra payment looks too high.** On a loan whose interest builds every day, Interest starts with what built up since the last payment. If your lender put the whole payment toward principal, set Interest to 0.
+
+**A refund shows up as income.** It was recorded as a deposit in an income envelope. Delete it (it goes at once, and **Undo** in the toast brings it back) and record it again with **Move Money…** from the loan, as above.
