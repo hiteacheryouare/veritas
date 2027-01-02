@@ -29,6 +29,23 @@ test('a cover is drawn the same way every time', () => {
 	}
 });
 
+test('every shape in a cover belongs to a layer that draws itself in', () => {
+	for (const slug of articles) {
+		let inks = 0;
+		const open: boolean[] = [];
+		for (const [tag, closing, name] of coverFor(slug).markup.matchAll(/<(\/?)(\w+)[^>]*>/g)) {
+			if (closing) inks -= open.pop() ? 1 : 0;
+			else if (!tag.endsWith('/>')) {
+				open.push(tag.includes('class="ink"'));
+				inks += open.at(-1) ? 1 : 0;
+			} else {
+				assert.ok(inks > 0, `${slug}: ${tag.slice(0, 80)}`);
+				if (name !== 'use') assert.match(tag, /pathLength="|class="dotted"/, slug);
+			}
+		}
+	}
+});
+
 test('every cover has a green mark', () => {
 	assert.deepEqual(articles.filter((slug) => !coverFor(slug).markup.includes('var(--mark)')), []);
 });

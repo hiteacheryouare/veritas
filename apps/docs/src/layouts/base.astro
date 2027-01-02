@@ -5,6 +5,7 @@ import Footer from '../components/site/footer.astro';
 import Header from '../components/site/header.astro';
 import SearchDialog from '../components/site/searchDialog.astro';
 import type { PageId } from '../lib/links.ts';
+import drawInView from '../lib/drawInView.js?raw';
 import themeBoot from '../lib/themeBoot.js?raw';
 import { withBase } from '../lib/url.ts';
 import '../styles/site.scss';
@@ -29,6 +30,7 @@ const ogImage = Astro.site ? new URL(socialCard.src, Astro.site).href : undefine
 		<meta charset="utf-8" />
 		<meta name="viewport" content="width=device-width, initial-scale=1" />
 		<script is:inline set:html={themeBoot} />
+		<script is:inline>if ('IntersectionObserver' in window) document.documentElement.classList.add('draws-in-view');</script>
 		<title>{title}</title>
 		{description && <meta name="description" content={description} />}
 		<meta name="theme-color" content="#23169c" />
@@ -55,6 +57,7 @@ const ogImage = Astro.site ? new URL(socialCard.src, Astro.site).href : undefine
 			<slot />
 		</main>
 		<Footer />
+		<script is:inline set:html={drawInView} />
 		<SearchDialog />
 	</body>
 </html>

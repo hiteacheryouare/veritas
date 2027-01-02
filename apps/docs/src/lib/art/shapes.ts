@@ -1,4 +1,4 @@
-import { compact, polar, tenth, trace, turn, type Curve } from './path.ts';
+import { compact, polar, segment, tenth, trace, turn, type Curve, type Point } from './path.ts';
 
 let prefix = 'art';
 let drawn = 0;
@@ -15,13 +15,28 @@ const motto = 'OWN YOUR FINANCES';
 const thousandth = (n: number) => Math.round(n * 1000) / 1000;
 const divisor = (a: number, b: number): number => (b === 0 ? a : divisor(b, a % b));
 
-export const times = (count: number, draw: (i: number) => string) => Array.from({ length: count }, (_, i) => draw(i)).join('');
+export const each = (count: number, draw: (i: number) => string) => Array.from({ length: count }, (_, i) => draw(i));
+export const times = (count: number, draw: (i: number) => string) => each(count, draw).join('');
 
 export const group = (attrs: string, body: string) => `<g ${attrs}>${body}</g>`;
 export const lines = (body: string, attrs = '') => group(`fill="none" stroke="currentColor" ${attrs}`, body);
 export const at = (x: number, y: number, body: string) => group(`transform="translate(${tenth(x)} ${tenth(y)})"`, body);
-export const path = (d: string, attrs = '') => `<path d="${d}" ${attrs}/>`;
-export const circle = (r: number, attrs = '', x = 0, y = 0) => `<circle ${x ? `cx="${tenth(x)}" ` : ''}${y ? `cy="${tenth(y)}" ` : ''}r="${tenth(r)}" ${attrs}/>`;
+
+export const layers = (parts: string[]) =>
+	parts.map((part, i) => group(`class="ink" style="--at:${Math.round((i / Math.max(1, parts.length - 1)) * 100) / 100}"`, part)).join('');
+
+const penned = (attrs: string, length = 1) => (attrs.includes('stroke-dasharray') ? `class="dotted" ${attrs}` : `pathLength="${length}" ${attrs}`);
+
+export const path = (d: string, attrs = '') => `<path d="${d}" ${penned(attrs)}/>`;
+export const rect = (width: number, height: number, attrs = '') => `<rect width="${tenth(width)}" height="${tenth(height)}" ${penned(attrs)}/>`;
+
+export const strokes = (segments: [from: Point, to: Point][], attrs = '') => {
+	const lengths = segments.map(([from, to]) => Math.hypot(to[0] - from[0], to[1] - from[1]));
+	const inLongest = lengths.reduce((sum, length) => sum + length, 0) / Math.max(...lengths);
+	return `<path d="${segments.map(([from, to]) => segment(from, to)).join('')}" ${penned(attrs, thousandth(inLongest))}/>`;
+};
+
+export const circle = (r: number, attrs = '', x = 0, y = 0) => `<circle ${x ? `cx="${tenth(x)}" ` : ''}${y ? `cy="${tenth(y)}" ` : ''}r="${tenth(r)}" ${penned(attrs)}/>`;
 
 export const clip = (shape: string, body: string) => {
 	const id = nextId();
@@ -30,7 +45,7 @@ export const clip = (shape: string, body: string) => {
 
 const turned = (d: string, angles: number[], attrs: string) => {
 	const id = nextId();
-	return group(attrs, `<path id="${id}" d="${d}"/>${angles.map((angle) => `<use href="#${id}" transform="rotate(${thousandth(angle)})"/>`).join('')}`);
+	return group(attrs, `<path id="${id}" d="${d}" pathLength="1"/>${angles.map((angle) => `<use href="#${id}" transform="rotate(${thousandth(angle)})"/>`).join('')}`);
 };
 
 export interface Lathe {
@@ -73,7 +88,8 @@ export const microprint = (radius: number, size: number) => {
 	const id = nextId();
 	const around = Math.round(turn * radius);
 	const repeats = Math.round(around / (motto.length * size * 0.68));
-	const text = `${motto} `.repeat(repeats).replaceAll(' ', '\u00a0');
+	const words = `${motto} `.replaceAll(' ', '\u00a0');
+	const text = times(repeats, (i) => `<tspan class="word" style="--along:${Math.round((i / repeats) * 100) / 100}">${words}</tspan>`);
 	return `<path id="${id}" d="M0 ${-radius}A${radius} ${radius} 0 1 1 0 ${radius}A${radius} ${radius} 0 1 1 0 ${-radius}" stroke="none"/><text font-size="${size}" font-weight="700" fill="currentColor" stroke="none" textLength="${around}"><textPath href="#${id}" textLength="${around}">${text}</textPath></text>`;
 };
 
@@ -99,7 +115,7 @@ const strand = ({ top, bottom, length, waves, strands, swell = 0 }: Ribbon, widt
 
 const slid = (ribbon: Ribbon, width: number) => {
 	const id = nextId();
-	return times(ribbon.strands, (i) => (i === 0 ? `<path id="${id}" d="${strand(ribbon, width)}"/>` : `<use href="#${id}" x="${-i * ribbon.length}"/>`));
+	return times(ribbon.strands, (i) => (i === 0 ? `<path id="${id}" d="${strand(ribbon, width)}" pathLength="1"/>` : `<use href="#${id}" x="${-i * ribbon.length}"/>`));
 };
 
 export const ribbon = (shape: Ribbon & { width: number }) => group(shape.attrs ?? '', slid(shape, shape.width + shape.strands * shape.length));

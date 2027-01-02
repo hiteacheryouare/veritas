@@ -3,15 +3,50 @@ interface Props {
 	markup: string;
 	viewBox?: string;
 	fit?: 'meet' | 'slice' | 'stretch';
+	draws?: 'lines' | 'across' | 'down';
+	onLoad?: boolean;
 	class?: string;
 }
 
-const { markup, viewBox, fit = 'meet', class: className } = Astro.props;
+const { markup, viewBox, fit = 'meet', draws = 'lines', onLoad = false, class: className } = Astro.props;
 const aspect = { meet: undefined, slice: 'xMidYMid slice', stretch: 'none' }[fit];
 ---
 
-<svg class:list={['drawing', className]} viewBox={viewBox} preserveAspectRatio={aspect} aria-hidden="true" focusable="false" data-pagefind-ignore set:html={markup} />
+<svg class:list={['drawing', draws, { 'on-load': onLoad }, className]} viewBox={viewBox} preserveAspectRatio={aspect} aria-hidden="true" focusable="false" data-pagefind-ignore set:html={markup} />
 
-<style>
-	.drawing { display: block; overflow: visible; pointer-events: none; }
+<style lang="scss">
+	$pen: cubic-bezier(.35, .25, .35, 1);
+
+	.drawing {
+		--draw: 1.2s;
+
+		display: block;
+		overflow: visible;
+		pointer-events: none;
+	}
+
+	.on-load { --draw: 2.2s; }
+
+	@media screen and (prefers-reduced-motion: no-preference) {
+		:global(.draws-in-view) .drawing:not(.on-load, .seen) { opacity: 0; }
+
+		.drawing:is(.on-load, .seen) {
+			:global(.ink) { animation: draw calc(var(--draw) * 0.55) $pen calc(var(--at) * var(--draw) * 0.45) backwards; }
+			:global(.dotted) { animation: show calc(var(--draw) * 0.4) ease-out calc(var(--at) * var(--draw) * 0.45) backwards; }
+			:global(.word) { animation: print calc(var(--draw) * 0.15) ease-out calc((var(--at) * 0.45 + var(--along) * 0.4) * var(--draw)) backwards; }
+
+			&.across { animation: wipe-across var(--draw) $pen backwards; }
+			&.down { animation: wipe-down var(--draw) $pen backwards; }
+		}
+	}
+
+	@keyframes draw {
+		from { stroke-dasharray: 1 2; stroke-dashoffset: 1; fill-opacity: 0; }
+		to { stroke-dasharray: 1 2; stroke-dashoffset: 0; }
+	}
+
+	@keyframes show { from { opacity: 0; } }
+	@keyframes print { from { fill-opacity: 0; } to { fill-opacity: 1; } }
+	@keyframes wipe-across { from { clip-path: inset(-1rem 100% -1rem 0); } to { clip-path: inset(-1rem 0); } }
+	@keyframes wipe-down { from { clip-path: inset(0 -1rem 100%); } to { clip-path: inset(0 -1rem); } }
 </style>
