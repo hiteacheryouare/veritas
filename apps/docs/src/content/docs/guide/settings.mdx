@@ -16,21 +16,40 @@ related:
 
 Settings is where you change how Veritas looks and behaves. Press <kbd>⌘</kbd><kbd>,</kbd>, or click Settings at the bottom of the sidebar. Its groups are down the left: Appearance, Sidebar, Budget screen, Dates & numbers, Celebrations & nudges, Backups, Import & export and Magic Money.
 
-Type in **Search settings** to find a setting by its name or a word people use for it. "dark" finds Appearance, and "compact" finds Dense rows. <kbd>Esc</kbd> closes Settings.
+**Search settings** at the top is ready for typing as soon as Settings opens. It finds a setting by its name or a word people use for it, so "dark" finds Appearance and "compact" finds Dense rows. Choosing a result opens its group and points at the row. <kbd>Esc</kbd>, the × button or a click outside the card closes Settings.
 
 Most settings belong to this device, so every budget you open here looks the same. The few that belong to the budget are marked below.
 
 ## Appearance
 
-**Appearance** is **Match system**, **Light** or **Dark**.
+**Appearance** is **Match system**, which follows your device and switches with it, **Light** or **Dark**. Every screen and chart is drawn for both.
 
-**Accent** colors buttons, links and highlights. Choose one of sixteen named colors, or the last circle, **Custom**, for any color. Point at a color to preview the whole window in it. If a custom color is close to the red we use for errors or the yellow for warnings, a note says so, because it would make real warnings harder to spot.
+### Accent
+
+**Accent** colors buttons, links and highlights, like this month's name on the Budget screen. Choose one of sixteen named colors, from Amethyst, Cobalt and Harbor through Marigold, Sage and Graphite. Amethyst is the default. Point at a color to preview the whole window in it, with its name above the colors, and click to keep it.
+
+The last circle, with the eyedropper, is **Custom**. It opens a color panel so you can pick any color, and shows how buttons and links will look in light and dark. If your color is close to the red we use for errors or the yellow for warnings, a note under the preview says so, because an accent that looks like a warning makes real warnings harder to spot.
 
 <Screenshot name="settings-accent" alt="Settings open on Appearance, with the Match system, Light and Dark choice, the accent picker showing sixteen colors in two rows with the Custom eyedropper, and the App icon picker below with Standard chosen." />
 
-**App icon** changes the icon in the Dock while Veritas is open. The icons come in four groups: **Veritas**, **Pictures**, **Coins** and **Bank notes**. Point at one to see its name, and click to use it. The icon follows your device's light or dark mode.
+### App icon
 
-**Seasonal touches** turns on or off the small drawings behind the sidebar's logo, with a checkbox for each. **Pretend it's** shows them as they'd look on another day. [Celebrations and seasonal touches](../celebrations-and-seasonal/) describes them.
+**App icon** changes the app's icon while Veritas is open. The icons come in four groups:
+
+- **Veritas**: the standard icon, and one that matches your accent.
+- **Pictures**: the coin in a scene: a ledger page, a sealed envelope, a receipt, a night deposit, or drawn in pixels.
+- **Coins**: six US coins, from a penny to a golden dollar.
+- **Bank notes**: thirteen notes in US and Australian dollars, euros, pounds, Swiss francs, yen and rupees.
+
+Point at an icon to see its name under the picker, and click to use it. You can also move through the icons with the arrow keys and choose one with <kbd>Space</kbd> or <kbd>Return</kbd>. The bank notes are our own drawings, so a line under the name says what each is based on. One looks ahead to the next series of euro notes, which isn't in circulation yet.
+
+The icon follows your device's light or dark mode, even if you've set Veritas itself to the other one. In dark mode the bank notes are drawn as if under a UV lamp. Once you quit, the standard icon comes back.
+
+### Seasonal touches
+
+**Seasonal touches** turns the small drawings behind the sidebar's logo on or off, with a checkbox under it for each: **Snow in December**, **Fireworks for the New Year**, **Leaves in Thanksgiving week**, **A jack-o'-lantern coin on Halloween** and **The budget's birthday**. Under snow, **A snow cap on the Dock icon** puts snow on the app icon in December too. They all start on, except snow where December is summer.
+
+**Pretend it's**, under them, shows the touches as they'd look on another day: December, New Year's Eve, New Year's Day, Thanksgiving week, Halloween or Budget birthday. It's dimmed while Seasonal touches is off. Choose **Real date** to go back. [Celebrations and seasonal touches](../celebrations-and-seasonal/) describes each one.
 
 ## Sidebar
 
@@ -55,13 +74,13 @@ The first five settings belong to the budget, so they travel with the file and e
 
 | Setting | What it does |
 |---|---|
-| Currency | The symbol and the number of decimal places. Changing it never converts amounts. **None** shows no symbol. |
-| Number format | The separators, like 1,000.33 or 1.000,33. |
+| Currency | The symbol and the number of decimal places. A yen budget has none, for example. Changing it never converts amounts. **None** shows no symbol. |
+| Number format | The separators: 1,000.33, 1.000,33, 1 000,33, 1'000.33, or the Indian grouping 1,00,000.33. |
 | Hide decimal places | Shows whole amounts on screen. |
-| Symbol position | Before or after the amount. **Add space between amount and symbol** sits under it. |
-| Date format | **Match system**, or one of three orders of day, month and year. |
-| First day of the week | Where weeks start in calendars. |
-| Fiscal year starts in | Where Year and Quarter ranges start in reports. The tax summary and Wrapped stay on the calendar year. |
+| Symbol position | Before or after the amount. **Add space between amount and symbol** sits under it. Both appear once the budget has a currency. |
+| Date format | **Match system**, or month, day and year, day, month and year, or year, month and day, each shown with a sample date. |
+| First day of the week | Where weeks start in calendars, including the dashboard's Calendar card and Wrapped. **Match system**, Sunday, Monday or Saturday. |
+| Fiscal year starts in | Where Year and Quarter ranges start in reports. With any month but January, "Year" reads "Fiscal year" there. The tax summary and Wrapped stay on the calendar year. |
 
 <Tip>
   <p>Hide decimal places only changes what you see. Every figure is still worked out to the cent, so a column of rounded amounts can look a unit off from its total.</p>
@@ -89,13 +108,17 @@ Your answer to "Have you budgeted with envelopes before?" sets the level the fir
 
 ## Backups
 
-**Folder** and **Default folder** set where backups go, then come **Schedule**, **Last backup** and **Back Up Now**. **Budgets on this Mac** lists the working copies on this device, with **Watch the budget's folder** under it. **Snapshots** sets how many to keep, and lists them to restore. [Backups and keeping your budget safe](../backups/) covers all of it.
+**Folder**, with **Choose…**, sets where this budget's backups go. Once you've picked one just for this budget, **Use Default** goes back to **Default folder**, which every other budget uses. Then come **Schedule**, **Last backup** and **Back Up Now**.
+
+**Budgets on this Mac** lists the working copies on this device, with how much space each takes, and **Remove from This Mac** for one you no longer open here. That asks first. Under the list, **Watch the budget's folder** has **Choose Folder…** for a budget you open on more than one device.
+
+**Snapshots** come last: how many hourly, daily and monthly snapshots to keep, how many days to keep the ones taken before big changes, and the list of snapshots to restore. [Backups and keeping your budget safe](../backups/) covers all of it.
 
 ## Import & export
 
-Every way to bring data in or send it out, the same as File › Import and File › Export. Actual and YNAB come in as a new budget. A bank file or another app's CSV adds transactions to the budget that's open, so a bank file's **Choose File…** is dimmed until you open an account. **CSV mappings** lists column layouts saved from earlier CSV imports, with **Edit…** to change them.
+Every way to bring data in or send it out, the same as File › Import and File › Export. Actual and YNAB come in as a new budget. A bank file or another app's CSV adds transactions to the budget that's open, so a bank file's **Choose File…** is dimmed until you open an account. **CSV mappings** lists column layouts saved from earlier CSV imports, with **Edit…** to change them. Deleting a mapping asks first.
 
-Under **Export**, each format has its own **Export…** button. [Export your budget](../export/) explains each.
+Under **Export**, each format has its own **Export…** button: Actual, YNAB CSV, OFX, CSV and JSON. [Import from Actual](../import-from-actual/), [Import from YNAB](../import-from-ynab/), [Import a bank file](../import-bank-file/) and [Export your budget](../export/) explain each.
 
 ## Magic Money
 
