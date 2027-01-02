@@ -211,6 +211,8 @@ public final class WorkspaceModel {
 	public var isReplyPastePending = false
 	/// The Settings row a menu item asked Settings to open on.
 	public var settingsTarget: String?
+	/// Settings › Tags is showing, where ⌘Z takes back what was done to a tag.
+	public var isManagingTags = false
 	/// The read-only banner. It also says so when the budget is shared with AI apps.
 	public var readOnlyNotice: ReadOnlyNotice? {
 		guard let notice = readOnly?.notice else { return nil }
@@ -2327,6 +2329,7 @@ public final class WorkspaceModel {
 		sheet = nil
 		comparedScenarios = []
 		pendingBillID = nil
+		pendingTag = nil
 		pendingEnvelopeID = nil
 		pendingNewBill = nil
 		destination = .start
@@ -2551,6 +2554,8 @@ public final class WorkspaceModel {
 
 	/// A bill another screen asked Bills or Automations to open, such as a bill's rule on the Rules page.
 	public var pendingBillID: String?
+	/// The tag All Accounts should filter on, until it has.
+	public var pendingTag: String?
 	/// An envelope another page asked Budget to select, such as a gift card's.
 	public private(set) var pendingEnvelopeID: String?
 	/// ⌘K's New Bill, New Paycheck or New Scheduled Transaction, waiting for its page to open the editor.
@@ -2656,6 +2661,7 @@ public final class WorkspaceModel {
 		isSettingsShown = false
 		pageBack = nil
 		pendingBillID = nil
+		pendingTag = nil
 		pendingEnvelopeID = nil
 		pendingNewBill = nil
 		Signposts.pageBegan(destination)
@@ -2694,6 +2700,8 @@ public final class WorkspaceModel {
 		case .addCard:
 			go(to: .screen(.wallet))
 			if readOnly == nil { cardRequest = .add }
+		case .manageTags:
+			showSettings(target: Self.tagsSettings)
 		case .connectAIApp:
 			openMagicMoney(.connection)
 		case .copySnapshot:
@@ -2757,6 +2765,15 @@ public final class WorkspaceModel {
 			return
 		}
 		go(to: .account(id: account.id), arrival: .drill)
+	}
+
+	/// Settings › Tags, as `settingsTarget` names a whole group.
+	public nonisolated static let tagsSettings = "group.tags"
+
+	/// All Accounts with only the transactions whose notes carry `tag`.
+	public func showTransactions(tagged tag: String) {
+		go(to: .combined(.all), arrival: .drill)
+		pendingTag = tag
 	}
 
 	public func showSettings(target: String) {
@@ -3126,13 +3143,5 @@ public extension WorkspaceModel {
 	/// A tag's chip color: `nil` is the theme's. Works for a tag only written in notes.
 	func setTagColor(_ tag: String, _ color: String?) async {
 		await perform(.setTagColor(tag: tag, color: color))
-	}
-
-	func setTagHidden(_ tag: String, _ hidden: Bool) async {
-		await perform(.setTagHidden(tag: tag, hidden: hidden))
-	}
-
-	func deleteTag(_ tag: String) async {
-		await perform(.deleteTag(tag: tag))
 	}
 }

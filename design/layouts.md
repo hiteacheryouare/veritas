@@ -678,7 +678,7 @@ Words in these wireframes are placeholders that show each string's job. The cont
 | **Wallet** | `even`: only the figures with a card behind them | New (§22) |
 | **Payees** | None | The takeover keeps its size. `SearchField`, `GroupedRows` with name, count and ⋯. Merge and Delete act on a multi-selection in the footer |
 | **Rules** | None | Becomes Automations' second view (§13), and its sidebar row becomes Automations. Its rows already match |
-| **Tags** (Settings) | None | `SearchField` once there are more than 10. Rows keep their color well and count |
+| **Tags** (Settings) | None | `SearchField` once there are more than 10, with Add New Tag and ⋯ beside it. `GroupedRows` with a checkbox, the chip, which opens its colors, the description, which edits in place, the count and ⋯. Hide and Delete act on every checked tag, from a bar that takes the header row's place. The undo toast sits over the dialog, and ⌘Z works while this page shows |
 | **Connect** and **Suggestions** | None | Reading column (§4) |
 
 A drill-in page (Net profit, Money flow, a standard report, one of your reports) shows Back and its own controls, and Reports' tabs give way to them. ⌘[ goes back to the scroll position it left.

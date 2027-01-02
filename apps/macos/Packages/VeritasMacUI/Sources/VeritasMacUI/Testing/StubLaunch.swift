@@ -937,6 +937,7 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 	}
 	func assetValueDeletePreview(_ valueID: String, today: String) async throws -> AssetValueDelete { valueStore.deletion(valueID) }
 	func tags() async throws -> [TagSummary] { accountStore.tagSummaries() }
+	func tagList(search: String, withHidden: Bool) async throws -> TagList { accountStore.tagList(search: search, withHidden: withHidden) }
 	func suggestTags(text: String, cursor: UInt32) async throws -> TagCompletion? { accountStore.suggestTags(text: text, cursor: cursor) }
 	func createKindCategory(kind: CategoryKind, name: String, unhideGroup: Bool) async throws -> String {
 		try writable()

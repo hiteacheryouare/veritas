@@ -86,7 +86,6 @@ public enum PaletteCommand: String, CaseIterable, Sendable {
 		switch self {
 		case .addTransaction: .addTransaction
 		case .moveMoney: .moveMoney
-		case .manageTags: .manageTags
 		default: nil
 		}
 	}

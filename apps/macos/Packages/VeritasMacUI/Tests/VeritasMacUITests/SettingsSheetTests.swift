@@ -39,6 +39,44 @@ struct SettingsSheetScreenshotTests {
 		}
 	}
 
+	@Test func theTagsPageInEachOfItsStates() async throws {
+		let (workspace, _) = await openBudget()
+		#expect(await workspace.perform(.setTagsHidden(tags: ["gift"], hidden: true)))
+
+		func draw(_ name: String, _ arrange: (TagManagerModel) async -> Void) async throws {
+			let model = TagManagerModel(workspace: workspace)
+			model.showsHidden = true
+			await model.load()
+			await arrange(model)
+			let pane = TagsSettingsView(model: model).frame(width: TakeoverSize.large.width - Size.sidebar, height: 440, alignment: .top)
+			try render(pane, named: "tags-\(name)")
+			model.showsHidden = false
+		}
+
+		try await draw("selected") { model in
+			model.toggle("donation")
+			model.toggle("japan-trip", extending: true)
+		}
+		try await draw("adding") { model in
+			model.startAdding()
+			model.draft?.name = "road-trip"
+			model.draft?.color = "#0288D1"
+			model.draft?.description = "Two weeks in June"
+		}
+		try await draw("renaming") { model in
+			model.edit(.name("gift"))
+			model.text = "medical"
+			await model.save(.name("gift"))
+			#expect(model.problem != nil)
+		}
+		try await draw("no-match") { model in
+			model.search = "zzz"
+			await model.load()
+		}
+		#expect(await workspace.perform(.deleteTags(tags: workspace.tagDirectory.tags.map(\.name))))
+		try await draw("empty") { _ in }
+	}
+
 	/// Every category, with a bank note chosen so the line saying what it's based on shows.
 	@Test func theIconPickerShowsItsCategories() throws {
 		let before = AppPreferences.store.string(forKey: AppIconChoice.storageKey)

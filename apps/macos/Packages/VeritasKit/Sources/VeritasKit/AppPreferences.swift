@@ -275,6 +275,7 @@ public enum BudgetPreferences {
 	public static let denseKey = "budget.dense"
 	public static let groupsStartCollapsedKey = "budget.groupsStartCollapsed"
 	public static let showsHiddenKey = "budget.showsHidden"
+	public static let showsHiddenTagsKey = "tags.showsHidden"
 	public static let billsShowDetailsKey = "bills.showDetails"
 
 	public enum DefaultMonth: String, CaseIterable, Sendable, Identifiable {

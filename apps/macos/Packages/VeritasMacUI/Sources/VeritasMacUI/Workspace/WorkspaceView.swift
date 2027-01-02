@@ -91,7 +91,7 @@ struct WorkspaceView: View {
 			}
 			.sharesNotices(notices)
 			.overlay {
-				if let toasts {
+				if let toasts, !model.isSettingsShown {
 					ToastOverlay(center: toasts)
 				}
 			}

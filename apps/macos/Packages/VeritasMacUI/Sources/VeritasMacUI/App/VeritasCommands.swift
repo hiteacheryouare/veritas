@@ -148,10 +148,10 @@ struct VeritasCommands: Commands {
 		CommandGroup(replacing: .undoRedo) {
 			Button(fieldUndo.undoTitle ?? model?.undoMenuTitle ?? UndoMenuTitle.undo(nil)) { undo(redo: false) }
 				.keyboardShortcut("z")
-				.disabled((fieldUndo.undoTitle == nil && (model?.canUndo != true || isOnboarding || model?.isTakeoverShown == true)) || storyOpen)
+				.disabled((fieldUndo.undoTitle == nil && (model?.canUndo != true || isOnboarding || isUndoCovered)) || storyOpen)
 			Button(fieldUndo.redoTitle ?? model?.redoMenuTitle ?? UndoMenuTitle.redo(nil)) { undo(redo: true) }
 				.keyboardShortcut("z", modifiers: [.command, .shift])
-				.disabled((fieldUndo.redoTitle == nil && (model?.canRedo != true || isOnboarding || model?.isTakeoverShown == true)) || storyOpen)
+				.disabled((fieldUndo.redoTitle == nil && (model?.canRedo != true || isOnboarding || isUndoCovered)) || storyOpen)
 		}
 		CommandGroup(after: .pasteboard) {
 			Divider()
@@ -349,6 +349,11 @@ struct VeritasCommands: Commands {
 	}
 
 	/// While a text field is editing, ⌘Z belongs to its own text undo.
+	private var isUndoCovered: Bool {
+		guard let model else { return false }
+		return model.isTakeoverShown && !model.isManagingTags
+	}
+
 	private func undo(redo: Bool) {
 		if let undoManager = FieldUndo.manager(redo: redo) {
 			redo ? undoManager.redo() : undoManager.undo()

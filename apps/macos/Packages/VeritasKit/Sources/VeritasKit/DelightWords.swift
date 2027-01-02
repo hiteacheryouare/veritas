@@ -117,7 +117,7 @@ public enum DelightWords {
 			"Nothing tagged yet.",
 			"No #tags so far."
 		]
-		public static let tagsMessage = "Type # and a word in a transaction's note to tag it, and the tag shows up here."
+		public static let tagsMessage = "Add a tag, or discover the ones already in your transactions' notes."
 
 		public static let dashboardsTitles = [
 			"Nothing pinned up yet.",

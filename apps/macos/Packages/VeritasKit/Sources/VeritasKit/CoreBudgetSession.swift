@@ -1035,6 +1035,11 @@ final class CoreBudgetSession: BudgetSession, DocumentWorkingCopy {
 		return try await gated { try session.tags() }
 	}
 
+	func tagList(search: String, withHidden: Bool) async throws -> TagList {
+		let session = session
+		return try await gated { try session.tagList(search: search, withHidden: withHidden) }
+	}
+
 	func suggestTags(text: String, cursor: UInt32) async throws -> TagCompletion? {
 		let session = session
 		return try await gated { try session.suggestTags(text: text, cursor: cursor) }

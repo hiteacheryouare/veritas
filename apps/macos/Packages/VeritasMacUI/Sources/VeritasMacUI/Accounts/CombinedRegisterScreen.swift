@@ -119,6 +119,17 @@ struct CombinedRegisterScreen: View {
 		.takeover(item: $register.linking, onDismiss: { Task { await register.refreshMakeTransfer() } }) { LinkMoneySheet(model: $0) }
 		.confirmsDeletion(of: $deleting, payments: deletingPayments, in: register, workspace: workspace)
 		.task(id: workspace.changeCount) { await register.load() }
+		.onChange(of: workspace.pendingTag, initial: true) { _, tag in
+			guard kind == .all, let tag else { return }
+			workspace.pendingTag = nil
+			search = ""
+			Task {
+				await register.setFilter {
+					$0 = RegisterModel.unfiltered
+					$0.tag = tag
+				}
+			}
+		}
 		.containerIdentifier("screen.register")
 		.accessibilityLabel(kind.title)
 	}

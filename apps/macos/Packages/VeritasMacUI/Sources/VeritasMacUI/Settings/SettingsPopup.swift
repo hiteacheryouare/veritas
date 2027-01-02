@@ -13,6 +13,7 @@ struct SettingsPopup: View {
 	@State private var pendingTarget: String?
 	@State private var highlight: String?
 	@FocusState private var isSearchFocused: Bool
+	@Environment(ToastCenter.self) private var toasts: ToastCenter?
 
 	init(model: WorkspaceModel, group: SettingsGroup = .appearance) {
 		self.model = model
@@ -47,6 +48,7 @@ struct SettingsPopup: View {
 			}
 		}
 		.environment(\.settingsHighlight, highlight)
+		.overlay { if let toasts { ToastOverlay(center: toasts) } }
 		.defaultFocus($isSearchFocused, true)
 		.onAppear {
 			isSearchFocused = true
@@ -159,6 +161,8 @@ struct SettingsPopup: View {
 			BudgetScreenSettingsView(model: model)
 		case .dates:
 			DatesAndNumbersSettingsView(model: model)
+		case .tags:
+			TagsSettingsView(workspace: model)
 		case .nudges:
 			NudgesSettingsView(model: model)
 		case .backups:
@@ -191,6 +195,7 @@ struct SettingsPopup: View {
 	private func openRequestedTarget() {
 		guard model.isSettingsShown, let target = model.settingsTarget else { return }
 		model.settingsTarget = nil
+		if let group = groups.first(where: { $0.target == target }) { return show(group) }
 		guard let entry = SettingsCatalog.entries().first(where: { $0.target == target }) else { return }
 		show(entry.group, target: target)
 	}

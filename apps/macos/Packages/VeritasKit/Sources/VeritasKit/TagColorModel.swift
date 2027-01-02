@@ -14,6 +14,7 @@ public final class TagColorModel: Identifiable {
 	private var isDone = false
 	@ObservationIgnored private let workspace: WorkspaceModel
 	@ObservationIgnored private let document: URL?
+	@ObservationIgnored private let choose: ((String?) -> Void)?
 
 	public init(workspace: WorkspaceModel, tag: String) {
 		self.workspace = workspace
@@ -21,6 +22,17 @@ public final class TagColorModel: Identifiable {
 		current = workspace.tagDirectory.color(of: tag)
 		hex = current ?? ""
 		document = workspace.overview?.document
+		choose = nil
+	}
+
+	/// The color of a tag that isn't added yet, which `choose` takes.
+	public init(workspace: WorkspaceModel, drafting name: String, color: String?, choose: @escaping (String?) -> Void) {
+		self.workspace = workspace
+		tag = name
+		current = color
+		hex = color ?? ""
+		document = workspace.overview?.document
+		self.choose = choose
 	}
 
 	/// The color the tag's chip shows: what's typed once it's a color, or the one it has.
@@ -35,6 +47,16 @@ public final class TagColorModel: Identifiable {
 		isSaving = true
 		defer { isSaving = false }
 		problem = nil
+		if let choose {
+			do {
+				if let color { try checkTagColor(color: color) }
+				choose(color)
+				isDone = true
+			} catch {
+				workspace.show(error, saved: false) { problem = $0 }
+			}
+			return isDone
+		}
 		isDone = await workspace.perform(.setTagColor(tag: tag, color: color), inline: { problem = $0 })
 		return isDone
 	}

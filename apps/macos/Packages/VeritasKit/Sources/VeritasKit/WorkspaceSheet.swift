@@ -1,7 +1,6 @@
 public enum WorkspaceSheet: String, Identifiable, Sendable {
 	case addTransaction
 	case moveMoney
-	case manageTags
 	case integrityReport
 
 	public var id: Self { self }
@@ -10,7 +9,6 @@ public enum WorkspaceSheet: String, Identifiable, Sendable {
 		switch self {
 		case .addTransaction: "Add transaction"
 		case .moveMoney: "Move money"
-		case .manageTags: "Tags"
 		case .integrityReport: "Budget check"
 		}
 	}

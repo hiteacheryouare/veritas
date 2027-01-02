@@ -244,6 +244,7 @@ struct ClippedTextTests {
 	@Test func nothingIsCutOffInTheSidebarOrSettings() async throws {
 		try await Self.withLongNames { workspace in
 			var problems = try await Self.problems("sidebar", SidebarView(model: workspace), width: Size.sidebar, leastName: 48)
+			#expect(await workspace.perform(.discoverTags))
 			for group in SettingsGroup.allCases {
 				problems += try await Self.problems("Settings, \(group.rawValue)", SettingsPopup(model: workspace, group: group), width: TakeoverSize.large.width, height: 1_600)
 			}
@@ -310,7 +311,6 @@ struct ClippedTextTests {
 			problems += try await Self.problems("Update all values", UpdateAllValuesSheet(model: UpdateAllValuesModel(workspace: workspace)), width: medium)
 			problems += try await Self.problems("New transaction", TransactionSheet(workspace: workspace, accountID: checking.id), width: medium)
 			problems += try await Self.problems("Move money", MoveMoneySheet(workspace: workspace, fromID: checking.id), width: medium)
-			problems += try await Self.problems("Tags", TagManagerSheet(workspace: workspace), width: medium)
 			#expect(problems.isEmpty, "\(problems.joined(separator: "\n"))")
 		}
 	}
