@@ -1,0 +1,9 @@
+---
+interface Props {
+	title: string;
+}
+
+const parts = Astro.props.title.split(/(\S+-\S+)/);
+---
+
+<h1 data-pagefind-meta="title">{parts.map((part, index) => (index % 2 ? <span class="unbroken">{part}</span> : part))}</h1>

@@ -1,0 +1,160 @@
+---
+import { debtExample as ex, payoff } from '../../data/learn.ts';
+import { plainCents, showCents } from '../../scripts/learn/cents.ts';
+import Widget from './widget.astro';
+
+const methods = [
+	{ id: 'rate', title: 'Highest rate first' },
+	{ id: 'balance', title: 'Smallest balance first' },
+] as const;
+const results = methods.map((m) => ({ ...m, ...payoff(ex.debts, ex.budgetCents, m.id) }));
+const months = (n: number | null) => (n === null ? 'Never' : `${n} months`);
+---
+
+<Widget kind="payoff" title="Two payoff orders, side by side">
+	<Fragment slot="fallback">
+		<table>
+			<thead><tr><th scope="col"></th>{results.map((r) => <th scope="col" class="num">{r.title}</th>)}</tr></thead>
+			<tbody>
+				<tr><th scope="row">Debt-free after</th>{results.map((r) => <td class="num">{months(r.months)}</td>)}</tr>
+				<tr><th scope="row">Interest paid</th>{results.map((r) => <td class="num">{showCents(r.interestCents)}</td>)}</tr>
+				{ex.debts.map((d, i) => <tr><th scope="row">{d.label} paid off in month</th>{results.map((r) => <td class="num">{r.paidOffIn[i]}</td>)}</tr>)}
+			</tbody>
+		</table>
+	</Fragment>
+
+	<div class="payoff">
+		<div class="debts" role="group" aria-label="Debts">
+			<div class="row head" aria-hidden="true"><span>Debt</span><span>Balance</span><span>Rate (APR %)</span><span>Minimum</span></div>
+			{ex.debts.map((d, i) => (
+				<fieldset class="row" data-debt={i}>
+					<legend class="visually-hidden">{d.label}</legend>
+					<span class="name">{d.label}</span>
+					<label><span class="visually-hidden">{d.label} balance</span><input class="form-control" type="text" inputmode="decimal" autocomplete="off" value={plainCents(d.balanceCents)} data-field="balance" /></label>
+					<label><span class="visually-hidden">{d.label} rate, percent</span><input class="form-control" type="text" inputmode="decimal" autocomplete="off" value={d.aprPercent.toFixed(2)} data-field="apr" /></label>
+					<label><span class="visually-hidden">{d.label} minimum payment</span><input class="form-control" type="text" inputmode="decimal" autocomplete="off" value={plainCents(d.minimumCents)} data-field="minimum" /></label>
+				</fieldset>
+			))}
+		</div>
+
+		<fieldset class="inputs">
+			<legend class="visually-hidden">Monthly budget</legend>
+			<label>Paid toward debts each month<input class="form-control" type="text" inputmode="decimal" autocomplete="off" value={plainCents(ex.budgetCents)} data-field="budget" /></label>
+		</fieldset>
+
+		<div class="compare">
+			{results.map((r) => (
+				<section data-method={r.id} aria-label={r.title}>
+					<h3>{r.title}</h3>
+					<dl>
+						<div><dt>Debt-free after</dt><dd data-out="months">{months(r.months)}</dd></div>
+						<div><dt>Interest paid</dt><dd data-out="interest">{showCents(r.interestCents)}</dd></div>
+					</dl>
+					<ol data-out="order">
+						{r.order.map((i) => <li>{ex.debts[i].label}, paid off in month {r.paidOffIn[i]}</li>)}
+					</ol>
+				</section>
+			))}
+		</div>
+		<p class="widget-note" data-out="note" hidden></p>
+		<p class="visually-hidden" aria-live="polite" data-announce></p>
+	</div>
+</Widget>
+
+<script>
+	import { payoff, type Debt, type Method } from '../../data/learn.ts';
+	import { announcer } from '../../scripts/learn/announce.ts';
+	import { enhance, parseCents, plainCents, readCents, showCents } from '../../scripts/learn/cents.ts';
+
+	const months = (n: number | null) => (n === null ? 'Never' : `${n} months`);
+	const rate = (input: HTMLInputElement) => Math.min(Math.max(0, (parseCents(input.value) ?? 0) / 100), 99.99);
+
+	document.querySelectorAll<HTMLElement>('[data-widget="payoff"]').forEach((widget) => {
+		const rows = [...widget.querySelectorAll<HTMLElement>('[data-debt]')];
+		const budget = widget.querySelector<HTMLInputElement>('[data-field="budget"]')!;
+		const note = widget.querySelector<HTMLElement>('[data-out="note"]')!;
+		const say = announcer(widget.querySelector<HTMLElement>('[data-announce]')!);
+
+		const read = (): Debt[] =>
+			rows.map((row) => ({
+				label: row.querySelector('.name')!.textContent ?? '',
+				balanceCents: readCents(row.querySelector<HTMLInputElement>('[data-field="balance"]')!),
+				aprPercent: rate(row.querySelector<HTMLInputElement>('[data-field="apr"]')!),
+				minimumCents: readCents(row.querySelector<HTMLInputElement>('[data-field="minimum"]')!),
+			}));
+
+		const update = () => {
+			const debts = read();
+			const cash = readCents(budget);
+			const minimums = debts.reduce((a, d) => a + Math.min(d.minimumCents, d.balanceCents), 0);
+			const summary: string[] = [];
+			for (const section of widget.querySelectorAll<HTMLElement>('[data-method]')) {
+				const r = payoff(debts, cash, section.dataset.method as Method);
+				section.querySelector('[data-out="months"]')!.textContent = months(r.months);
+				section.querySelector('[data-out="interest"]')!.textContent = r.months === null ? 'Keeps growing' : showCents(r.interestCents);
+				const list = section.querySelector('[data-out="order"]')!;
+				list.replaceChildren(
+					...r.order
+						.filter((i) => debts[i].balanceCents > 0)
+						.map((i) => Object.assign(document.createElement('li'), { textContent: r.paidOffIn[i] > 0 ? `${debts[i].label}, paid off in month ${r.paidOffIn[i]}` : `${debts[i].label}, not paid off` })),
+				);
+				summary.push(`${section.querySelector('h3')!.textContent}: ${months(r.months)}, ${showCents(r.interestCents)} interest.`);
+			}
+			note.hidden = cash >= minimums;
+			note.textContent = cash < minimums ? `The minimums add up to ${showCents(minimums)}, more than the ${showCents(cash)} a month you entered.` : '';
+			say(summary.join(' '));
+		};
+
+		widget.addEventListener('input', update);
+		widget.addEventListener('focusout', (event) => {
+			const input = event.target as HTMLInputElement;
+			if (input.dataset.field === 'apr') input.value = rate(input).toFixed(2);
+			else if (input.dataset.field) input.value = plainCents(readCents(input));
+		});
+		enhance(widget);
+	});
+</script>
+
+<style lang="scss">
+	.payoff { display: grid; gap: 1.25rem; font-variant-numeric: tabular-nums; }
+
+	.debts { display: grid; gap: 0.5rem; }
+
+	.row {
+		display: grid;
+		grid-template-columns: minmax(6rem, 1.2fr) repeat(3, minmax(0, 1fr));
+		gap: 0.5rem;
+		align-items: center;
+		margin: 0;
+		padding: 0;
+		border: 0;
+		min-width: 0;
+
+		input { text-align: right; }
+	}
+
+	.head span { font-size: 0.8rem; color: var(--bs-fg-3); text-align: right; }
+	.head span:first-child { text-align: left; }
+	.name { font-weight: 700; }
+
+	@media (max-width: 34rem) {
+		.row { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+		.name { grid-column: 1 / -1; }
+		.head span:first-child { display: none; }
+	}
+
+	.compare {
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+		gap: 1rem;
+		padding-top: 1rem;
+		border-top: 1px solid var(--bs-border-color);
+
+		h3 { margin: 0 0 0.5rem; font-size: 1.05rem; }
+		dl { display: grid; gap: 0.25rem; margin: 0 0 0.5rem; }
+		dl div { display: flex; justify-content: space-between; gap: 1rem; }
+		dt { font-weight: 400; color: var(--bs-fg-3); }
+		dd { margin: 0; font-size: 1.15rem; font-weight: 800; }
+		ol { margin: 0; padding-left: 1.25rem; font-size: 0.9rem; color: var(--bs-fg-3); }
+	}
+</style>

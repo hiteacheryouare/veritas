@@ -1,0 +1,74 @@
+---
+const from = 2027;
+const to = 2036;
+const due = 3.5 / 12;
+const pos = (year: number) => `${((year - from) / (to - from)) * 100}%`;
+const rows = [
+	{ label: 'Records behind most of the return', end: 2030 + due, until: 'April 15, 2030' },
+	{ label: 'If income over 25% of what the return shows was left off', end: 2033 + due, until: 'April 15, 2033' },
+	{ label: 'If you claim a bad debt or worthless securities', end: 2034 + due, until: 'April 15, 2034' },
+	{ label: 'Purchase and improvement records for a home you own', end: null, until: 'Three years after the due date of the return for the year you sell' },
+];
+const years = Array.from({ length: to - from + 1 }, (_, i) => from + i);
+---
+
+<div class="timeline">
+	<ul>
+		{rows.map((r) => (
+			<li>
+				<p class="label">{r.label}</p>
+				<div class="track" aria-hidden="true">
+					<span class:list={["bar", { open: r.end === null }]} style={`left: ${pos(from + due)}; ${r.end === null ? "right: 0" : `width: calc(${pos(r.end)} - ${pos(from + due)})`}`}></span>
+				</div>
+				<p class="until">Keep until {r.until}</p>
+			</li>
+		))}
+	</ul>
+	<div class="years" aria-hidden="true">
+		{years.map((y) => <span style={`left: ${pos(y)}`}>{y}</span>)}
+	</div>
+</div>
+
+<style lang="scss">
+	.timeline {
+		padding: clamp(1rem, 3vw, 1.5rem);
+		border: 1px solid var(--bs-border-color);
+		border-radius: 12px;
+		background: var(--bs-bg-1);
+		font-size: 0.95rem;
+	}
+
+	ul { display: grid; gap: 1rem; margin: 0; padding: 0; list-style: none; }
+
+	p { margin: 0; }
+	.label { font-weight: 700; }
+	.until { font-size: 0.85rem; color: var(--bs-fg-3); }
+
+	.track {
+		position: relative;
+		height: 0.75rem;
+		margin: 0.35rem 0;
+		border-radius: 3px;
+		background: repeating-linear-gradient(90deg, var(--bs-border-color) 0 1px, transparent 1px calc(100% / 9));
+	}
+
+	.bar {
+		position: absolute;
+		top: 0;
+		bottom: 0;
+		border-radius: 3px;
+		background: var(--vt-chart-blue);
+
+		&.open { border-radius: 3px 0 0 3px; background: linear-gradient(90deg, var(--vt-chart-blue) 70%, transparent); }
+	}
+
+	.years {
+		position: relative;
+		height: 1.25rem;
+		margin-top: 0.75rem;
+
+		span { position: absolute; translate: -50% 0; font-size: 0.75rem; color: var(--bs-fg-3); font-variant-numeric: tabular-nums; }
+		span:first-child { translate: 0 0; }
+		span:last-child { translate: -100% 0; }
+	}
+</style>

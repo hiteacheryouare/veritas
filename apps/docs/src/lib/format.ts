@@ -1,25 +1,13 @@
 const formatters = new Map<number, Intl.NumberFormat>();
 
-function formatter(digits: number) {
-  let f = formatters.get(digits);
-  if (!f) {
-    f = new Intl.NumberFormat("en-US", { minimumFractionDigits: digits, maximumFractionDigits: digits });
-    formatters.set(digits, f);
-  }
-  return f;
-}
+const formatter = (digits: number) => {
+	const made = formatters.get(digits) ?? new Intl.NumberFormat('en-US', { minimumFractionDigits: digits, maximumFractionDigits: digits });
+	formatters.set(digits, made);
+	return made;
+};
 
-export const MINUS = "−";
+const MINUS = '−';
 
-export function money(n: number, digits = 2) {
-  const text = formatter(digits).format(Math.abs(n));
-  return n < 0 ? MINUS + text : text;
-}
+export const dollars = (amount: number, digits = 2) => `${amount < 0 ? MINUS : ''}$${formatter(digits).format(Math.abs(amount))}`;
 
-export function dollars(n: number, digits = 2) {
-  return (n < 0 ? MINUS : "") + "$" + formatter(digits).format(Math.abs(n));
-}
-
-export function percent(part: number, whole: number, digits = 1) {
-  return `${((part / whole) * 100).toFixed(digits)}%`;
-}
+export const longDate = (date: Date) => date.toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC' });

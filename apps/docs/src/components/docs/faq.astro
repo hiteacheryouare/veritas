@@ -1,0 +1,54 @@
+---
+import Plus from 'bootstrap-icons/icons/plus-lg.svg';
+import type { Question } from '../../content.config.ts';
+
+interface Props {
+	questions: Question[];
+}
+
+const { questions } = Astro.props;
+const schema = {
+	'@context': 'https://schema.org',
+	'@type': 'FAQPage',
+	mainEntity: questions.map((question) => ({ '@type': 'Question', name: question.q, acceptedAnswer: { '@type': 'Answer', text: question.a } })),
+};
+---
+
+{questions.length > 0 && (
+	<section class="faq" aria-labelledby="faq-title">
+		<h2 class="section-heading" id="faq-title">Questions</h2>
+		<div class="accordion">
+			{questions.map((question) => (
+				<details class="accordion-item">
+					<summary class="accordion-header">{question.q}<Plus class="accordion-icon" aria-hidden="true" /></summary>
+					<div class="accordion-body">{question.a}</div>
+				</details>
+			))}
+		</div>
+		<script is:inline type="application/ld+json" set:html={JSON.stringify(schema)} />
+	</section>
+)}
+
+<style lang="scss">
+	.faq { max-width: 44rem; margin-top: 3.5rem; }
+
+	.accordion {
+		--bs-accordion-font-size: 1.0625rem;
+		--bs-accordion-btn-icon-transform: rotate(45deg);
+	}
+
+	.accordion-item { border-width: 1px 0; border-radius: 0; }
+
+	summary {
+		gap: 1rem;
+		font-weight: 700;
+		line-height: 1.35;
+	}
+
+	.accordion-body {
+		padding: 0 2rem 1.25rem 0;
+		color: var(--bs-fg-3);
+		font-size: 1.0625rem;
+		line-height: 1.6;
+	}
+</style>

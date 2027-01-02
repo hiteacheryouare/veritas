@@ -1,0 +1,111 @@
+---
+import { grow, savingExample, savingLine } from '../../data/compoundGrowth.ts';
+import { plainCents, showCents } from '../../scripts/learn/cents.ts';
+import { plainRate } from '../../scripts/learn/rate.ts';
+import ColumnChart from './columnChart.astro';
+import Totals from './totals.astro';
+import Widget from './widget.astro';
+
+const years = grow(savingExample);
+const last = years.at(-1)!;
+const shown = years.filter((y) => y.year % 5 === 0 || y.year === 1);
+---
+
+<Widget kind="compound" title="Compound interest calculator">
+	<Fragment slot="fallback">
+		<table>
+			<caption>{showCents(savingExample.startCents)} to start and {showCents(savingExample.monthlyCents)} a month at 4% a year, interest added monthly</caption>
+			<thead><tr><th scope="col">Year</th><th scope="col" class="num">In the account</th><th scope="col" class="num">Put in</th><th scope="col" class="num">Interest</th></tr></thead>
+			<tbody>
+				{shown.map((y) => <tr><th scope="row">{y.year}</th><td class="num">{showCents(y.balanceCents)}</td><td class="num">{showCents(y.depositedCents)}</td><td class="num">{showCents(y.interestCents)}</td></tr>)}
+			</tbody>
+		</table>
+	</Fragment>
+
+	<div class="grower">
+		<div class="fields">
+			<label>Start with<input class="form-control money" type="text" inputmode="decimal" autocomplete="off" value={plainCents(savingExample.startCents)} data-field="start" /></label>
+			<label>Add each month<input class="form-control money" type="text" inputmode="decimal" autocomplete="off" value={plainCents(savingExample.monthlyCents)} data-field="monthly" /></label>
+			<label>Interest rate (%)<input class="form-control money" type="text" inputmode="decimal" autocomplete="off" value={plainRate(savingExample.rateMilli)} data-field="rate" /></label>
+			<label>Years<input class="form-control" type="number" min="1" max="60" step="1" value={savingExample.years} data-field="years" /></label>
+		</div>
+
+		<ColumnChart label="What the account holds at the end of each year" legend={["Put in", "Interest"]} tones={["blue", "green"]} axis="Year" readout={savingLine(years[0])} columns={years.map((y) => ({ label: String(y.year), parts: [y.depositedCents, y.interestCents] }))} />
+
+		<Totals items={[
+			{ key: "balance", label: `After ${savingExample.years} years`, value: showCents(last.balanceCents), main: true },
+			{ key: "deposited", label: "Put in", value: showCents(last.depositedCents) },
+			{ key: "interest", label: "Interest", value: showCents(last.interestCents) },
+		]} />
+		<p class="visually-hidden" aria-live="polite" data-announce></p>
+	</div>
+</Widget>
+
+<script>
+	import { grow, savingLine, type Saving, type SavingYear } from '../../data/compoundGrowth.ts';
+	import { announcer } from '../../scripts/learn/announce.ts';
+	import { enhance, parseCents, plainCents, showCents } from '../../scripts/learn/cents.ts';
+	import { columnsHtml, wireColumns } from '../../scripts/learn/columns.ts';
+	import { parseRate, parseWhole, plainRate } from '../../scripts/learn/rate.ts';
+
+	const AMOUNT_MAX = 1_000_000_000;
+	const RATE_MAX = 30_000;
+
+	const wire = (widget: HTMLElement) => {
+		const field = (name: string) => widget.querySelector<HTMLInputElement>(`[data-field="${name}"]`)!;
+		const total = (name: string) => widget.querySelector<HTMLElement>(`[data-total="${name}"]`)!;
+		const plot = widget.querySelector<HTMLElement>('[data-plot]')!;
+		const say = announcer(widget.querySelector<HTMLElement>('[data-announce]')!);
+
+		const read = (): Saving => ({
+			startCents: Math.min(parseCents(field('start').value) ?? 0, AMOUNT_MAX),
+			monthlyCents: Math.min(parseCents(field('monthly').value) ?? 0, AMOUNT_MAX),
+			rateMilli: Math.min(parseRate(field('rate').value) ?? 0, RATE_MAX),
+			years: parseWhole(field('years').value, 1, 60, 30),
+		});
+
+		let years: SavingYear[] = [];
+		const chart = wireColumns(plot, widget.querySelector<HTMLElement>('[data-readout]')!, (i) => savingLine(years[i]));
+
+		const update = () => {
+			const saving = read();
+			years = grow(saving);
+			const last = years.at(-1)!;
+			plot.innerHTML = columnsHtml(years.map((y) => ({ label: String(y.year), parts: [y.depositedCents, y.interestCents] })));
+			chart.reset();
+			total('balance').textContent = showCents(last.balanceCents);
+			total('balance').previousElementSibling!.textContent = `After ${saving.years} year${saving.years === 1 ? '' : 's'}`;
+			total('deposited').textContent = showCents(last.depositedCents);
+			total('interest').textContent = showCents(last.interestCents);
+			say(`After ${saving.years} years ${showCents(last.balanceCents)}, of which ${showCents(last.interestCents)} is interest.`);
+		};
+
+		widget.addEventListener('input', update);
+		widget.addEventListener('focusout', (event) => {
+			const input = event.target as HTMLInputElement;
+			const saving = read();
+			if (input.dataset.field === 'start') input.value = plainCents(saving.startCents);
+			if (input.dataset.field === 'monthly') input.value = plainCents(saving.monthlyCents);
+			if (input.dataset.field === 'rate') input.value = plainRate(saving.rateMilli);
+			if (input.dataset.field === 'years') input.value = String(saving.years);
+		});
+
+		enhance(widget);
+		update();
+	};
+
+	document.querySelectorAll<HTMLElement>('[data-widget="compound"]').forEach(wire);
+</script>
+
+<style lang="scss">
+	.grower { display: grid; gap: 1.25rem; }
+
+	.fields {
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+		gap: 0.75rem;
+
+		label { display: grid; gap: 0.2rem; font-size: 0.85rem; color: var(--bs-fg-3); }
+		.money { text-align: right; }
+	}
+</style>

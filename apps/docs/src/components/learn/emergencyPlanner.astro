@@ -1,0 +1,56 @@
+---
+import { emergencyExample as ex, emergencyPlan } from '../../data/learn.ts';
+import { plainCents, showCents } from '../../scripts/learn/cents.ts';
+import Widget from './widget.astro';
+
+const plan = emergencyPlan(ex.monthlyCents, ex.months, ex.savedCents, ex.perMonthCents);
+---
+
+<Widget kind="emergency" title="Emergency fund planner">
+	<p slot="fallback" class="widget-note">Three months of {showCents(ex.monthlyCents)} is {showCents(plan.targetCents)}. With {showCents(ex.savedCents)} already saved, {showCents(plan.missingCents)} is still to go, and at {showCents(ex.perMonthCents)} a month that takes {plan.monthsToGo} months.</p>
+
+	<fieldset class="inputs">
+		<legend class="visually-hidden">Your figures</legend>
+		<label>Costs you can't skip, each month<input class="form-control" type="text" inputmode="decimal" autocomplete="off" value={plainCents(ex.monthlyCents)} data-field="monthly" /></label>
+		<label>Months to cover<input class="form-control" type="number" min="1" max="24" step="1" value={ex.months} data-field="months" /></label>
+		<label>Already saved<input class="form-control" type="text" inputmode="decimal" autocomplete="off" value={plainCents(ex.savedCents)} data-field="saved" /></label>
+		<label>Set aside each month<input class="form-control" type="text" inputmode="decimal" autocomplete="off" value={plainCents(ex.perMonthCents)} data-field="perMonth" /></label>
+	</fieldset>
+
+	<dl class="results">
+		<div><dt>Target</dt><dd data-out="target">{showCents(plan.targetCents)}</dd></div>
+		<div><dt>Still to go</dt><dd data-out="missing">{showCents(plan.missingCents)}</dd></div>
+		<div class="main"><dt>Months to get there</dt><dd data-out="months">{plan.monthsToGo}</dd></div>
+	</dl>
+	<p class="visually-hidden" aria-live="polite" data-announce></p>
+</Widget>
+
+<script>
+	import { emergencyPlan } from '../../data/learn.ts';
+	import { announcer } from '../../scripts/learn/announce.ts';
+	import { clamp, enhance, plainCents, readCents, showCents } from '../../scripts/learn/cents.ts';
+
+	document.querySelectorAll<HTMLElement>('[data-widget="emergency"]').forEach((widget) => {
+		const field = (name: string) => widget.querySelector<HTMLInputElement>(`[data-field="${name}"]`)!;
+		const out = (name: string) => widget.querySelector<HTMLElement>(`[data-out="${name}"]`)!;
+		const say = announcer(widget.querySelector<HTMLElement>('[data-announce]')!);
+		const months = () => clamp(Math.round(Number(field('months').value) || 1), 1, 24);
+
+		const update = () => {
+			const plan = emergencyPlan(readCents(field('monthly')), months(), readCents(field('saved')), readCents(field('perMonth')));
+			const monthsText = plan.monthsToGo === null ? 'Set an amount' : plan.monthsToGo === 0 ? 'Already there' : String(plan.monthsToGo);
+			out('target').textContent = showCents(plan.targetCents);
+			out('missing').textContent = showCents(plan.missingCents);
+			out('months').textContent = monthsText;
+			say(`Target ${showCents(plan.targetCents)}. Months to get there: ${monthsText}.`);
+		};
+
+		widget.addEventListener('input', update);
+		widget.addEventListener('focusout', (event) => {
+			const input = event.target as HTMLInputElement;
+			if (input.dataset.field === 'months') input.value = String(months());
+			else if (input.dataset.field) input.value = plainCents(readCents(input));
+		});
+		enhance(widget);
+	});
+</script>

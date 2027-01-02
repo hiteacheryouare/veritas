@@ -1,0 +1,56 @@
+---
+import Shot from './shot.astro';
+---
+
+<section class="spend" aria-labelledby="spend-title">
+	<div class="container head">
+		<h2 class="title" id="spend-title">Before you spend, you can see what's left for it.</h2>
+		<p class="body">You split each paycheck across envelopes, one for each thing you spend on, and every purchase you write down comes out of its envelope. Whether you can buy something today takes one look at what's left in it, and when one runs over, you can decide what covers it.</p>
+	</div>
+	<div class="container">
+		<Shot
+			name="cover-overspending"
+			class="closeup narrow-only"
+			region={[1340, 42, 892, 276]}
+			sizes="100vw"
+			alt="A Cover popover reading Cover 72.26 overspent, with To Budget chosen, Split… and Cover, open beside an envelope at −72.26 over, between rows with 303.07 left and 70.60 left."
+		/>
+		<Shot
+			name="budget"
+			class="closeup wide-only"
+			region={[40, 1465, 2198, 385]}
+			sizes="(min-width: 80rem) 84rem, 100vw"
+			alt="The Everyday envelopes on the Budget screen: Groceries has 303.07 left, Dining Out is 72.26 over, Gas has 70.60 left and Household is low at 16.80."
+		/>
+	</div>
+</section>
+
+<style lang="scss">
+	@use "../../styles/mixins" as *;
+
+	.spend { padding-block: calc(#{$overlap} + clamp(3rem, 6vw, 5rem)) clamp(4.5rem, 9vw, 7.5rem); }
+
+	.head {
+		display: grid;
+		grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+		gap: 1.5rem clamp(2rem, 5vw, 5rem);
+		align-items: end;
+		margin-bottom: clamp(2rem, 4vw, 3.5rem);
+
+		@include below(900px) { grid-template-columns: minmax(0, 1fr); }
+	}
+
+	.spend :global(.narrow-only) { display: none; }
+
+	@include below(600px) {
+		.spend :global(.narrow-only) { display: block; }
+		.spend :global(.wide-only) { display: none; }
+	}
+
+	.spend :global(.closeup) {
+		border: 1px solid var(--bs-border-color);
+		border-radius: 18px;
+		background: var(--vt-pane);
+		box-shadow: 0 50px 90px -60px var(--vt-shadow);
+	}
+</style>
