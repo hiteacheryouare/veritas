@@ -45,9 +45,7 @@ struct BusyGateTests {
 		let work = Work()
 		let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 20, height: 20), styleMask: [.borderless], backing: .buffered, defer: false)
 		window.isReleasedWhenClosed = false
-		window.alphaValue = 0
 		window.contentView = NSHostingView(rootView: Probe(work: work).veritasRootTint())
-		window.orderFrontRegardless()
 		return (work, window)
 	}
 

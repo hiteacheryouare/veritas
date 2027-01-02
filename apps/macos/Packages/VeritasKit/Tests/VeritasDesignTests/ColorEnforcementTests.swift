@@ -36,7 +36,6 @@ struct ColorEnforcementTests {
 		Rule(#"0x[0-9a-fA-F]{6}\b"#, "a hex color")
 	]
 
-	/// These hold everywhere, VeritasDesign and the exempt files included: each draws the system's accent.
 	static let systemAccent: [Rule] = [
 		Rule(#"Color\([ \t]*nsColor:[ \t]*\."#, "an AppKit color written short"),
 		Rule(#"keyboardFocusIndicatorColor|controlAccentColor|\bselected\w+Color\b"#, "a color that follows the system's accent"),

@@ -13,7 +13,6 @@ enum AccentTint {
 
 	private static var cache: (fill: ColorToken, ink: ColorToken, selection: NSColor, caret: NSColor)?
 
-	/// The same two objects until the accent changes, so styling a styled view changes nothing.
 	private static var colors: (selection: NSColor, caret: NSColor) {
 		let fill = ColorToken.accentFill, ink = ColorToken.accent
 		if let cache, cache.fill == fill, cache.ink == ink { return (cache.selection, cache.caret) }

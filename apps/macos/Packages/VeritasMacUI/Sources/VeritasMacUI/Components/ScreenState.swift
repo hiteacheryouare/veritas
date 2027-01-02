@@ -13,7 +13,6 @@ struct ScreenState: View {
 	}
 
 	let kind: Kind
-	/// Said under the spinner in place of a rotating line.
 	var line: String?
 	var action: (title: String, run: () -> Void)?
 	var isActionDisabled = false

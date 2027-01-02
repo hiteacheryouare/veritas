@@ -236,7 +236,8 @@ public final class BridgeModel {
 
 	public func refreshAccess() {
 		guard isOn, let folder else { return }
-		access = (try? bridgeAccess(folder: folder.path(percentEncoded: false), limit: 20)) ?? []
+		let read = (try? bridgeAccess(folder: folder.path(percentEncoded: false), limit: 20)) ?? []
+		if read != access { access = read }
 	}
 
 	public func writeView() async {

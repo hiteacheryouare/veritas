@@ -1053,7 +1053,6 @@ public struct ConfirmButton: View {
 		self.action = action
 	}
 
-	/// The confirm stays up with a spinner until `work` is done, and takes no other answer.
 	public init(_ title: String, role: ButtonRole? = nil, waitingFor work: @escaping @MainActor () async -> Void) {
 		self.init(title, role: role)
 		finishes = work

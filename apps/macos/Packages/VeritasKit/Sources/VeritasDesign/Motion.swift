@@ -110,9 +110,7 @@ public extension Motion {
 		public static let launchDrawOn = 1.8
 		/// How long a page waits for its content before showing a spinner.
 		public static let readyGate = 0.25
-		/// The least a spinner stays once it has shown.
 		public static let busyMinimum = 0.4
-		/// How long old figures stand before they dim as stale, and how far.
 		public static let staleDelay = 0.4
 		public static let staleOpacity = 0.55
 		/// A command repeated sooner than this changes without animation.

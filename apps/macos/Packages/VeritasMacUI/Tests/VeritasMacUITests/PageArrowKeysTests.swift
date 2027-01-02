@@ -5,7 +5,6 @@ import VeritasDesign
 import VeritasKit
 @testable import VeritasMacUI
 
-/// A key nobody handles makes macOS beep, once per key repeat.
 @MainActor
 @Suite(.serialized, .processGlobals)
 struct PageArrowKeysTests {
@@ -85,7 +84,6 @@ private final class FocusAsks {
 	var count = 0
 }
 
-/// What the workspace does as Settings or a dialog closes.
 private struct AskedForKeys: ViewModifier {
 	let asks: FocusAsks
 
@@ -94,7 +92,6 @@ private struct AskedForKeys: ViewModifier {
 	}
 }
 
-/// The sidebar list, which holds the keys until a page takes them and swallows any it gets.
 private struct SidebarStandIn: NSViewRepresentable {
 	func makeNSView(context: Context) -> NSView { Sink() }
 	func updateNSView(_ view: NSView, context: Context) {}

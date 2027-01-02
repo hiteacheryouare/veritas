@@ -1,7 +1,5 @@
 import SwiftUI
 
-/// The one timer behind every waiting state: nothing for `delay`, then `isShown`, held for at least
-/// `Motion.Duration.busyMinimum` so it never blinks. `says` is spoken once the wait is a long one.
 private struct BusyGate: ViewModifier {
 	let isBusy: Bool
 	let delay: Double
@@ -27,8 +25,6 @@ private struct BusyGate: ViewModifier {
 					if left > .zero, (try? await Task.sleep(for: left)) == nil { return }
 				}
 				Motion.perform(.fast) { isShown = false }
-				if hasSpoken { AccessibilityNotification.Announcement("Done").post() }
-				hasSpoken = false
 			}
 		}
 	}
@@ -44,7 +40,6 @@ extension View {
 	}
 }
 
-/// The small spinner for fields, rows, buttons and card headers. Without a label VoiceOver skips it.
 public struct WorkingMark: View {
 	let label: String?
 
@@ -60,7 +55,6 @@ public struct WorkingMark: View {
 	}
 }
 
-/// Determinate progress on `track` (design/components.md, Loading).
 public struct ProgressBar: View {
 	let fraction: Double
 	let height: CGFloat
@@ -85,7 +79,6 @@ public struct ProgressBar: View {
 	}
 }
 
-/// Content that appears only once a wait is long enough to notice.
 public struct WhenBusy<Content: View>: View {
 	let isBusy: Bool
 	@ViewBuilder let content: () -> Content
@@ -104,7 +97,6 @@ public struct WhenBusy<Content: View>: View {
 	}
 }
 
-/// A button that shows a spinner where its title was once its work takes long enough to notice.
 public struct BusyButton: View {
 	let title: String
 	let role: ButtonRole?
@@ -129,7 +121,6 @@ public struct BusyButton: View {
 }
 
 extension View {
-	/// Old figures dim, with a spinner above them, while new ones are on the way. Nothing is ever blanked.
 	public func dimsWhileReloading(_ isReloading: Bool) -> some View {
 		modifier(DimsWhileReloading(isReloading: isReloading))
 	}
