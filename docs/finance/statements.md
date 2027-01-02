@@ -72,6 +72,8 @@ A PDF can carry the user's own pages between the cover and the back page: a pref
 
 ### ST-3.2 Statement year, the key for packet notes (Fred, 2026-12-17)
 
+**fiscal-year.md FY-6.4 replaces the key below** with the last month of the fiscal year, because one end year can name two different years after the setting changes. Not built yet.
+
 - **Definition.** The statement year of a date is the year in the title of the fiscal year that holds it (ST-13): its end year. With a January start that is the calendar year. With a July start, 15 Dec 2026 and 15 Mar 2027 are both in "FY 2027", so statement year 2027.
 - **Rule.** A packet is keyed by the statement year of the last day of its range (the as-of date for a balance sheet). The last day is the range's own last day, never clamped to today, so the key does not change on 1 January or as time passes.
 - **Settings change.** Notes are never deleted when the fiscal year setting changes. They stay under their old key, and a packet whose key changes simply finds none under the new one.
@@ -548,6 +550,8 @@ Examples (made up). CHK is on budget and open: salary +100000 cleared, coffee -2
 - **ST-12-J A closed account stays reachable.** With OLD closed (+1500 cleared), the sidebar offers no Closed accounts combined register. OLD is listed in its group, flagged closed, and its own register shows Balance 1500, Cleared 1500, Uncleared 0. All accounts includes it: On budget 31500 + Off budget -24100000 + OLD 1500 = -24067000.
 
 ## ST-13 Fiscal year (Fred, 2026-12-16)
+
+**fiscal-year.md extends this section and wins where they differ.** The start month moves into the budget (FY-2), an open report keeps its anchor month (FY-6.2), and packet notes get a new key (FY-6.4). Not built yet.
 
 Settings › Dates & numbers › "Fiscal year starts in" stores a month, 1 to 12. January means the calendar year.
 

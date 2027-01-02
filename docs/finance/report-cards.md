@@ -19,7 +19,7 @@ The five cards, in this order: **Where your money went**, **Net profit**, **Debt
   | This year so far | January 1 | today |
   | A past year | January 1 | December 31 |
 
-  A transaction dated after today waits for its day. The Net profit report shows whole months, so it can differ from a card until that day comes. The card names its dates, for example December 1 to 26. Years here are calendar years. A fiscal year setting (ST-13) replaces January 1 and December 31 with its own first and last day.
+  A transaction dated after today waits for its day. The Net profit report shows whole months, so it can differ from a card until that day comes. The card names its dates, for example December 1 to 26. Years here are calendar years. A fiscal year setting (ST-13) replaces January 1 and December 31 with its own first and last day (fiscal-year.md FY-3.1).
 - **RC-1.3 Comparison.** The change is the figure minus the same figure for the comparison period:
 
   | Period | Compared with |
@@ -27,7 +27,7 @@ The five cards, in this order: **Where your money went**, **Net profit**, **Debt
   | This month | the previous month, from the 1st through `min(today's day, that month's length)`. When today is the last day of its month, the whole previous month |
   | A past month | the whole month before it |
   | The last N complete months | the N complete months before those |
-  | This year so far | last year, through the same month and day. February 29 compares through February 28 |
+  | This year so far | last year, through the same month and day. February 29 compares through February 28. When today is the last day of the fiscal year, the whole year before (fiscal-year.md FY-8.2, not built yet) |
   | A past year | the year before it |
 
   With `today` 2027-03-30, March 1 to 30 compares with all 28 days of February. With `today` 2027-02-28, February compares with all of January.
