@@ -28,3 +28,7 @@ test('a cover is drawn the same way every time', () => {
 		assert.doesNotMatch(markup, /NaN|undefined|Infinity/, slug);
 	}
 });
+
+test('every cover has a green mark', () => {
+	assert.deepEqual(articles.filter((slug) => !coverFor(slug).markup.includes('var(--mark)')), []);
+});
