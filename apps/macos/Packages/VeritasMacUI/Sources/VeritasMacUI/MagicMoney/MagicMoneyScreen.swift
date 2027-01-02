@@ -60,13 +60,14 @@ struct MagicMoneyScreen: View {
 		}
 		.overlay { if !model.hasLoaded { ScreenState(kind: .loading) } }
 		.background(.surfaceWindow)
-		.focusable()
+		.focusable(!waiting.isEmpty)
 		.focusEffectDisabled()
 		.focused($hasKeyFocus)
 		.restoresKeyFocus($hasKeyFocus)
-		.pageKeyPress(keys: [.upArrow, .downArrow]) { press in
+		.pageKeyPress(keys: [.upArrow, .downArrow, .leftArrow, .rightArrow]) { press in
 			guard press.modifiers.isDisjoint(with: BudgetKeys.chordKeys) else { return .ignored }
-			return moveSelection(by: press.key == .upArrow ? -1 : 1)
+			if press.key == .upArrow || press.key == .downArrow { moveSelection(by: press.key == .upArrow ? -1 : 1) }
+			return .handled
 		}
 		.pageKeyPress(keys: [.space], phases: .down) { _ in
 			switch selectedItem {
@@ -77,7 +78,7 @@ struct MagicMoneyScreen: View {
 				guard suggestion.card.hasDetails else { return .ignored }
 				toggleDetails(of: suggestion)
 			case nil:
-				return .ignored
+				break
 			}
 			return .handled
 		}
@@ -123,7 +124,10 @@ struct MagicMoneyScreen: View {
 			workspace.isReplyPastePending = false
 			await takeReply { await model.paste() }
 		}
-		.onAppear { Task { @MainActor in hasKeyFocus = true } }
+		.onAppear { Task { @MainActor in hasKeyFocus = !waiting.isEmpty } }
+		.onChange(of: waiting.isEmpty) { _, isEmpty in
+			Task { @MainActor in hasKeyFocus = !isEmpty }
+		}
 		.containerIdentifier("screen.magicMoney")
 	}
 
@@ -221,9 +225,9 @@ struct MagicMoneyScreen: View {
 	private var selected: Suggestion? { waiting.first { $0.id == selection } }
 	private var selectedItem: SuggestionItem? { model.items.first { $0.suggestions.contains { $0.id == selection } } }
 
-	private func moveSelection(by step: Int) -> KeyPress.Result {
+	private func moveSelection(by step: Int) {
 		let ids = waiting.map(\.id)
-		guard !ids.isEmpty else { return .ignored }
+		guard !ids.isEmpty else { return }
 		if let current = selection.flatMap({ ids.firstIndex(of: $0) }) {
 			selection = ids[min(max(current + step, 0), ids.count - 1)]
 		} else {
@@ -235,7 +239,6 @@ struct MagicMoneyScreen: View {
 		} else {
 			SelectionSpeech.say(selected?.card.summary)
 		}
-		return .handled
 	}
 
 	private func isOpen(_ id: Suggestion.ID) -> Bool {

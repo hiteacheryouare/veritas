@@ -34,7 +34,7 @@ struct NamePrompt: View {
 				Button("Cancel", role: .cancel, action: close)
 					.buttonStyle(.secondary)
 					.keyboardShortcut(.cancelAction)
-				Button(action, action: save)
+				BusyButton(action, isBusy: isSaving, action: save)
 					.buttonStyle(.primary)
 					.keyboardShortcut(.defaultAction)
 					.disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)

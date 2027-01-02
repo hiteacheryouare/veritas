@@ -23,20 +23,14 @@ struct SaveBudgetStep: View {
 				}
 			}
 		} actions: {
-			Button(action: advance) { Text(OnboardingWords.Save.save).opacity(isSaveSlow ? 0 : 1) }
+			BusyButton(OnboardingWords.Save.save, isBusy: flow.isBusy, action: advance)
 				.primaryAction()
-				.accessibilityLabel(OnboardingWords.Save.save)
 				.disabled(!flow.canContinue)
-				.overlay {
-					if isSaveSlow { ProgressView().controlSize(.small).accessibilityHidden(true) }
-				}
 				.accessibilityIdentifier("onboarding.save")
 		}
-		.noticesWait(flow.isReading || flow.isBusy, isLong: $isSlow)
+		.busyGate(flow.isReading, shows: $isSlow)
 		.onChange(of: flow.saveFailure) { _, failure in failure?.announce() }
 	}
-
-	private var isSaveSlow: Bool { flow.isBusy && isSlow }
 
 	private var found: String? {
 		guard let found = flow.found else { return OnboardingWords.Save.found(accounts: flow.accountCount) }
@@ -102,8 +96,7 @@ private struct SaveFailureNote: View {
 struct ReadingLine: View {
 	var body: some View {
 		HStack(spacing: Spacing.s2) {
-			ProgressView()
-				.controlSize(.small)
+			WorkingMark()
 			Text(OnboardingWords.Import.working)
 				.font(.text(.body))
 				.foregroundStyle(.textSecondary)
@@ -124,16 +117,5 @@ struct CopyDetailsButton: View {
 extension ErrorAlert {
 	@MainActor func announce() {
 		AccessibilityNotification.Announcement([title, message].compactMap(\.self).joined(separator: ". ")).post()
-	}
-}
-
-extension View {
-	/// Turns `isLong` on once a wait has gone on long enough to notice.
-	func noticesWait(_ isWaiting: Bool, isLong: Binding<Bool>) -> some View {
-		task(id: isWaiting) {
-			isLong.wrappedValue = false
-			guard isWaiting, (try? await Task.sleep(for: .seconds(Motion.Duration.readyGate))) != nil else { return }
-			isLong.wrappedValue = true
-		}
 	}
 }

@@ -21,7 +21,7 @@ final class PageFailureStrip: NSView {
 		}
 	}
 
-	private var hosting: NSHostingView<Content>?
+	private var hosting: NSHostingView<AnyView>?
 
 	override var isFlipped: Bool { true }
 
@@ -29,9 +29,9 @@ final class PageFailureStrip: NSView {
 	func show(_ failure: LoadFailure, over gap: CGRect, within visible: CGRect, retry: @escaping () async -> Void) {
 		let content = Content(failure: failure, retry: retry)
 		if let hosting {
-			hosting.rootView = content
+			hosting.rootView = AnyView(content.veritasRootTint())
 		} else {
-			let hosting = NSHostingView(rootView: content)
+			let hosting = NSHostingView(rootView: AnyView(content.veritasRootTint()))
 			hosting.sizingOptions = []
 			hosting.safeAreaRegions = []
 			clipsToBounds = true

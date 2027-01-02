@@ -42,15 +42,10 @@ struct CardPasswordSheet: View {
 				.buttonStyle(.secondary)
 				.disabled(secrets.isWorking)
 				.accessibilityIdentifier("cardPassword.cancel")
-			Button(action: submit) {
-				Text(action)
-					.opacity(secrets.isWorking ? 0 : 1)
-					.overlay { if secrets.isWorking { ProgressView().controlSize(.small) } }
-			}
+			BusyButton(action, isBusy: secrets.isWorking, action: submit)
 			.buttonStyle(.primary)
 			.keyboardShortcut(.defaultAction)
 			.disabled(!canSubmit)
-			.accessibilityLabel(action)
 			.accessibilityIdentifier("cardPassword.submit")
 		}
 		.onAppear { focusSoon(dialog == .set ? .new : .current) }

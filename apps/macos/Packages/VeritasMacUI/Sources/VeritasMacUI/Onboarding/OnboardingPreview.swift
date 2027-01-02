@@ -320,12 +320,13 @@ private struct EnvelopePreview: View {
 		if let sheet = flow.previewSheet, showsSheet {
 			rows(sheet)
 		} else if flow.entry == .bringing {
-			HStack(spacing: Spacing.s2) {
-				ProgressView()
-					.controlSize(.small)
-				Text(OnboardingWords.Import.working)
-					.font(.text(.body))
-					.foregroundStyle(.textSecondary)
+			WhenBusy(true) {
+				HStack(spacing: Spacing.s2) {
+					WorkingMark()
+					Text(OnboardingWords.Import.working)
+						.font(.text(.body))
+						.foregroundStyle(.textSecondary)
+				}
 			}
 		} else if flow.isImport {
 			EmptyView()

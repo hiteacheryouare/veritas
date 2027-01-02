@@ -64,7 +64,7 @@ struct EditorShell<Controls: View, Preview: View>: View {
 			Button(ReportCardWords.cancel, role: .cancel, action: close)
 				.buttonStyle(.secondary)
 				.accessibilityIdentifier("editor.cancel")
-			Button(saveTitle) {
+			BusyButton(saveTitle, isBusy: isSaving) {
 				guard !isSaving else { return }
 				asksForMissing = missing != nil
 				if let missing { return SelectionSpeech.say(missing) }
@@ -77,7 +77,7 @@ struct EditorShell<Controls: View, Preview: View>: View {
 			}
 			.buttonStyle(.primary)
 			.keyboardShortcut(.defaultAction)
-			.disabled(isStopped || !(isNew || hasEdits) || isSaving)
+			.disabled(isStopped || !(isNew || hasEdits))
 			.accessibilityIdentifier("editor.save")
 		}
 		.environment(\.amountSlots, amounts)
