@@ -1,0 +1,53 @@
+---
+interface Link { href: string; title: string }
+
+interface Props {
+	prev?: Link;
+	next?: Link;
+}
+
+const { prev, next } = Astro.props;
+---
+
+{(prev || next) && (
+	<nav class="prev-next no-print" aria-label="More articles">
+		{prev && <a class="card prev" href={prev.href} rel="prev"><span>Previous</span>{prev.title}</a>}
+		{next && <a class="card next" href={next.href} rel="next"><span>Next</span>{next.title}</a>}
+	</nav>
+)}
+
+<style lang="scss">
+	@use 'bootstrap/scss/layout/breakpoints' as *;
+
+	.prev-next {
+		display: grid;
+		gap: 1rem;
+		max-width: 44rem;
+		margin-top: 3rem;
+
+		@include media-breakpoint-up(sm) { grid-template-columns: 1fr 1fr; }
+	}
+
+	a {
+		padding: 1rem 1.1rem;
+		color: var(--bs-fg-body);
+		font-weight: 700;
+		line-height: 1.35;
+		text-decoration: none;
+
+		&:hover { --bs-card-border-color: var(--bs-primary-fg); }
+	}
+
+	span {
+		margin-bottom: 0.2rem;
+		color: var(--bs-fg-3);
+		font-size: 0.875rem;
+		font-weight: 500;
+	}
+
+	.next {
+		text-align: right;
+
+		@include media-breakpoint-up(sm) { grid-column: 2; }
+	}
+</style>

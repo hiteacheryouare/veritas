@@ -2,8 +2,8 @@ use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use veritas_domain::{
-	BudgetData, Change, CivilDate, CoreError, EntityRef, LocalTime, ReadOnlyReason, Row,
-	SecretChange, Store, StoreTransaction, TransactionId, ValueUpdates,
+	BudgetData, CancelToken, Change, CivilDate, CoreError, EntityRef, LocalTime, Pass,
+	ReadOnlyReason, Row, SecretChange, Store, StoreTransaction, TransactionId, ValueUpdates,
 };
 
 use crate::lock::WriterLock;
@@ -59,6 +59,12 @@ pub trait Command {
 	/// budget before the command runs. A command with no name is still
 	/// undone; the menu then reads plain "Undo".
 	fn undo_name(&self, _data: &BudgetData) -> Option<UndoName> {
+		None
+	}
+
+	/// What can stop this command and hears how many rows it has gone over.
+	/// `None` for one that takes no time.
+	fn cancel(&self) -> Option<&CancelToken> {
 		None
 	}
 
@@ -352,7 +358,7 @@ impl<S: Store> CommandBus<S> {
 		self.ensure_writable()?;
 		crate::bills::add_followed(&self.data, &mut rows, self.today)?;
 		crate::interest::add_followed(&self.data, &mut rows, self.today)?;
-		self.perform_with_secrets(undo, rows, Vec::new(), follow)
+		self.perform_with_secrets(undo, rows, Vec::new(), &CancelToken::default(), follow)
 	}
 
 	/// `perform_rows_then` for rows that already hold what follows for their
@@ -363,6 +369,7 @@ impl<S: Store> CommandBus<S> {
 		undo: Undo,
 		rows: Vec<Row>,
 		secrets: Vec<SecretChange>,
+		cancel: &CancelToken,
 		follow: impl FnOnce(&BudgetData, &ChangeSet) -> Result<Vec<Row>, CoreError>,
 	) -> Result<ChangeSet, CoreError> {
 		self.ensure_writable()?;
@@ -379,6 +386,7 @@ impl<S: Store> CommandBus<S> {
 			&mut self.store,
 			rows.into_iter().map(Intent::Put),
 			&secrets,
+			cancel,
 			|data, changes| {
 				let follow_rows = follow(data, &ChangeSet::of(changes))?;
 				Ok(follow_rows.into_iter().map(Intent::Put).collect())
@@ -561,7 +569,14 @@ fn transact<'a, S: Store>(
 	intents: impl IntoIterator<Item = Intent<'a>>,
 	secrets: &[SecretChange],
 ) -> Result<Commit, CoreError> {
-	transact_then(data, store, intents, secrets, |_, _| Ok(Vec::new()))
+	transact_then(
+		data,
+		store,
+		intents,
+		secrets,
+		&CancelToken::default(),
+		|_, _| Ok(Vec::new()),
+	)
 }
 
 /// After the writes, the derived value-update rows are worked out from the
@@ -573,15 +588,18 @@ fn transact_then<'a, S: Store>(
 	store: &mut S,
 	intents: impl IntoIterator<Item = Intent<'a>>,
 	secrets: &[SecretChange],
+	cancel: &CancelToken,
 	follow: impl FnOnce(&BudgetData, &[Change]) -> Result<Vec<Intent<'a>>, CoreError>,
 ) -> Result<Commit, CoreError> {
 	let mut transaction = store.begin()?;
 	let mut applied: Vec<Change> = Vec::new();
 	let mut write = |data: &mut BudgetData,
 	                 applied: &mut Vec<Change>,
-	                 intents: Vec<Intent<'a>>|
+	                 intents: Vec<Intent<'a>>,
+	                 pass: &mut Pass<'_>|
 	 -> Result<(), CoreError> {
 		for intent in intents {
+			pass.step()?;
 			let Some(change) = intent.against(data) else {
 				continue;
 			};
@@ -599,9 +617,12 @@ fn transact_then<'a, S: Store>(
 		}
 		Ok(())
 	};
-	let written = write(data, &mut applied, intents.into_iter().collect())
+	let intents: Vec<Intent<'a>> = intents.into_iter().collect();
+	let mut pass = cancel.last_pass(intents.len());
+	let written = write(data, &mut applied, intents, &mut pass)
 		.and_then(|()| follow(data, &applied))
-		.and_then(|more| write(data, &mut applied, more))
+		.and_then(|more| write(data, &mut applied, more, &mut pass))
+		.and_then(|()| pass.finish())
 		.and_then(|()| {
 			if moves_values(&applied) {
 				ValueUpdates::plan(data).map(Some)

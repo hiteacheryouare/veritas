@@ -1,0 +1,61 @@
+@use 'palette';
+
+@use 'bootstrap/scss/config' with (
+	$enable-gradients: false,
+	$color-mode-type: data,
+	$container-padding-x: 2rem,
+	$container-max-widths: (sm: null, md: null, lg: null, xl: 1368px, 2xl: 1368px)
+);
+@use 'bootstrap/scss/theme' with (
+	$theme-colors: palette.$theme-colors,
+	$theme-bgs: palette.$theme-bgs,
+	$theme-fgs: palette.$theme-fgs,
+	$theme-borders: palette.$theme-borders
+);
+@use 'bootstrap/scss/root' with (
+	$root-tokens: (
+		--body-font-family: 'var(--font-hanken)',
+		--border-color: var(--border-body),
+		--heading-font-weight: 800,
+		--heading-letter-spacing: -.02em,
+		--link-color: var(--primary-fg),
+		--link-hover-color: var(--primary-fg-emphasis),
+		--focus-ring-offset: 2px,
+		--focus-ring-color: light-dark(#007ea7, #56e39f),
+		--control-checked-bg: var(--primary-bg),
+		--btn-input-font-weight: var(--font-weight-semibold),
+		--shadow-color: light-dark(#14143c, #000),
+	)
+);
+@use 'bootstrap/scss/content/prose' with (
+	$prose-tokens: (
+		--content-gap: 1.25rem,
+		--heading-color: var(--fg-body),
+	)
+);
+
+@use 'bootstrap/scss/content';
+@use 'bootstrap/scss/layout';
+@use 'bootstrap/scss/forms/form-control' with (
+	$form-control-tokens: (
+		--control-border-color: var(--border-emphasized),
+		--control-box-shadow: none,
+		--control-select-bg: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3e%3cpath fill='none' stroke='%238382a0' stroke-linecap='round' stroke-linejoin='round' stroke-width='2' d='m2 5 6 6 6-6'/%3e%3c/svg%3e"),
+	)
+);
+@use 'bootstrap/scss/buttons';
+@use 'bootstrap/scss/accordion' with (
+	$accordion-tokens: (
+		--accordion-padding-x: 0,
+		--accordion-btn-color: var(--fg-body),
+		--accordion-btn-bg: transparent,
+		--accordion-bg: transparent,
+		--accordion-active-bg: transparent,
+	)
+);
+@use 'bootstrap/scss/card';
+@use 'bootstrap/scss/dialog';
+@use 'bootstrap/scss/drawer';
+@use 'bootstrap/scss/transitions';
+@use 'bootstrap/scss/helpers';
+@use 'bootstrap/scss/utilities/api';

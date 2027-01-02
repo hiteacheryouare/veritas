@@ -1,0 +1,122 @@
+---
+import { amortize, byYear, carLoan, sum, yearLine } from '../../data/loanSchedule.ts';
+import { showCents, plainCents } from '../../scripts/learn/cents.ts';
+import { plainRate } from '../../scripts/learn/rate.ts';
+import ColumnChart from './columnChart.astro';
+import Totals from './totals.astro';
+import Widget from './widget.astro';
+
+const { payment, rows } = amortize(carLoan);
+const years = byYear(rows);
+---
+
+<Widget kind="loan" title="Loan payment calculator">
+	<Fragment slot="fallback">
+		<table>
+			<caption>A {showCents(carLoan.principalCents)} loan at 7.5% over {carLoan.months} months, paid {showCents(payment)} a month</caption>
+			<thead><tr><th scope="col">Year</th><th scope="col" class="num">Toward the balance</th><th scope="col" class="num">Interest</th><th scope="col" class="num">Left to pay</th></tr></thead>
+			<tbody>
+				{years.map((y) => <tr><th scope="row">{y.year}</th><td class="num">{showCents(y.principalCents)}</td><td class="num">{showCents(y.interestCents)}</td><td class="num">{showCents(y.balanceCents)}</td></tr>)}
+			</tbody>
+			<tfoot><tr><th scope="row">Total</th><td class="num">{showCents(carLoan.principalCents)}</td><td class="num">{showCents(sum(rows, "interestCents"))}</td><td></td></tr></tfoot>
+		</table>
+	</Fragment>
+
+	<div class="loan">
+		<div class="fields">
+			<label>Amount borrowed<input class="form-control money" type="text" inputmode="decimal" autocomplete="off" value={plainCents(carLoan.principalCents)} data-field="principal" /></label>
+			<label>Interest rate (%)<input class="form-control money" type="text" inputmode="decimal" autocomplete="off" value={plainRate(carLoan.rateMilli)} data-field="rate" /></label>
+			<label>Months<input class="form-control" type="number" min="1" max="480" step="1" value={carLoan.months} data-field="months" /></label>
+			<label>Extra each month<input class="form-control money" type="text" inputmode="decimal" autocomplete="off" value="0.00" data-field="extra" /></label>
+		</div>
+
+		<ColumnChart label="What each year of payments goes toward" legend={["Toward the balance", "Interest"]} tones={["blue", "red"]} axis="Year" readout={yearLine(years[0])} columns={years.map((y) => ({ label: String(y.year), parts: [y.principalCents, y.interestCents] }))} />
+
+		<Totals items={[
+			{ key: "payment", label: "Each month", value: showCents(payment), main: true },
+			{ key: "interest", label: "Total interest", value: showCents(sum(rows, "interestCents")) },
+			{ key: "months", label: "Paid off in", value: `${rows.length} months` },
+		]} />
+		<p class="saving" data-saving hidden></p>
+		<p class="visually-hidden" aria-live="polite" data-announce></p>
+	</div>
+</Widget>
+
+<script>
+	import { amortize, byYear, sum, yearLine, type Loan } from '../../data/loanSchedule.ts';
+	import { announcer } from '../../scripts/learn/announce.ts';
+	import { enhance, parseCents, plainCents, showCents } from '../../scripts/learn/cents.ts';
+	import { columnsHtml, wireColumns } from '../../scripts/learn/columns.ts';
+	import { parseRate, parseWhole, plainRate } from '../../scripts/learn/rate.ts';
+
+	const AMOUNT_MAX = 1_000_000_000;
+	const RATE_MAX = 40_000;
+	const months = (n: number) => `${n} month${n === 1 ? '' : 's'}`;
+
+	const wire = (widget: HTMLElement) => {
+		const field = (name: string) => widget.querySelector<HTMLInputElement>(`[data-field="${name}"]`)!;
+		const total = (name: string) => widget.querySelector<HTMLElement>(`[data-total="${name}"]`)!;
+		const plot = widget.querySelector<HTMLElement>('[data-plot]')!;
+		const saving = widget.querySelector<HTMLElement>('[data-saving]')!;
+		const say = announcer(widget.querySelector<HTMLElement>('[data-announce]')!);
+
+		const read = (): Loan => ({
+			principalCents: Math.min(parseCents(field('principal').value) ?? 0, AMOUNT_MAX),
+			rateMilli: Math.min(parseRate(field('rate').value) ?? 0, RATE_MAX),
+			months: parseWhole(field('months').value, 1, 480, 60),
+			extraCents: Math.min(parseCents(field('extra').value) ?? 0, AMOUNT_MAX),
+		});
+
+		let years: ReturnType<typeof byYear> = [];
+		const chart = wireColumns(plot, widget.querySelector<HTMLElement>('[data-readout]')!, (i) => yearLine(years[i]));
+
+		const update = () => {
+			const loan = read();
+			if (loan.principalCents === 0) return;
+			const plain = amortize({ ...loan, extraCents: 0 });
+			const withExtra = amortize(loan);
+			const interest = sum(withExtra.rows, 'interestCents');
+			years = byYear(withExtra.rows);
+			plot.innerHTML = columnsHtml(years.map((y) => ({ label: String(y.year), parts: [y.principalCents, y.interestCents] })));
+			chart.reset();
+			total('payment').textContent = showCents(withExtra.payment + loan.extraCents);
+			total('interest').textContent = showCents(interest);
+			total('months').textContent = months(withExtra.rows.length);
+			const saved = sum(plain.rows, 'interestCents') - interest;
+			const sooner = plain.rows.length - withExtra.rows.length;
+			saving.hidden = loan.extraCents === 0;
+			saving.textContent = loan.extraCents === 0 ? '' : `Paying ${showCents(loan.extraCents)} more each month saves ${showCents(saved)} of interest and ends the loan ${months(sooner)} sooner.`;
+			say(`Each month ${showCents(withExtra.payment + loan.extraCents)}. Total interest ${showCents(interest)}. Paid off in ${months(withExtra.rows.length)}.`);
+		};
+
+		widget.addEventListener('input', update);
+		widget.addEventListener('focusout', (event) => {
+			const input = event.target as HTMLInputElement;
+			const loan = read();
+			if (input.dataset.field === 'principal') input.value = plainCents(loan.principalCents);
+			if (input.dataset.field === 'extra') input.value = plainCents(loan.extraCents);
+			if (input.dataset.field === 'rate') input.value = plainRate(loan.rateMilli);
+			if (input.dataset.field === 'months') input.value = String(loan.months);
+		});
+
+		enhance(widget);
+		update();
+	};
+
+	document.querySelectorAll<HTMLElement>('[data-widget="loan"]').forEach(wire);
+</script>
+
+<style lang="scss">
+	.loan { display: grid; gap: 1.25rem; }
+
+	.fields {
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+		gap: 0.75rem;
+
+		label { display: grid; gap: 0.2rem; font-size: 0.85rem; color: var(--bs-fg-3); }
+		.money { text-align: right; }
+	}
+
+	.saving { margin: 0; text-align: right; font-weight: 700; }
+</style>

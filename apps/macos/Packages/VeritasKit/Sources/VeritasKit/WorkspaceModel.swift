@@ -127,6 +127,12 @@ public final class WorkspaceModel {
 	/// offer yet, so it shouldn't show the screen for having none.
 	public private(set) var hasRestored = false
 	public private(set) var openingName: String?
+	/// How far the budget that's opening has got, when its size is known.
+	public let openingMeter = WorkMeter()
+	/// The exports, undos and deletions the strip at the bottom of the window shows.
+	public let working = WorkingJobs()
+	/// The person asked for the budget's own check, and it's running.
+	public private(set) var isCheckingBudget = false
 	public private(set) var overview: BudgetOverview?
 	/// A card the Wallet opens on, once.
 	public var pendingCardID: String?
@@ -1320,13 +1326,15 @@ public final class WorkspaceModel {
 		csvMappings = CsvMappingsModel(workspace: self)
 	}
 
+	var budgetTitle: String { overview?.name ?? "Budget" }
+
 	/// Has the core write an export without saving it, so the shell can show
 	/// what the file leaves out before the user picks where it goes (XPR-2).
 	/// A failure is shown here and gives `nil`.
 	public func prepareExport(_ make: @Sendable (any BudgetSession) async throws -> ExportedFile) async -> ExportedFile? {
 		guard let session else { return nil }
 		do {
-			let file = try await make(session)
+			let file = try await working.run(WorkingWords.exporting(budgetTitle)) { _ in try await make(session) }
 			return self.session === session ? file : nil
 		} catch {
 			presentHoldingForConflict(error, about: session, during: .export)
@@ -1362,6 +1370,7 @@ public final class WorkspaceModel {
 	public func write(_ file: ExportedFile, to destination: URL) -> Bool {
 		do {
 			try file.bytes.write(to: destination, options: .atomic)
+			working.show(WorkingJobs.Saved(destination))
 			return true
 		} catch {
 			present(
@@ -1603,7 +1612,9 @@ public final class WorkspaceModel {
 		guard let session = reviewed ?? session, canExport || reviewed != nil else { return }
 		let document = self.session === session ? overview?.document : nil
 		do {
-			let findings = try await session.exportActualZip(to: destination, options: .following(DatePreferences.format, DatePreferences.weekStart, addingNotes: addingNotes))
+			let findings = try await working.run(WorkingWords.exporting(budgetTitle), saving: { _ in WorkingJobs.Saved(destination) }) { _ in
+				try await session.exportActualZip(to: destination, options: .following(DatePreferences.format, DatePreferences.weekStart, addingNotes: addingNotes))
+			}
 			if !findings.isEmpty {
 				integrityReport = .export(findings: findings)
 				sheet = .integrityReport
@@ -1618,7 +1629,9 @@ public final class WorkspaceModel {
 		integrityReport = .budget(findings: nil)
 		sheet = .integrityReport
 		guard let session else { return }
+		isCheckingBudget = true
 		Task {
+			defer { isCheckingBudget = false }
 			do {
 				integrityReport = .budget(findings: try await session.integrityFindings())
 			} catch {
@@ -2174,8 +2187,12 @@ public final class WorkspaceModel {
 				return
 			}
 		}
+		let job = working.begin(WorkingWords.deleting(deletion.title))
+		var isDeleted = false
+		defer { working.end(job, saying: isDeleted ? WorkingWords.finished : nil) }
 		do {
 			try await recents.withAccess(to: deletion.document) { [localSettings] url in try await library.trashBudget(document: url, settings: localSettings) }
+			isDeleted = true
 		} catch {
 			present(error)
 			return
@@ -2185,17 +2202,20 @@ public final class WorkspaceModel {
 
 	public func undo() async {
 		guard canUndo else { return }
-		await takeStep(again: { await $0.undo() }) { try await $0.undoStep(of: $1) }
+		await takeStep(WorkingWords.undoing, again: { await $0.undo() }) { try await $0.undoStep(of: $1) }
 	}
 
 	/// Closing the budget waits for a step on its way, as it does for a packet being saved.
 	private func takeStep(
+		_ line: String,
 		again: @escaping @MainActor (WorkspaceModel) async -> Void,
 		_ step: @escaping @MainActor (WorkspaceModel, any BudgetSession) async throws -> Void
 	) async {
 		guard let session, !isOnboardingActive else { return }
 		let document = overview?.document
+		let job = working.begin(line)
 		let done = Locked(false)
+		defer { working.end(job, saying: done.value ? WorkingWords.finished : nil) }
 		await afterKeptWrites { model in
 			guard model.session === session else { return }
 			let before = model.commits.value
@@ -2249,7 +2269,7 @@ public final class WorkspaceModel {
 
 	public func redo() async {
 		guard canRedo else { return }
-		await takeStep(again: { await $0.redo() }) { try await $0.redoStep(of: $1) }
+		await takeStep(WorkingWords.redoing, again: { await $0.redo() }) { try await $0.redoStep(of: $1) }
 	}
 
 	/// The window closed. Its sheets' models hold this model, so they go
@@ -2895,7 +2915,7 @@ public final class WorkspaceModel {
 		defer { agreedToReplace = false }
 		await followMovedBudgets()
 		do {
-			let opened = try await opening()
+			let opened = try await openingMeter.measure(opening)
 			let overview: BudgetOverview
 			do {
 				overview = try await opened.overview()

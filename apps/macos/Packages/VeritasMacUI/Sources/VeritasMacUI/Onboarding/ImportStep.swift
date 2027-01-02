@@ -55,7 +55,7 @@ struct ImportStep: View {
 		.opacity(isWaiting ? 0 : 1)
 		.accessibilityHidden(isWaiting)
 		.overlay {
-			if isWaiting { ReadingLine() }
+			if isWaiting { ReadingLine(meter: flow.meter) }
 		}
 		.frame(maxWidth: .infinity, minHeight: 200)
 		.padding(Spacing.s5)

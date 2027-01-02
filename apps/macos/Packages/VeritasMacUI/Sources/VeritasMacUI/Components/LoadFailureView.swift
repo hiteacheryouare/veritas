@@ -21,7 +21,7 @@ struct LoadFailureView: View {
 	var body: some View {
 		Group {
 			if isRetrying {
-				ScreenState(kind: .loading)
+				ScreenState(kind: .loading, isFullPage: place == .page)
 			} else if place == .card {
 				card
 			} else {
@@ -108,7 +108,8 @@ struct LoadFailureView: View {
 extension View {
 	/// The page while its figures load or can't. Old figures go too: a page stands behind what it shows.
 	func loads(_ isLoading: Bool, failure: LoadFailure?, in workspace: WorkspaceModel, retry: @escaping () async -> Void) -> some View {
-		opacity(failure == nil ? 1 : 0)
+		waits(isLoading && failure == nil)
+			.opacity(failure == nil ? 1 : 0)
 			.allowsHitTesting(failure == nil)
 			.accessibilityHidden(failure != nil)
 			.overlay {
@@ -116,8 +117,6 @@ extension View {
 					LoadFailureView(failure: failure, retry: retry)
 						.background(.surfaceWindow)
 						.motionTransition(.fade)
-				} else if isLoading {
-					ScreenState(kind: .loading)
 				}
 			}
 			.motion(.fast, value: failure == nil)

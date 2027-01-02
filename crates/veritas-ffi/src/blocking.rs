@@ -4,9 +4,27 @@ use std::pin::Pin;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::task::{Context, Poll, Waker};
 
+use veritas_domain::{Progress, ProgressListener as CoreListener};
 use veritas_session::CancelToken as CoreCancel;
 
 use crate::FfiError;
+
+/// v96. Hears how far an import or an export has got, on the thread that does
+/// the work. Work that hasn't counted its rows yet says nothing.
+#[uniffi::export(with_foreign)]
+pub trait ProgressListener: Send + Sync {
+	/// `done` of `total` rows, where a row counts once for each time the work
+	/// goes over it. `total` never changes and the last call has `done == total`.
+	fn moved(&self, done: u64, total: u64);
+}
+
+struct Listening(Arc<dyn ProgressListener>);
+
+impl CoreListener for Listening {
+	fn moved(&self, progress: Progress) {
+		self.0.moved(progress.done, progress.total);
+	}
+}
 
 /// Cancels long work: open, import, create and export. Swift makes one per
 /// call, passes it in, and calls `cancel()` from `withTaskCancellationHandler`.
@@ -28,6 +46,12 @@ impl CancelToken {
 	/// finished, or twice, does nothing.
 	pub fn cancel(&self) {
 		self.token.cancel();
+	}
+
+	/// v96. Who hears how far the work has got. Call it before the work starts.
+	/// Only the first listener is kept.
+	pub fn report_to(&self, listener: Arc<dyn ProgressListener>) {
+		self.token.report_to(Arc::new(Listening(listener)));
 	}
 
 	pub fn is_cancelled(&self) -> bool {

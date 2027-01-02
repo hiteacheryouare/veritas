@@ -1,0 +1,60 @@
+---
+import { withholdingExample as ex, withholdingFix } from '../../data/learn.ts';
+import { plainCents, showCents } from '../../scripts/learn/cents.ts';
+import Widget from './widget.astro';
+
+const fix = withholdingFix(ex.expectedTaxCents, ex.withheldCents, ex.perPaycheckCents, ex.paychecksLeft);
+const outcome = (gap: number) => (gap > 0 ? `A bill of ${showCents(gap)}` : gap < 0 ? `A refund of ${showCents(-gap)}` : 'Even');
+const change = (cents: number) => (cents > 0 ? `${showCents(cents)} more` : cents < 0 ? `${showCents(-cents)} less` : 'No change');
+---
+
+<Widget kind="withholding" title="Withholding check">
+	<p slot="fallback" class="widget-note">With {showCents(ex.perPaycheckCents)} withheld from each of {ex.paychecksLeft} paychecks, {showCents(fix.projectedCents)} is withheld by the end of the year against {showCents(ex.expectedTaxCents)} of tax, which leaves {outcome(fix.gapCents).toLowerCase()}. Withholding {change(fix.changeCents)} from each paycheck closes the gap.</p>
+
+	<fieldset class="inputs">
+		<legend class="visually-hidden">Your figures</legend>
+		<label>Tax you expect for the year<input class="form-control" type="text" inputmode="decimal" autocomplete="off" value={plainCents(ex.expectedTaxCents)} data-field="tax" /></label>
+		<label>Withheld so far this year<input class="form-control" type="text" inputmode="decimal" autocomplete="off" value={plainCents(ex.withheldCents)} data-field="withheld" /></label>
+		<label>Withheld from each paycheck now<input class="form-control" type="text" inputmode="decimal" autocomplete="off" value={plainCents(ex.perPaycheckCents)} data-field="per" /></label>
+		<label>Paychecks left this year<input class="form-control" type="number" min="0" max="52" step="1" value={ex.paychecksLeft} data-field="left" /></label>
+	</fieldset>
+
+	<dl class="results">
+		<div><dt>Withheld by year end</dt><dd data-out="projected">{showCents(fix.projectedCents)}</dd></div>
+		<div><dt>At tax time</dt><dd data-out="outcome">{outcome(fix.gapCents)}</dd></div>
+		<div class="main"><dt>To land near zero, withhold</dt><dd data-out="change">{change(fix.changeCents)}</dd></div>
+	</dl>
+	<p class="visually-hidden" aria-live="polite" data-announce></p>
+</Widget>
+
+<script>
+	import { withholdingFix } from '../../data/learn.ts';
+	import { announcer } from '../../scripts/learn/announce.ts';
+	import { clamp, enhance, plainCents, readCents, showCents } from '../../scripts/learn/cents.ts';
+
+	const outcome = (gap: number) => (gap > 0 ? `A bill of ${showCents(gap)}` : gap < 0 ? `A refund of ${showCents(-gap)}` : 'Even');
+	const change = (cents: number, left: number) => (left === 0 ? 'No paychecks left' : cents > 0 ? `${showCents(cents)} more` : cents < 0 ? `${showCents(-cents)} less` : 'No change');
+
+	document.querySelectorAll<HTMLElement>('[data-widget="withholding"]').forEach((widget) => {
+		const field = (name: string) => widget.querySelector<HTMLInputElement>(`[data-field="${name}"]`)!;
+		const out = (name: string) => widget.querySelector<HTMLElement>(`[data-out="${name}"]`)!;
+		const say = announcer(widget.querySelector<HTMLElement>('[data-announce]')!);
+		const left = () => clamp(Math.round(Number(field('left').value) || 0), 0, 52);
+
+		const update = () => {
+			const fix = withholdingFix(readCents(field('tax')), readCents(field('withheld')), readCents(field('per')), left());
+			out('projected').textContent = showCents(fix.projectedCents);
+			out('outcome').textContent = outcome(fix.gapCents);
+			out('change').textContent = change(fix.changeCents, left());
+			say(`${outcome(fix.gapCents)}. Withhold ${change(fix.changeCents, left())} each paycheck.`);
+		};
+
+		widget.addEventListener('input', update);
+		widget.addEventListener('focusout', (event) => {
+			const input = event.target as HTMLInputElement;
+			if (input.dataset.field === 'left') input.value = String(left());
+			else if (input.dataset.field) input.value = plainCents(readCents(input));
+		});
+		enhance(widget);
+	});
+</script>

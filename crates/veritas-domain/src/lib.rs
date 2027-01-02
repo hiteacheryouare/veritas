@@ -4,6 +4,7 @@ mod account_label;
 mod bank_logo_data;
 mod bank_logos;
 mod bill_record;
+mod cancel;
 mod card;
 mod card_picture;
 mod card_secret;
@@ -41,6 +42,7 @@ mod valuation;
 pub use account_label::AccountLabel;
 pub use bank_logos::{BankLogo, BankLogoKind, bank_logo, bank_logos, search_bank_logos};
 pub use bill_record::{BillOccurrence, BillOccurrenceRow, BillPayment, BillPaymentRow};
+pub use cancel::{CancelToken, Pass, Progress, ProgressListener};
 pub use card::{
 	Card, CardExpiry, CardKind, CardMove, CardMoveRow, CardRow, DEFAULT_CARD_DESIGN, is_last_four,
 	looks_like_a_card_number,

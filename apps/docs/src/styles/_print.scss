@@ -1,0 +1,12 @@
+@media print {
+	:root, :root[data-bs-theme] { color-scheme: light; }
+
+	body { font-size: 11pt; }
+
+	.for-dark, .site-bar, .site-footer, .skip-link, .no-print { display: none !important; }
+
+	.prose { font-size: 11pt; }
+	.prose :is(h2, h3) { break-after: avoid; }
+	.prose :is(figure, table) { break-inside: avoid; }
+	figure { print-color-adjust: exact; }
+}

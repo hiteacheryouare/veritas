@@ -85,7 +85,7 @@ final class ForecastJourneyTests: XCTestCase {
 
 	@MainActor
 	private func horizonButton(_ title: String, in app: XCUIApplication) -> XCUIElement {
-		let button = element(app, "forecast.horizon").radioButtons[title]
+		let button = element(app, "forecast.horizon").buttons[title]
 		XCTAssertTrue(button.waitForExistence(timeout: 5), title)
 		return button
 	}

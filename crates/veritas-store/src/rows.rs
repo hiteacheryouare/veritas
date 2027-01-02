@@ -8,11 +8,11 @@ use rusqlite::{Connection, Row, ToSql, params};
 use veritas_domain::{
 	Account, AccountGroup, AccountGroupId, AccountId, AccountIdentity, AccountInterest,
 	AccountMeta, AccountRate, AiProposal, AiProposalDecision, AssetValuation, BillOccurrence,
-	BillPayment, BudgetCell, BudgetData, BudgetType, Cadence, Card, CardExpiry, CardId, CardMove,
-	Category, CategoryEmoji, CategoryGroup, CategoryGroupId, CategoryId, CategoryMeta,
-	CategoryTemplates, CivilDate, CoreError, CustomReportId, CustomReportRow, DashboardPage,
-	DashboardPageId, Filing, FormatPrefs, Goal, GoalId, HeldDays, ImportSource, IncomeDelta,
-	InterestColumns, InterestPeriod, InterestSpan, LoanPaymentPart, LoanPaymentPartId,
+	BillPayment, BudgetCell, BudgetData, BudgetType, Cadence, CancelToken, Card, CardExpiry,
+	CardId, CardMove, Category, CategoryEmoji, CategoryGroup, CategoryGroupId, CategoryId,
+	CategoryMeta, CategoryTemplates, CivilDate, CoreError, CustomReportId, CustomReportRow,
+	DashboardPage, DashboardPageId, Filing, FormatPrefs, Goal, GoalId, HeldDays, ImportSource,
+	IncomeDelta, InterestColumns, InterestPeriod, InterestSpan, LoanPaymentPart, LoanPaymentPartId,
 	MigrationApplied, Money, Payee, PayeeId, PeriodStatus, ProposalChangeKey, ProposalDecision,
 	ProposalId, ProposalSource, RateBasis, ReportCard, ReportCardId, ReportCardKind, Rule, RuleId,
 	Scenario, ScenarioChange, ScenarioEvent, ScenarioEventId, ScenarioId, Schedule, ScheduleId,
@@ -2819,7 +2819,12 @@ fn read_card_moves(
 
 /// Writes every map of `data` into empty native tables. The caller holds
 /// the transaction.
-pub(crate) fn write_budget(conn: &Connection, data: &BudgetData) -> Result<(), CoreError> {
+pub(crate) fn write_budget(
+	conn: &Connection,
+	data: &BudgetData,
+	cancel: &CancelToken,
+) -> Result<(), CoreError> {
+	let mut pass = cancel.last_pass(usize::try_from(data.row_count()).unwrap_or(usize::MAX));
 	let BudgetData {
 		budget_type,
 		accounts,
@@ -2880,6 +2885,7 @@ pub(crate) fn write_budget(conn: &Connection, data: &BudgetData) -> Result<(), C
 	macro_rules! each {
 		($($field:ident => $put:expr),* $(,)?) => {$(
 			for (key, value) in $field {
+				pass.step()?;
 				$put(key, value)?;
 			}
 		)*};
@@ -2943,7 +2949,7 @@ pub(crate) fn write_budget(conn: &Connection, data: &BudgetData) -> Result<(), C
 		cards => |key, row: &Card| { same_key("card", key, &row.id)?; put_card(conn, row) },
 		card_moves => |key, row: &CardMove| { same_key("card set-aside", key, &row.transaction)?; put_card_move(conn, row) },
 	);
-	Ok(())
+	pass.finish()
 }
 
 /// Reads every table back into a `BudgetData`.

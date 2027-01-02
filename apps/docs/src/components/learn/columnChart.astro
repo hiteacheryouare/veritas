@@ -1,0 +1,84 @@
+---
+import { columnsHtml, type Column } from '../../scripts/learn/columns.ts';
+
+interface Props {
+	label: string;
+	legend: string[];
+	tones: string[];
+	columns: Column[];
+	readout: string;
+	axis: string;
+}
+
+const { label, legend, tones, columns, readout, axis } = Astro.props;
+const palette = tones.map((tone, i) => `--tone-${i}: var(--vt-chart-${tone})`).join('; ');
+---
+
+<div class="column-chart" style={palette}>
+	<ul class="legend" aria-hidden="true">
+		{legend.map((name, i) => <li><span class={`swatch segment-${i}`}></span>{name}</li>)}
+	</ul>
+	<div class="plot" tabindex="0" role="group" aria-label={`${label}. Use the left and right arrow keys to read each ${axis.toLowerCase()}.`} data-plot set:html={columnsHtml(columns)} />
+	<p class="axis" aria-hidden="true">{axis}</p>
+	<p class="readout" aria-live="polite" data-readout>{readout}</p>
+</div>
+
+<style lang="scss">
+	.column-chart { display: grid; gap: 0.5rem; font-variant-numeric: tabular-nums; }
+
+	.legend {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.25rem 1.25rem;
+		margin: 0;
+		padding: 0;
+		list-style: none;
+		font-size: 0.88rem;
+
+		li { display: flex; align-items: center; gap: 0.4rem; }
+	}
+
+	.swatch { width: 0.8rem; height: 0.8rem; border-radius: 2px; }
+
+	.plot {
+		border-radius: 4px;
+
+		&:focus-visible { outline: 2px solid var(--bs-primary-fg); outline-offset: 4px; }
+	}
+
+	.plot :global(.bars), .plot :global(.ticks) {
+		display: grid;
+		grid-template-columns: repeat(var(--count), minmax(0, 1fr));
+		gap: 2px;
+	}
+
+	.plot :global(.bars) { height: 11rem; align-items: end; border-bottom: 1px solid var(--bs-fg-3); }
+
+	.plot :global(.column) {
+		display: flex;
+		flex-direction: column-reverse;
+		gap: 2px;
+		height: 100%;
+		justify-content: flex-start;
+		cursor: default;
+	}
+
+	.plot:is(:hover, :focus-visible) :global(.column.active) { border-radius: 4px 4px 0 0; background: color-mix(in srgb, var(--bs-fg-3) 18%, transparent); }
+
+	.plot :global(.segment) { display: block; width: 100%; min-height: 0; }
+	.plot :global(.column .segment:last-child) { border-radius: 4px 4px 0 0; }
+
+	.column-chart :global(.segment-0) { background: var(--tone-0); }
+	.column-chart :global(.segment-1) { background: var(--tone-1); }
+	.column-chart :global(.segment-2) { background: var(--tone-2); }
+
+	.plot :global(.ticks span) { text-align: center; font-size: 0.75rem; color: var(--bs-fg-3); white-space: nowrap; }
+
+	p { margin: 0; }
+	.axis { text-align: center; font-size: 0.8rem; color: var(--bs-fg-3); }
+	.readout { min-height: 1.5em; font-size: 0.92rem; }
+
+	@media (forced-colors: active) {
+		.column-chart :global(.segment-1) { background: repeating-linear-gradient(45deg, CanvasText 0 2px, Canvas 2px 5px); }
+	}
+</style>

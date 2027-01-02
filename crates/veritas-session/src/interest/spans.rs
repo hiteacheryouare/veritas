@@ -390,6 +390,26 @@ pub(super) fn start_after(
 	}
 }
 
+/// [`start_after`] for an earlier payment that a stretch from `from` sent the
+/// start back to. With no interest part, it covers no due date ahead of it that
+/// another payment was made for (INT-4.1a).
+pub(super) fn start_after_earlier(
+	facts: &LoanFacts,
+	paid: CivilDate,
+	(method, day): (LoanMethod, u8),
+	spans: &[InterestSpan],
+	from: CivilDate,
+) -> Result<CivilDate, CoreError> {
+	let start = start_after(facts, paid, (method, day), spans)?;
+	if method != LoanMethod::Monthly
+		|| !paid_none(facts, paid)
+		|| facts.paid_by(day_before(start)?) < Some(from)
+	{
+		return Ok(start);
+	}
+	facts.uncovered_by_own_dates(paid, day)
+}
+
 /// Whether a payment covered the due date a stretch begins on, so the stretch's
 /// first row is for the next one.
 pub(super) fn covers_first_due(
@@ -662,7 +682,7 @@ fn start_before(
 ) -> Result<(CivilDate, Option<CivilDate>), CoreError> {
 	let paid = facts.paid_by(day_before(from)?);
 	let start = match paid {
-		Some(paid) => start_after(facts, paid, builds, spans)?,
+		Some(paid) => start_after_earlier(facts, paid, builds, spans, from)?,
 		None => from,
 	};
 	Ok((start, paid))

@@ -811,6 +811,11 @@ Verified against tag v26.11.0 (sha 1766241e3f4b) in P0.4, and re-pinned to v26.1
 | `@astrojs/check` 0.9.12 (dev only, pinned, `apps/docs`, website only) | Type-checks the website with `astro check` in CI (approved 2026-12-05) | Astro core team; MIT |
 | `typescript` 6.0.3 (dev only, pinned, `apps/docs`, website only) | Peer dependency of `@astrojs/check` (approved 2026-12-05) | Microsoft; Apache-2.0 |
 | `@astrojs/mdx` 8.1.6 (dev only, pinned, `apps/docs`, website only) | MDX content for the Learn and Guide docs (approved 2026-12-05) | Astro core team; MIT |
+| `bootstrap` 6.0.0-alpha.2 (dev only, pinned, `apps/docs`, website only) | The website's layout, controls, menus and dialogs (approved 2027-01-01) | Bootstrap team; MIT |
+| `bootstrap-icons` 1.13.2 (dev only, pinned, `apps/docs`, website only) | The website's icons (approved 2027-01-01) | Bootstrap team; MIT |
+| `@floating-ui/dom` 1.8.1, `vanilla-calendar-pro` 3.4.3 (dev only, pinned, `apps/docs`, website only) | Peer dependencies of Bootstrap 6 (approved 2027-01-01) | Floating UI; Yury Uvarov; MIT |
+| `pagefind` 1.6.0 (dev only, pinned, `apps/docs`, website only) | The website's search index, built with the site and served from it (approved 2027-01-01) | Pagefind; MIT |
+| `oxlint` 1.100.0 (dev only, pinned, `apps/docs`, website only) | Lints the website in CI (approved 2027-01-01) | Oxc; MIT |
 
 No third-party Swift packages are planned. Anything not on this list needs Ryan's approval first.
 

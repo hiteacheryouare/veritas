@@ -606,6 +606,10 @@ impl Command for YnabImport {
 	fn undo_name(&self, _: &BudgetData) -> Option<UndoName> {
 		Some(UndoName::ImportFromYnab)
 	}
+
+	fn cancel(&self) -> Option<&CancelToken> {
+		Some(&self.cancel)
+	}
 }
 
 impl<B: Backend> Session<B> {

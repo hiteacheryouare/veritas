@@ -33,52 +33,54 @@ enum StatementPDF {
 		_ documents: [StatementDocument], title: String, format: MoneyFormat,
 		packet: StatementPacket? = nil, charts: [String: PacketChartContent] = [:], entity: String? = nil
 	) -> Data {
+		pages(documents, title: title, format: format, packet: packet, charts: charts, entity: entity).data() ?? Data()
+	}
+
+	static func pages(
+		_ documents: [StatementDocument], title: String, format: MoneyFormat,
+		packet: StatementPacket? = nil, charts: [String: PacketChartContent] = [:], entity: String? = nil
+	) -> PagedPDF {
 		let packet = packet ?? StatementPacket(pages: documents.map { PacketPage(content: .statement($0.kind)) })
 		let included = packet.pages.compactMap { page -> StatementDocument? in
 			guard case .statement(let kind) = page.content else { return nil }
 			return documents.first { $0.kind == kind }
 		}
 		let sheets = packet.pages.flatMap { sheets(for: $0, documents: documents, packet: packet, charts: charts, format: format) }
-		let data = NSMutableData()
-		var box = CGRect(x: 0, y: 0, width: PaperMetrics.width, height: PaperMetrics.height)
-		let info: [CFString: Any] = [
-			kCGPDFContextTitle: title,
-			kCGPDFContextCreator: "Veritas"
-		]
-		guard let consumer = CGDataConsumer(data: data as CFMutableData),
-			let context = CGContext(consumer: consumer, mediaBox: &box, info as CFDictionary)
-		else { return Data() }
 		let cover = cover(included, entity: entity)
 		let size = CGSize(width: PaperMetrics.width, height: PaperMetrics.height)
-		ReportCoverPages.drawCover(cover, in: context, size: size)
-		for (index, sheet) in sheets.enumerated() {
+		let drawn: [PagedPDF.Page] = sheets.enumerated().map { index, sheet in
 			let number = sheets.count > 1 ? "Page \(index + 1) of \(sheets.count)" : nil
-			if case .chart(let content) = sheet {
-				PacketChartPage.draw(content, format: format, number: number, in: context, size: size)
-				continue
-			}
-			context.beginPDFPage(nil)
-			context.translateBy(x: 0, y: PaperMetrics.height)
-			context.scaleBy(x: 1, y: -1)
-			NSGraphicsContext.saveGraphicsState()
-			NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: true)
-			switch sheet {
-			case .statement(let document, let lines, let isLast, let notes):
-				drawStatementPage(document, lines: lines, isLast: isLast, notes: notes, format: format, context: context)
-			case .text(let text, let range, let top, let height):
-				PacketText.draw(text, range: range, at: CGPoint(x: PaperMetrics.side, y: top), width: contentWidth, height: height, in: context)
-			case .chart:
-				break
-			}
-			if let number {
-				drawCentered(number, font: font(PaperMetrics.pageNumberSize), color: secondary, y: PaperMetrics.height - PaperMetrics.bottom + 12)
-			}
-			NSGraphicsContext.restoreGraphicsState()
-			context.endPDFPage()
+			return { draw(sheet, number: number, format: format, in: $0, size: size) }
 		}
-		ReportCoverPages.drawBackPage(cover, in: context, size: size)
-		context.closePDF()
-		return data as Data
+		return PagedPDF(
+			size: size,
+			info: [kCGPDFContextTitle: title, kCGPDFContextCreator: "Veritas"],
+			pages: [{ ReportCoverPages.drawCover(cover, in: $0, size: size) }] + drawn + [{ ReportCoverPages.drawBackPage(cover, in: $0, size: size) }]
+		)
+	}
+
+	private static func draw(_ sheet: Sheet, number: String?, format: MoneyFormat, in context: CGContext, size: CGSize) {
+		if case .chart(let content) = sheet {
+			return PacketChartPage.draw(content, format: format, number: number, in: context, size: size)
+		}
+		context.beginPDFPage(nil)
+		context.translateBy(x: 0, y: PaperMetrics.height)
+		context.scaleBy(x: 1, y: -1)
+		NSGraphicsContext.saveGraphicsState()
+		NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: true)
+		switch sheet {
+		case .statement(let document, let lines, let isLast, let notes):
+			drawStatementPage(document, lines: lines, isLast: isLast, notes: notes, format: format, context: context)
+		case .text(let text, let range, let top, let height):
+			PacketText.draw(text, range: range, at: CGPoint(x: PaperMetrics.side, y: top), width: contentWidth, height: height, in: context)
+		case .chart:
+			break
+		}
+		if let number {
+			drawCentered(number, font: font(PaperMetrics.pageNumberSize), color: secondary, y: PaperMetrics.height - PaperMetrics.bottom + 12)
+		}
+		NSGraphicsContext.restoreGraphicsState()
+		context.endPDFPage()
 	}
 
 	struct NoteSlice {

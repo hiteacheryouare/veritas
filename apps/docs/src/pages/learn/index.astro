@@ -1,0 +1,69 @@
+---
+import Cover from '../../components/art/cover.astro';
+import { Image } from 'astro:assets';
+import Base from '../../layouts/base.astro';
+import { hrefOf, learnByGroup, slugOf } from '../../lib/docs.ts';
+import { readingMinutes } from '../../lib/reading.ts';
+import { sections } from '../../lib/sections.ts';
+
+const { title, description } = sections.learn;
+const groups = await learnByGroup();
+---
+
+<Base title={`${title} | Veritas`} description={description} current="learn">
+	<div class="container learn">
+		<header class="page-head">
+			<h1>{title}</h1>
+			<p class="lede">How household money works, from splitting a paycheck among envelopes to reading a credit report. The articles are for anyone, whether this is your first budget or your twentieth year of keeping the books, and they work the same with pen and paper or any app. Each one follows a worked example with its arithmetic shown and lists the sources its figures come from. Articles about rules in the United States say so at the top.</p>
+		</header>
+		{groups.map((group) => (
+			<section aria-labelledby={`group-${group.id}`}>
+				<h2 id={`group-${group.id}`}>{group.title}</h2>
+				<ul>
+					{group.docs.map((doc) => (
+						<li class="card">
+							{doc.data.hero
+								? <Image class="card-img-top" src={doc.data.hero.src} alt="" widths={[480, 960]} sizes="(min-width: 64rem) 27rem, 100vw" />
+								: <Cover class="card-img-top" seed={slugOf(doc)} />}
+							<div class="card-body">
+								<h3><a class="stretched-link" href={hrefOf(doc)}>{doc.data.title}</a></h3>
+								<p>{doc.data.description}</p>
+								<p class="minutes">{readingMinutes(doc.body ?? '')}-minute read</p>
+							</div>
+						</li>
+					))}
+				</ul>
+			</section>
+		))}
+	</div>
+</Base>
+
+<style lang="scss">
+	.learn { padding-block: clamp(2.5rem, 6vw, 4.5rem) 5rem; }
+
+	section + section { margin-top: 3.5rem; }
+
+	h2 { margin: 0 0 1.25rem; font-size: 1.5rem; }
+
+	ul {
+		display: grid;
+		grid-template-columns: repeat(auto-fill, minmax(min(100%, 20rem), 1fr));
+		gap: 1.5rem;
+		margin: 0;
+		padding: 0;
+		list-style: none;
+	}
+
+	li {
+		overflow: hidden;
+
+		&:hover { --bs-card-border-color: var(--bs-primary-fg); }
+	}
+
+	li :global(.card-img-top) { aspect-ratio: 8 / 5; object-fit: cover; }
+
+	h3 { margin: 0; font-size: 1.35rem; line-height: 1.2; }
+	li a { color: inherit; text-decoration: none; }
+	li p { margin: 0; color: var(--bs-fg-3); line-height: 1.5; }
+	li .minutes { margin-top: auto; padding-top: 0.25rem; font-size: 0.925rem; }
+</style>

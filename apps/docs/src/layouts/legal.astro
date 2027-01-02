@@ -1,0 +1,46 @@
+---
+import LegalNav from '../components/docs/legalNav.astro';
+import { longDate } from '../lib/format.ts';
+import type { LegalPage } from '../lib/links.ts';
+import Base from './base.astro';
+
+interface Props {
+	title: string;
+	description: string;
+	current: LegalPage;
+	lede?: string;
+	updated?: Date;
+}
+
+const { title, description, current, lede, updated } = Astro.props;
+---
+
+<Base title={`${title} | Veritas`} description={description} current={current}>
+	<slot name="head" slot="head" />
+	<div class="container legal">
+		<LegalNav current={current} />
+		<article>
+			<header class="page-head">
+				<h1>{title}</h1>
+				{lede && <p class="lede">{lede}</p>}
+				{updated && <p class="meta"><span>Updated <time datetime={updated.toISOString().slice(0, 10)}>{longDate(updated)}</time></span></p>}
+			</header>
+			<div class="prose">
+				<slot />
+			</div>
+		</article>
+	</div>
+</Base>
+
+<style lang="scss">
+	@use 'bootstrap/scss/layout/breakpoints' as *;
+
+	.legal {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		gap: 2rem 4rem;
+		padding-block: clamp(2rem, 5vw, 4rem) 5rem;
+
+		@include media-breakpoint-up(lg) { grid-template-columns: 14rem minmax(0, 1fr); }
+	}
+</style>

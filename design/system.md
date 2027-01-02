@@ -73,7 +73,7 @@ Money tokens (`money-available`, `money-low`, `money-overspent`, `money-income`,
 
 - The app's root tint is `accent.ink`, never `accent.fill`. System links, tinted symbols, text buttons, progress bars and sliders read the tint, so they read as ink.
 - A control that puts a white glyph on the tint takes `accent.fill` locally: the prominent button, checkboxes and switches (`.veritasToggle()`), and the selected segment.
-- The AccentColor asset holds the ink pair (#23169c / #98acff), so AppKit's own focus rings and selection read too.
+- The AccentColor asset is a neutral gray (#6b6b6b / #9e9e9e). macOS draws with it only before the chosen accent applies, so it goes with every accent.
 
 This is the fix for purple text on dark: the old tint was the fill (#3b2fc0 on #1e1e22, about 1.9:1).
 
@@ -277,7 +277,7 @@ System `NSPopover` via `.veritasPopover` (or `NSPopover.raised` from AppKit), wh
 
 When a page's figures can't load, `ScreenState(kind: .failed)` takes the content's place with what happened and Try Again. Old figures never stay up after a failed reload, since the page can't vouch for them.
 
-`ScreenState(kind: .loading)`: nothing for 250 ms, then a spinner. Any spinner, once shown, stays at least 400 ms, and old figures dim to 55% while new ones take more than 400 ms. Past 1.2 s a loading line fades in under it and changes every 3.5 s. Long operations with a known size (import, export) show determinate progress and the line under it.
+`ScreenState(kind: .loading)`: nothing for 250 ms, then a spinner. Any spinner, once shown, stays at least 400 ms, and old figures dim to 55% while new ones take more than 400 ms. Past 1.2 s a loading line fades in under it and changes every 3.5 s. A wait with the whole page to itself draws a rosette in the spinner's place past 1.2 s. An import shows a bar once the core has counted its rows.
 
 ### Segmented controls
 
@@ -288,6 +288,10 @@ The toolbar is the exception. A system segmented control there draws its selecti
 ### Sidebar rows
 
 System sidebar list. Row height system default; symbol in `text-secondary`, label in `text-primary`. Current row: neutral `surface-selected` with `text-primary` (accent-free, so every accent reads). A count sits at the row's trailing edge in `text-secondary` with monospaced digits, inside the current row's fill (the system `.badge(n)` shrinks the row, so the fill would stop before it). It shows only for something waiting on the person (suggestions to approve, interest to check). Sections reorder by drag in the sidebar itself (see `layouts.md`).
+
+### Working strip
+
+A job that takes more than 400 ms (an export, a PDF, undo, redo, deleting a budget) shows in a strip at the bottom of the window: what is running, a bar when its size is known, and Cancel where the job can stop and leave nothing behind. A saved file stays on it for 6 s with Show in Finder. It shares the bottom with the undo toast, which stands above it (`components.md`, Working strip).
 
 ### Toasts
 
@@ -304,7 +308,7 @@ Every motion is a named token (`motion.md`). Screens never write a duration, cur
 | Curves | `standard`, `exit`, `overlay`, `linear` (determinate progress only) |
 | Set pieces | `launch`, `launchDrawOn`, `confetti`, `goalReached`, `fireworks`, `leaves`, `snowfallFar`, `snowfallMid`, `snowfallNear`, `snowSettle` |
 
-Takeover dialogs use `overlay` for the scrim, blur and card. Notices fold in with `settle`. The seasonal layers and the loading line are the only loops, and each has a Reduce Motion test.
+Takeover dialogs use `overlay` for the scrim, blur and card. Notices fold in with `settle`. The seasonal layers, the loading line and a wait's rosette are the only loops, and each has a Reduce Motion test.
 
 ## 7. Accessibility
 

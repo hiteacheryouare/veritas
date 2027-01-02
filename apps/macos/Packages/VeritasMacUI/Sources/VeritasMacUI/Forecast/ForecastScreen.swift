@@ -56,11 +56,8 @@ struct ForecastScreen: View {
 		.pageSwallowsArrows()
 		.toolbar {
 			ToolbarItem(placement: .primaryAction) {
-				Picker("Horizon", selection: $model.horizon) {
-					ForEach(ForecastModel.horizons, id: \.self) { Text("\($0) months").tag($0) }
-				}
-				.segmentedChoice()
-				.accessibilityIdentifier("forecast.horizon")
+				ToolbarSegments("Horizon", selection: $model.horizon, options: ForecastModel.horizons.map { ($0, "\($0) months") })
+					.accessibilityIdentifier("forecast.horizon")
 			}
 		}
 		.takeover(isPresented: $isAddingWhatIf, size: .medium) {

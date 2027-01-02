@@ -3,7 +3,8 @@ use std::time::Duration;
 
 use rusqlite::{Connection, OpenFlags, OptionalExtension, TransactionBehavior, params};
 use veritas_domain::{
-	BudgetData, Change, CoreError, ReadOnlyReason, SecretChange, StoreTransaction, shown_name,
+	BudgetData, CancelToken, Change, CoreError, ReadOnlyReason, SecretChange, StoreTransaction,
+	shown_name,
 };
 
 use crate::document::{DocumentHeader, lineage_json, read_header};
@@ -86,6 +87,17 @@ impl WorkingCopy {
 		data: &BudgetData,
 		origin: &[(OriginFile, &[u8])],
 	) -> Result<WorkingCopy, CoreError> {
+		WorkingCopy::create_until(path, data, origin, &CancelToken::default())
+	}
+
+	/// [`WorkingCopy::create`], counting the rows it writes as the last of
+	/// the work `cancel` is for. Nothing is left at `path` when it stops.
+	pub fn create_until(
+		path: &Path,
+		data: &BudgetData,
+		origin: &[(OriginFile, &[u8])],
+		cancel: &CancelToken,
+	) -> Result<WorkingCopy, CoreError> {
 		if path.exists() {
 			return Err(CoreError::Io(format!("{} already exists", path.display())));
 		}
@@ -98,7 +110,7 @@ impl WorkingCopy {
 			let tx = conn
 				.transaction_with_behavior(TransactionBehavior::Immediate)
 				.map_err(storage)?;
-			rows::write_budget(&tx, data)?;
+			rows::write_budget(&tx, data, cancel)?;
 			for (index, (file, bytes)) in origin.iter().enumerate() {
 				if origin[..index].iter().any(|(earlier, _)| earlier == file) {
 					return Err(CoreError::Internal(format!(

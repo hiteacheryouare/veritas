@@ -1,0 +1,102 @@
+---
+import type { MarkdownHeading } from 'astro';
+
+interface Props {
+	headings: MarkdownHeading[];
+}
+
+const headings = Astro.props.headings.filter((heading) => heading.depth === 2 || heading.depth === 3);
+---
+
+{headings.length > 1 && (
+	<nav class="toc no-print" aria-label="On this page">
+		<details>
+			<summary>On this page</summary>
+			<ol>
+				{headings.map((heading) => (
+					<li class:list={[{ nested: heading.depth === 3 }]}><a href={`#${heading.slug}`}>{heading.text}</a></li>
+				))}
+			</ol>
+		</details>
+	</nav>
+)}
+
+<script>
+	const wide = matchMedia('(width >= 1280px)');
+
+	for (const toc of document.querySelectorAll<HTMLElement>('.toc')) {
+		const details = toc.querySelector('details')!;
+		const links = new Map<Element, HTMLAnchorElement>();
+		for (const link of toc.querySelectorAll('a')) {
+			const heading = document.getElementById(decodeURIComponent(link.hash.slice(1)));
+			if (heading) links.set(heading, link);
+		}
+
+		const visible = new Set<Element>();
+		const observer = new IntersectionObserver((entries) => {
+			for (const entry of entries) {
+				if (entry.isIntersecting) visible.add(entry.target);
+				else visible.delete(entry.target);
+			}
+			const first = [...links.keys()].find((heading) => visible.has(heading));
+			if (!first) return;
+			for (const [heading, link] of links) link.toggleAttribute('data-current', heading === first);
+		}, { rootMargin: '0px 0px -70% 0px' });
+		for (const heading of links.keys()) observer.observe(heading);
+
+		const sync = () => { details.open = wide.matches; };
+		sync();
+		wide.addEventListener('change', sync);
+		toc.addEventListener('click', (event) => {
+			if (!wide.matches && (event.target as Element).closest('a')) details.open = false;
+		});
+	}
+</script>
+
+<style lang="scss">
+	@use 'bootstrap/scss/layout/breakpoints' as *;
+
+	.toc {
+		font-size: 0.9rem;
+
+		@include media-breakpoint-down(xl) {
+			padding: 0.5rem 1rem;
+			border: 1px solid var(--bs-border-color);
+			border-radius: var(--bs-radius-5);
+			background: var(--bs-bg-1);
+		}
+
+		@include media-breakpoint-up(xl) {
+			position: sticky;
+			top: calc(var(--vt-bar-height) + 2rem);
+			max-height: calc(100vh - var(--vt-bar-height) - 4rem);
+			overflow-y: auto;
+		}
+	}
+
+	summary {
+		padding-block: 0.35rem;
+		font-weight: 700;
+
+		@include media-breakpoint-up(xl) {
+			list-style: none;
+			pointer-events: none;
+
+			&::-webkit-details-marker { display: none; }
+		}
+	}
+
+	ol { margin: 0.35rem 0; padding: 0; list-style: none; }
+	.nested { padding-left: 0.9rem; }
+
+	a {
+		display: block;
+		padding-block: 0.25rem;
+		color: var(--bs-fg-3);
+		line-height: 1.35;
+		text-decoration: none;
+
+		&:hover { color: var(--bs-fg-body); }
+		&[data-current] { color: var(--bs-primary-fg); font-weight: 600; }
+	}
+</style>

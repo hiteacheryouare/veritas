@@ -89,7 +89,7 @@ pub use bills_page::{
 	AutomationsOverview, BillCard, BillFigure, BillFlow, BillPartPaid, BillsOverview, PaidBillCard,
 	ScheduledPaid, ScheduledPart,
 };
-pub use blocking::CancelToken;
+pub use blocking::{CancelToken, ProgressListener};
 pub use bridge::{
 	BridgeAccessEntry, BridgePresence, bridge_access, bridge_config_snippet, hold_bridge_presence,
 	remove_bridge_folder, remove_bridge_view,
@@ -174,11 +174,12 @@ pub use migration::{
 	MigrationSignal, MigrationSuggestion,
 };
 pub use money::{
-	BalanceAfter, BalanceHistory, BalancePoint, CategoryKind, HiddenCategoryMatch,
-	KindCategoryPlan, KindTarget, LaterInterest, LoanInterestBlank, LoanInterestTwice,
-	LoanPaymentDefaults, LoanPaymentDraft, LoanPaymentDue, LoanPaymentPreview, LoanPaymentProblem,
-	LoanSide, LoanSideChoice, LoanSideQuestion, LoanTerms, NoteSegment, TagCompletion, TagEdit,
-	TagSummary, TransferPreview, apply_tag_completion, evaluate_rate, parse_notes,
+	BalanceAfter, BalanceChange, BalanceHistory, BalancePoint, CategoryKind, DebtChange, DebtWay,
+	HiddenCategoryMatch, KindCategoryPlan, KindTarget, LaterInterest, LoanInterestBlank,
+	LoanInterestTwice, LoanPaymentDefaults, LoanPaymentDraft, LoanPaymentDue, LoanPaymentPreview,
+	LoanPaymentProblem, LoanSide, LoanSideChoice, LoanSideQuestion, LoanTerms, NoteSegment,
+	TagCompletion, TagEdit, TagSummary, TransferPreview, apply_tag_completion, evaluate_rate,
+	parse_notes,
 };
 pub use monte_carlo::{
 	MonteCarloAllocation, MonteCarloBound, MonteCarloCashflow, MonteCarloCashflowGroup,

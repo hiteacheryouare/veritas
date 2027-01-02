@@ -26,10 +26,8 @@ enum TaxExportPanel {
 		panel.isExtensionHidden = false
 		panel.prompt = "Export"
 		guard await panel.beginOnKeyWindow() == .OK, let url = panel.url else { return }
-		do {
-			try TaxPDF.data(document).write(to: url, options: .atomic)
-		} catch {
-			workspace.alert = ErrorAlert(title: "Couldn't save the PDF", message: "\(error.localizedDescription) Try again, or choose another folder.")
+		await PDFSaving.save(to: url, sealed: .init(budget: document.entity, year: String(document.year)), workspace: workspace, failure: PDFSaving.notSaved) {
+			TaxPDF.pages(document)
 		}
 	}
 }

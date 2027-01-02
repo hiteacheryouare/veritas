@@ -208,10 +208,15 @@ fn simple(book: &mut Book, id: &str, payee: &str, amount: i64, date: When, next:
 fn a_csv_export_names_each_place_a_schedule_is_filed() {
 	let left_out = |book: &Book| {
 		let options = crate::imports::options_on(&book.data, day(TODAY)).unwrap();
-		crate::imports::exported(&veritas_providers::CsvExport, &book.data, &options)
-			.unwrap()
-			.losses
-			.concat()
+		crate::imports::exported(
+			&veritas_providers::CsvExport,
+			&book.data,
+			&options,
+			&veritas_session::CancelToken::default(),
+		)
+		.unwrap()
+		.losses
+		.concat()
 	};
 	let mut book = Book::new();
 	simple(

@@ -46,6 +46,11 @@ fn import(bytes: &[u8]) -> Result<(BudgetData, Option<Vec<u8>>), ImportError> {
 
 fn assert_round_trips(data: &BudgetData) -> Vec<u8> {
 	let bytes = export(data, None);
+	let document: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+	assert!(
+		serde_json::to_vec_pretty(&document).unwrap() == bytes,
+		"a table at a time writes what serde_json writes at once"
+	);
 	let (back, origin) = import(&bytes).unwrap();
 	assert!(origin.is_none());
 	assert!(

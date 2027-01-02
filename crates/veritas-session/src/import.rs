@@ -6,8 +6,8 @@
 use std::collections::BTreeSet;
 
 use veritas_domain::{
-	AccountId, BudgetData, CategoryId, Change, CivilDate, CoreError, ImportSource, ImportSourceRow,
-	Money, NewAccountKind, PayeeId, Row, Transaction, TransactionId,
+	AccountId, BudgetData, CancelToken, CategoryId, Change, CivilDate, CoreError, ImportSource,
+	ImportSourceRow, Money, NewAccountKind, PayeeId, Row, Transaction, TransactionId,
 };
 use veritas_providers::{
 	ImportInput, ImportOptions, ImportPlan, PlanContent, ProviderId, Review, ReviewContext,
@@ -22,10 +22,12 @@ use crate::interest;
 use crate::snapshot::SnapshotReason;
 use crate::transactions::{self, Draft, Line, Planned};
 use crate::undo_name::UndoName;
-use crate::valuations::{StatementReview, set_statement_value, statement_review};
+use crate::valuations::{StatementReview, has_valuations, set_statement_value, statement_review};
 
 pub const OFF_BUDGET_WARNING: &str = "Transactions imported into an off-budget account change its value and don't count as income or spending.";
 pub const LOAN_WARNING: &str = "This account is a loan, and payments you made from another account already show here as principal. Importing the lender's rows can count a payment or its interest twice.";
+pub const VALUED_WARNING: &str =
+	"Rows dated after this account's latest value change its balance until you update the value.";
 
 #[derive(Clone, Copy, Debug)]
 pub struct Source<'a> {
@@ -181,6 +183,8 @@ pub(crate) fn warnings(
 	let mut out = vec![OFF_BUDGET_WARNING.to_owned()];
 	if is_liability(data, account, today)? {
 		out.push(LOAN_WARNING.to_owned());
+	} else if has_valuations(data, account) {
+		out.push(VALUED_WARNING.to_owned());
 	}
 	Ok(out)
 }
@@ -300,6 +304,8 @@ pub struct TransactionImport {
 	pub batch: String,
 	/// The statement's value as the user left it in the review (VAL-10.1).
 	pub value: Option<(CivilDate, Money)>,
+	/// Stops the import, and hears how many of its rows are done.
+	pub cancel: CancelToken,
 }
 
 pub(crate) const CHANGED: &str =
@@ -624,7 +630,9 @@ impl Command for TransactionImport {
 				false => (true, None),
 			}
 		});
+		self.cancel.expect(picked.len() as u64 * 2);
 		for (reviewed, action, at) in picked {
+			self.cancel.advance(1)?;
 			let Some(row) = staged.transactions.get(reviewed.index) else {
 				return Err(CoreError::Invalid(CHANGED.to_owned()));
 			};
@@ -696,5 +704,9 @@ impl Command for TransactionImport {
 
 	fn undo_name(&self, _: &BudgetData) -> Option<UndoName> {
 		Some(UndoName::ImportTransactions)
+	}
+
+	fn cancel(&self) -> Option<&CancelToken> {
+		Some(&self.cancel)
 	}
 }

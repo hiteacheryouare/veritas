@@ -345,6 +345,7 @@ pub(crate) fn transaction_import(
 	mark_cleared: bool,
 	confirm_currency: bool,
 	value: Option<&ImportValue>,
+	cancel: &veritas_session::CancelToken,
 ) -> Result<TransactionImport, CoreError> {
 	Ok(TransactionImport {
 		bytes: request.file.clone(),
@@ -362,6 +363,7 @@ pub(crate) fn transaction_import(
 		now_ms: crate::commands::now_ms(),
 		batch: veritas_actual::new_id(),
 		value: value_of(value)?,
+		cancel: cancel.clone(),
 	})
 }
 
@@ -622,8 +624,9 @@ pub(crate) fn exported(
 	provider: &dyn ExportProvider,
 	data: &BudgetData,
 	options: &ExportOptions,
+	cancel: &veritas_session::CancelToken,
 ) -> Result<ExportedFile, CoreError> {
-	let artifact = provider.export(data, &ExportScope::default(), options)?;
+	let artifact = provider.export_until(data, &ExportScope::default(), options, cancel)?;
 	Ok(ExportedFile {
 		file_name: artifact.file_name,
 		bytes: artifact.bytes,
@@ -694,7 +697,7 @@ impl<B: veritas_session::Backend> Core<B> {
 		}
 		self.call(|session| {
 			let data = session.data()?;
-			exported(provider, data, &options(data)?)
+			exported(provider, data, &options(data)?, cancel)
 		})
 	}
 
@@ -714,7 +717,7 @@ impl<B: veritas_session::Backend> Core<B> {
 				let provider = YnabCsvExport {
 					plan: Some(plan_figures(data, sheet)),
 				};
-				exported(&provider, data, &options_on(data, today)?)
+				exported(&provider, data, &options_on(data, today)?, cancel)
 			})
 		})
 	}
@@ -773,7 +776,7 @@ impl<B: veritas_session::Backend> Core<B> {
 				can_revert: veritas_session::migration::can_revert(data),
 				..ExportOptions::default()
 			};
-			exported(&JsonExport, data, &options)
+			exported(&JsonExport, data, &options, cancel)
 		})
 	}
 
