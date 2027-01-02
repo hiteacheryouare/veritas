@@ -214,6 +214,7 @@ impl World {
 			now_ms: NOW_MS,
 			batch: batch.to_owned(),
 			value: None,
+			cancel: veritas_session::CancelToken::default(),
 		}
 	}
 
@@ -829,6 +830,7 @@ fn ofx_command(world: &World, file: &str, choices: Vec<Choice>, batch: &str) -> 
 		now_ms: NOW_MS,
 		batch: batch.to_owned(),
 		value: None,
+		cancel: veritas_session::CancelToken::default(),
 	}
 }
 

@@ -25,6 +25,7 @@ struct WorkspaceWindow: View {
 	@State private var tour = GuidedTour(defaults: LaunchEnvironment.tourDefaults)
 	@State private var takeovers = TakeoverCenter()
 	@State private var toasts = ToastCenter()
+	@State private var stripRoom = StripRoom()
 	@State private var splash: LaunchSplash?
 	@State private var ownWindow = WindowBox()
 	@State private var firstScreenLockup: CGRect?
@@ -52,14 +53,16 @@ struct WorkspaceWindow: View {
 
 	/// Set outside every sheet and popover the window presents, so they get it too.
 	var body: some View {
-		TakeoverHost(center: takeovers) {
+		TakeoverHost(center: takeovers, bottomRoom: stripRoom.lift) {
 			window
 		}
+		.overlay { WorkingStripHost(jobs: model.working, room: stripRoom) }
 		.onChange(of: takeovers.isActive, initial: true) { _, active in
 			model.isTakeoverShown = active
 		}
 		.keepsNoWindowPicture()
 		.environment(toasts)
+		.environment(stripRoom)
 		.environment(\.experienceLevel, experience)
 		.veritasRootTint()
 			.onChange(of: dense) { _, dense in
@@ -88,7 +91,7 @@ struct WorkspaceWindow: View {
 					.environment(\.launchCovers, splash?.isShown == true)
 					.environment(\.sidebarLockupMoved, splash?.isShown == true ? { sidebarLockup = $0 } : nil)
 			} else if model.phase == .open || !model.hasRestored || model.openingName != nil || showsOpening {
-				ScreenState(kind: .loading, line: openingLine)
+				ScreenState(kind: .loading, line: openingLine, isFullPage: true, progress: model.openingMeter.amount?.fraction, delay: showsOpening ? 0 : Motion.Duration.readyGate)
 			} else {
 				FirstScreenView(
 					model: model,
@@ -109,7 +112,11 @@ struct WorkspaceWindow: View {
 		.background(.surfaceWindow)
 		.busyGate(model.openingName != nil, shows: $showsOpening)
 		.onChange(of: model.openingName, initial: true) { _, name in
-			if let name { openingLine = "Opening \(name)" }
+			if let name {
+				openingLine = "Opening \(name)"
+			} else if model.phase == .open {
+				AccessibilityNotification.Announcement(WorkingWords.opened(model.overview?.name ?? "Budget")).post()
+			}
 		}
 		.environment(\.identities, model.identities)
 		.environment(\.tagDirectory, model.tagDirectory)

@@ -9,8 +9,8 @@ enum StatementExport {
 	/// One statement, with the notes kept for its year.
 	static func run(_ document: StatementDocument, period: String, year: Int, format: MoneyFormat, workspace: WorkspaceModel) async {
 		let packet = StatementPacket(pages: [PacketPage(content: .statement(document.kind))], notes: workspace.statementPacket(year: year)?.notes ?? [:])
-		await save(named: document.fileName(period: period), workspace: workspace) {
-			StatementPDF.data([document], title: "\(document.entity) \(document.title)", format: format, packet: packet)
+		await save(named: document.fileName(period: period), sealed: .init(budget: document.entity, year: String(year)), workspace: workspace) {
+			StatementPDF.pages([document], title: "\(document.entity) \(document.title)", format: format, packet: packet)
 		}
 	}
 
@@ -19,33 +19,33 @@ enum StatementExport {
 		guard let name = model.setFileName else { return }
 		var packet = StatementPacket.standard()
 		packet.notes = workspace.statementPacket(year: model.packetYear)?.notes ?? [:]
-		await save(named: name, workspace: workspace) {
+		await save(named: name, sealed: seal(model), workspace: workspace) {
 			guard let documents = await model.statementSet() else { return nil }
-			return StatementPDF.data(documents, title: String(name.dropLast(4)), format: model.format, packet: packet)
+			return StatementPDF.pages(documents, title: String(name.dropLast(4)), format: model.format, packet: packet)
 		}
 	}
 
 	/// The packet as laid out in its sheet.
 	static func runPacket(_ model: StatementsModel, packet: StatementPacketModel, workspace: WorkspaceModel) async {
 		guard let name = model.setFileName else { return }
-		await save(named: name, workspace: workspace) {
+		await save(named: name, sealed: seal(model), workspace: workspace) {
 			guard let documents = await model.statementSet() else { return nil }
 			let charts = await packet.chartContents()
-			return StatementPDF.data(documents, title: String(name.dropLast(4)), format: model.format, packet: packet.packet, charts: charts, entity: model.entity?.name)
+			return StatementPDF.pages(documents, title: String(name.dropLast(4)), format: model.format, packet: packet.packet, charts: charts, entity: model.entity?.name)
 		}
 	}
 
-	static func save(named name: String, workspace: WorkspaceModel, data: () async -> Data?) async {
+	private static func seal(_ model: StatementsModel) -> PDFSaving.Seal {
+		PDFSaving.Seal(budget: model.entity?.name ?? "", year: String(model.packetYear))
+	}
+
+	private static func save(named name: String, sealed seal: PDFSaving.Seal, workspace: WorkspaceModel, pages: @escaping @MainActor () async -> PagedPDF?) async {
 		let panel = NSSavePanel()
 		panel.allowedContentTypes = [.pdf]
 		panel.canCreateDirectories = true
 		panel.nameFieldStringValue = name
 		panel.prompt = "Export"
-		guard await panel.beginOnKeyWindow() == .OK, let url = panel.url, let pdf = await data() else { return }
-		do {
-			try pdf.write(to: url, options: .atomic)
-		} catch {
-			workspace.alert = ErrorAlert(title: "Couldn't save the PDF", message: "\(error.localizedDescription) Try again, or choose another folder.")
-		}
+		guard await panel.beginOnKeyWindow() == .OK, let url = panel.url else { return }
+		await PDFSaving.save(to: url, sealed: seal, workspace: workspace, failure: PDFSaving.notSaved, pages)
 	}
 }

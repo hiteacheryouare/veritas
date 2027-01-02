@@ -6,8 +6,8 @@ use veritas_domain::{ScenarioEventId, ScenarioId};
 use veritas_rules::{PostRequest, RuleBook};
 use veritas_session::make_transfer::make_transfer;
 use veritas_session::{
-	SnapshotReason, accounts, bills, categories, goals, identity, payees, scenarios, transactions,
-	writes,
+	CancelToken, SnapshotReason, accounts, bills, categories, goals, identity, payees, scenarios,
+	transactions, writes,
 };
 
 use crate::forecast::{ScenarioChange, core_change};
@@ -1697,41 +1697,54 @@ impl Command {
 	}
 
 	/// Commands that don't read the envelope sheet.
-	fn plan_plain(&self, data: &BudgetData) -> Result<Vec<Row>, CoreError> {
-		let category = |id: &String| CategoryId::new(id.as_str());
-		let group = |id: &String| CategoryGroupId::new(id.as_str());
-		match self {
+	/// The import this is of a bank or CSV file, which `cancel` can stop.
+	/// `None` for every other command.
+	pub(crate) fn file_import(
+		&self,
+		cancel: &CancelToken,
+	) -> Result<Option<Box<dyn veritas_session::Command>>, CoreError> {
+		Ok(Some(match self {
 			Command::ImportTransactions {
 				request,
 				choices,
 				mark_cleared,
 				confirm_currency,
 				value,
-			} => {
-				let import = crate::imports::transaction_import(
-					request,
-					choices,
-					*mark_cleared,
-					*confirm_currency,
-					value.as_ref(),
-				)?;
-				veritas_session::Command::plan(&import, data)
-			}
+			} => Box::new(crate::imports::transaction_import(
+				request,
+				choices,
+				*mark_cleared,
+				*confirm_currency,
+				value.as_ref(),
+				cancel,
+			)?),
 			Command::ImportCsv {
 				request,
 				choices,
 				mark_cleared,
 				batch,
 				value,
-			} => {
-				let import = crate::csv_imports::csv_import(
-					request,
-					choices,
-					*mark_cleared,
-					batch,
-					value.as_ref(),
-				)?;
-				veritas_session::Command::plan(&import, data)
+			} => Box::new(crate::csv_imports::csv_import(
+				request,
+				choices,
+				*mark_cleared,
+				batch,
+				value.as_ref(),
+				cancel,
+			)?),
+			_ => return Ok(None),
+		}))
+	}
+
+	fn plan_plain(&self, data: &BudgetData) -> Result<Vec<Row>, CoreError> {
+		let category = |id: &String| CategoryId::new(id.as_str());
+		let group = |id: &String| CategoryGroupId::new(id.as_str());
+		match self {
+			Command::ImportTransactions { .. } | Command::ImportCsv { .. } => {
+				match self.file_import(&CancelToken::default())? {
+					Some(import) => import.plan(data),
+					None => Ok(Vec::new()),
+				}
 			}
 			Command::RenameAccount { account_id, name } => {
 				accounts::rename_account(data, &AccountId::new(account_id.as_str()), name)

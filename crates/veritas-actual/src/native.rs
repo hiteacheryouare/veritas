@@ -7,8 +7,8 @@ use std::path::Path;
 
 use rusqlite::Connection;
 use veritas_domain::{
-	BudgetData, CardMove, Change, CivilDate, CoreError, Delta, EntityRef, NewBudget, NextDateReset,
-	budget_file_error, file_error,
+	BudgetData, CancelToken, CardMove, Change, CivilDate, CoreError, Delta, EntityRef, NewBudget,
+	NextDateReset, budget_file_error, file_error,
 };
 use veritas_store::{Access, DateWriteKind, OriginFile, ScheduleDateWrite, WorkingCopy, new_id};
 
@@ -60,6 +60,20 @@ pub fn import_actual_zip_as_document(
 	working_copy: &Path,
 	today: CivilDate,
 ) -> Result<DocumentImport, CoreError> {
+	import_actual_zip_as_document_until(zip_path, working_copy, today, &CancelToken::default())
+}
+
+/// Each row counts three times: read, audited and written.
+const IMPORT_PASSES: u64 = 3;
+
+/// [`import_actual_zip_as_document`], saying on `cancel` how far it has got
+/// and stopping when it's cancelled.
+pub fn import_actual_zip_as_document_until(
+	zip_path: &Path,
+	working_copy: &Path,
+	today: CivilDate,
+	cancel: &CancelToken,
+) -> Result<DocumentImport, CoreError> {
 	let mut archive = BudgetArchive::open(zip_path)?;
 	let metadata = archive.metadata_bytes()?;
 	json::parse(&String::from_utf8_lossy(&metadata))
@@ -67,6 +81,7 @@ pub fn import_actual_zip_as_document(
 	let scratch = ScratchDir::new("import")?;
 	let db_path = scratch.path().join("db.sqlite");
 	archive.extract_db(&db_path)?;
+	cancel.check()?;
 
 	let conn = crate::open_read_only(&db_path)?;
 	// The file is a fresh copy in a private folder, so anything SQLite can't
@@ -85,7 +100,11 @@ pub fn import_actual_zip_as_document(
 		| Access::ReadOnly(veritas_domain::ReadOnlyReason::NewerActualVersion) => {}
 		Access::ReadOnly(reason) => return Err(CoreError::ReadOnly(reason)),
 	}
+	cancel.check()?;
 	let mut loaded = crate::load(&conn)?;
+	let rows = loaded.data.row_count();
+	cancel.expect(rows * IMPORT_PASSES);
+	cancel.advance(rows)?;
 	let marks = ExportMarks::read(&conn)?;
 	carry::remove_additions(&conn, &marks, &mut loaded.data)?;
 	carry::add_bank_ids(&conn, &mut loaded.data)?;
@@ -98,11 +117,13 @@ pub fn import_actual_zip_as_document(
 	let dropped_set_asides = crate::cards::drop_orphaned_set_asides(&mut loaded.data);
 	crate::cards::clear_put_away_on_open(&mut loaded.data);
 	let audit = crate::audit(&loaded);
+	cancel.advance(rows)?;
 	let db = std::fs::read(&db_path).map_err(|error| file_error("read", &db_path, &error))?;
-	let copy = WorkingCopy::create(
+	let copy = WorkingCopy::create_until(
 		working_copy,
 		&loaded.data,
 		&[(OriginFile::Db, &db), (OriginFile::Metadata, &metadata)],
+		cancel,
 	)?;
 	Ok(DocumentImport::Imported(Box::new(ImportedDocument {
 		working_copy: copy,
@@ -288,7 +309,23 @@ pub fn export_document_to_actual_zip_with(
 	to: &Path,
 	additions: &ActualAdditions,
 ) -> Result<DocumentExport, CoreError> {
+	export_document_to_actual_zip_until(working_copy, to, additions, &CancelToken::default())
+}
+
+/// Each row counts four times: written, read back, compared and packed.
+const EXPORT_PASSES: u64 = 4;
+
+/// [`export_document_to_actual_zip_with`], saying on `cancel` how far it has
+/// got and stopping, with `to` as it was, when it's cancelled.
+pub fn export_document_to_actual_zip_until(
+	working_copy: &WorkingCopy,
+	to: &Path,
+	additions: &ActualAdditions,
+	cancel: &CancelToken,
+) -> Result<DocumentExport, CoreError> {
 	let budget = veritas_domain::materialize(working_copy.load()?)?;
+	let rows = budget.row_count();
+	cancel.expect(rows * EXPORT_PASSES);
 	let log = date_log(&budget, &working_copy.schedule_date_writes()?);
 	let origin_db = working_copy.origin(OriginFile::Db)?;
 	let metadata = working_copy.origin(OriginFile::Metadata)?.ok_or_else(|| {
@@ -309,7 +346,7 @@ pub fn export_document_to_actual_zip_with(
 	let declined = carry::declined_notes(&origin)?;
 	carry::remove_additions_from_file(&mut origin)?;
 	drop(origin);
-	match crate::replay::replay_onto(&replayed, &budget, &log) {
+	match crate::replay::replay_onto(&replayed, &budget, &log, cancel) {
 		Err(CoreError::Invalid(reason)) if reason.starts_with(crate::replay::UNWRITABLE) => {
 			return Ok(DocumentExport::Mismatch {
 				entity: reason[crate::replay::UNWRITABLE.len()..].to_owned(),
@@ -320,6 +357,7 @@ pub fn export_document_to_actual_zip_with(
 	let mut store = Store::open(&replayed, Access::ReadWrite)?;
 	carry::write(store.connection(), &budget, additions, &declined)?;
 	drop(store);
+	cancel.check()?;
 
 	let conn = crate::open_read_only(&replayed)?;
 	let problems = crate::integrity_check(&conn)?;
@@ -331,6 +369,7 @@ pub fn export_document_to_actual_zip_with(
 	let mut read_back: Loaded = crate::load(&conn)?;
 	carry::remove_additions(&conn, &ExportMarks::read(&conn)?, &mut read_back.data)?;
 	drop(conn);
+	cancel.advance(rows)?;
 	let mut expected = budget;
 	expected.value_updates.clear();
 	if let Some(entity) = first_difference(&expected, &read_back.data) {
@@ -342,12 +381,14 @@ pub fn export_document_to_actual_zip_with(
 		});
 	}
 	let audit = crate::audit(&read_back);
+	cancel.advance(rows)?;
 
 	let db_copy = scratch.path().join("db.sqlite");
 	crate::export_copy(&replayed, None, &db_copy)?;
 	let partial = partial_path(to)?;
 	let written = export_metadata(&metadata_path)
 		.and_then(|metadata| write_zip(&partial, &db_copy, &metadata))
+		.and_then(|()| cancel.advance(rows))
 		.and_then(|()| {
 			std::fs::rename(&partial, to).map_err(|error| file_error("save", to, &error))
 		});

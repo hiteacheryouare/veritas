@@ -3,7 +3,10 @@
 
 use std::io::Write;
 
-use veritas_domain::{BudgetData, CivilDate, CoreError, Money, SplitRole, Transaction};
+use veritas_domain::{
+	Account, BudgetCell, BudgetData, CancelToken, Category, CivilDate, CoreError, Money, SplitRole,
+	Transaction,
+};
 use zip::write::SimpleFileOptions;
 
 use crate::contents::{interest_left_out, left_out_of_csv};
@@ -74,10 +77,12 @@ fn csv_error(error: impl std::fmt::Display) -> CoreError {
 fn write_csv(
 	header: &[&str],
 	rows: impl IntoIterator<Item = Vec<String>>,
+	cancel: &CancelToken,
 ) -> Result<Vec<u8>, CoreError> {
 	let mut writer = csv::Writer::from_writer(Vec::new());
 	writer.write_record(header).map_err(csv_error)?;
 	for row in rows {
+		cancel.advance(1)?;
 		writer.write_record(&row).map_err(csv_error)?;
 	}
 	writer.into_inner().map_err(csv_error)
@@ -88,11 +93,12 @@ impl ExportProvider for CsvExport {
 		ProviderId::CSV
 	}
 
-	fn export(
+	fn export_until(
 		&self,
 		data: &BudgetData,
 		scope: &ExportScope,
 		options: &ExportOptions,
+		cancel: &CancelToken,
 	) -> Result<ExportArtifact, CoreError> {
 		let losses = left_out_of_csv(data, &options.filings)
 			.into_iter()
@@ -129,6 +135,34 @@ impl ExportProvider for CsvExport {
 			.filter(|row| in_scope(row))
 			.collect();
 		rows.sort_by(|a, b| a.date.cmp(&b.date).then_with(|| a.id.cmp(&b.id)));
+		let listed_accounts: Vec<&Account> = data
+			.accounts
+			.values()
+			.filter(|a| !a.tombstone && account_in_scope(&a.id))
+			.collect();
+		let listed_categories: Vec<&Category> =
+			data.categories.values().filter(|c| !c.tombstone).collect();
+		let cells: Vec<&BudgetCell> = data
+			.budget_cells
+			.values()
+			.filter(|cell| {
+				data.categories
+					.get(&cell.category)
+					.is_some_and(|c| !c.tombstone)
+			})
+			.filter(|c| {
+				scope.from.is_none_or(|from| c.month >= from.year_month())
+					&& scope.to.is_none_or(|to| c.month <= to.year_month())
+			})
+			.collect();
+		let counts = [
+			rows.len(),
+			listed_accounts.len(),
+			listed_categories.len(),
+			cells.len(),
+		]
+		.map(|rows| rows as u64);
+		cancel.expect(counts.iter().sum::<u64>() * 2);
 		let transactions = write_csv(
 			&[
 				"id",
@@ -196,6 +230,7 @@ impl ExportProvider for CsvExport {
 					},
 				]
 			}),
+			cancel,
 		)?;
 		let balance = |account: &veritas_domain::AccountId,
 		               before: Option<CivilDate>,
@@ -210,11 +245,7 @@ impl ExportProvider for CsvExport {
 				.try_fold(Money::ZERO, |sum, row| sum.checked_add(row.amount))
 		};
 		let mut account_rows = Vec::new();
-		for a in data
-			.accounts
-			.values()
-			.filter(|a| !a.tombstone && account_in_scope(&a.id))
-		{
+		for a in listed_accounts {
 			let total = balance(&a.id, None, scope.to)?;
 			let before = match scope.from {
 				Some(from) => money(balance(&a.id, Some(from), None)?),
@@ -239,6 +270,7 @@ impl ExportProvider for CsvExport {
 				"balance_before",
 			],
 			account_rows,
+			cancel,
 		)?;
 		let group_name = |id: &veritas_domain::CategoryGroupId| {
 			data.category_groups
@@ -248,7 +280,7 @@ impl ExportProvider for CsvExport {
 		};
 		let categories = write_csv(
 			&["id", "name", "group", "hidden", "archived_on", "is_income"],
-			data.categories.values().filter(|c| !c.tombstone).map(|c| {
+			listed_categories.into_iter().map(|c| {
 				let archived = data
 					.category_meta
 					.get(&c.id)
@@ -264,33 +296,24 @@ impl ExportProvider for CsvExport {
 					c.is_income.to_string(),
 				]
 			}),
+			cancel,
 		)?;
 		let budget = write_csv(
 			&["month", "category", "budgeted", "category_id"],
-			data.budget_cells
-				.values()
-				.filter(|cell| {
-					data.categories
-						.get(&cell.category)
-						.is_some_and(|c| !c.tombstone)
-				})
-				.filter(|c| {
-					scope.from.is_none_or(|from| c.month >= from.year_month())
-						&& scope.to.is_none_or(|to| c.month <= to.year_month())
-				})
-				.map(|c| {
-					let name = data
-						.categories
-						.get(&c.category)
-						.map(|c| c.name.clone())
-						.unwrap_or_default();
-					vec![
-						c.month.to_string(),
-						cell(&name),
-						money(c.budgeted),
-						c.category.to_string(),
-					]
-				}),
+			cells.into_iter().map(|c| {
+				let name = data
+					.categories
+					.get(&c.category)
+					.map(|c| c.name.clone())
+					.unwrap_or_default();
+				vec![
+					c.month.to_string(),
+					cell(&name),
+					money(c.budgeted),
+					c.category.to_string(),
+				]
+			}),
+			cancel,
 		)?;
 
 		let currency = data
@@ -302,15 +325,17 @@ impl ExportProvider for CsvExport {
 		let mut archive = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
 		let options =
 			SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
-		for (name, bytes) in [
-			("README.txt", readme.as_bytes()),
-			("transactions.csv", &transactions),
-			("accounts.csv", &accounts),
-			("categories.csv", &categories),
-			("budget.csv", &budget),
+		let [transaction_count, account_count, category_count, cell_count] = counts;
+		for (name, bytes, rows) in [
+			("README.txt", readme.as_bytes(), 0),
+			("transactions.csv", &transactions, transaction_count),
+			("accounts.csv", &accounts, account_count),
+			("categories.csv", &categories, category_count),
+			("budget.csv", &budget, cell_count),
 		] {
 			archive.start_file(name, options).map_err(csv_error)?;
 			archive.write_all(bytes).map_err(csv_error)?;
+			cancel.advance(rows)?;
 		}
 		let bytes = archive.finish().map_err(csv_error)?.into_inner();
 		Ok(ExportArtifact {

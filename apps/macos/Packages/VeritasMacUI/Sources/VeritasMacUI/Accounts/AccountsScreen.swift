@@ -387,6 +387,7 @@ struct NewAccountSheet: View {
 	@State private var loan: LoanTermsModel?
 	@State private var savings: NewSavingsRateModel
 	@State private var press = SavePress()
+	@State private var addedLoan: (id: String, name: String)?
 	@FocusState private var isNameFocused: Bool
 	@FocusState private var isRateFocused: Bool
 
@@ -443,7 +444,7 @@ struct NewAccountSheet: View {
 			Button("Cancel", role: .cancel) { dismiss() }
 				.buttonStyle(.secondary)
 			SaveButton("Add Account", press: press) {
-				$press.save("Add Account", lines: { linesToRead }, why: { problem }, by: add) { _ in dismiss() }
+				$press.save("Add Account", lines: { linesToRead }, why: { problem }, by: add) { _ in close() }
 			}
 			.buttonStyle(.primary)
 			.keyboardShortcut(.defaultAction)
@@ -467,13 +468,18 @@ struct NewAccountSheet: View {
 
 	private var problem: String? { balance.problem ?? (isLoan ? loan?.problem : kind == .savings ? savings.problem : nil) }
 
+	private func close() {
+		dismiss()
+		if let addedLoan, !press.triedToLeave { addedLoanWithRate(addedLoan.id, addedLoan.name) }
+	}
+
 	private func add(having read: LinesToRead) async -> Bool {
 		let name = typedName, kind = kind
 		guard let amount = await balance.commit() else { return false }
 		if isLoan, let loan {
 			guard let terms = await loan.typedTerms(), !linesToRead.stops(read),
 				let id = await model.createLoan(NewAccount(name: name, kind: kind, startingBalance: amount), terms: terms) else { return false }
-			if terms.rateE8 != nil, !press.triedToLeave { addedLoanWithRate(id, name) }
+			if terms.rateE8 != nil { addedLoan = (id, name) }
 			return true
 		}
 		var rate: InterestRateDraft?

@@ -51,7 +51,7 @@ struct WrappedStoryView: View {
 				.id(moment.id)
 				.motionTransition(isGoingBack ? .turnBack : .turnForward)
 			} else {
-				ScreenState(kind: .loading)
+				ScreenState(kind: .loading, isFullPage: true)
 			}
 		}
 		.environment(\.wrappedSnow, seasonal.layers.contains(.snow))

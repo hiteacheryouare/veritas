@@ -23,7 +23,7 @@ mod ynab_export;
 
 use std::collections::BTreeSet;
 
-use veritas_domain::{AccountId, BudgetData, CivilDate, CoreError, Filing};
+use veritas_domain::{AccountId, BudgetData, CancelToken, CivilDate, CoreError, Filing};
 
 pub use amount::{
 	AmountError, DecimalMark, MAX_MINOR, parse_amount, parse_amount_strict, parse_csv_amount,
@@ -159,12 +159,23 @@ pub struct ExportArtifact {
 
 pub trait ExportProvider {
 	fn id(&self) -> ProviderId;
+	/// Says how far it has got on `cancel`, and stops when it's cancelled.
+	fn export_until(
+		&self,
+		data: &BudgetData,
+		scope: &ExportScope,
+		options: &ExportOptions,
+		cancel: &CancelToken,
+	) -> Result<ExportArtifact, CoreError>;
+
 	fn export(
 		&self,
 		data: &BudgetData,
 		scope: &ExportScope,
 		options: &ExportOptions,
-	) -> Result<ExportArtifact, CoreError>;
+	) -> Result<ExportArtifact, CoreError> {
+		self.export_until(data, scope, options, &CancelToken::default())
+	}
 }
 
 /// The first import provider whose `sniff` says yes, else the first maybe,

@@ -138,6 +138,7 @@ impl Backend for ReadPath {
 		to: &Path,
 		choices: &veritas_session::ActualExportChoices,
 		today: veritas_domain::CivilDate,
+		cancel: &veritas_session::CancelToken,
 	) -> Result<veritas_actual::ExportOutcome, CoreError> {
 		<veritas_actual::Store as Backend>::export_actual_zip(
 			&self.store,
@@ -146,6 +147,7 @@ impl Backend for ReadPath {
 			to,
 			choices,
 			today,
+			cancel,
 		)
 	}
 
@@ -161,8 +163,9 @@ impl Backend for ReadPath {
 		zip: &Path,
 		dir: &Path,
 		today: veritas_domain::CivilDate,
+		cancel: &veritas_session::CancelToken,
 	) -> Result<veritas_session::FromActual, CoreError> {
-		<veritas_actual::Store as Backend>::import_actual_zip(zip, dir, today)
+		<veritas_actual::Store as Backend>::import_actual_zip(zip, dir, today, cancel)
 	}
 
 	fn recover_after_crash(db: &Path) -> Result<(), CoreError> {

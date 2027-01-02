@@ -269,8 +269,8 @@ struct VeritasCommands: Commands {
 			Button("Expand All Groups") { budgetMenu?.expandAll?() }
 				.disabled(budgetMenu?.expandAll == nil || pageCovered)
 			Divider()
-			Button("Check Budget for Problems…") { model?.showIntegrityReport() }
-				.disabled(!isOpen || pageCovered)
+			Button(model?.isCheckingBudget == true ? WorkingWords.checkingBudget : "Check Budget for Problems…") { model?.showIntegrityReport() }
+				.disabled(!isOpen || pageCovered || model?.isCheckingBudget == true)
 			Button("Upgrade to Veritas Features…") { model?.showUpgrade() }
 				.disabled(!isOpen || model?.readOnly != nil || pageCovered)
 		}

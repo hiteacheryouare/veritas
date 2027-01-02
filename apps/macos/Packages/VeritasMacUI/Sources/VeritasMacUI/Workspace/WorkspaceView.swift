@@ -92,7 +92,7 @@ struct WorkspaceView: View {
 			.sharesNotices(notices)
 			.overlay {
 				if let toasts, !model.isSettingsShown {
-					ToastOverlay(center: toasts)
+					LiftedToast(center: toasts)
 				}
 			}
 			.onChange(of: model.destination) { _, destination in
@@ -111,6 +111,7 @@ struct WorkspaceView: View {
 			.onChange(of: model.interestNews) { _, news in
 				if let news { toasts?.offerUndo(news.message, in: model, step: news.step) }
 			}
+			.holdsWorkingStrip()
 			.navigationTitle(model.title(of: model.destination))
 			.environment(\.identities, model.identities)
 			.environment(\.tagDirectory, model.tagDirectory)
@@ -293,17 +294,23 @@ private struct PageID: Hashable {
 	let destination: Destination
 }
 
-/// Room for the undo toast under a page's last row. It stays once a toast has shown, until the page is left, or the toast
-/// would move the rows under the pointer as it goes.
+/// Room for the undo toast and the working strip under a page's last row. It stays once either has shown, until the page
+/// is left, or the rows would move under the pointer as they go.
 private struct ToastClearance: ViewModifier {
 	@Environment(ToastCenter.self) private var toasts: ToastCenter?
-	@State private var hasShown = false
+	@Environment(StripRoom.self) private var stripRoom: StripRoom?
+	@State private var kept: CGFloat = 0
 
-	private var isShowing: Bool { toasts?.current != nil }
+	private var room: CGFloat {
+		let toast = toasts?.current == nil ? 0 : Size.controlLarge
+		let (strip, lift) = (stripRoom?.height ?? 0, stripRoom?.lift ?? 0)
+		let bars = toast > 0 ? toast + lift : strip
+		return bars > 0 ? bars + 2 * Spacing.s5 : 0
+	}
 
 	func body(content: Content) -> some View {
 		content
-			.contentMargins(.bottom, isShowing || hasShown ? Size.controlLarge + 2 * Spacing.s5 : 0, for: .scrollContent)
-			.onChange(of: isShowing, initial: true) { if isShowing { hasShown = true } }
+			.contentMargins(.bottom, max(room, kept), for: .scrollContent)
+			.onChange(of: room, initial: true) { kept = max(kept, $1) }
 	}
 }

@@ -65,7 +65,7 @@ struct CombinedRegisterScreen: View {
 			}
 			.overlay {
 				if !register.hasLoaded {
-					ScreenState(kind: .loading)
+					EmptyView()
 				} else if isEmpty {
 					EmptyState(titles: DelightWords.Empty.combinedRegisterTitles, symbol: "tray.full", message: DelightWords.Empty.combinedRegisterMessage) {
 						Button("Add Transaction", action: add)
@@ -79,6 +79,7 @@ struct CombinedRegisterScreen: View {
 					RegisterNoMatch(register: register, search: $search)
 				}
 			}
+			.waits(!register.hasLoaded)
 		}
 		.onGeometryChange(for: RegisterRoom.self) { RegisterRoom(height: $0.size.height) } action: { room = $0 }
 		.loads(false, failure: register.failure, in: workspace) { await register.load() }

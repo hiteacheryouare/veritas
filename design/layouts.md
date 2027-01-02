@@ -654,7 +654,7 @@ Under the toolbar, inset from the page edges, colored by meaning.
 
 `PageScaffold(summary:explainer:sections:)` in `VeritasMacUI/Components` holds the scroll view, the paddings and the order, so a page can't drift.
 
-- **Room for the undo toast.** The first toast on a page adds 84 pt under its last row (`size-control-large` and `space-5` twice), so the end of the page can scroll clear of it. The room stays until the person leaves the page, because taking it back would move the rows under the pointer. A page that hasn't shown a toast doesn't have it.
+- **Room for the undo toast.** The first toast on a page adds 84 pt under its last row (`size-control-large` and `space-5` twice), so the end of the page can scroll clear of it. The room stays until the person leaves the page, because taking it back would move the rows under the pointer. A page that hasn't shown a toast doesn't have it. The working strip adds its own height the same way, and both together when both show.
 
 Words in these wireframes are placeholders that show each string's job. The content-writer writes the real ones.
 
@@ -1246,7 +1246,7 @@ A 4-column card is 319 wide at the 1028 page and would be 200 at 674. So under 8
 ## 18. Forecast
 
 ```
-│  toolbar:        [ Forecast | What-ifs ]        [ 3 | 6 | 10 | 12 months ] [⋯]│
+│ toolbar: [Forecast | What-ifs] [ 3 months | 6 months | 10 months | 12 months ]│
 │                                                                              │
 │  ┌ lead summary ──────────────────────────────────────────────────────────┐  │
 │  │ [Balance by Jun 30]                           [Likely range]           │  │
@@ -1265,6 +1265,7 @@ A 4-column card is 319 wide at the 1028 page and would be 200 at 674. So under 8
 - The notes that sat under the figure go in Details, the same at every experience level: the band label, this budget's own warnings, then two lines on what the band is and what it leaves out. One is said sooner: if the forecast can't count something that matters, the summary says so in its context line.
 - If the balance is expected to go below zero, the context line says when in `money-overspent` with its symbol. No notice and no card of its own.
 - The figures are printed as the core gives them, cents included.
+- The months are `ToolbarSegments`, with no ⋯. When the window is too narrow for them they go to », which lists all four with the current one checked.
 - Goals are rows: tile, name, and when it gets there.
 - Too little history: an `EmptyState` that says how much is needed, not a wide band.
 - The chart's data is reachable by keyboard and VoiceOver as today.

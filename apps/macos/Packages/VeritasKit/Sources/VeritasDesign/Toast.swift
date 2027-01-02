@@ -3,7 +3,7 @@ import SwiftUI
 /// The undo toast (design/system.md §5, Toasts): after a delete, an archive or
 /// approving Suggestions, a toast at the bottom of the content says what
 /// happened and offers Undo. One at a time; a new one replaces the old. It is
-/// the only toast Veritas has.
+/// the only toast Veritas has. Work that takes a while has the `WorkingStrip` under it.
 @MainActor @Observable
 public final class ToastCenter {
 	public struct Toast: Identifiable {
@@ -66,11 +66,14 @@ public final class ToastCenter {
 }
 
 /// Mounted once over the content area: the toast sits in the bottom safe area and pushes nothing.
+/// `lift` is the room the working strip takes under it.
 public struct ToastOverlay: View {
 	let center: ToastCenter
+	let lift: CGFloat
 
-	public init(center: ToastCenter) {
+	public init(center: ToastCenter, lift: CGFloat = 0) {
 		self.center = center
+		self.lift = lift
 	}
 
 	public var body: some View {
@@ -92,11 +95,7 @@ public struct ToastOverlay: View {
 				}
 				.padding(.leading, Spacing.s4)
 				.padding(.trailing, toast.undo == nil ? Spacing.s4 : Spacing.s2)
-				.frame(minHeight: Size.controlLarge)
-				.background(.surfaceRaised, in: .rect(cornerRadius: Radius.section))
-				.overlay { RaisedEdge(cornerRadius: Radius.section) }
-				.shadow(.dialog)
-				.contentShape(.rect(cornerRadius: Radius.section))
+				.floatingBar()
 				.onHover { center.isHovered = $0 }
 				.accessibilityElement(children: .contain)
 				.accessibilityIdentifier("toast")
@@ -104,7 +103,8 @@ public struct ToastOverlay: View {
 				.motionTransition(.rise)
 			}
 		}
-		.padding(.bottom, Spacing.s5)
+		.padding(.bottom, Spacing.s5 + lift)
+		.motion(.settle, value: lift)
 		.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
 		.motion(.sheet, value: center.current?.id)
 	}

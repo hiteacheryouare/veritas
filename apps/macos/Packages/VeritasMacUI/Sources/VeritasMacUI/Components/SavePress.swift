@@ -8,7 +8,10 @@ import VeritasKit
 struct SavePress {
 	/// How long a save takes before its button shows it.
 	private static let noticeable = Duration.seconds(Motion.Duration.readyGate)
+	/// How long the button shows it once it does, so it never blinks.
+	private static let shortest = Duration.seconds(Motion.Duration.busyMinimum)
 
+	private let clock: any Clock<Duration>
 	private var drawn = LinesToRead()
 	private var opening = OpeningPress()
 	private var stoppedAt: LinesToRead?
@@ -16,6 +19,8 @@ struct SavePress {
 	/// Why the last press saved nothing, until what it was about changes or it's pressed again.
 	private(set) var stopLine: String?
 	private var waitingButton: String?
+
+	init(clock: any Clock<Duration> = ContinuousClock()) { self.clock = clock }
 
 	/// Checking or writing, or saved and closing.
 	var isBusy: Bool { run.isBusy }
@@ -73,19 +78,31 @@ struct SavePress {
 	) {
 		DateTyping.handOver()
 		guard !NSEvent.isRepeatClick(), let read = press.wrappedValue.began(lines()), let being = read.press else { return }
-		let run = press.wrappedValue.run
+		let run = press.wrappedValue.run, clock = press.wrappedValue.clock
 		Task {
-			let showing = Task {
-				try? await Task.sleep(for: noticeable)
-				if !Task.isCancelled { press.wrappedValue.waitingButton = button }
+			let showing = Task { () -> Task<Void, Never>? in
+				guard (try? await clock.sleep(for: noticeable)) != nil, !Task.isCancelled else { return nil }
+				press.wrappedValue.waitingButton = button
+				return Task { try? await clock.sleep(for: shortest) }
 			}
 			let isSaved = await write(read)
 			showing.cancel()
+			if !isSaved { stopped(being) }
+			await showing.value?.value
+			guard isSaved else {
+				if run.current == nil { press.wrappedValue.waitingButton = nil }
+				return
+			}
+			being.finish()
+			(run.current, run.isSaved) = (nil, true)
+			saved(being.awaited)
+		}
+
+		/// Said as soon as it's known. What it stopped for can be on screen already, and a Return for that has to count.
+		func stopped(_ being: SaveBeingChecked) {
 			let state = being.state
 			being.finish()
-			(run.current, run.isSaved) = (nil, isSaved)
-			guard !isSaved else { return saved(being.awaited) }
-			press.wrappedValue.waitingButton = nil
+			run.current = nil
 			guard state != .takenBack else { return }
 			let now = lines(), read = being.following ?? read
 			let stop = if case .stopped(let why) = state { why } else { now.stop(since: read) }
