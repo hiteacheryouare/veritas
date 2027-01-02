@@ -74,7 +74,7 @@ impl std::fmt::Display for ReadOnlyReason {
 				"it's a tracking budget, and Veritas edits envelope budgets only"
 			}
 			ReadOnlyReason::OpenElsewhere => "it's open in another Veritas window",
-			ReadOnlyReason::OpenOnAnotherMac => "it's open on another Mac",
+			ReadOnlyReason::OpenOnAnotherMac => "it's open on another device",
 			ReadOnlyReason::AuditFailed => "its integrity audit found problems",
 			ReadOnlyReason::NewerVeritasSchema => "it was saved by a newer version of Veritas",
 		})

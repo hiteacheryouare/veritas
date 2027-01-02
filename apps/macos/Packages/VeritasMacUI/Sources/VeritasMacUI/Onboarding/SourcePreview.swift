@@ -17,9 +17,6 @@ struct SourcePreview: View {
 					.motionTransition(.fade)
 			}
 			.motion(.fast, value: source.previewKind)
-			Text(OnboardingWords.Sample.caption)
-				.font(.text(.caption))
-				.foregroundStyle(.textSecondary)
 		}
 		.previewInset()
 		.allowsHitTesting(false)

@@ -186,7 +186,7 @@ pub fn create_kind_category(
 	let group = match home_group(data, kind)? {
 		Home::Existing(group) if group.hidden && !unhide_group => {
 			return Err(CoreError::Invalid(format!(
-				"Your group \"{}\" is hidden. Confirm showing it again first.",
+				"Your group \"{}\" is hidden. Please confirm that you want to show it again first.",
 				group.name
 			)));
 		}

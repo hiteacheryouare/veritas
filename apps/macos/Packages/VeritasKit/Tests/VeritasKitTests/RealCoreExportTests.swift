@@ -86,11 +86,11 @@ struct RealCoreExportTests {
 			model.localSettings.setStatementPacket(.standard(), for: try budget.document, year: 2026)
 			let after = try #require(await model.prepareActualExport())
 			#expect(after.review.withNoteLines.count == before.review.withNoteLines.count + 1 && after.review.withNoteLines.starts(with: before.review.withNoteLines))
-			#expect(after.review.withNoteLines.last?.contains("this Mac") == true)
+			#expect(after.review.withNoteLines.last?.contains("neither are app settings") == true)
 
 			await model.movePacketsAndPinsIntoFile()
 			let moved = try #require(await model.prepareActualExport()).review.withNoteLines
-			#expect(!moved.contains { $0.contains("this Mac") })
+			#expect(!moved.contains { $0.contains("neither are app settings") })
 			#expect(moved.contains { $0.contains("your statement packets") }, "\(moved)")
 			#expect(model.alert == nil)
 		}

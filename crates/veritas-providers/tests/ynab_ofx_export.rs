@@ -303,7 +303,7 @@ fn yex_e1_a_formula_payee_gets_an_apostrophe_and_xl5_counts_it() {
 	assert_eq!(has_loss(&artifact, LossKind::GuardedText), Some(1));
 	assert_eq!(
 		message(&artifact, LossKind::GuardedText),
-		"1 name or note began with = + - @, a tab or a carriage return and got a leading apostrophe."
+		"1 name or note started with a character spreadsheets read as a formula, so it starts with an apostrophe in the file."
 	);
 }
 
@@ -1435,8 +1435,8 @@ fn every_loss_line_reads_right_for_one_and_for_two() {
 			rows: "formula",
 			in_ynab: true,
 			in_ofx: false,
-			one: "1 name or note began with = + - @, a tab or a carriage return and got a leading apostrophe.",
-			two: "2 names or notes began with = + - @, a tab or a carriage return and got a leading apostrophe.",
+			one: "1 name or note started with a character spreadsheets read as a formula, so it starts with an apostrophe in the file.",
+			two: "2 names or notes started with a character spreadsheets read as a formula, so they start with an apostrophe in the file.",
 		},
 		Case {
 			id: "XL6",
@@ -1549,7 +1549,7 @@ fn xl5_counts_each_guarded_plan_name_once_however_many_months_it_fills() {
 	);
 	assert_eq!(
 		message(&artifact, LossKind::GuardedText),
-		"3 names or notes began with = + - @, a tab or a carriage return and got a leading apostrophe."
+		"3 names or notes started with a character spreadsheets read as a formula, so they start with an apostrophe in the file."
 	);
 }
 

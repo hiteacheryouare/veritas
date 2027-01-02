@@ -45,7 +45,6 @@ public enum OnboardingWords {
 
 	/// The made-up budget in the preview beside the source question.
 	public enum Sample {
-		public static let caption = "A sample, with made-up names and amounts"
 		public static let budgetName = "Household"
 		public static let checking = "Checking"
 		public static let savings = "Savings"
@@ -61,7 +60,6 @@ public enum OnboardingWords {
 		public static let dropTitle = "Drag the .zip here"
 		public static let choose = "Choose a File…"
 		public static let ynabTitle = "Your YNAB export"
-		public static let ynabLine = "We can read the .zip YNAB gives you, or the two CSV files inside it."
 		public static let ynabDropTitle = "Drag the .zip or its two CSV files here"
 		public static let ynabChoose = "Choose Files…"
 		public static let working = "Reading your budget…"
@@ -72,11 +70,11 @@ public enum OnboardingWords {
 		public static let save = "Save…"
 		public static let tryAgain = "Try Again"
 
-		public static func line(_ source: OnboardingFlow.Source) -> String {
+		public static func line(_ source: OnboardingFlow.Source) -> String? {
 			switch source {
-			case .actual: "Check that it looks like your budget in Actual, then save it. It becomes a Veritas file of its own."
-			case .ynab: "Check that it looks like your budget in YNAB, then save it. It becomes a Veritas file of its own."
-			case .fresh, .bankFile, .appCsv, .veritas: "Your budget is a Veritas file. Choose where to keep it."
+			case .actual: "Make sure it matches your budget in Actual, then save it."
+			case .ynab: "Make sure it matches your budget in YNAB, then save it."
+			case .fresh, .bankFile, .appCsv, .veritas: nil
 			}
 		}
 
@@ -92,7 +90,7 @@ public enum OnboardingWords {
 	public enum Experience {
 		public static let title = "Have you budgeted with envelopes before?"
 		public static let line = "It means deciding what your money is for before you spend it, with one amount for rent, another for groceries, and so on."
-		public static let importLine = "Envelopes are what we call budget categories. Your answer only changes how much we explain on screen."
+		public static let importLine = "In Veritas, your budget categories are called \u{201C}envelopes.\u{201D}"
 
 		public static func title(_ experience: OnboardingFlow.Experience) -> String {
 			switch experience {
@@ -113,14 +111,13 @@ public enum OnboardingWords {
 
 	public enum Basics {
 		public static let title = "Name your budget"
-		public static let line = "The name shows in the sidebar and in Finder."
 		public static let currency = "Currency"
 		public static let namePlaceholder = "Budget name"
 	}
 
 	public enum Income {
 		public static let title = "Your paycheck"
-		public static let line = "It's the deposit your bank shows, after taxes and other deductions. We add it to Bills as an expected paycheck, and it reaches To Budget when you mark it Received."
+		public static let line = "Enter the amount that reaches your bank account, after taxes and deductions."
 		public static let cadence = "How often?"
 		public static let amountLabel = "Take-home pay"
 		public static let variesLine = "With pay that varies, there's no date to expect it on, so we leave it out of Bills."
@@ -196,7 +193,7 @@ public enum OnboardingWords {
 
 	public enum BankFile {
 		public static let title = "Your bank file"
-		public static let line = "Choose the OFX, QFX or QIF file you downloaded from your bank, and you'll go through its transactions before we add any."
+		public static let line = "Choose an OFX, QFX or QIF file you downloaded from your bank."
 		public static let account = "Add it to"
 		public static let choose = "Choose a File…"
 		public static let chooseAnother = "Choose a Different File"
@@ -241,7 +238,7 @@ public enum OnboardingWords {
 		public static func line(zero: String) -> String { "Fill the envelopes until To Budget reads \(zero)." }
 		public static let open = "Open Your Budget"
 		public static let later = "Assign It Later"
-		public static let nextPaycheck = "Income you add later lands in To Budget, and you place it the same way."
+		public static let nextPaycheck = "Your budget is ready."
 
 		public static func fillRest(into name: String) -> String { "Put the Rest in \(name)" }
 		public static func assigned(_ month: String) -> String { "\(month) is assigned." }

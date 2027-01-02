@@ -57,7 +57,7 @@ Veritas is a native, fast and boringly reliable personal finance app. It does en
   2. Transfers say plainly where money went from and to.
   3. Reports answer "what did I earn vs. what did I spend" honestly, including credit cards (counted at swipe) and loans (interest = spending, principal = paying back debt).
   4. Recurring bills are a simple list, not a rules engine you have to outsmart.
-  5. It feels like a native Mac app: instant, keyboard-friendly, visual. It doesn't feel like editing a spreadsheet.
+  5. It feels like a native app: instant, keyboard-friendly, visual. It doesn't feel like editing a spreadsheet.
 - It keeps what makes Actual good, including the small things like typing `+12.50` after a budget amount to add to it.
 - It adds a Sankey diagram, 3/6/10-month forecasts with what-if scenarios, a year-end "Wrapped", US tax summary exports, and tongue-in-cheek corporate financial statements for your household.
 - Ryan's entire financial life depends on this app, so it must never lose or corrupt data.

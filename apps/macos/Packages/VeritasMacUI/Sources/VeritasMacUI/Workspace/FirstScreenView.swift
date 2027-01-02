@@ -133,7 +133,7 @@ private struct FailureNotice: View {
 
 	var body: some View {
 		VStack(alignment: .leading, spacing: Spacing.s2) {
-			Notice(.error, alert.title, action: action) { model.alert = nil }
+			Notice(.error, alert.title, action: action, link: report) { model.alert = nil }
 			if let message = alert.message {
 				SaysLine(message)
 					.onAppear { AccessibilityNotification.Announcement(message).post() }
@@ -152,6 +152,11 @@ private struct FailureNotice: View {
 		return alert.details.map { details in
 			Notice.Action(ErrorAlertWords.copyDetails) { ErrorAlertWords.copy(details) }
 		}
+	}
+
+	private var report: Notice.Link? {
+		guard alert.details != nil, !alert.offersRetry, let page = ProblemReport.page else { return nil }
+		return Notice.Link(ProblemReport.title, url: page)
 	}
 }
 

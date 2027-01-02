@@ -348,9 +348,9 @@ fn a_move_card_shows_the_real_figures_and_one_click_applies_it_as_one_undo_step(
 	assert!(shown.to_budget.is_empty());
 	assert_eq!(shown.notes[0], "To Budget stays the same.");
 	assert!(
-		shown.notes.contains(
-			&"Later months build on this one, so their figures can change too.".to_owned()
-		),
+		shown
+			.notes
+			.contains(&"Later months' figures can change with this one.".to_owned()),
 		"the budget has months after November"
 	);
 	assert_eq!(
@@ -570,7 +570,7 @@ fn a_goal_and_a_rule_say_they_leave_to_budget_alone() {
 	assert_eq!(
 		goal.notes,
 		vec![
-			"This is a new goal, and it gets its own envelope.".to_owned(),
+			"Approving this adds a new goal with its own envelope.".to_owned(),
 			"To Budget stays the same.".to_owned()
 		]
 	);

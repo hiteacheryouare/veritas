@@ -116,17 +116,17 @@ final class StubCsv: @unchecked Sendable {
 			guard case .create = entry.choice, let line = categoryLines.first(where: { $0.text == entry.text }) else { return false }
 			return line.onBudgetRows > 0
 		}.count
-		if created > 0 { losses.append(created == 1 ? "1 category will be created." : "\(created) categories will be created.") }
+		if created > 0 { losses.append(created == 1 ? "We'll add 1 envelope." : "We'll add \(created) envelopes.") }
 		let leftOff = accountLines.reduce(0) { $0 + Int($1.categoriesLeftOff) }
 		let offAccounts = accountLines.indices.filter { accountLines[$0].categoriesLeftOff > 0 }
 		if leftOff > 0 {
 			if let only = offAccounts.first, offAccounts.count == 1 {
 				let name = Self.accounts[only]
 				losses.append(leftOff == 1
-					? "1 row goes into \(name), which is off budget and doesn't use categories. Its category was left off."
-					: "\(leftOff) rows go into \(name), which is off budget and doesn't use categories. Their categories were left off.")
+					? "1 row goes into \(name), which is off budget, so its envelope was left off."
+					: "\(leftOff) rows go into \(name), which is off budget, so their envelopes were left off.")
 			} else {
-				losses.append("\(leftOff) rows go into off-budget accounts, which don't use categories. Their categories were left off.")
+				losses.append("\(leftOff) rows go into off-budget accounts, so their envelopes were left off.")
 			}
 		}
 

@@ -45,7 +45,7 @@ struct RegisterDeletion: ViewModifier {
 		Self.consequence(of: rows, payments: payments.map(register.describe))
 	}
 
-	/// What else goes, and that Undo brings it back. A transfer, or a split's transfer
+	/// What else goes. A transfer, or a split's transfer
 	/// line, takes its other side with it, unless that side is being deleted too.
 	static func consequence(of rows: [RegisterRow], payments: [String]) -> String {
 		let ids = Set(rows.map(\.id))
@@ -54,17 +54,17 @@ struct RegisterDeletion: ViewModifier {
 		let transfers = transferRows + transferLines
 		let accounts = Set(rows.map(\.accountId)).count
 		return switch (payments.count, transfers) {
-		case (1, _): "The whole payment goes too, and Undo brings it all back. \(payments[0])."
-		case (2..., _): "The \(payments.count) payments these rows belong to go too, and Undo brings them all back. \(payments.joined(separator: ". "))."
-		case (_, 1): "The matching row in the other account goes too, and Undo brings \(rows.count == 1 ? "both" : "them all") back."
-		case (_, 2...): "The matching rows in the other accounts go too, and Undo brings them all back."
+		case (1, _): "This also deletes the whole payment. \(payments[0])."
+		case (2..., _): "This also deletes \(payments.count) payments from these transactions: \(payments.joined(separator: ". "))."
+		case (_, 1): "This also deletes the matching transaction in the other account."
+		case (_, 2...): "This also deletes the matching transactions in the other accounts."
 		default:
 			if rows.count == 1, let row = rows.first {
-				"This removes the transaction from \(row.accountName), and Undo brings it back."
+				"This removes the transaction from \(row.accountName)."
 			} else if accounts == 1, let row = rows.first {
-				"This removes \(rows.count) transactions from \(row.accountName), and Undo brings them back."
+				"This removes \(rows.count) transactions from \(row.accountName)."
 			} else {
-				"This removes \(rows.count) transactions from \(accounts) accounts, and Undo brings them back."
+				"This removes \(rows.count) transactions from \(accounts) accounts."
 			}
 		}
 	}

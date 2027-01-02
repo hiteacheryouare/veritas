@@ -168,7 +168,7 @@ private struct ChoiceRow: View {
 				}
 			}
 			if case .heldBack(let reason) = row.status {
-				Text(reason == .openingBalance ? "Money moved to this same account, which is how some files write an opening balance." : "Dated before this account's starting balance.")
+				Text(reason == .openingBalance ? "This looks like the file's opening balance." : "Dated before this account's starting balance.")
 					.font(.text(.caption))
 					.foregroundStyle(.textSecondary)
 			}

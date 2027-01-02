@@ -138,7 +138,7 @@ public struct InterestWords: Equatable, Sendable {
 
 	public static let rate = "Rate"
 	public static let from = "From"
-	public static let notTheApr = "Not the APR, which includes fees"
+	public static let notTheApr = "Use the interest rate. The APR adds fees, so it's usually higher."
 	public static let forgives = "Interest a payment doesn't cover is forgiven"
 	public static let allRates = "All Rates…"
 	public static let ratesTitle = "Interest rates"
@@ -460,7 +460,7 @@ public struct InterestWords: Equatable, Sendable {
 	}
 
 	public func line(_ hidden: InterestHidden) -> String { rates(hidden, spoken: false) ?? "" }
-	public func line(_ hidden: InterestHiddenRevisions) -> String { "\(amount(hidden.recorded)) in your books, now about \(amount(hidden.now))" }
+	public func line(_ hidden: InterestHiddenRevisions) -> String { "\(amount(hidden.recorded)) recorded, now about \(amount(hidden.now))" }
 	public static func show(_ count: UInt32) -> String { count == 1 ? showIt : showThem }
 
 	private func rates(_ hidden: InterestHidden, spoken: Bool) -> String? {
@@ -582,7 +582,7 @@ public struct InterestWords: Equatable, Sendable {
 	}
 	public func addFrom(_ whole: LoanWholePayment) -> String { "Add Interest to the Balance from \(day(whole.date))…" }
 	public static let addInterest = "Add Interest"
-	public static let onlySplittingPutsBack = "This doesn't put back any escrow or fees, which only splitting a payment into principal, escrow and fees does."
+	public static let onlySplittingPutsBack = "To put back escrow or fees too, split the payment instead."
 	public static let changedBeforeAdding = "This loan changed before you pressed Add Interest, so we added nothing. These are the new figures."
 
 	public func asksToKeepWhole(_ asked: InterestAnswers.KeepingWhole) -> String { "Add interest to the balance from \(day(asked.payment.date))?" }

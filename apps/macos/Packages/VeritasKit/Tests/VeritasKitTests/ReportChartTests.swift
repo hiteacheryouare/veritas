@@ -174,7 +174,7 @@ struct CardOpeningTests {
 		#expect(!card(.markdown(text: "## Notes", align: nil)).opensFullSize)
 		#expect(!card(.missingReport).opensFullSize)
 		#expect(!card(.unknown(kind: "future")).opensFullSize)
-		#expect(!card(.problem(message: "No budget")).opensFullSize)
+		#expect(!card(.problem(message: "No budget", reportable: false)).opensFullSize)
 	}
 }
 

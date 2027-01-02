@@ -165,8 +165,6 @@ public final class MonteCarloReportModel {
 /// The words around the report page's charts, list and histogram, kept to
 /// Actual's.
 public enum MonteCarloReportWords {
-	public static let cashflowCaption = "Each year of this run, with withdrawals and income above zero, and planned spending, tax, contributions, money saved into the surplus pot and any one-off withdrawals below it."
-	public static let potsCaption = "What each pot was worth at the end of every year of this simulated run, stacked to the plan's total, with locked pots and the surplus pot included."
 	public static let moneyIn = "Money in"
 	public static let moneyOut = "Money out"
 	public static let potsLegend = "Pots"
@@ -299,7 +297,7 @@ public enum MonteCarloReportWords {
 	public static let everyRunLasted = "The money lasted the whole plan in every run."
 
 	public static func histogramCaption(_ report: MonteCarloReport) -> String {
-		"This shows the \(count(Int(report.failedCount))) of \(count(Int(report.simulationCount))) runs where the money ran out. In the other \(count(Int(report.survivedCount))), it lasted the whole plan."
+		"The money ran out in \(count(Int(report.failedCount))) of \(count(Int(report.simulationCount))) runs and lasted the whole plan in the other \(count(Int(report.survivedCount)))."
 	}
 
 	/// Actual falls back to the first year's age when there is no failure.

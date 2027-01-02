@@ -1065,7 +1065,7 @@ final class CoreBudgetSession: BudgetSession, DocumentWorkingCopy {
 		let session = session
 		let change = try await gated { try session.perform(command: .duplicateWidget(widgetId: id)) }
 		guard let copy = change.entities.first(where: { ($0.kind == .reportCard || $0.kind == .widget) && $0.id != id })?.id else {
-			throw FfiError.Invalid(message: "The core saved it but didn't name it. Reopen the budget to see it.")
+			throw FfiError.Invalid(message: "We saved it but can't show it yet. Reopen the budget to see it.")
 		}
 		return copy
 	}
@@ -1213,7 +1213,7 @@ final class CoreBudgetSession: BudgetSession, DocumentWorkingCopy {
 		let session = session
 		let change = try await gated { try session.perform(command: command) }
 		guard let id = change.entities.first(where: { $0.kind == kind })?.id else {
-			throw FfiError.Invalid(message: "The core saved it but didn't name it. Reopen the budget to see it.")
+			throw FfiError.Invalid(message: "We saved it but can't show it yet. Reopen the budget to see it.")
 		}
 		return id
 	}

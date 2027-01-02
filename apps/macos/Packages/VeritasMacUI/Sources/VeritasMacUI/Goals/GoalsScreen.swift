@@ -116,7 +116,7 @@ struct GoalsScreen: View {
 	}
 
 	private var explainer: String? {
-		goals.open.isEmpty ? nil : "A goal is money you're saving toward a target, and its ring fills as you get closer."
+		goals.open.isEmpty ? nil : "A goal saves toward a target, and its ring fills as you get closer."
 	}
 
 	@ViewBuilder private var page: some View {

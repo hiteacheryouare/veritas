@@ -50,10 +50,8 @@ struct MonteCarloReportSection: View {
 						FanChart(report: report, view: model.fanView, format: model.format)
 					}
 				case .cashflow:
-					caption(MonteCarloReportWords.cashflowCaption)
 					if let run = model.scenario { CashflowChart(run: run, format: model.format) }
 				case .pots:
-					caption(MonteCarloReportWords.potsCaption)
 					if let run = model.scenario { PotBalancesChart(run: run, format: model.format) }
 				case .runs:
 					if let run = model.selected {

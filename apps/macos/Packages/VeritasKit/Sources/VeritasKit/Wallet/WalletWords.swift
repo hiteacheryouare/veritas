@@ -10,15 +10,14 @@ public enum WalletWords {
 	public static let leftOnGiftCards = "Left on gift cards"
 	public static let onTransitCards = "On transit cards"
 	public static let owedOnCreditCards = "Owed on credit cards"
-	public static let explainer = "What's on a gift card is money you already have, so an envelope can hold its budget until you spend the card."
 	public static let addCard = "Add Card"
 	public static let addCardMenu = "Add Card…"
 	public static let usedUp = "Used up"
 	public static let showUsedUp = "Show Used Up"
 	public static let changePassword = "Change Card Password…"
 	public static let lockDetails = "Lock Card Details"
-	public static let emptyTitle = "Your cards go here"
-	public static let emptyMessage = "Add the gift cards in your drawer, the transit card in your coat and the cards you pay with."
+	public static let emptyTitle = "No cards\u{2026} yet"
+	public static let emptyMessage = "You can add credit, debit, gift and transit cards."
 
 	public static func section(_ kind: CardKind) -> String {
 		switch kind {
@@ -168,7 +167,4 @@ public enum WalletWords {
 	// MARK: Empty register
 
 	public static let emptyRegisterTitle = "Nothing on this card yet"
-	public static func emptyRegisterMessage(_ kind: CardKind) -> String {
-		kind == .transit ? "Add what's on it, then record your rides." : "Add what's on it, then record what you buy."
-	}
 }

@@ -26,6 +26,11 @@ public struct LoadFailure: Hashable, Sendable {
 		attempts = previous?.cause == cause ? (previous?.attempts ?? 0) + 1 : 1
 	}
 
+	/// Something went wrong on our side, not in the file or the budget.
+	public var offersReport: Bool {
+		!["NotFound", "Storage", "Io"].contains { cause.hasPrefix($0) }
+	}
+
 	/// The second time, trying again alone isn't likely to help.
 	public var pointsToBudgetCheck: Bool { attempts > 1 }
 
@@ -94,15 +99,15 @@ public enum LoadWords {
 
 	static func message(_ error: any Error) -> String {
 		switch error as? FfiError {
-		case .Storage, .Io: "We couldn't read this budget from this Mac's drive. The budget itself hasn't changed."
+		case .Storage, .Io: "We couldn't read this budget from this Mac's drive."
 		case .NotFound: "Something on this page is no longer in the budget."
-		default: "A bug stopped this page from loading. The budget itself hasn't changed."
+		default: "Something went wrong while loading this page."
 		}
 	}
 
 	/// Part of a page couldn't be read; the rest shows.
 	public static let partTitle = "Part of this page didn't load"
-	public static let partMessage = "Some figures may be missing or out of date. The budget itself hasn't changed."
+	public static let partMessage = "Some figures may be missing or out of date."
 	public static let tryAgain = "Try Again"
 	public static let copyDetails = "Copy Details"
 	public static let copied = "Copied"

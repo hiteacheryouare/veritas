@@ -173,7 +173,6 @@ struct AIAccessConsent: View {
 				Group {
 					Text(SnapshotChoicesForm.leftOutNote)
 					if choices.amounts == .percent { Text(SnapshotChoicesForm.percentNote) }
-					Text(MagicMoneyWords.Consent.turnedOff)
 				}
 				.font(.text(.caption))
 				.foregroundStyle(.textSecondary)
@@ -185,10 +184,6 @@ struct AIAccessConsent: View {
 
 	private var chooser: some View {
 		VStack(alignment: .leading, spacing: Spacing.s4) {
-			Text(MagicMoneyWords.Consent.chooseLine)
-				.font(.text(.body))
-				.foregroundStyle(.textPrimary)
-				.fixedSize(horizontal: false, vertical: true)
 			VStack(alignment: .leading, spacing: Spacing.s2) {
 				SectionTitle(MagicMoneyWords.Consent.accounts)
 				SharedItems(groups: SharedItemGroup.accounts(names), leftOut: $choices.leftOutAccountIds)

@@ -68,13 +68,6 @@ struct BudgetScreen: View {
 		}
 		.loads(screen.sheet == nil, failure: screen.failure, in: workspace) { await screen.load() }
 		.overlay { ConfettiBurstView(trigger: celebrations) }
-		.overlay(alignment: .topLeading) {
-			// Stands in for the month stepper, which sits in the toolbar out of the overlay's reach.
-			Color.clear
-				.frame(width: 260, height: 1)
-				.tourAnchor(.month, ringed: false)
-				.allowsHitTesting(false)
-		}
 		.overlay(alignment: .topTrailing) {
 			// Stands in for Move budget, the toolbar's last button.
 			Color.clear
@@ -311,7 +304,7 @@ struct BudgetScreen: View {
 								}, celebrate: {
 									if celebratesZero { celebrations += 1 }
 								})
-								Explainer("To Budget is money no envelope holds yet. Give it to your envelopes until the card reads All assigned, and if it goes negative, you've given out more than you have.")
+								Explainer("To Budget is money that isn't in an envelope yet. Give it out until the card reads All assigned.")
 							}
 							.frame(maxWidth: ToBudgetCard.maxWidth)
 						}
@@ -323,7 +316,7 @@ struct BudgetScreen: View {
 					.padding(.bottom, workspace.isDense ? Spacing.s3 : Spacing.s6)
 				}
 				if !workspace.isDense {
-					Explainer("Each envelope holds money for one kind of spending. Budgeted is what you put in this month, Spent is what went out, and Available is what's left, including what carried over from last month.")
+					Explainer("Budgeted is what you put in an envelope this month, Spent is what went out, and Available is what's left, carryover included.")
 						.padding(.bottom, Spacing.s3)
 				}
 				singleMonthCount

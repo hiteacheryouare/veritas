@@ -124,7 +124,7 @@ struct RealCoreYnabImportTests {
 		model.setKind(.checking, for: "Checking")
 		model.setKind(.investment, for: "Savings")
 		await model.settle()
-		#expect(model.accountWarnings == ["Savings: Rows imported into an off-budget account count as changes in its value, not as income or spending."])
+		#expect(model.accountWarnings == ["Savings: Transactions imported into an off-budget account change its value and don't count as income or spending."])
 		await harness.finish()
 	}
 

@@ -214,7 +214,7 @@ private struct WrappedStoryWriter {
 		if let out = report.shares.outVsIn, let netShare = report.shares.net, out >= 0, netShare >= 0 {
 			moment.chart = .proportion([
 				WrappedMoment.Segment(label: "spent \(percent(out))", share: out),
-				WrappedMoment.Segment(label: "left over \(percent(netShare))", share: netShare)
+				WrappedMoment.Segment(label: "net profit \(percent(netShare))", share: netShare)
 			])
 		}
 		return moment
@@ -383,7 +383,7 @@ private struct WrappedStoryWriter {
 		var moment = WrappedMoment(kind: .quietDays, figure: WrappedWords.count(noSpend.days))
 		moment.line = noSpend.days == 1 ? "no-spend day." : "no-spend days."
 		let span = noSpend.evaluatedDays == 1
-			? "\(WrappedWords.count(noSpend.evaluatedDays)) day on the books, \(WrappedWords.day(first))"
+			? "\(WrappedWords.count(noSpend.evaluatedDays)) day in your budget, \(WrappedWords.day(first))"
 			: "\(WrappedWords.count(noSpend.evaluatedDays)) days from \(WrappedWords.day(first)) to \(WrappedWords.day(last))"
 		var sentences = [noSpendShare.map { "\(percent($0)) of the \(span)." } ?? "That's out of the \(span)."]
 		if let longest = noSpend.longest {
@@ -473,7 +473,7 @@ private struct WrappedStoryWriter {
 
 	// MARK: Sentences
 
-	/// FC-8 rule 3, W-37: with net exactly 0 nothing was left over or short,
+	/// FC-8 rule 3, W-37: with net exactly 0 there was no profit or shortfall,
 	/// so both modes write the fixed line, and a year of transfers only (W-23)
 	/// writes none.
 	private func netLine(otherwise sentence: @autoclosure () -> String) -> String? {
@@ -483,9 +483,9 @@ private struct WrappedStoryWriter {
 
 	private var netSentence: String {
 		guard report.net >= 0 else {
-			return "That came up \(format.currencyMagnitude(report.net)) short."
+			return "That's \(format.currencyMagnitude(report.net)) more than came in."
 		}
-		var sentence = "That left \(money(report.net))"
+		var sentence = "Net profit was \(money(report.net))"
 		if report.priorYear.from == nil, report.priorYear.priorNet > 0, case .basisPoints(let value) = report.priorYear.net, value != 0 {
 			let base = isYearToDate ? "at this point in \(previousYear)" : "in \(previousYear)"
 			sentence += ", \(WrappedWords.basisPoints(abs(value), format: format)) \(value > 0 ? "more" : "less") than \(base)"
@@ -495,11 +495,11 @@ private struct WrappedStoryWriter {
 
 	/// With amounts hidden and no share to give, the net in words alone.
 	private var netWordsSentence: String {
-		report.net < 0 ? "That came up short." : "What came in covered what was spent."
+		report.net < 0 ? "You spent more than came in." : "What came in covered what was spent."
 	}
 
 	private func netShareSentence(_ tenths: Int64) -> String {
-		tenths < 0 ? "That came up \(percent(abs(tenths))) short." : "\(percent(tenths)) was left over."
+		tenths < 0 ? "That's \(percent(abs(tenths))) more than came in." : "Net profit was \(percent(tenths)) of what came in."
 	}
 
 	/// FC-8: a partial prior year is never compared. The moment says so once.
