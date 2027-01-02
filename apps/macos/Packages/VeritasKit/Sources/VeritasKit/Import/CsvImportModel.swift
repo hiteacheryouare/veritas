@@ -68,6 +68,8 @@ public final class CsvImportModel: Identifiable {
 	public private(set) var problem: String?
 	public private(set) var isLoading = false
 	public private(set) var isApplying = false
+	/// How far writing the import has got.
+	public let meter = WorkMeter()
 	public private(set) var isFinished = false
 	public private(set) var isStale = false
 	/// The budget's `changeCount` when the review was read.
@@ -574,10 +576,21 @@ public final class CsvImportModel: Identifiable {
 
 	// MARK: Apply and pairs
 
+	/// Stops the import being written, and the budget stays as it was.
+	public func stopApplying() {
+		if isApplying { meter.stop() }
+	}
+
 	/// True when the import was written. The sheet stays on the pairs step when the file has some.
 	@discardableResult
 	public func apply() async -> Bool {
 		guard canApply else { return false }
+		let applied = await meter.measure(write)
+		if meter.isStopped { problem = nil }
+		return applied
+	}
+
+	private func write() async -> Bool {
 		isApplying = true
 		problem = nil
 		defer { isApplying = false }
