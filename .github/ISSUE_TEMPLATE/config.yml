@@ -1,0 +1,14 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Share an idea
+    url: https://github.com/hiteacheryouare/veritas/discussions/categories/ideas
+    about: Ideas that need talking through before they become a feature request.
+  - name: Show and tell
+    url: https://github.com/hiteacheryouare/veritas/discussions/categories/show-and-tell
+    about: Show how you use Veritas, with made-up figures only.
+  - name: Announcements
+    url: https://github.com/hiteacheryouare/veritas/discussions/categories/announcements
+    about: Releases and news about Veritas.
+  - name: Report a security vulnerability
+    url: https://github.com/hiteacheryouare/veritas/security/advisories/new
+    about: Never report a vulnerability in a public issue. Open a private report instead.
