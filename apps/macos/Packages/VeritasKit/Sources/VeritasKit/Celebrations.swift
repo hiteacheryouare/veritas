@@ -8,8 +8,8 @@ public enum Celebrations {
 	public static let loanPaidOffTitle = "Postmark a loan when it's paid off"
 	public static let loanPaidOffHelp = "The loan's last bill gets a PAID OFF postmark when a payment you enter brings what you owe to zero."
 	public static let giftCardSpentKey = "celebrate.giftCardSpent"
-	public static let giftCardSpentTitle = "Postmark a gift card when it's used up"
-	public static let giftCardSpentHelp = "A gift card gets a SPENT postmark once there's nothing left on it."
+	public static let giftCardSpentTitle = "Punch a gift card when it's used up"
+	public static let giftCardSpentHelp = "Once there's nothing left on a gift card, its picture fades and SPENT is punched through it."
 	public static var punchesGiftCards: Bool { AppPreferences.store.object(forKey: giftCardSpentKey) as? Bool ?? true }
 	public static let monthCoveredKey = "celebrate.monthCovered"
 	public static let monthCoveredTitle = "Glow when an overspent envelope is covered"

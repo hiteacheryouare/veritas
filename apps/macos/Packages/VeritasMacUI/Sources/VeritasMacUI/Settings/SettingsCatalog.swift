@@ -45,7 +45,7 @@ enum SettingsGroup: String, CaseIterable, Identifiable {
 		case .sidebar: "Which sections show, their order, and the screen a budget opens on."
 		case .budget: "The month it opens on, its columns, row density, groups and hidden envelopes."
 		case .dates: "Currency, number format, date format, the first day of the week and the fiscal year."
-		case .nudges: "Medals, postmarks, bill reminders, how much help the screens show, and the tour."
+		case .nudges: "Medals, postmarks, punched gift cards, bill reminders, how much help the screens show, and the tour."
 		case .backups: "Backup folder, schedule, snapshots, and the budgets this Mac keeps a copy of."
 		case .importExport: "Bring a budget in from another app, or save this one in another format."
 		case .magicMoney: "Whether AI apps on this Mac can read this budget."
@@ -129,7 +129,7 @@ enum SettingsCatalog {
 		SettingsEntry(group: .nudges, title: Celebrations.monthCoveredTitle, keywords: "glow drain bar overspent covered month celebration animation", target: "nudges.monthCovered"),
 		SettingsEntry(group: .nudges, title: Celebrations.goalReachedTitle, keywords: "goal reached target ring medal celebration animation", target: "nudges.goalReached"),
 		SettingsEntry(group: .nudges, title: Celebrations.loanPaidOffTitle, keywords: "loan debt paid off postmark bill celebration animation", target: "nudges.loanPaidOff"),
-		SettingsEntry(group: .nudges, title: Celebrations.giftCardSpentTitle, keywords: "gift card spent used up empty postmark celebration animation", target: "nudges.giftCardSpent"),
+		SettingsEntry(group: .nudges, title: Celebrations.giftCardSpentTitle, keywords: "gift card spent used up empty punch punched holes celebration animation", target: "nudges.giftCardSpent"),
 		SettingsEntry(group: .nudges, title: "Bill reminders", keywords: "remind me about bills payments scheduled transactions due soon upcoming missed notification banner reminder nudge", target: "nudges.bills"),
 		SettingsEntry(group: .nudges, title: "Explanations and hints", keywords: "help experience beginner new expert tips explain what's this info hint frequency", target: "nudges.experience"),
 		SettingsEntry(group: .nudges, title: "Show Tour", keywords: "walkthrough guide coach marks help intro replay tutorial", target: "nudges.tour"),
