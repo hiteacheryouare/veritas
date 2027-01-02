@@ -553,12 +553,12 @@ final class SwitchingSession: BudgetSession, @unchecked Sendable {
 		var kept = library.kept[name] ?? PacketsAndPins()
 		switch command {
 		case .setPins(let pins):
-			let read = PacketsAndPins(packets: [], pins: pins)
+			let read = PacketsAndPins(packets: StatementPackets(packets: [], unread: []), pins: pins)
 			(kept.pins, kept.otherPins) = (read.pins, read.otherPins)
-		case .setStatementPacket(let year, let content, _):
-			kept.packets[Int(year)] = content.flatMap(StatementPacket.init(text:))
+		case .setStatementPacket(let year, let packet, _):
+			kept.packets[Int(year)] = packet.map(StatementPacket.init)
 		case .moveIntoFile(let packets, let pins):
-			let moved = PacketsAndPins(packets: packets, pins: pins)
+			let moved = PacketsAndPins(packets: StatementPackets(packets: packets, unread: []), pins: pins)
 			kept.packets.merge(moved.packets) { $1 }
 			kept.pins = moved.pins
 		default: break

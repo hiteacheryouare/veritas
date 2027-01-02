@@ -197,7 +197,10 @@ pub use own_cards::{
 	CardLoan, CardPeriod, CardUncounted, DebtPaydownCard, EnvelopeSorting, GoalsProgressCard,
 	MoneyWentCard, NetProfitCard,
 };
-pub use packets::StatementPacketText;
+pub use packets::{
+	PacketStatement, StatementPackets, StoredNote, StoredPacket, StoredPage, StoredPageContent,
+	YearPacket,
+};
 pub use paycheck_bill::{DepositCadence, PaycheckDates, paycheck_dates};
 pub use proposals::{
 	BridgeIngest, ProposalApproval, ProposalCard, ProposalCardStatus, ProposalChangeState,

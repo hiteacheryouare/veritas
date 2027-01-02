@@ -17,7 +17,8 @@ use std::task::{Context, Poll, Wake, Waker};
 use std::thread::Thread;
 
 use veritas_ffi::{
-	ActualExportOptions, CancelToken, Command, EntityKind, Session, StatementPacketText,
+	ActualExportOptions, CancelToken, Command, EntityKind, FfiError, PacketStatement, Session,
+	StatementPackets, StoredNote, StoredPacket, StoredPage, StoredPageContent, YearPacket,
 };
 
 const TODAY: &str = "2026-11-13";
@@ -80,18 +81,36 @@ impl Drop for Scratch {
 	}
 }
 
-fn packet(year: i32, content: &str) -> StatementPacketText {
-	StatementPacketText {
-		year,
-		content: content.to_owned(),
+fn words(text: &str) -> StoredPacket {
+	StoredPacket {
+		pages: vec![StoredPage {
+			id: "1".to_owned(),
+			content: StoredPageContent::Preface {
+				text: text.to_owned(),
+			},
+		}],
+		notes: Vec::new(),
 	}
+}
+
+fn packet(year: i32, text: &str) -> YearPacket {
+	YearPacket {
+		year,
+		packet: words(text),
+	}
+}
+
+fn packets(session: &Session) -> Vec<YearPacket> {
+	let read = session.statement_packets().unwrap();
+	assert_eq!(read.unread, [0; 0]);
+	read.packets
 }
 
 fn write(session: &Session, year: i32, content: &str, is_continuing: bool) {
 	session
 		.perform(Command::SetStatementPacket {
 			year,
-			content: Some(content.to_owned()),
+			packet: Some(words(content)),
 			is_continuing,
 		})
 		.unwrap();
@@ -123,18 +142,12 @@ fn one_visit_to_the_packet_sheet_undoes_as_one_step() {
 	);
 
 	session.undo().unwrap();
-	assert_eq!(
-		session.statement_packets().unwrap(),
-		[packet(2026, "first visit")]
-	);
+	assert_eq!(packets(&session), [packet(2026, "first visit")]);
 	session.redo().unwrap();
-	assert_eq!(
-		session.statement_packets().unwrap(),
-		[packet(2026, "second visit, done")]
-	);
+	assert_eq!(packets(&session), [packet(2026, "second visit, done")]);
 	session.undo().unwrap();
 	session.undo().unwrap();
-	assert_eq!(session.statement_packets().unwrap(), []);
+	assert_eq!(packets(&session), []);
 	assert!(!session.state().unwrap().can_undo);
 }
 
@@ -145,18 +158,12 @@ fn a_save_joins_only_the_same_packets_step_right_before_it() {
 	write(&session, 2026, "this year", false);
 	write(&session, 2025, "last year", true);
 	session.undo().unwrap();
-	assert_eq!(
-		session.statement_packets().unwrap(),
-		[packet(2026, "this year")]
-	);
+	assert_eq!(packets(&session), [packet(2026, "this year")]);
 
 	pin_all(&session, &["report:sankey"]);
 	write(&session, 2026, "after the pin", true);
 	session.undo().unwrap();
-	assert_eq!(
-		session.statement_packets().unwrap(),
-		[packet(2026, "this year")]
-	);
+	assert_eq!(packets(&session), [packet(2026, "this year")]);
 	assert_eq!(session.pins().unwrap(), ["report:sankey"]);
 }
 
@@ -185,11 +192,11 @@ fn pins_keep_their_order_and_name_their_own_undo_steps() {
 fn what_this_mac_kept_moves_in_as_one_step_and_survives_a_reopen_and_an_export() {
 	let scratch = Scratch::new("move");
 	let session = scratch.sample();
-	let packets = vec![packet(2025, "last year"), packet(2026, "this year")];
+	let moved = vec![packet(2025, "last year"), packet(2026, "this year")];
 	let pins = vec!["report:netProfit".to_owned(), "goal:g".to_owned()];
 	let changed = session
 		.perform(Command::MoveIntoFile {
-			packets: packets.clone(),
+			packets: moved.clone(),
 			pins: pins.clone(),
 		})
 		.unwrap();
@@ -207,7 +214,7 @@ fn what_this_mac_kept_moves_in_as_one_step_and_survives_a_reopen_and_an_export()
 		Some("Move Statement Packets and Pins into the File")
 	);
 	session.undo().unwrap();
-	assert_eq!(session.statement_packets().unwrap(), []);
+	assert_eq!(packets(&session), []);
 	assert_eq!(session.pins().unwrap(), [""; 0]);
 	session.redo().unwrap();
 
@@ -228,7 +235,7 @@ fn what_this_mac_kept_moves_in_as_one_step_and_survives_a_reopen_and_an_export()
 	.unwrap();
 	let imported = scratch.import(&zip, "again");
 	for budget in [reopened, imported] {
-		assert_eq!(budget.statement_packets().unwrap(), packets);
+		assert_eq!(packets(&budget), moved);
 		assert_eq!(budget.pins().unwrap(), pins);
 	}
 }
@@ -250,4 +257,133 @@ fn the_move_is_named_for_what_moved() {
 			.unwrap();
 		assert_eq!(undo_name(&session).as_deref(), Some(name));
 	}
+}
+
+const SAMPLE: &str = include_str!("fixtures/statement-packet.json");
+
+fn stored(scratch: &Scratch, sql: &str) -> String {
+	let conn =
+		rusqlite::Connection::open(Path::new(&scratch.path("budget")).join("db.sqlite")).unwrap();
+	conn.query_row(sql, [], |row| row.get(0)).unwrap()
+}
+
+fn sample() -> StoredPacket {
+	let page = |id: &str, content| StoredPage {
+		id: id.to_owned(),
+		content,
+	};
+	StoredPacket {
+		pages: vec![
+			page(
+				"a",
+				StoredPageContent::Preface {
+					text: "To the \"lender\"\n🏠".to_owned(),
+				},
+			),
+			page(
+				"b",
+				StoredPageContent::Statement {
+					statement: PacketStatement::OwnersEquity,
+				},
+			),
+			page(
+				"c",
+				StoredPageContent::Custom {
+					title: "Plans".to_owned(),
+					text: "Paint the **fence**".to_owned(),
+				},
+			),
+			page(
+				"d",
+				StoredPageContent::DashboardCard {
+					card: "card-1".to_owned(),
+					title: "Net worth".to_owned(),
+				},
+			),
+			page("e", StoredPageContent::Sankey),
+		],
+		notes: vec![
+			StoredNote {
+				statement: PacketStatement::IncomeStatement,
+				text: "A raise in May".to_owned(),
+			},
+			StoredNote {
+				statement: PacketStatement::CashFlow,
+				text: "One move".to_owned(),
+			},
+		],
+	}
+}
+
+#[test]
+fn a_packet_is_stored_as_the_documented_json() {
+	let scratch = Scratch::new("format");
+	let session = scratch.sample();
+	session
+		.perform(Command::SetStatementPacket {
+			year: 2026,
+			packet: Some(sample()),
+			is_continuing: false,
+		})
+		.unwrap();
+	session.close().unwrap();
+	assert_eq!(
+		stored(&scratch, "SELECT content FROM statement_packets"),
+		SAMPLE.trim()
+	);
+}
+
+#[test]
+fn a_packet_from_a_newer_veritas_is_reported_and_never_written_over() {
+	let scratch = Scratch::new("newer");
+	let session = scratch.sample();
+	write(&session, 2025, "last year", false);
+	write(&session, 2026, "this year", false);
+	session.close().unwrap();
+	let newer = SAMPLE.trim().replace("\"sankey\"", "\"hologram\"");
+	rusqlite::Connection::open(Path::new(&scratch.path("budget")).join("db.sqlite"))
+		.unwrap()
+		.execute(
+			"UPDATE statement_packets SET content = ?1 WHERE year = 2026",
+			[&newer],
+		)
+		.unwrap();
+
+	let session = block_on(Session::open(
+		scratch.path("budget"),
+		TODAY.to_owned(),
+		CancelToken::new(),
+	))
+	.unwrap();
+	assert_eq!(
+		session.statement_packets().unwrap(),
+		StatementPackets {
+			packets: vec![packet(2025, "last year")],
+			unread: vec![2026],
+		}
+	);
+	for command in [
+		Command::SetStatementPacket {
+			year: 2026,
+			packet: Some(words("mine")),
+			is_continuing: false,
+		},
+		Command::MoveIntoFile {
+			packets: vec![packet(2026, "mine")],
+			pins: Vec::new(),
+		},
+	] {
+		assert!(matches!(
+			session.perform(command),
+			Err(FfiError::Internal { .. })
+		));
+	}
+	session.close().unwrap();
+	assert_eq!(
+		stored(
+			&scratch,
+			"SELECT content FROM statement_packets WHERE year = 2026"
+		),
+		newer
+	);
 }

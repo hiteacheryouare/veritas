@@ -336,7 +336,7 @@ struct PacketsAndPinsTests {
 		library.refusesPacketsAndPins = true
 		sheet.packet.setNote("Mine", for: .balanceSheet)
 		await sheet.finish()
-		let newer = PacketsAndPins(packets: [StatementPacketText(year: 2025, content: #"{"hologram":{}}"#)], pins: [])
+		let newer = PacketsAndPins(packets: StatementPackets(packets: [], unread: [2025]), pins: [])
 		library.kept["a"] = newer
 		library.changedElsewhere = true
 		await model.refresh()
@@ -455,7 +455,7 @@ struct PacketsAndPinsTests {
 	@Test func whatANewerVersionWroteStaysAsItIs() async {
 		let (library, settings) = (SwitchingLibrary(), InMemoryBudgetSettings())
 		library.kept["a"] = PacketsAndPins(
-			packets: [StatementPacketText(year: 2025, content: #"{"notes":{},"pages":[{"id":"1","content":{"hologram":{}}}]}"#)],
+			packets: StatementPackets(packets: [], unread: [2025]),
 			pins: ["goal:g", "envelope:e"]
 		)
 		settings.setStatementPacket(Self.packet(note: "Kept here"), for: Self.a, year: 2025)
@@ -509,7 +509,7 @@ struct PacketsAndPinsTests {
 		try await Self.withAMove { model, document, packet in
 			for wait in 0 ..< 6 {
 				if model.overview?.undoName != Self.theMove {
-					try await model.session?.perform(.setStatementPacket(year: 2025, content: nil, isContinuing: false))
+					try await model.session?.perform(.setStatementPacket(year: 2025, packet: nil, isContinuing: false))
 					await model.closeBudget()
 					model.localSettings.setStatementPacket(packet, for: document, year: 2025)
 					await model.reopen(document: document)
@@ -579,7 +579,7 @@ struct PacketsAndPinsTests {
 	@Test func aPacketThatCantGoIntoTheFileStaysHereThroughAConflict() async {
 		let (library, settings) = (SwitchingLibrary(), InMemoryBudgetSettings())
 		library.kept["a"] = PacketsAndPins(
-			packets: [StatementPacketText(year: 2025, content: #"{"notes":{},"pages":[{"id":"1","content":{"hologram":{}}}]}"#)], pins: []
+			packets: StatementPackets(packets: [], unread: [2025]), pins: []
 		)
 		library.conflict = Self.conflict()
 		let packet = Self.packet(note: "Kept here")

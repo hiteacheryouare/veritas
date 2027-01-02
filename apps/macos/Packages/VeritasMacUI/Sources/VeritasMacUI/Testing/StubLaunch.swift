@@ -789,9 +789,9 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 		switch command {
 		case .setPins(let pins):
 			lock.withLock { arranged.pins = pins.compactMap(Pin.init(rawValue:)) }
-		case .setStatementPacket(let year, let content, _):
-			let row = content.map { StatementPacketText(year: year, content: $0) }
-			lock.withLock { arranged.packets[Int(year)] = PacketsAndPins(packets: row.map { [$0] } ?? [], pins: []).packets[Int(year)] }
+		case .setStatementPacket(let year, let packet, _):
+			let row = packet.map { YearPacket(year: year, packet: $0) }
+			lock.withLock { arranged.packets[Int(year)] = PacketsAndPins(packets: StatementPackets(packets: row.map { [$0] } ?? [], unread: []), pins: []).packets[Int(year)] }
 		case .importTransactions(let request, _, _, _, let value?):
 			_ = try valueStore.perform(.setAssetValue(accountId: request.accountId, date: value.date, value: value.value, note: nil, today: request.today))
 		case .importTransactions, .importCsv, .makeTransfers: break
