@@ -1,6 +1,6 @@
 # Fiscal year (FY)
 
-Status: draft, 2027-01-02. Not built. Owner: Fred. Ryan decided that the fiscal year belongs to the budget, not to the app or the computer. FY-9 lists what is still his to answer. Builds on statements.md (ST-n), report-cards.md (RC-n), tax-buckets.md (TAX-n), forecasting.md (FC-n) and import-export.md (EXP-n).
+Status: decided, 2027-01-02. Not built. Owner: Fred. Ryan decided that the fiscal year belongs to the budget, not to the app or the computer, and FY-9 lists his other decisions. Nothing is open. Builds on statements.md (ST-n), report-cards.md (RC-n), tax-buckets.md (TAX-n), forecasting.md (FC-n), import-export.md (EXP-n) and snapshot.md (SNAP-n).
 
 This file extends ST-13 and wins where the two differ. ST-13's year and quarter arithmetic and its titles stand. What changes is where the setting is kept (FY-2), what an open report does when it changes (FY-6.2), the key for packet notes (FY-6.4) and one comparison (FY-8.2).
 
@@ -35,7 +35,7 @@ So the fiscal year is a Veritas-only fact, and any figure Actual defines stays o
 - **FY-2.5 Defaults.** January for a new budget and for every import that carries no setting. Veritas doesn't guess from the dates, the currency or the computer's region, and a new budget doesn't copy another budget's choice.
 - **FY-2.6 Changing it is one undo step,** as currency is. A read-only budget can't change it.
 - **FY-2.7 The core decides the dates.** The core reads the start month from the budget and returns each year's and quarter's first day, last day and title. No screen passes a start month in or works one out.
-- **FY-2.8 The old app setting is dropped, not carried.** Veritas is pre-alpha and has no upgrade path for its own settings. Every existing budget starts at January and the person sets it once in each budget that needs it.
+- **FY-2.8 The old app setting is dropped, not carried.** Veritas is pre-alpha and has no upgrade path for its own settings (Ryan, FY-9). Every existing budget starts at January and the person sets it once in each budget that needs it.
 
 ## FY-3 What follows the fiscal year
 
@@ -51,6 +51,8 @@ The rule: **a period we define for reading your own books follows the budget. A 
 | Opening equity on a yearly statement | It is net worth on the day before the fiscal year starts (ST-4) | It follows from the range |
 | Statement packets and their notes | One packet for each fiscal year | ST-3.2, with the key in FY-6.4 |
 | Veritas's own report cards | "This year so far", "A past year" and what they compare with | RC-1.2, RC-1.3 |
+| The register's "This year" dates | FY-3.5 | "This year" means one thing in one budget (Ryan, FY-9) |
+| What a connected AI app is told | FY-3.6 | It can answer "this year" the way the budget does (Ryan, FY-9) |
 | A yearly budget view or year total, if one is added | Its 12 months | Budgeted amounts stay monthly. Only the columns and their total follow |
 
 ### FY-3.2 Stays on the calendar year
@@ -77,8 +79,6 @@ The rule: **a period we define for reading your own books follows the budget. A 
 | "Last 12 months", "6 months", single months and custom ranges | They name their own months |
 | Dates written without their year ("Nov 9") | The year is left off when it is the current calendar year |
 
-The register's "This year" dates are January 1 to today (`AccountRegisterScreen.swift:1001`). Whether they should follow is Q-1.
-
 ### FY-3.4 Why tax doesn't follow
 
 - The IRS has two ordinary tax years. A calendar year is "12 consecutive months beginning on January 1st and ending on December 31st". A fiscal year is "12 consecutive months ending on the last day of any month except December 31st" [S1].
@@ -87,6 +87,21 @@ The register's "This year" dates are January 1 to today (`AccountRegisterScreen.
 - So choosing a fiscal year in Veritas doesn't change anyone's tax year, and no copy may suggest it does.
 
 **Known limit.** A taxpayer with a real fiscal tax year has no tax summary for it. Nor does anyone whose country's tax year isn't the calendar year: the UK's runs "from 6 April 2026 to 5 April 2027" [S4]. The Income statement with a Custom range gives whole months, without the buckets.
+
+### FY-3.5 The register's "This year"
+
+- It runs from the first day of the fiscal year that holds today, through today. It covers the list and the graph, as it does now. Today it always starts on January 1 (`AccountRegisterScreen.swift:1001`).
+- With a January start it reads "This year". With any other it reads "This fiscal year".
+- It is remembered as a choice, not as two dates. When the start month changes while it is chosen, by any route in FY-6.2, its dates move and it stays chosen. Today the picker finds the choice by comparing dates, so a changed start would leave it on "All dates" over a list that is still filtered.
+- The other choices don't change.
+
+### FY-3.6 What a connected AI app is told
+
+- The snapshot header (SNAP-0.7) carries `fiscalYearStartMonth`, a number from 1 to 12. It is always there, so 1 says January and nothing has to be guessed. A value FY-2.4 rejects is sent as 1.
+- When it isn't 1, the snapshot prints X-18 (SNAP-8), which names the current fiscal year and its months.
+- From the bridge, `net_profit` and `transactions` carry X-18 in `notices` (SNAP-0.10.1), because those are the answers someone adds up into a year. A `transactions` answer whose list is left out keeps carrying X-13 alone (SNAP-0.10.5).
+- It is a month and not money, so rounding, percentages only and the leave-outs don't change it.
+- It adds no figure and no yearly total. SNAP-5 stays at 6 months.
 
 ## FY-4 Allowed values
 
@@ -172,7 +187,8 @@ This replaces ST-13.1's "Changed while reports are open" for Year and Quarter ra
 | Balance sheet as of 2026-06-30 | July | 2026 | `2026-06` |
 
 - The rest of ST-3.2 stands: the key comes from the range's own last day, or the as-of date, and never from today.
-- Notes are never moved or deleted when the start month changes. Changing it back brings them back. Whether to say so is Q-2.
+- Notes are never moved or deleted when the start month changes. Changing it back brings them back.
+- **Settings says so** (Ryan, FY-9). One line by the fiscal year setting says the notes are kept with the years they were written for, and come back if the start month is changed back. It shows only when the budget has statement notes: a note, a preface or a custom page with text in it (ST-3.1). A packet with only a layout doesn't count. Content-writer words it.
 - A packet stored under a bare year `Y` is read as `Y-12`, since every budget starts at January (FY-2.8).
 
 ### FY-6.5 A goal partway through a year
@@ -208,13 +224,16 @@ Nothing changes: not its target, date, balance, progress, pace, `reached_month` 
   - No card compares with a period that starts before the history does (RC-1.4). So the first partial year is never the base of a comparison, unless its first transaction is on its first day.
 - **FY-8.5 A year that hasn't ended.** A report's Year covers all 12 months, a card stops at today (RC-1.2), and both show their dates.
 
-## FY-9 Questions for Ryan
+## FY-9 Decisions (Ryan, 2027-01-02)
 
-| # | Question | Recommendation |
+| # | Decision | Where |
 |---|---|---|
-| Q-1 | Should "This year" in an account's register follow the budget's fiscal year too? Today it's always January 1 to today | **Yes.** Otherwise "this year" means July on a report card and January in the register of the same budget. With a start other than January it should read "This fiscal year" |
-| Q-2 | When someone changes the start month and has statement notes, should Settings say the notes are kept with the old years and come back if they change it back? | **Yes, one line, only when there are notes.** Otherwise their writing seems to vanish |
-| Q-3 | Should an AI app connected through Magic Money be told the start month? | **Yes.** Without it, an AI app asked about "this year" answers for the calendar year. It is one month name and no money. It needs a field and a line in snapshot.md first |
+| D-1 | The fiscal year belongs to the budget | FY-2 |
+| D-2 | The register's "This year" follows it, and reads "This fiscal year" when the start isn't January | FY-3.5 |
+| D-3 | Settings shows one line saying statement notes are kept, only when the budget has some | FY-6.4 |
+| D-4 | Magic Money tells a connected AI app the start month | FY-3.6, SNAP-0.7, X-18 |
+| D-5 | A year is named for the year it ends in, and its months always show | FY-5.1, FY-5.4 |
+| D-6 | Existing budgets start at January. The old app setting isn't carried over | FY-2.8 |
 
 ## FY-10 Tests
 
@@ -247,6 +266,9 @@ Nothing changes: not its target, date, balance, progress, pace, `reached_month` 
 | FY-T15 | FY-T14, "This year so far", today 2029-02-28 | 5000 against 4000, for 2027-03-01 to 2028-02-29. Today's code gives 0, for dates ending 2028-02-28. History starts on or before 2027-03-01 |
 | FY-T16 | February start, today 2028-02-29 | This year so far is 2028-02-01 to 2028-02-29, compared with 2027-02-01 to 2027-02-28 |
 | FY-T17 | July start, first transaction 2026-10-10, today 2027-01-02 | The card covers 2026-07-01 to 2027-01-02 with no comparison. In FY 2028 there is still none: the history doesn't reach back to 2026-07-01 |
+| FY-T18 | Register on "This year", today 2027-01-02, January start, then July, then undo | 2027-01-01 to 2027-01-02, "This year". Then 2026-07-01 to 2027-01-02, "This fiscal year". Then the first again. It stays chosen throughout |
+| FY-T19 | The Settings line: no packet; a packet with only a layout; a packet with a note | Hidden, hidden, shown |
+| FY-T20 | Snapshot, `asOfDate` 2027-01-31, January start, then July | `fiscalYearStartMonth` 1 and no X-18. Then 7, and X-18 says FY 2027 is July 2026 to June 2027. The same with percentages only on |
 
 ## FY-11 What the code needs
 
@@ -255,6 +277,8 @@ For whoever builds this. None of it is done.
 - `SettingKey` gains the key (`crates/veritas-domain/src/model.rs:172`). The store's `settings` table lists its allowed keys in a `CHECK` (`crates/veritas-store/src/schema/v1.sql:214`), so it needs a new schema version. `statement_packets` changes its key in the same one (`v11.sql:5`), and so does `veritas_statement_packet`.
 - `dashboards`, `widgetPreview` and `cardDates` stop taking `fiscalYearStart` (`contracts/ffi.md:564`). The core gains a read for a year's or quarter's dates and title. The arithmetic in `AppPreferences.swift:439-461` and `ReportPeriod.swift:143-191` goes.
 - The setting's change signal comes from the budget, not from `@AppStorage` (`FiscalYearChange.swift:7`).
+- The register keeps the chosen range, not only its dates, and the core gives the range's first day (FY-3.5).
+- The snapshot gains the field and the line, and the bridge adds X-18 to two answers (FY-3.6).
 - `CardPeriod::ThisYear`'s comparison gets FY-8.2's rule (`crates/veritas-reports/src/card_period.rs`).
 - `docs/export-audit.md` moves the setting from 5.10 and 12.4 to 12.3, or its guard test fails on the new key.
 - The guide says the setting belongs to this Mac (`apps/docs/src/content/docs/guide/settings.mdx`). Content-writer updates it.
