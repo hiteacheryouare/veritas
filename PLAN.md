@@ -15,7 +15,7 @@
 
 > Build Veritas as specified in `PLAN.md`, phase by phase (§8), until every P0 acceptance criterion in §10 passes and Gate 3 is reached. Follow the roles and merge bar in §0.2. At each 🚦 gate, notify Ryan and pause only the work that depends on that gate. Everything else continues. Never merge without the merge bar. Never install a dependency outside Appendix B. Stop and ask Ryan when a decision isn't covered by this plan and isn't a pure implementation detail.
 
-The run is **done** when Phase 3's shadow run passes and Ryan has been asked for the Gate 3 daily-drive decision. Phases 4–6 (iOS, Windows, open source) are separate future goals.
+The run is **done** when Phase 3's shadow run passes and Ryan has been asked for the Gate 3 daily-drive decision. Phases 4–7 (web, Windows, mobile, open source) are separate future goals.
 
 ## 0.2 Fleet roles and merge bar
 
@@ -67,7 +67,7 @@ Veritas is a native, fast and boringly reliable personal finance app. It does en
 - It adds a Sankey diagram, 3/6/10-month forecasts with what-if scenarios, a year-end "Wrapped", US tax summary exports, and tongue-in-cheek corporate financial statements for your household.
 - Ryan's entire financial life depends on this app, so it must never lose or corrupt data.
 
-Personal daily driver first. Open source later. Platforms: **macOS → iOS → Windows**.
+Personal daily driver first. Open source later. Platforms: **macOS → web → Windows → mobile**.
 
 ## 2. Fork, clean room, or fresh?
 
@@ -330,6 +330,25 @@ Before Phase 2 UI work, WS-DESIGN delivers mockups of these screens for Ryan to 
 
 Dependency direction is strictly downward. `veritas-domain` depends on nothing internal. UI code never sees SQL or Actual column names.
 
+### What belongs in the core, and what a front end does
+
+A front end draws what the core gives it and sends back what the person did. Everything else is the core's, so no front end has to work it out again:
+
+- **Every figure**, and the rounding behind it.
+- **Every rule**: budgeting, bills, interest, classification, fiscal years.
+- **Every decision about a file**: whether it opens, whether it's newer, whether two copies conflict, what an import or export changes.
+- **Every check** on what a person enters. A front end may notice that a field is empty. Only the core refuses a value.
+- **Every stored format.** Nothing goes in a budget file that only one platform can read or name.
+
+A front end owns its layout, controls, motion, shortcuts, file pickers and the system calls that read and replace a file. Four habits keep the line clear:
+
+- When the sentence to show depends on the budget, the core picks the case and the front end words it.
+- What belongs to one person or device, such as today's date, is passed with the call. Don't add more of it to `Session`.
+- A new call takes and returns bytes, unless it really is about a file on this device.
+- Where a front end has to repeat a rule, such as money text while someone types, both sides run the same cases from `contracts/cases/`.
+
+Some of this isn't true yet. The rules for opening a file, spotting a conflict and noticing that another device has the budget open are still in VeritasKit, and so is the fiscal year setting. They move to the core before a second front end needs them.
+
 ## 6.2 Storage: the Actual file *is* the native format
 
 > Superseded by D85 (docs/adr/D85-native-store.md), 2026-12-05: Veritas keeps its own `.veritas` document and Actual becomes an import/export adapter. This section describes the current build until D85's Phase B ships.
@@ -418,9 +437,9 @@ Fixtures:
   - Swift Charts for standard charts. A custom `Canvas` for the Sankey and the statement layouts.
   - `ImageRenderer`/PDFKit for PDF and image export.
   - Minimum **macOS 27** (Ryan wants the bleeding edge). Build with the matching Xcode; feel free to use any macOS 27-only SwiftUI/AppKit API.
-- **Project structure for fleet-friendliness.** All Swift code lives in **local Swift packages**: `VeritasKit` (shared with iOS) and `VeritasMacUI`. The checked-in `.xcodeproj` is a thin app shell that almost never changes. That means parallel agents don't collide in `project.pbxproj`, and no extra project-generator tools are needed.
+- **Project structure for fleet-friendliness.** All Swift code lives in **local Swift packages**: `VeritasKit` (mostly reusable on iOS) and `VeritasMacUI`. The checked-in `.xcodeproj` is a thin app shell that almost never changes. That means parallel agents don't collide in `project.pbxproj`, and no extra project-generator tools are needed.
 - **Windows (Phase 5):** WinUI 3 + C# on .NET with self-contained deployment, so there's no runtime install for the user. Bindings via UniFFI's C# generator (**VERIFY** maturity at that time; fallback `csbindgen`). C# is generally discouraged in Ryan's stack, but it is the native Windows UI path. The core stays Rust, so C# is UI-only.
-- **iOS (Phase 4):** reuses `VeritasKit` and the Rust core unchanged.
+- **Mobile (Phase 6):** an iOS app reuses the Rust core and most of `VeritasKit`. `VeritasKit` doesn't build for iOS today: its package allows only macOS, and its file handling uses Mac-only calls that have to be split out first. Android reuses the core through UniFFI's Kotlin bindings and needs its own view models.
 
 ## 6.8 Build and tooling (project-scoped, nothing global beyond Xcode + rustup + Node)
 
@@ -457,8 +476,9 @@ veritas/
   contracts/
   apps/
     macos/  Veritas.xcodeproj (thin shell)  Packages/VeritasKit  Packages/VeritasMacUI
-    ios/    (Phase 4)
+    web/    (Phase 4)
     windows/ (Phase 5)
+    mobile  (Phase 6, folders decided then)
   tools/actual-oracle/           dev-only Node oracle (pinned @actual-app/api)
   fixtures/synthetic/            committed
   fixtures/private/              git-ignored
@@ -633,11 +653,35 @@ Shared rule: views go in `VeritasMacUI`, view models in `VeritasKit`, and no bus
 
 **🚦 Gate 3 (Ryan):** daily-drive decision. The `/goal` run ends here (§0.1).
 
-## Phase 4: iOS · Phase 5: Windows · Phase 6: Open-source prep (outline only; plan them in detail when Phase 3 ends)
+## Phase 4: Web · Phase 5: Windows · Phase 6: Mobile · Phase 7: Open-source prep (outline only; plan them in detail when Phase 3 ends)
 
-- **iOS:** an iPhone UI on `VeritasKit`. Quick entry is the hero. File handoff via the Files app or iCloud Drive (sync is out of scope until planned).
+- **Web:** the same core behind a web front end. The first decision is where the core runs, below.
 - **Windows:** WinUI 3 app, C# bindings, MSIX packaging.
+- **Mobile:** quick entry is the hero. File handoff via the Files app or iCloud Drive (sync is out of scope until planned).
 - **OSS:** license choice (MIT is the natural fit with Actual), notices audit, README, signing + notarization, update channel.
+
+### What the web needs first
+
+Nothing here has been built or tried. It comes from reading the code on 2027-01-01.
+
+**Where the core runs** is Ryan's decision, and it sets the size of the work:
+
+- **On a server.** The core stays native. Budgets leave the device, so it needs accounts, hosting and a new answer to "runs fully offline". Undo, today's date and unlocked card numbers all belong to the open session today, so each person needs their own.
+- **In the browser, as WebAssembly.** Budgets stay on the device. The core can't run there as it is:
+  - It starts threads for long reads, for opening a budget, and for the Actual export (`veritas-ffi/src/blocking.rs`, `background.rs`).
+  - It opens, saves and backs up by file path. A browser gives it no such paths.
+  - It reads the system clock directly in places, which fails in a browser build.
+  - Four places use Unix-only file calls: `veritas-store/src/document.rs`, `veritas-session/src/backup.rs` (two) and `veritas-ffi/src/proposals/inbox.rs`. Windows needs these fixed too.
+  - `uuid` and `getrandom` need their browser settings turned on, and SQLite needs a browser build.
+  - UniFFI has no official JavaScript generator that we know of. **VERIFY** when the work starts.
+
+**Worth doing first, whichever it is:**
+
+1. Test the whole core on Linux in CI. Only `veritas-vault` is tested away from macOS now.
+2. Keep the fiscal year in the budget. It's a setting on each device, so two devices can show different yearly figures. It changes what a setting does, so Ryan decides.
+3. Move the rules for opening a file, spotting a conflict and sharing a budget between devices into the core.
+
+Splitting the Mac file code out of `VeritasKit` only helps iOS, so it waits for mobile.
 
 ---
 
@@ -718,7 +762,7 @@ Shared rule: views go in `VeritasMacUI`, view models in `VeritasKit`, and no bus
 | D2 | Rust core shared by all UIs via UniFFI. | Ryan |
 | D3 | Working file = Actual-schema SQLite + `veritas_*` tables. Superseded by D85. | Recommendation (§6.2) |
 | D4 | Lossless for Actual data. Veritas-only extras may be lost if Actual drops them; in practice they ride along. | Ryan |
-| D5 | Interop = file import/export. Live sync with actual-server is a **non-goal**; Ryan's server plans are ~10 years out. CRDT tables are untouched. | Ryan |
+| D5 | Interop = file import/export. Live sync with actual-server is a **non-goal**. A server of Veritas's own may come after a stretch of being offline only, and has no date. CRDT tables are untouched. | Ryan |
 | D6 | Envelope budgeting only in the v1 UI. Tracking budgets are preserved and read-only. | Assumption (Ryan uses envelopes) |
 | D7 | Spending is counted at swipe. Loan interest = expense, principal = debt paydown line. Card payments are never spending. | Ryan |
 | D8 | Credit cards stay on-budget and loans off-budget, matching Ryan's current setup. No forced migration. | Ryan |
@@ -729,7 +773,7 @@ Shared rule: views go in `VeritasMacUI`, view models in `VeritasKit`, and no bus
 | D13 | US tax = summary export, not form-line mapping or liability estimates. | Ryan |
 | D14 | Bank sync is out of scope (Ryan enters everything manually). Bank-sync columns are preserved untouched. | Ryan |
 | D15 | Actual templates and automations are preserved but not executed in v1. | Assumption |
-| D16 | Platform order: macOS → iOS → Windows. | Ryan |
+| D16 | Platform order: macOS → web → Windows → mobile. Likely, not promised (Ryan, 2027-01-02). It was macOS → iOS → Windows. | Ryan |
 | D17 | Built for Ryan first and structured for open source later. MIT attribution kept from day one. | Ryan |
 | D18 | All Swift code lives in local packages; the thin `.xcodeproj` avoids fleet merge conflicts. | Engineering |
 | D19 | `cargo xtask` as the task runner; no globally installed build tools. | Ryan's isolation values |
@@ -802,6 +846,7 @@ Verified against tag v26.11.0 (sha 1766241e3f4b) in P0.4, and re-pinned to v26.1
 | `thiserror` | Typed errors | dtolnay |
 | `regex` | Actual rule `matches` conditions (approved 2026-11-10, D47) | rust-lang |
 | `csv` | Bank and app CSV import and export (approved 2026-12-05, D86) | BurntSushi |
+| `unicode-normalization` | One form for a card password however its accents were typed (approved 2027-01-02) | unicode-rs |
 | `rmcp` | MCP protocol in the `veritas-mcp` helper binary only, stdio features only (approved 2026-12-05, D87) | Official MCP Rust SDK |
 | `proptest`, `insta`, `criterion`, `cargo-fuzz` (dev only) | Differential/property tests, snapshots, benchmarks, fuzzing | Mature |
 | `@actual-app/api` (dev only, pinned, `tools/actual-oracle`) | Test oracle | Actual project |
