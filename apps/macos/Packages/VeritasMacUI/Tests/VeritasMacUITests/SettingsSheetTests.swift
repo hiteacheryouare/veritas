@@ -58,13 +58,13 @@ struct SettingsSheetScreenshotTests {
 			model.toggle("japan-trip", extending: true)
 		}
 		try await draw("adding") { model in
-			model.startAdding()
+			await model.startAdding()
 			model.draft?.name = "road-trip"
 			model.draft?.color = "#0288D1"
 			model.draft?.description = "Two weeks in June"
 		}
 		try await draw("renaming") { model in
-			model.edit(.name("gift"))
+			await model.edit(.name("gift"))
 			model.text = "medical"
 			await model.save(.name("gift"))
 			#expect(model.problem != nil)
@@ -80,6 +80,26 @@ struct SettingsSheetScreenshotTests {
 		}
 		#expect(await workspace.perform(.deleteTags(tags: workspace.tagDirectory.tags.map(\.name))))
 		try await draw("empty") { _ in }
+	}
+
+	/// A click on another group, or on the page behind Settings, takes the field away without it losing focus first.
+	@Test func aFieldStillOpenWhenThePageGoesIsSaved() async throws {
+		let (workspace, _) = await openBudget()
+		let model = TagManagerModel(workspace: workspace)
+		await model.load()
+		let page = ShownPage()
+		let window = UnshownWindow(size: CGSize(width: 800, height: 600)) { PageThatGoes(page: page, model: model) }
+		defer { window.close() }
+		_ = try await window.element("tag.description.gift")
+		await model.edit(.description("gift"))
+		_ = try await window.element("tag.descriptionField")
+		model.text = "Birthdays"
+		page.isShown = false
+		for _ in 0..<250 where model.editing != nil {
+			window.host.layoutSubtreeIfNeeded()
+			try await Task.sleep(for: .milliseconds(20))
+		}
+		#expect(model.editing == nil && model.tags.first { $0.id == "gift" }?.description == "Birthdays")
 	}
 
 	/// Every category, with a bank note chosen so the line saying what it's based on shows.
@@ -143,5 +163,20 @@ struct SettingsSheetScreenshotTests {
 			let png = try #require(bitmap.representation(using: .png, properties: [:]))
 			try png.write(to: Self.output.appending(path: "\(name)-\(suffix).png"))
 		}
+	}
+}
+
+@MainActor
+@Observable
+private final class ShownPage {
+	var isShown = true
+}
+
+private struct PageThatGoes: View {
+	let page: ShownPage
+	let model: TagManagerModel
+
+	var body: some View {
+		if page.isShown { TagsSettingsView(model: model) }
 	}
 }

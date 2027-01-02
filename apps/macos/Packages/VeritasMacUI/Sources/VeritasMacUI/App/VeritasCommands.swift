@@ -348,12 +348,12 @@ struct VeritasCommands: Commands {
 		NSWorkspace.shared.activateFileViewerSelecting([document])
 	}
 
-	/// While a text field is editing, ⌘Z belongs to its own text undo.
 	private var isUndoCovered: Bool {
 		guard let model else { return false }
 		return model.isTakeoverShown && !model.isManagingTags
 	}
 
+	/// While a text field is editing, ⌘Z belongs to its own text undo.
 	private func undo(redo: Bool) {
 		if let undoManager = FieldUndo.manager(redo: redo) {
 			redo ? undoManager.redo() : undoManager.undo()

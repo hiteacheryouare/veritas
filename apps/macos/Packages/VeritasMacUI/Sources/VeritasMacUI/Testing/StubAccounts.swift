@@ -43,9 +43,9 @@ final class StubAccounts: @unchecked Sendable {
 	private var payees: [String: PayeeDetail] = [:]
 	private(set) var txns: [Txn] = []
 	private var notes: [String: String] = ["checking": "Joint with Sam. Statement closes on the 9th."]
-	private var tagState: [(name: String, color: String?, hidden: Bool, count: UInt64)] = [
-		("medical", "#0F8A9A", false, 14), ("gift", "#5A6614", false, 11), ("reimbursable", "#5D6B82", false, 9),
-		("donation", nil, false, 6), ("japan-trip", nil, false, 4), ("side-gig", nil, false, 3)
+	private var tagState: [(id: String, name: String, color: String?, hidden: Bool, count: UInt64)] = [
+		("medical", "medical", "#0F8A9A", false, 14), ("gift", "gift", "#5A6614", false, 11), ("reimbursable", "reimbursable", "#5D6B82", false, 9),
+		("donation", "donation", nil, false, 6), ("japan-trip", "japan-trip", nil, false, 4), ("side-gig", "side-gig", nil, false, 3)
 	]
 	private var tagDescriptions = ["medical": "Receipts for the FSA", "reimbursable": "Work pays these back"]
 	private var reconciledAt: [String: String] = [:]
@@ -523,7 +523,7 @@ final class StubAccounts: @unchecked Sendable {
 
 	/// The register mockup's tags, with invented counts.
 	func tagSummaries() -> [TagSummary] {
-		lock.withLock { tagState.map { TagSummary(name: $0.name, color: $0.color, hidden: $0.hidden, count: $0.count) } }
+		lock.withLock { tagState.map { TagSummary(name: $0.name, color: $0.color, hidden: $0.hidden, count: $0.count, id: $0.id) } }
 	}
 
 	/// The core orders and folds names as Actual does; these are plain enough for `<`.
@@ -533,7 +533,7 @@ final class StubAccounts: @unchecked Sendable {
 			let found = shown.filter { search.isEmpty || $0.name.localizedCaseInsensitiveContains(search) }
 			return TagList(
 				tags: found.map { tag in
-					ListedTag(name: tag.name, color: tag.color, description: tagDescriptions[tag.name].flatMap { $0.isEmpty ? nil : $0 }, hidden: tag.hidden, count: tag.count)
+					ListedTag(id: tag.id, name: tag.name, color: tag.color, description: tagDescriptions[tag.name].flatMap { $0.isEmpty ? nil : $0 }, hidden: tag.hidden, count: tag.count)
 				},
 				unfiltered: UInt64(shown.count)
 			)
@@ -555,11 +555,11 @@ final class StubAccounts: @unchecked Sendable {
 	}
 
 	/// Called from `perform`, which holds the lock.
-	private func setTag(_ name: String, _ change: (inout (name: String, color: String?, hidden: Bool, count: UInt64)) -> Void) {
+	private func setTag(_ name: String, _ change: (inout (id: String, name: String, color: String?, hidden: Bool, count: UInt64)) -> Void) {
 		if let index = tagState.firstIndex(where: { $0.name == name }) {
 			change(&tagState[index])
 		} else {
-			var tag = (name: name, color: String?.none, hidden: false, count: UInt64(0))
+			var tag = (id: name, name: name, color: String?.none, hidden: false, count: UInt64(0))
 			change(&tag)
 			tagState.append(tag)
 		}

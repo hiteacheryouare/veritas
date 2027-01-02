@@ -97,6 +97,17 @@ fn tag_name(text: &str) -> Result<&str, CoreError> {
 	}
 }
 
+/// The name a command means: a row's own, whatever it is, or else one a new
+/// tag could have. `createTag` only trims (`tags/app.ts:61-65`), so a budget
+/// can hold names with spaces or a `#`, such as YNAB's flags.
+fn known_name<'a>(data: &BudgetData, text: &'a str) -> Result<&'a str, CoreError> {
+	if find(data, text).is_some() {
+		Ok(text)
+	} else {
+		tag_name(text)
+	}
+}
+
 fn tag_color(text: &str) -> Result<String, CoreError> {
 	let color = text.trim_matches(is_js_whitespace);
 	let hex = color.strip_prefix('#').unwrap_or_default();
@@ -155,7 +166,7 @@ pub fn set_tag_color(
 	name: &str,
 	color: Option<&str>,
 ) -> Result<Vec<Row>, CoreError> {
-	let name = tag_name(name)?;
+	let name = known_name(data, name)?;
 	let color = color.map(tag_color).transpose()?;
 	Ok(vec![Row::Tag(match find(data, name) {
 		Some(tag) if !tag.tombstone => Tag {
@@ -219,7 +230,7 @@ pub fn set_tag_description(
 	name: &str,
 	description: &str,
 ) -> Result<Vec<Row>, CoreError> {
-	let tag = live(data, tag_name(name)?)?;
+	let tag = live(data, known_name(data, name)?)?;
 	if tag.description.as_deref().unwrap_or_default() == description {
 		return Ok(Vec::new());
 	}
@@ -235,7 +246,7 @@ pub fn set_tag_description(
 /// as it does for one renamed in Actual (EXP-6.3).
 pub fn rename_tag(data: &BudgetData, name: &str, to: &str) -> Result<Vec<Row>, CoreError> {
 	let to = tag_name(to)?;
-	let tag = live(data, tag_name(name)?)?;
+	let tag = live(data, known_name(data, name)?)?;
 	if tag.name == to {
 		return Ok(Vec::new());
 	}
@@ -331,7 +342,7 @@ pub fn set_tags_hidden(
 	names: &[String],
 	hidden: bool,
 ) -> Result<Vec<Row>, CoreError> {
-	each_name(names, |name| {
+	each_name(data, names, |name| {
 		Ok(Row::Tag(match find(data, name) {
 			Some(tag) if !tag.tombstone => Tag {
 				hidden,
@@ -348,7 +359,7 @@ pub fn set_tags_hidden(
 
 /// Tombstones the rows and leaves every note as it is (`deleteAllTags`).
 pub fn delete_tags(data: &BudgetData, names: &[String]) -> Result<Vec<Row>, CoreError> {
-	each_name(names, |name| {
+	each_name(data, names, |name| {
 		Ok(Row::Tag(Tag {
 			tombstone: true,
 			..live(data, name)?.clone()
@@ -358,12 +369,13 @@ pub fn delete_tags(data: &BudgetData, names: &[String]) -> Result<Vec<Row>, Core
 
 /// One row for each name, however often it's given.
 fn each_name(
+	data: &BudgetData,
 	names: &[String],
 	row: impl Fn(&str) -> Result<Row, CoreError>,
 ) -> Result<Vec<Row>, CoreError> {
 	names
 		.iter()
-		.map(|name| tag_name(name))
+		.map(|name| known_name(data, name))
 		.collect::<Result<BTreeSet<_>, _>>()?
 		.into_iter()
 		.map(row)
@@ -382,6 +394,7 @@ fn live<'a>(data: &'a BudgetData, name: &str) -> Result<&'a Tag, CoreError> {
 /// A row of Actual's `tags` table, as its tag list shows it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ListedTag {
+	pub id: TagId,
 	pub name: String,
 	pub color: Option<String>,
 	pub description: Option<String>,
@@ -400,7 +413,7 @@ pub struct TagList {
 /// The tag list (`ManageTags.tsx`, `getTags`): tags with a live row, in
 /// Actual's order, whose names hold `search` without regard to case or
 /// accents. A tag only written in notes isn't one until it's discovered. The
-/// search's own leading `#`s are dropped, since no name has one.
+/// search's own leading `#`s are dropped, since no name made here has one.
 pub fn tag_list(data: &BudgetData, search: &str, with_hidden: bool) -> TagList {
 	let wanted = normalise(
 		search
@@ -421,6 +434,7 @@ pub fn tag_list(data: &BudgetData, search: &str, with_hidden: bool) -> TagList {
 		.into_iter()
 		.filter(|tag| normalise(&tag.name).contains(&wanted))
 		.map(|tag| ListedTag {
+			id: tag.id.clone(),
 			name: tag.name.clone(),
 			color: tag.color.clone(),
 			description: tag.description.clone().filter(|text| !text.is_empty()),
@@ -1375,6 +1389,70 @@ mod tests {
 			4,
 			"a name only in notes is free, as in Actual"
 		);
+	}
+
+	/// `createTag` only trims, so the YNAB importer's flags can have spaces.
+	#[test]
+	fn a_tag_whose_name_couldnt_be_typed_here_can_still_be_changed() {
+		for name in ["Needs review", "#1 priority", " padded"] {
+			let mut data = budget();
+			let row = tag_row(name, false, false);
+			data.tags.insert(row.id.clone(), row.clone());
+
+			let colored = apply(&mut data, |data| set_tag_color(data, name, Some("#112233")));
+			assert_eq!(colored.color.as_deref(), Some("#112233"));
+			let described = apply(&mut data, |data| {
+				set_tag_description(data, name, "From YNAB")
+			});
+			assert_eq!(described.description.as_deref(), Some("From YNAB"));
+			for hidden in [true, false] {
+				let rows = set_tags_hidden(&data, &named(&[name, "food"]), hidden).unwrap();
+				assert_eq!(rows.len(), 2);
+				write(&mut data, rows);
+				assert_eq!(data.tags[&row.id].hidden, hidden);
+			}
+			assert_eq!(data.tags.len(), 7, "{name:?}: no second row");
+
+			assert!(matches!(
+				rename_tag(&data, name, "still two words"),
+				Err(CoreError::Invalid(_))
+			));
+			let mut renamed = budget();
+			renamed.tags = data.tags.clone();
+			let note = note_row("4", &format!("#{name} #food"));
+			renamed.transactions.insert(note.id.clone(), note);
+			let rows = rename_tag(&renamed, name, "review").unwrap();
+			write(&mut renamed, rows);
+			assert_eq!(renamed.tags[&row.id].name, "review");
+			if name == "Needs review" {
+				assert_eq!(notes_of(&renamed, "4"), "#review #food", "as Actual does");
+			}
+
+			let rows = delete_tags(&data, &named(&["food", name])).unwrap();
+			write(&mut data, rows);
+			assert!(data.tags[&row.id].tombstone && data.tags[&TagId::new("id-food")].tombstone);
+		}
+		assert!(
+			matches!(
+				set_tag_color(&budget(), "Needs review", None),
+				Err(CoreError::Invalid(_))
+			),
+			"a new one still can't"
+		);
+	}
+
+	#[test]
+	fn names_that_only_look_alike_are_two_tags() {
+		let mut data = budget();
+		for name in ["caf\u{e9}", "cafe\u{301}"] {
+			let row = tag_row(name, false, false);
+			data.tags.insert(row.id.clone(), row);
+		}
+		let rows = delete_tags(&data, &named(&["cafe\u{301}"])).unwrap();
+		assert_eq!(rows_of(rows).id.as_str(), "id-cafe\u{301}");
+		let list = tag_list(&data, "", true).tags;
+		let ids: BTreeSet<&TagId> = list.iter().map(|tag| &tag.id).collect();
+		assert_eq!(ids.len(), list.len());
 	}
 
 	#[test]

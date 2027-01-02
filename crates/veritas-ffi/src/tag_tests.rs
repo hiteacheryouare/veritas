@@ -32,6 +32,7 @@ fn tags(core: &Core<crate::session::NativeStore>) -> Vec<TagSummary> {
 				color: tag.color,
 				hidden: tag.hidden,
 				count: tag.count as u64,
+				id: tag.id.map(|id| id.to_string()),
 			})
 			.collect())
 	})
@@ -403,6 +404,14 @@ fn the_tag_list_says_how_many_there_are_before_the_search() {
 	assert_eq!(shown, [("Zebra9", Some("Stripes")), ("zebra10", None)]);
 	let all = session.tag_list(String::new(), false).unwrap();
 	assert_eq!(list.unfiltered, all.tags.len() as u64);
+	let ids: Vec<_> = session
+		.tags()
+		.unwrap()
+		.into_iter()
+		.filter(|tag| tag.name.to_lowercase().starts_with("zebra"))
+		.map(|tag| tag.id.unwrap())
+		.collect();
+	assert!(list.tags.iter().all(|tag| ids.contains(&tag.id)));
 }
 
 #[test]

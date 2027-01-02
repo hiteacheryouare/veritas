@@ -50,7 +50,7 @@ struct TagsSettingsView: View {
 					.frame(maxWidth: 220)
 			}
 			Spacer(minLength: 0)
-			Button(TagWords.add) { model.startAdding() }
+			Button(TagWords.add) { Task { await model.startAdding() } }
 				.buttonStyle(.secondary)
 				.disabled(model.isReadOnly)
 				.accessibilityIdentifier("tags.add")
@@ -72,7 +72,7 @@ struct TagsSettingsView: View {
 				SelectedTagsBar(model: model, delete: delete)
 			}
 			LazyVStack(spacing: 0) {
-				ForEach(model.tags, id: \.name) { tag in
+				ForEach(model.tags, id: \.id) { tag in
 					Divider().padding(.leading, Spacing.s4)
 					TagRow(tag: tag, model: model, delete: delete)
 				}
@@ -121,9 +121,9 @@ struct TagsSettingsView: View {
 		}
 	}
 
-	private func delete(_ names: [String]) {
+	private func delete(_ tags: [ListedTag]) {
 		Task {
-			await model.delete(names) { toasts?.offerUndo(TagWords.deleted(names), in: model.workspace, step: $0) }
+			await model.delete(tags) { toasts?.offerUndo(TagWords.deleted(tags.map(\.name)), in: model.workspace, step: $0) }
 		}
 	}
 
@@ -155,27 +155,27 @@ private struct SelectAllTags: View {
 /// Takes the header's place while anything is selected, so no row moves.
 private struct SelectedTagsBar: View {
 	let model: TagManagerModel
-	let delete: ([String]) -> Void
+	let delete: ([ListedTag]) -> Void
 
 	var body: some View {
-		let names = model.selected
+		let tags = model.selected
 		HStack(spacing: Spacing.s2) {
 			SelectAllTags(model: model)
 				.padding(.trailing, Spacing.s1)
-			Text(TagWords.selected(names.count))
+			Text(TagWords.selected(tags.count))
 				.font(.text(.body, weight: .semibold))
 				.accessibilityIdentifier("tags.selected")
 			Spacer(minLength: Spacing.s2)
 			Group {
-				if names.count == 1 {
-					Button(TagWords.rename) { model.edit(.name(names[0])) }
+				if tags.count == 1 {
+					Button(TagWords.rename) { Task { await model.edit(.name(tags[0].id)) } }
 						.accessibilityIdentifier("tags.selected.rename")
 				}
-				Button(TagWords.hide) { Task { await model.setHidden(names, true) } }
+				Button(TagWords.hide) { Task { await model.setHidden(tags, true) } }
 					.accessibilityIdentifier("tags.selected.hide")
-				Button(TagWords.show) { Task { await model.setHidden(names, false) } }
+				Button(TagWords.show) { Task { await model.setHidden(tags, false) } }
 					.accessibilityIdentifier("tags.selected.unhide")
-				Button(TagWords.delete, role: .destructive) { delete(names) }
+				Button(TagWords.delete, role: .destructive) { delete(tags) }
 					.accessibilityIdentifier("tags.selected.delete")
 			}
 			.buttonStyle(.secondary)
@@ -190,11 +190,11 @@ private struct SelectedTagsBar: View {
 private struct TagRow: View {
 	let tag: ListedTag
 	let model: TagManagerModel
-	let delete: ([String]) -> Void
+	let delete: ([ListedTag]) -> Void
 	@State private var choosing: TagColorModel?
 
-	private var isNaming: Bool { model.editing == .name(tag.name) }
-	private var isDescribing: Bool { model.editing == .description(tag.name) }
+	private var isNaming: Bool { model.editing == .name(tag.id) }
+	private var isDescribing: Bool { model.editing == .description(tag.id) }
 
 	var body: some View {
 		VStack(alignment: .leading, spacing: Spacing.s1) {
@@ -202,8 +202,8 @@ private struct TagRow: View {
 				Toggle(
 					TagWords.select(tag.name),
 					isOn: Binding(
-						get: { model.selection.contains(tag.name) },
-						set: { _ in model.toggle(tag.name, extending: NSApp.currentEvent?.modifierFlags.contains(.shift) == true) }
+						get: { model.selection.contains(tag.id) },
+						set: { _ in model.toggle(tag.id, extending: NSApp.currentEvent?.modifierFlags.contains(.shift) == true) }
 					)
 				)
 				.labelsHidden()
@@ -236,11 +236,11 @@ private struct TagRow: View {
 
 	@ViewBuilder private var name: some View {
 		if isNaming {
-			TagTextField(label: TagWords.newName(for: tag.name), prompt: nil, field: .name(tag.name), model: model)
+			TagTextField(label: TagWords.newName(for: tag.name), prompt: nil, field: .name(tag.id), model: model)
 				.accessibilityIdentifier("tag.nameField")
 		} else {
 			Button {
-				choosing = model.colorModel(for: tag.name)
+				choosing = model.colorModel(for: tag)
 			} label: {
 				TagChip(name: tag.name, color: tag.color, hidden: tag.hidden)
 					.lineLimit(1)
@@ -258,10 +258,10 @@ private struct TagRow: View {
 
 	@ViewBuilder private var description: some View {
 		if isDescribing {
-			TagTextField(label: TagWords.description(of: tag.name), prompt: TagWords.noDescription, field: .description(tag.name), model: model)
+			TagTextField(label: TagWords.description(of: tag.name), prompt: TagWords.noDescription, field: .description(tag.id), model: model)
 				.accessibilityIdentifier("tag.descriptionField")
 		} else {
-			Button { model.edit(.description(tag.name)) } label: {
+			Button { Task { await model.edit(.description(tag.id)) } } label: {
 				Text(tag.description ?? TagWords.noDescription)
 					.foregroundStyle(tag.description == nil ? .textTertiary : .textPrimary)
 					.lineLimit(1)
@@ -279,21 +279,21 @@ private struct TagRow: View {
 	}
 
 	@ViewBuilder private var menu: some View {
-		let names = model.targets(of: tag.name)
+		let tags = model.targets(of: tag)
 		Group {
-			if names.count == 1 {
-				Button(TagWords.rename) { model.edit(.name(tag.name)) }
+			if tags.count == 1 {
+				Button(TagWords.rename) { Task { await model.edit(.name(tag.id)) } }
 			}
 			if tag.hidden {
-				Button(TagWords.show(names.count)) { Task { await model.setHidden(names, false) } }
+				Button(TagWords.show(tags.count)) { Task { await model.setHidden(tags, false) } }
 			} else {
-				Button(TagWords.hide(names.count)) { Task { await model.setHidden(names, true) } }
+				Button(TagWords.hide(tags.count)) { Task { await model.setHidden(tags, true) } }
 			}
 		}
 		.disabled(model.isReadOnly)
-		Button(TagWords.showTransactions) { model.showTransactions(tag.name) }
+		Button(TagWords.showTransactions) { Task { await model.showTransactions(tag) } }
 		Divider()
-		Button(TagWords.delete(names.count), role: .destructive) { delete(names) }
+		Button(TagWords.delete(tags.count), role: .destructive) { delete(tags) }
 			.disabled(model.isReadOnly)
 	}
 
@@ -305,7 +305,7 @@ private struct TagRow: View {
 	}
 }
 
-/// A tag's name or description as a field in its row: Return or clicking away saves, Esc keeps the old text.
+/// A tag's name or description as a field in its row: Return, clicking away or leaving the page saves, Esc keeps the old text.
 private struct TagTextField: View {
 	let label: String
 	let prompt: String?
@@ -326,6 +326,7 @@ private struct TagTextField: View {
 			.onChange(of: isFocused) { _, focused in
 				if !focused { save() }
 			}
+			.onDisappear(perform: save)
 			.focusOnAppear($isFocused)
 			.accessibilityLabel(label)
 	}

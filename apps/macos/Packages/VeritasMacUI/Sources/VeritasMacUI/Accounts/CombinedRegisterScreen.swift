@@ -123,12 +123,7 @@ struct CombinedRegisterScreen: View {
 			guard kind == .all, let tag else { return }
 			workspace.pendingTag = nil
 			search = ""
-			Task {
-				await register.setFilter {
-					$0 = RegisterModel.unfiltered
-					$0.tag = tag
-				}
-			}
+			Task { await register.show(tagged: tag) }
 		}
 		.containerIdentifier("screen.register")
 		.accessibilityLabel(kind.title)

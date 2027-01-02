@@ -439,11 +439,16 @@ pub struct TagSummary {
 	pub color: Option<String>,
 	pub hidden: bool,
 	pub count: u64,
+	/// v98. Its row in Actual's `tags` table, which a rename keeps. `nil` for
+	/// one only written in notes.
+	#[uniffi(default = None)]
+	pub id: Option<String>,
 }
 
 /// v98. A tag in the tag list: a row of Actual's `tags` table.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct ListedTag {
+	pub id: String,
 	pub name: String,
 	pub color: Option<String>,
 	/// `nil` when it has none or an empty one.
@@ -532,6 +537,7 @@ fn tag_summary(tag: register::TagSummary) -> TagSummary {
 		color: tag.color,
 		hidden: tag.hidden,
 		count: tag.count as u64,
+		id: tag.id.map(|id| id.to_string()),
 	}
 }
 
@@ -879,6 +885,7 @@ impl Session {
 					.tags
 					.into_iter()
 					.map(|tag| ListedTag {
+						id: tag.id.to_string(),
 						name: tag.name,
 						color: tag.color,
 						description: tag.description,

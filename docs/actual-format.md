@@ -1044,7 +1044,7 @@ What Veritas matches (`dc` is `desktop-client/src`, `lc` is `loot-core/src`; pat
 | Rename | `renameTag` trims and checks the name, does nothing when it's the same, and refuses one any other row has, deleted rows included (`:115-136`). It then rewrites the tag in every live transaction's notes that carry it (`:141-146`, `lc/shared/tags.ts:24-32`). | `renameTag(tag:name:)`. The tag's tax bucket follows it (EXP-6.3). |
 | Discover | `discoverTags` adds a row for every tag in live notes that has no live one, and brings a deleted row back (`:152-173`). Actual can't undo it (`lc/server/tags/app.ts:30`). | `discoverTags`, one undo step. |
 | List | `getTags` sorts by name without regard to case, accents or the width of a number (`:32-40`). The page filters by name only and leaves hidden tags out unless `show-hidden-tags` is on. | `tagList(search:withHidden:)`. Whether hidden tags show is kept by the app, and Actual's `show-hidden-tags` row comes through a round trip as it was. |
-| Name | `/^[^#\s]+$/` after `trim()` (`:119-123`). | Every tag command trims and checks it. |
+| Name | A rename checks `/^[^#\s]+$/` after `trim()` (`:119-123`). `createTag` only trims (`:61-65`), so the YNAB importer and the API can leave names with spaces or `#`. | A new tag's name and a rename's new one are trimmed and checked. A command on a row that exists takes its name as it is. |
 
 Each command is one undo step and finds the row by exact, case-sensitive name. Veritas never deletes a row and never replaces one.
 

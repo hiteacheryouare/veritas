@@ -16,11 +16,15 @@ public final class TagColorModel: Identifiable {
 	@ObservationIgnored private let document: URL?
 	@ObservationIgnored private let choose: ((String?) -> Void)?
 
-	public init(workspace: WorkspaceModel, tag: String) {
+	public convenience init(workspace: WorkspaceModel, tag: String) {
+		self.init(workspace: workspace, tag: tag, color: workspace.tagDirectory.color(of: tag))
+	}
+
+	public init(workspace: WorkspaceModel, tag: String, color: String?) {
 		self.workspace = workspace
 		self.tag = tag
-		current = workspace.tagDirectory.color(of: tag)
-		hex = current ?? ""
+		current = color
+		hex = color ?? ""
 		document = workspace.overview?.document
 		choose = nil
 	}

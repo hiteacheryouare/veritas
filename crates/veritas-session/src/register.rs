@@ -4,7 +4,7 @@
 
 use veritas_domain::{
 	AccountId, BudgetData, CategoryId, CivilDate, CoreError, Money, PayeeId, ScheduleId, SplitRole,
-	Transaction, TransactionId, is_js_whitespace,
+	TagId, Transaction, TransactionId, is_js_whitespace,
 };
 
 use crate::transactions::{alive, children, register_order, transfer_account};
@@ -770,6 +770,8 @@ pub fn scope_balance_history(
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TagSummary {
+	/// Its row in the `tags` table. One only written in notes has none.
+	pub id: Option<TagId>,
 	pub name: String,
 	pub color: Option<String>,
 	pub hidden: bool,
@@ -791,6 +793,7 @@ pub fn tag_summaries(data: &BudgetData) -> Vec<TagSummary> {
 		.values()
 		.filter(|tag| !tag.tombstone)
 		.map(|tag| TagSummary {
+			id: Some(tag.id.clone()),
 			name: tag.name.clone(),
 			color: tag.color.clone(),
 			hidden: tag.hidden,
@@ -798,6 +801,7 @@ pub fn tag_summaries(data: &BudgetData) -> Vec<TagSummary> {
 		})
 		.collect();
 	summaries.extend(counts.into_iter().map(|(name, count)| TagSummary {
+		id: None,
 		name,
 		color: None,
 		hidden: false,

@@ -112,6 +112,7 @@ final class AccountsJourneyTests: XCTestCase {
 		app.menuItems["Show Transactions"].click()
 		XCTAssertTrue(pane.waitForDisappearance())
 		XCTAssertTrue(waitUntil { app.staticTexts["register.title"].exists && app.staticTexts["register.count"].exists }, "All accounts, filtered")
+		XCTAssertTrue(app.buttons["register.chip.tag"].waitForExistence(timeout: 5))
 	}
 
 	@MainActor

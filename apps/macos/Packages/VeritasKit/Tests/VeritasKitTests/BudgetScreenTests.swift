@@ -782,6 +782,24 @@ final class BudgetFakeSession: BudgetSession, @unchecked Sendable {
 		heldGoals.removeFirst().resume()
 	}
 
+	@Guarded var listedTags: [ListedTag] = []
+	/// Holds each tag list with what it read, until `releaseTags(at:)`.
+	@Guarded var holdsTags = false
+	@Guarded private var heldTags: [CheckedContinuation<Void, Never>] = []
+	var heldTagReads: Int { heldTags.count }
+
+	func tagList(search: String, withHidden: Bool) async throws -> TagList {
+		let read = TagList(tags: listedTags, unfiltered: UInt64(listedTags.count))
+		if holdsTags {
+			await withCheckedContinuation { heldTags.append($0) }
+		}
+		return read
+	}
+
+	func releaseTags(at index: Int) {
+		heldTags.remove(at: index).resume()
+	}
+
 	/// Each envelope's own, where a test gives it one.
 	@Guarded var histories: [String: CategoryHistory] = [:]
 	func categoryHistory(_ categoryID: String) async throws -> CategoryHistory {
