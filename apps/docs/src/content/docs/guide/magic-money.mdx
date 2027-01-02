@@ -24,9 +24,9 @@ An AI app on your device that supports MCP, the standard AI apps use to connect 
 Access is set for each budget separately, and starts off.
 
 1. Turn on **Let AI apps on this Mac read this budget** in the Connect an AI app card, or in Settings › Magic Money.
-2. The sheet **Let an AI app read this budget?** lists what an app will be able to read. **Everything It Can Read** has the full list. It also says that what an app reads may leave your device for the company that runs the app.
+2. The sheet **Let an AI app read this budget?** says what an app will be able to read with the choices as they stand, like "It can read your balances, transactions and payees, along with your envelopes, goals, bills, paychecks and scheduled transactions." **Everything It Can Read** has the full list, down to Net profit for this month so far and up to 6 full months before it. The sheet also says that what an app reads may leave your device for the company that runs the app, and that the app can't change your budget, only suggest.
 3. Under **What to share**, hide what you don't want to share. [Choose what an AI can see](#choose-what-an-ai-can-see) covers the choices.
-4. Press **Allow Access**.
+4. Press **Allow Access** to turn it on, or **Cancel** to leave it off.
 
 <Screenshot name="magic-money-consent" alt="The Let an AI app read this budget? sheet, listing what an AI app can read with the default choices, a line about the company that runs the app, and a line saying it can't change the budget, with What to share below it and Cancel and Allow Access at the bottom." />
 
@@ -84,29 +84,36 @@ An AI can suggest six kinds of change: set a budgeted amount, move budget, creat
 
 When a reply sets or moves budget two or more times in the same month, those changes share one card, like "2 budget changes for December". Each change has a checkbox, with each envelope's Budgeted and Available before and after, and the AI's reason in quotes. Under them is that month's To Budget with the checked changes made. When the month is over, this month's To Budget is shown too.
 
-Everything else gets its own card, as does any change with a warning or a name to choose, or one worth at least 5% of the month's income. It starts with one sentence saying what approving will do, then the figures before and after. The AI's reason is marked as its own words, because we don't check anything in it.
+Everything else gets a card of its own: a goal, a rule, a transaction, a budget change that's alone in its month, and any change you should read by itself because it carries a warning, needs a name chosen, can't be made or is large. A large change is worth at least 5% of the income in that month's budget. In a month with no income budgeted, every change counts as large, so nothing shares a card.
 
-**Details** opens the rest, like the transaction a change is about.
+A card of its own starts with one sentence saying what approving will do, like raising an envelope's budget for a month from one amount to another. Below it are the figures the change touches, before and after, and To Budget for each month whose To Budget changes. A goal or a rule doesn't change To Budget. On every card, the AI's reason sits apart from ours and is marked as its own words, because we don't check anything in it.
+
+**Details** opens the rest, like the transaction a change is about, a note that a change is to a past month, or that the AI didn't say which amounts it saw. On a shared card it also holds each change's sentence, and "To Budget stays the same." when the checked changes don't move it. A card of its own starts with Details open only when **Explanations and hints** in Settings is set to Experienced, and once you open or close one, cards that arrive later follow your choice. A shared card's Details always start closed.
 
 <Screenshot name="magic-money-suggestions" alt="The Suggestions part of the Magic Money page with one pasted reply. Its two budget changes share one card for December, both checked, each with the AI app's reason in quotes and Budgeted and Available before and after. Under them is December's To Budget before and after, then Details, Dismiss 2 and Approve 2." />
 
 ### Approve or dismiss
 
-On a card of its own, press **Approve** or **Dismiss**. On a shared card, every change starts checked and the buttons count them, like Approve 2. Uncheck anything you don't want first. Approve makes every checked change together, or none if one can't be made. Unchecked changes keep waiting.
+On a card of its own, press **Approve** or **Dismiss**. On a shared card, every change starts checked and the buttons count them, like **Approve 2** and **Dismiss 2**. Uncheck anything you don't want first, and To Budget under the rows follows along.
+
+- **Approve** makes every checked change together, or none of them if one can't be made.
+- **Dismiss** turns down only the checked ones.
+- With nothing checked, both buttons are off.
+- Unchecked changes keep waiting. If only one is left, it gets a card of its own.
 
 There's no Approve All. A reply with more than one suggestion has **Dismiss All**, which dismisses them at once, with an **Undo** button on the message. Each press of Approve or Dismiss is one step you can undo.
 
-A warning, like a change that leaves an envelope overspent, doesn't stop you, because you could make the same change yourself on the Budget screen. A change that can't be made at all, like budgeting an income envelope, says why, and only Dismiss works.
+A warning, like a change that leaves an envelope overspent or To Budget below zero, doesn't stop you, because you could make the same change yourself on the Budget screen. The changes on a shared card are each fine alone, but together they can still take To Budget below zero, and then a line above the buttons says by how much. A change that can't be made at all, like budgeting an income envelope, says why, and only Dismiss works.
 
 ### When the figures have moved
 
-We check each card again when you press Approve. If the budget changed and the card's figures no longer hold, nothing is applied. The card shows the new figures and says so, and you decide again.
+We check each card again when you press Approve. If the budget changed after the card was made and its figures no longer hold, nothing is applied. The card refreshes with the new figures and says "These figures changed after you opened this card, so we haven't approved it yet. If they still look right, approve it again." A shared card is checked the same way. If anything on it has moved, none of the checked changes are made, and it says so.
 
-When the AI said which figures it saw and one has changed since, the card names it, then and now, and the button reads **Approve Anyway**. It needs a click.
+When the AI said which figures it saw and one has changed since, the card names it, with the figure then and now, and the button reads **Approve Anyway**. That one takes a deliberate click, not a keyboard shortcut. A change like that always has a card of its own, so a shared card never asks you to approve anyway.
 
 ### Names we can't match
 
-If the AI names an envelope, goal, payee or account we can't find, the card says what it asked for and offers the closest names in a menu. If a name fits more than one, the card asks which.
+If the AI names an envelope, goal, payee or account we can't find, the card says what it asked for and offers the closest names in a menu. If a name fits more than one, like two envelopes with the same name in different groups, the card asks which one it meant.
 
 ### Earlier
 
@@ -121,3 +128,13 @@ Click into the page, then:
 - <kbd>⌘</kbd><kbd>Return</kbd> approves, and <kbd>⌘</kbd><kbd>Delete</kbd> dismisses.
 
 A card that reads Approve Anyway needs a click.
+
+## When something looks wrong
+
+**The AI app can't find the budget.** Check that **Let AI apps on this Mac read this budget** is on for this budget, since access is set for each budget separately. Then copy the setup prompt again and paste it into a new chat.
+
+**The AI's figures don't match the Budget screen.** Look at your choices under **What It Can See** or **What It Includes**. Rounded amounts, hidden accounts and a short transaction range all change what the AI sees. A snapshot is also fixed at the moment you copied it, so copy a new one after you make changes.
+
+**Paste a Reply says "There's no text on the clipboard."** Copy the AI app's whole reply first, then press **Paste a Reply** again. A reply saved as a file opens with **Open a Reply File…** from the More menu, and it has to be plain text.
+
+**A suggestion has the wrong envelope.** Dismiss it, or pick the right name from the card's menu if it offers one. Approving and then undoing with **Edit › Undo** works too.

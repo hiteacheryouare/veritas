@@ -20,7 +20,7 @@ A budget is one file ending in `.veritas`, saved where you chose when you made i
 
 While a budget is open, we work on a private working copy of it in the app's own storage. Each change goes into the working copy at once, and a moment later we save the `.veritas` file from it in one step. The file is never half-written, so a crash or a sync service can't catch it mid-save. If your device shuts down unexpectedly, the next launch saves any change the file didn't get yet.
 
-Close a budget before you move it to another drive. Moving between drives copies the file and then deletes the original, and a change saved in those seconds can go into the original just before it's deleted.
+Close a budget before you move it to another drive. Moving between drives copies the file and then deletes the original, so a change we save in those few seconds goes into the original just before it's deleted, and the file on the new drive never gets it. The change is still in the working copy, though. If you keep working in that window, we save the file again in its old folder, with every change, and tell you so.
 
 Settings › Backups › **Budgets on this Mac** lists the working copies on this device. **Remove from This Mac** deletes a working copy and its snapshots, and leaves the `.veritas` file where it is.
 
@@ -60,7 +60,7 @@ Settings › Backups has:
 | Default folder | The folder every budget on this device backs up to. Each budget gets its own subfolder. |
 | Folder | A different folder for the open budget. **Use Default** goes back. |
 | Schedule | **Daily**, **Weekly** or **Off**. A daily backup runs the first time you open or change the budget each day. |
-| Back Up Now | Backs up at once. **Last backup** says when the last one ran. |
+| Back Up Now | Backs up at once. **Last backup** says when the last one ran. File › **Back Up Now** does the same from the menu bar. |
 
 We keep the last 7 daily, 4 weekly and 12 monthly backups in each budget's folder, and remove older ones.
 
@@ -84,3 +84,13 @@ You can keep a budget in a synced folder and open it on two devices, one at a ti
 If both devices made changes, we notice at the next save and ask which version to keep. Each version shows when it was saved and how many transactions it has. Press **Keep This One** on the one you want. The other is saved beside it as a separate file with "not kept" and the date in its name.
 
 Sync services that make their own "conflicted copy" files need one more step: we have to watch the budget's folder. In Settings › Backups › **Budgets on this Mac**, press **Choose Folder…** on the **Watch the budget's folder** row and choose the folder the budget is in. File › **Watch Budget Folder…** does the same.
+
+## When something looks wrong
+
+**A change you made is missing after a crash.** Open the budget again. The next launch saves any change the file didn't get. If it's still missing, look in File › **Restore from Snapshot…** for the hourly snapshot closest to it.
+
+**We can't find the budget.** The message names the file and says it may have been moved or deleted. If it's on a drive that isn't connected, connect it and open the budget again. Otherwise choose File › **Open Budget…** and find it where you moved it.
+
+**Backups stopped.** Check **Last backup** in Settings › Backups. A banner says why the last one failed, most often a folder on a drive that isn't connected. Reconnect it, or choose another folder and press **Back Up Now**.
+
+**Two copies of the budget appeared in a synced folder.** Both devices changed it while apart. Open the one with "not kept" in its name to check it has nothing you need, then move it out of the folder. If your sync service made a "conflicted copy" instead, set up [Watch the budget's folder](#using-more-than-one-device) so we catch it next time.
