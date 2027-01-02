@@ -16,6 +16,7 @@ struct BackupSettingsView<BudgetsOnThisMac: View>: View {
 			backups
 			HStack {
 				Button("Back Up Now", action: backUpNow)
+					.buttonStyle(.secondary)
 					.disabled(settings.folderState.url == nil || settings.isBackingUp)
 					.accessibilityIdentifier("settings.backUpNow")
 				WhenBusy(settings.isBackingUp) { WorkingMark("Backing up") }
@@ -53,9 +54,11 @@ struct BackupSettingsView<BudgetsOnThisMac: View>: View {
 						.truncationMode(.middle)
 						.accessibilityIdentifier("settings.backupFolder")
 					Button("Choose…", action: chooseOwnFolder)
+						.buttonStyle(.secondary)
 						.accessibilityIdentifier("settings.chooseBackupFolder")
 					if settings.hasOwnFolder {
 						Button("Use Default") { Task { await settings.chooseBackupFolder(nil) } }
+							.buttonStyle(.secondary)
 							.accessibilityIdentifier("settings.useDefaultBackupFolder")
 					}
 				}
@@ -70,6 +73,7 @@ struct BackupSettingsView<BudgetsOnThisMac: View>: View {
 						.truncationMode(.middle)
 						.accessibilityIdentifier("settings.defaultBackupFolder")
 					Button("Choose…", action: chooseDefaultFolder)
+						.buttonStyle(.secondary)
 						.accessibilityIdentifier("settings.chooseDefaultBackupFolder")
 				}
 			}
