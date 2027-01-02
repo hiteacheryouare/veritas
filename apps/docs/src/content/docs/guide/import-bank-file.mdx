@@ -1,115 +1,170 @@
 ---
 title: Import a bank file
-description: Add transactions from an OFX, QFX, QIF or CSV file your bank gives you, or from a Mint, Monarch or Copilot export, without counting anything twice.
+description: Bring transactions into an account from an OFX, QFX, QIF or CSV file, and how the review keeps you from adding anything twice.
 section: guide
 group: data
-order: 4
-updated: 2026-12-31
-faq:
-  - q: Can Veritas download transactions from my bank?
-    a: No. Veritas never connects to a bank. Download a file from your bank's website, usually under statements or activity, and import it here.
-  - q: What happens if I import the same file twice?
-    a: Nothing new is added. Veritas recognizes the rows it imported before and leaves them out.
-  - q: Which file type should I download?
-    a: OFX or QFX if your bank offers it. Those carry an identifier for each transaction, which makes duplicates easy to spot. CSV works too, with a quick step to tell Veritas what each column means.
-  - q: Can I undo an import?
-    a: Yes. Edit › Undo takes back the whole import in one step.
+order: 2
+updated: 2027-01-01
 related:
   - guide/transactions
-  - guide/bills
   - guide/automations
   - guide/reconcile
-  - guide/import-from-actual
-  - guide/wallet
-  - guide/savings-interest
+  - guide/move-money
+  - guide/bills
 ---
 
-Typing every transaction by hand works, but most banks will give you a file of your recent activity, and importing it is faster and catches the purchases you forgot. A bank file adds transactions to one account in a budget you already have. Veritas shows you every row before anything is written, sorts out the ones already in the account, whether you typed them or an earlier file brought them in, and adds nothing until you press Import.
+Most banks let you download a file of recent transactions. Importing it into an account is quicker than typing each one, and it catches purchases you forgot. You see every transaction in a review before anything is added, and the review sorts out the ones already in the account.
 
-## Start from the account
+A bank file goes into a budget you already have. To start a new budget from one, choose Bank file during [setup](../getting-started/).
 
-Open the register of the account the transactions belong to, then choose **Transactions › Import Bank File…**, or **File › Import › Bank File (OFX, QFX, QIF, CSV)…**. Pick an OFX, QFX, QIF, CSV, TSV or TXT file. The account you have open decides where the rows go, whatever account number the file carries, so check you're in the right register first.
+## Import a file
 
-The command is turned off when no account is on screen, when the account is closed, or when the budget is read-only.
+1. Open the register of the account the transactions belong to.
+2. Choose Transactions › **Import Bank File…**, or File › Import › **Bank File (OFX, QFX, QIF, CSV)…**.
+3. Pick the file. OFX, QFX, QIF, CSV, TSV and TXT files all work.
+4. Go through the review, described below.
+5. Press the Import button, which names how many transactions it will add.
 
-## OFX, QFX and QIF files
+The account you have open decides where the transactions go, whatever account number is in the file, so check you're in the right register first. The command is dimmed when no account is open, when the account is closed, or when the budget is read-only.
 
-These files have a fixed layout, so Veritas reads them straight away. Amounts keep the sign your bank wrote. If the file holds statements for more than one account, you pick one. If its currency isn't the budget's, you confirm that amounts come in as written, since Veritas never converts. A QIF date like 03/04 could be March 4 or 3 April, so the sheet asks which order the file uses.
+An OFX, QFX or QIF file goes straight to the review. A CSV asks what its columns mean first, as [CSV files](#csv-files) explains.
 
-Rows arrive with no envelope, and your [rules](../automations/#rules) run on them as they do on a transaction you type, so a rule can fill in the payee and envelope. **Mark imported transactions cleared**, at the bottom of the sheet, starts on, so the rows come in cleared along with any of your own entries they link to. Turn it off to bring them in uncleared. Pending items and the bank's own categories aren't imported.
+If the file holds more than one account, you pick which one to import. If its currency isn't the budget's, you confirm that amounts come in as written, since Veritas doesn't convert currencies. If a QIF date like 03/04 could be read two ways, the sheet asks which order the file uses.
 
-<Screenshot name="import-bank-file" alt="The Import transactions sheet for december.qif into Checking, with Kettle Owl Cafe and Velvet Moth Cinema ticked as new, Ladlefern Food Bank linked to the transaction you entered, the opening balance not selected, and Import 2 Transactions." />
+## The review
 
-### Rows already in the account
+<Screenshot name="import-bank-file" alt="The Import transactions sheet for december.qif into Checking, with two transactions ticked as new, one linked to a transaction you entered, the opening balance not selected, and Import 2 Transactions." />
 
-Veritas sorts the file's rows into groups before you import:
+Nothing is added until you press Import. The review sorts the file's transactions into groups:
 
-- **New** rows are ticked and will be added.
-- **These look like transactions already in this account**: a transaction there has the same amount and a date within four days. The heading says "you entered" or "from earlier imports" instead when every match is one kind. The line under each row shows the transaction Veritas found, starting "Yours:" for one you typed and "From an earlier import:" for one another file brought in, and when its payee now is different from how that earlier file wrote it, the line says so, as in "The earlier file called it “CARD PURCHASE FERNWOOD”." Each one offers **Link to your entry** or **Link to the imported one**, **Add as new** or **Leave out**. A match to something you typed starts on Leave out, so it isn't counted twice. A match to an earlier import starts on Leave out when the transaction already in the account is dated within this file's first and last dates, and on Add as new when it's dated outside them, because a purchase from before the file starts is more likely a different one. Linking keeps your date, amount and envelope.
-- **Not selected** rows are dated before the account's starting balance, or are a QIF row that transfers to this same account, which is how QIF writes an opening balance. Tick them if you want them.
+- **New** transactions are ticked and will be added.
+- **These look like transactions already in this account** lists each one that has the same amount as a transaction already there, dated within four days. When every match is one kind, the heading says "you entered" or "from earlier imports" instead.
+- **Not selected** holds transactions dated before the account's starting balance, and a QIF row that transfers to this same account, which is how QIF writes an opening balance. Tick them if you want them.
 
-Rows from an earlier import are left out without asking when the bank gave them the same id, or, with no id, the same date, amount and payee. Rows the two files record differently are offered as matches instead, as when an OFX follows a CSV for the same dates, or a CSV's bank has reworded a payee since. A few rare cases get past that:
+### Transactions already in the account
 
-- A row whose amount changed between files, like a tip that posted after the pending amount, comes in twice. So does one dated more than four days from the earlier copy, or one the bank sent again under a new id.
-- A row you deleted here, or whose amount you changed, comes in again if the new file words it differently or gives it a bank id.
-- Two files for the same account and days that don't both have ids from the same bank, such as a CSV for each card on a shared account, can leave out a new purchase by default when it has the same amount as one in the other file within four days.
+The line under each match shows the transaction we found. It starts with "Yours" for one you typed and "From an earlier import" for one another file brought in. If you've renamed the payee since that earlier file, the line also says "The earlier file called it" and gives the old name.
 
-Read what's left out before you press Import.
+Each match has three choices:
 
-The line at the bottom sums it up, as in "Adds 23 transactions and links 2 to transactions you entered.", and the Import button names the count. When the bank's interest takes the place of ours, the line ends with "replaces 1 interest entry with your bank's figure". The sheet also lists anything it couldn't use. It never adds a row to make your balance agree with the file's.
+| Choice | What it does |
+|---|---|
+| **Link to your entry**, or **Link to the imported one** | Keeps the transaction already there, with its date, amount and envelope, and marks it cleared. Nothing new is added. |
+| **Add as new** | Adds the file's transaction as well. Choose it when they really are two purchases. |
+| **Leave out** | Skips the file's transaction. |
 
-### Rows that could pay a bill
+A match to something you typed starts on Leave out, so it isn't counted twice. A match to an earlier import starts on Leave out when the transaction already there is dated within this file's first and last dates, and on Add as new when it's dated outside them, because a purchase from before the file starts is more likely a different one.
 
-A row that matches one of your [bills](../bills/) on payee, account, date and amount is linked to it by the bill's own rule as it comes in, the same as a transaction you type, and marks the date paid. A bill set to We add it is the exception: a row dated a day or two before its date is linked, but the bill still posts on its date, so delete one of the two. When two or more of the bill's dates are waiting, the row pays only as many as its amount covers, oldest first, and rows in one file count in date order however the file lists them. Import your files oldest first too, so each payment lands on its own date.
+For example, say you typed a $54.20 grocery run on March 3, and the bank's file has $54.20 at the same store on March 5, when it posted. The review lists it under "These look like transactions you entered", set to Leave out. Choose Link to your entry instead, and your March 3 transaction is kept and marked cleared.
 
-Some rows could pay a bill without matching it, such as rent your bank lists under the property manager's name, or half the rent paid now and half later. Under a new row like that, the review adds a checkbox that starts unticked:
+### Transactions left out without asking
 
-- **Mark Rent paid for Dec 1**, for a row that's exactly what's left on that date, whatever payee the bank gave it. For a paycheck it reads "Mark Paycheck received for Nov 20".
-- **Put toward Rent for Dec 1**, for a smaller row with the bill's payee, dated within two days of the bill's date, or any time after it for the rest of a date you've already paid part of. Once you tick it, the review asks what becomes of the rest, under a label such as "The other 600.00", with **Still due** or **That's all**, as [Pay part of a bill](../bills/#pay-part-of-a-bill) describes.
+A transaction an earlier file already brought in is left out without a question when the bank gave both the same id, or, with no id, the same date, amount and payee. Two files that write the same transaction differently, like an OFX that follows a CSV for the same dates, or a CSV where the bank has reworded a payee since, show up as matches instead, so you can choose.
 
-Only rows in the bill's own account, going the bill's way, are offered, and only for a date the bill is still waiting on. Ticking one records the payment exactly as Mark Paid… would, linked to that date, and for a [bill that pays a loan](../loan-bills/) that means split into principal, interest and escrow. If the loan's own file already brought in the principal, the offer may ask **Which transaction in Car loan is this payment?** too. A loan bill's first payment isn't offered, because only Mark Paid… can ask how much of it is interest and escrow.
+### What the import will do
 
-A CSV import gathers these rows in its review under **These look like bills and paychecks you were expecting**.
+The line at the bottom sums it up, like "Adds 23 transactions and links 2 to transactions you entered.", and the Import button names the count. When the bank's interest takes the place of ours, the line also says it replaces an interest entry with your bank's figure. The sheet lists anything in the file it couldn't use. It never adds a transaction to make your balance match the file's.
+
+**Mark imported transactions cleared** is on to start with, so imported transactions come in cleared, along with anything of yours they link to. Turn it off to bring them in uncleared. Pending transactions and the bank's own categories aren't imported.
+
+If you import the wrong file, or into the wrong account, Edit › **Undo** takes back the whole import in one step.
+
+### Envelopes and rules
+
+Imported transactions arrive with no envelope. Your [rules](../automations/#rules) run on them the same way they run on a transaction you type, so a rule can fill in the payee and the envelope. Anything still without an envelope after the import shows as Uncategorized in the register, and comes out of no envelope until you choose one.
+
+A good habit after your first import is to make a rule for each payee you see often. The next file then arrives with its envelopes already filled in.
+
+### Transactions that pay a bill
+
+A transaction that matches one of your [bills](../bills/) on payee, account, date and amount is linked to it as it comes in, by the bill's own rule, and that date is marked paid. A bill set to add its own transaction is the exception: a bank transaction dated a day or two before the bill's date is linked, but the bill still adds its own on the date, so delete one of the two.
+
+Some transactions pay a bill without matching it exactly, like rent your bank lists under the landlord's company, or half the rent paid now and half later. Under a transaction like that, the review adds a box that starts unticked:
+
+- **Mark Rent paid for Dec 1**, for a transaction that's exactly what's left on that date, whatever payee the bank gave it. For a paycheck, it reads Mark Paycheck received for the date.
+- **Put toward Rent for Dec 1**, for a smaller transaction with the bill's payee, dated within two days of the bill's date, or any time after it for the rest of a date you've already paid part of. Once you tick it, the review asks what becomes of the rest, under a label like "The other 600.00", with **Still due** or **That's all**, as [paying part of a bill](../bills/#pay-part-of-a-bill) describes.
+
+Only transactions in the bill's own account, going the bill's way, are offered, and only for a date the bill is still waiting on. Ticking the box records the payment the same way Mark Paid… does. For a [bill that pays a loan](../loan-bills/), that includes splitting it into principal, interest and escrow. If the loan's own file already brought in the principal, the review may also ask which transaction in the loan is this payment. A loan bill's first payment isn't offered, because only Mark Paid… can ask how much of it is interest and escrow.
+
+If two or more of a bill's dates are waiting, a transaction pays only as many as its amount covers, oldest first, and transactions in one file count in date order however the file lists them. Import your files oldest first so each payment lands on its own date.
+
+A CSV import gathers these under **These look like bills and paychecks you were expecting**.
 
 ### Interest from your bank
 
-When an account [keeps track of interest](../savings-interest/), its interest is in your register as our figure, or waiting for you to add it, before the bank's own line arrives. The review puts the two together, so the same interest isn't counted twice when it recognizes the bank's line. A row is the month's interest when it's dated from 3 days before to 7 days after interest day and the bank marked it as interest, its payee or memo says "interest", or its payee is one your interest came from before.
+If an account [keeps track of interest](../savings-interest/), our figure for a month's interest may already be in the register, or waiting for you to add it, before the bank's line arrives. The review puts the two together so the interest isn't counted twice.
 
-- **Our figure is in the register and still an estimate.** The bank's line takes over that transaction, with the bank's amount and date, cleared, and nothing new is added. When the amounts differ, the row is listed under **Is this the interest?** with **Use** the bank's amount, **Keep** ours and **Add both**, starting on Use.
-- **You typed, changed or cleared the figure yourself.** The row links to your entry and leaves its amount alone. When the amounts differ, the choice starts on **Keep** yours, with **Use** beside it. A reconciled month offers Keep or **Add both**.
-- **The month is still waiting.** The row comes in as that month's interest, with the caption "October's interest, about 31.00, is waiting.", and the waiting month goes away. On budget, it's filed in the account's interest envelope.
-- **The month already has the bank's interest.** A second line, like a bonus or a correction, comes in as an ordinary transaction under "October already has interest from your bank."
+A transaction counts as the month's interest when it's dated from 3 days before to 7 days after the account's interest day, and the bank marked it as interest, or its payee or memo says "interest", or its payee is one your interest came from before. What happens next depends on what's in the register:
 
-**Keep** leaves the amount in your register, makes it your own figure, marks it cleared and adds nothing. **Add both** records the bank's line as a second transaction, so choose it only when the line is a different payment, like a bonus. A line added with Add both, with **Add as new**, or under "already has interest from your bank" is categorized like any other imported row, not filed as interest for you, so on budget, check its envelope in the register.
+| What's in the register | What the bank's line does |
+|---|---|
+| Our estimate | Takes over that transaction, with the bank's amount and date, cleared. If the amounts differ, it's listed under **Is this the interest?**, starting on **Use**. |
+| A figure you typed, changed or cleared | Links to your entry and leaves its amount alone. If the amounts differ, the choice starts on **Keep**. A reconciled month offers Keep or Add both. |
+| Nothing yet, with the month waiting | Comes in as that month's interest, and the waiting month goes away. On budget, it's filed in the account's interest envelope. |
+| The bank's interest already | Comes in as an ordinary transaction under a line saying the month already has interest from your bank. |
 
-A row with none of those signs, but within 50 cents or 10% of our figure, might be the interest, and the review starts it with nothing chosen and holds the Import button until you answer. In a currency without decimals, our figure is a whole number, and the 50 cents becomes 50 units. While the month is still waiting, it offers **Add as October's interest** or **Add as new**. With our estimate in the register it offers **Use**, **Keep** and **Add both**, and with a figure of your own, Keep, Use and Add both. A line further off than that isn't recognized at all, and [the savings article](../savings-interest/#when-your-banks-figure-arrives) shows how to mark it as the interest yourself.
+**Use** takes the bank's amount. **Keep** leaves the amount in your register, makes it your own figure, marks it cleared and adds nothing. **Add both** records the bank's line as a second transaction, so choose it only when the line is a separate payment, like a bonus.
 
-A transaction the bank's line takes over or links to is marked cleared, whatever **Mark imported transactions cleared** is set to. A CSV import asks the same questions in its review.
+A transaction added with Add both, with Add as new, or as a second interest line is categorized like any other imported transaction, not filed as interest for you. On budget, check its envelope in the register.
 
-In a loan you're paying, the interest is already in each payment's split, so an interest line in the loan's file starts unticked under **Not selected**, with "This loan's interest comes from its payments." under it.
+A transaction with none of those signs, but within 50 cents or 10% of our figure, might be the interest. The review starts it with nothing chosen and holds the Import button until you answer. While the month is still waiting, it offers Add as the month's interest or Add as new. In a currency without decimals, the 50 cents becomes 50 whole units. A line further off isn't recognized at all; [savings interest](../savings-interest/#when-your-banks-figure-arrives) shows how to mark it as the interest yourself.
+
+For example, say our estimate for October is $31.08 and the bank's file has "INTEREST PAYMENT" for $31.12 on October 31. The review lists it under Is this the interest? set to Use, and your register ends up with one interest transaction for $31.12, cleared.
+
+In a loan you're paying, the interest is already in each payment's split, so an interest line in the loan's file starts under Not selected, with "This loan's interest comes from its payments." under it.
 
 ## CSV files
 
-A CSV has no fixed layout, so the import starts on **Columns**, where you give each column a role. You need a Date column, and one Amount column or a Debit and a Credit column. Set how the dates are written, and turn on **Reverse the signs** if spending shows as positive. Check one purchase and one deposit in the preview before you press **Continue**.
+A CSV has no fixed layout, so the import starts on **Columns**, where you say what each column holds.
 
-If a column holds categories, an **Envelopes in this file** step follows. Every category starts at Leave uncategorized, and you choose an envelope for the ones you want. Veritas never matches a category to an envelope by name on its own. The review then works the same way as for OFX.
+1. Choose a Date column, and either one Amount column or a Debit and a Credit column.
+2. Set how the dates are written, like month/day/year or day/month/year.
+3. If spending shows as positive in the file, turn on **Reverse the signs**.
+4. Check one purchase and one deposit in the preview. A purchase should be negative and a deposit positive. Then press **Continue**.
+
+If a column holds categories, **Envelopes in this file** comes next. Every category starts at Leave uncategorized. Choose an envelope for any you want to carry over. We never match a category to an envelope by its name, because the bank's "Shopping" might be your Household or your Gifts. The review then works the same way as for other files.
 
 ### Saved mappings
 
-When you finish, **Remember this mapping** is on, with a name taken from the file name. The next time a file has exactly the same headers in the same order, Veritas proposes that mapping. Rename or delete saved mappings in **File › Import › Saved CSV Mappings…**.
+**Remember this mapping** is on when you finish, with a name taken from the file name. The next time a file has the same headers in the same order, we fill in the columns from it. File › Import › **Saved CSV Mappings…** renames or deletes them. Deleting one asks first, since it isn't part of the budget and Undo can't bring it back.
 
-## Mint, Monarch and Copilot
+## A CSV from another app
 
-**File › Import › CSV from Another App…** takes an export from Mint, Monarch or Copilot, or any CSV with a column for the account. When the headers match one of those apps, the column step fills itself in. Copilot writes spending as positive, so its layout turns on Reverse the signs for you.
+File › Import › **CSV from Another App…** takes an export from Mint, Monarch or Copilot, or any CSV with a column for the account. When the headers match one of those apps, the columns fill themselves in. Copilot writes spending as positive, so its layout turns on Reverse the signs for you.
 
-A file with several accounts adds a step where you match each one to an account in your budget or create a new one. Afterwards, Veritas offers to link likely transfers between them, with nothing ticked until you choose.
+A file with several accounts adds a step where you match each one to an account in your budget, or create a new one. After the import, we offer to link likely transfers between them, with nothing ticked until you choose.
 
-With no budget open, the file goes into a new budget named after it. Once the import and its transfers are done, **Save your new budget** asks where to keep it, so cancelling at any point before then leaves no budget behind.
+With no budget open, the file becomes a new budget named after it. Once the import and its transfers are done, **Save your new budget** asks where to keep it. Cancelling at any point before that leaves no budget behind.
 
-## Into a gift or transit card
+## Gift and transit cards
 
-A gift card, or a transit card that keeps a balance, is an account too, so if the card's issuer gives you a file, open the card from the Wallet and import it the same way. Rows that get an envelope, from a rule or from the CSV's category step, move budget the same way they would if you'd recorded them on the card yourself. The [Wallet article](../wallet/) explains how that works.
+A gift card, or a transit card with a balance, is an account too. If the card's issuer gives you a file, open the card from the Wallet and import it the same way. Transactions that get an envelope, from a rule or from the CSV's category step, move budget the same way as if you'd recorded them on the card yourself, as the [Wallet](../wallet/) explains.
 
-<Tip>
-A transfer in a bank file comes in as an ordinary transaction in one account. Until you join it to the matching row in the other account with Transactions › **Mark as Move Money**, it counts on its own, so a transfer out of checking looks like spending. Import both accounts' files, then pair the two sides in a combined register. When the money comes into your budget from an off-budget account, Mark as Move Money first asks where it's from, as [Move money](../move-money/#coming-into-the-budget) explains.
-</Tip>
+## Transfers in a bank file
+
+A transfer in a bank file comes in as an ordinary transaction in one account. Until you link it to the other side, a transfer out of checking counts as spending. Import both accounts' files, then select the two sides in a combined register and choose Transactions › **Mark as Move Money**. [Move money](../move-money/#link-two-transactions-you-already-have) explains how. When money comes into your budget from an off-budget account, Mark as Move Money first asks where it's from, as [coming into the budget](../move-money/#coming-into-the-budget) explains.
+
+## When something looks wrong
+
+### A transaction came in twice
+
+The review catches most duplicates. A few get past it:
+
+- a transaction whose amount changed between files, like a restaurant bill that posted again with the tip added;
+- one dated more than four days from the copy you already have;
+- one the bank sent again under a new id;
+- one you deleted here, or changed the amount of, when the new file words it differently or gives it a bank id.
+
+Delete the extra copy in the register. [Reconciling](../reconcile/) the account after an import is the surest way to spot one.
+
+### A new purchase was left out
+
+Two files for the same account and the same days that don't both have bank ids, like a CSV for each card on a shared account, can leave a new purchase out when it has the same amount as one in the other file within four days. Read what the review leaves out before you press Import, and switch it to Add as new if it's a different purchase.
+
+### The amounts have the wrong sign
+
+If every purchase came in as a deposit, undo the import, import the file again and turn on **Reverse the signs** on the Columns step.
+
+### The balance doesn't match the bank's
+
+An import never adjusts your balance to match the file's. Check for transactions dated before the file's first day, a missing starting balance, or transactions in Not selected you meant to tick. Then [reconcile](../reconcile/) against the bank's balance.

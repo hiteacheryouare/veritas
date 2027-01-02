@@ -1,115 +1,143 @@
 ---
 title: Record transactions
-description: Add, edit and split transactions, keep payees and tags tidy, mark what's cleared, and find anything in a register.
+description: Add, split, edit and delete transactions, mark them cleared, tidy up payees and tags, and find anything in a register.
 section: guide
 group: accounts
-order: 2
-updated: 2026-12-28
-faq:
-  - q: Is there a quick way to add a transaction from anywhere?
-    a: Press ⌘N on any screen with a budget open. If you're in a register, the new transaction starts in that account.
-  - q: Why did Veritas fill in an envelope and amount for me?
-    a: When you pick a payee you've used before, a new transaction takes that payee's last envelope and amount, as long as you haven't typed them yet. Change either one before you save if this time is different.
-  - q: Can I see every account's transactions in one list?
-    a: Yes. All accounts, On budget and Off budget in the sidebar each open a combined register. They have no running balance and no Reconcile, because those only make sense for one account.
-  - q: What happens if I delete one side of a transfer?
-    a: Both sides go. A transfer is one movement of money between two accounts, so Veritas never leaves half of it behind.
+order: 1
+updated: 2027-01-01
 related:
-  - guide/accounts
+  - guide/import-bank-file
   - guide/move-money
-  - guide/loans-and-assets
   - guide/reconcile
   - guide/automations
-  - guide/import-bank-file
+  - guide/refunds-and-reimbursements
 ---
 
-Every number in your budget starts with a transaction: the coffee, the paycheck, the rent. Veritas doesn't connect to your bank, so transactions come from two places. You type them in, or you [import a file](../import-bank-file/) your bank gave you. This article covers typing them in and keeping a register in order.
+Every number in your budget starts with a transaction. Veritas doesn't connect to your bank, so transactions get in three ways: you type them, you [import a file](../import-bank-file/) from your bank, or a bill, paycheck or scheduled transaction adds itself on its date. This page covers typing them in and keeping a register tidy.
+
+<Screenshot name="register" alt="The Checking register with its balance and debit card, the Balance over time chart, the search and filter row, and cleared transactions including moves to Savings, a split loan payment, two bills and two paychecks." wide />
 
 ## Add a transaction
 
-Press <kbd>⌘</kbd><kbd>N</kbd> on any screen, choose **Transactions › Add Transaction…**, or press **Add Transaction** in a register's toolbar. The sheet asks for:
+Press <kbd>⌘</kbd><kbd>N</kbd> on any screen, choose Transactions › **Add Transaction…**, or press **Add Transaction** in a register's toolbar. If you're in a register, the new transaction starts in that account. Fill in:
 
-- **Payee**: who you paid or who paid you. Start typing and Veritas suggests payees you've used, with favorites marked by a star. Type a new name to create a payee as you save.
-- **Amount**, and whether it's a **Payment** or a **Deposit**. The amount field does arithmetic, so `18.40+3.50` works.
-- **Envelope**: what the money was for. Deposits usually go to an income envelope, which sends them to To Budget.
-- **Account** and **Date**, which start at the register you're in and today. Closed accounts aren't listed.
-- **Notes**, where `#tags` work too.
+| Field | What goes in it |
+|---|---|
+| Payee | Who you paid or who paid you. We suggest payees you've used, with favorites starred. A new name creates a new payee when you save. |
+| Amount | Choose **Payment** or **Deposit**. The field does arithmetic, so `18.40+3.50` works. |
+| **Envelope** | What the money was for. A deposit of income goes to an income envelope, which sends it to To Budget. |
+| Account and Date | These start at the register you're in and today. Closed accounts aren't listed. |
+| **Notes** | Anything you want to remember. `#tags` work here. |
 
-Press <kbd>Return</kbd> or **Add Transaction**. The transaction appears in its register, the envelope's Spent and Available change, and the account's balance moves.
+Press <kbd>Return</kbd> or **Add Transaction**. The transaction appears in its register, the account's balance changes, and so do the envelope's Spent and Available.
 
-When you pick a payee you've used before, Veritas fills in the envelope and amount from the last time, but only the parts you haven't typed. It's a big help for the things you buy every week. If a payee shouldn't do this, turn off Learns envelope for it in the payee list described below.
+When you pick a payee you've used before, we fill in the envelope and amount from last time, for any part you haven't typed yet. It saves a lot of typing for things you buy every week. Change either one before you save if this time is different. For a payee whose envelope changes every time, like a store that sells everything, turn off **Learns envelope** in the payee list.
 
-Under More Options, the **Cleared** switch marks the transaction cleared now instead of waiting for your bank.
+For example, last week you paid Corner Market $42.18 from Groceries. Type "Cor", pick Corner Market, and the sheet fills in Groceries and $42.18. Type this week's $51.06 over the amount and press <kbd>Return</kbd>.
+
+Under **More Options**, the **Cleared** switch marks the transaction cleared right away, instead of waiting until you match it to your bank.
 
 ## Split a transaction
 
-One receipt can cover more than one envelope. A big-box store run might be groceries, household and a birthday present. Press **Split** in the transaction sheet. The amount you typed becomes the first line, and a second line appears. Give each line an amount, an envelope and, if you like, its own notes. Press **Add Split Line** for more, and remove one with its remove button.
+One receipt can cover several envelopes. A big-box store run might be groceries, household supplies and a birthday present.
 
-The lines have to add up to the transaction's amount. If they don't, saving stops and says what they come to against the amount, so you can make them match. In the register a split shows as "Split, 3 lines" in the envelope column, and each line counts in its own envelope.
+1. In the transaction sheet, press **Split**. The amount you typed becomes the first line, and a second line appears.
+2. Give each line an amount, an envelope and, if you like, its own note.
+3. Press **Add Split Line** for more lines, or a line's remove button to take one away.
+4. Save.
+
+The lines have to add up to the transaction's amount. If they don't, saving stops and says what they come to against the amount, so you can make them match.
+
+For example, a $126.40 receipt splits into Groceries $88.15, Household $23.30 and Gifts $14.95. Groceries, Household and Gifts each show their part in Spent. In the register, a split shows as "Split, 3 lines" in the envelope column, and each line counts in its own envelope.
 
 ## Edit, duplicate and delete
 
-Double-click a transaction to open it again, or right-click and choose **Edit…**. The right-click menu also has **Duplicate**, which makes an uncleared copy on the same date for you to adjust, and **Delete Transaction**. Select several rows with <kbd>⌘</kbd>- or <kbd>⇧</kbd>-click to mark or delete them together, and the menu names how many, as in **Delete 3 Transactions**.
+Double-click a transaction to open it, or right-click it and choose **Edit…**. The same menu has **Duplicate**, which makes an uncleared copy on the same date for you to adjust, and **Delete Transaction**. Select several rows with <kbd>⌘</kbd>-click or <kbd>⇧</kbd>-click to mark or delete them together, and the menu names how many, like **Delete 3 Transactions**. The <kbd>Delete</kbd> key deletes the selected rows too.
 
-Deleting asks first. A transfer takes its other side with it, and the confirmation says so. A loan payment made with Move money is deleted as a whole, including the interest line.
+Deleting happens at once, with no question first. A message at the bottom of the window says "Deleted the transaction", or how many, with an **Undo** button, and Edit › **Undo** works after the message is gone. Holding <kbd>Delete</kbd> deletes the selection once, not one row after another.
+
+A move between accounts is one transaction with two sides, so deleting either side deletes both. A loan payment recorded with Move Money is deleted as a whole, including its interest line.
 
 ## Cleared and reconciled
 
-Each transaction has a status, shown as a glyph in the first column:
+Each transaction has a status, shown as a mark in the first column:
 
-- **Uncleared**, an empty ring: you've recorded it, but your bank hasn't posted it yet.
-- **Cleared**, a check: your bank has posted it.
-- **Reconciled**, a lock: it was part of a statement you've matched, so it's locked against accidental edits.
+| Status | Mark | Meaning |
+|---|---|---|
+| Uncleared | An empty ring | You've recorded it, but your bank hasn't posted it yet. |
+| Cleared | A check | Your bank has posted it. |
+| Reconciled | A lock | It was part of a statement you've [reconciled](../reconcile/), so it's locked against accidental edits. |
 
-Click the glyph to switch between cleared and uncleared, or right-click and choose **Mark Cleared** or **Mark Uncleared**. To change a reconciled transaction, right-click it and choose **Unlock Reconciled** first, or open it and press **Unlock** under More Options. The [reconcile article](../reconcile/) explains when transactions get locked.
+Click the mark to switch between cleared and uncleared, or right-click and choose **Mark Cleared** or **Mark Uncleared**. To change a reconciled transaction, right-click it and choose **Unlock Reconciled** first, or open it and press **Unlock** under More Options. [Reconcile an account](../reconcile/) explains when transactions get locked.
 
-A row whose amount Veritas worked out, such as interest it added to an account or a bill that posted an About amount, starts its notes with **Estimate** until your bank confirms it. Clearing the row takes the word away, and so does changing its amount to the real figure.
+A transaction whose amount we worked out, like interest we added or a bill that posted an About amount, starts its note with **Estimate** until your bank confirms it. Clearing it takes the word away, and so does changing the amount to the real figure.
 
-## Transfers in the register
+## Moves between accounts
 
-Money moved between two of your accounts shows as "→ To Savings" in the account it left and "← From Checking" in the one it reached. The two rows are one transfer, so editing either one changes both, including the date. You can make a transfer by picking an account as the payee, where it's listed as "Move money to or from Savings", or with the [Move money sheet](../move-money/).
+Money moved between two of your accounts shows as "→ To Savings" in the account it left and "← From Checking" in the one it reached. The two rows are one move, so editing either one changes both, including the date. You can record one by choosing an account as the payee, where it's listed as "Move money to or from Savings", or with the [Move money](../move-money/) sheet.
 
-If you've recorded both sides of a transfer as separate transactions, maybe because you imported both banks' files, select the two rows in a combined register and choose **Transactions › Mark as Move Money**, or right-click and choose the same. Veritas joins them into one transfer, as long as they're in different accounts and their amounts match.
+If you've recorded both sides as separate transactions, for example by importing both banks' files, select the two rows in a combined register and choose Transactions › **Mark as Move Money**, or right-click and choose the same. They're joined into one move as long as they're in different accounts and their amounts match.
 
 ## A loan payment recorded as one transfer
 
-A loan payment belongs in parts, interest and principal, and escrow on a mortgage, as [Pay a loan](../move-money/#pay-a-loan) records it. A payment typed or imported as one plain transfer to the loan takes the whole amount off its balance, interest included, so the loan reads lower than it should.
+A loan payment belongs in parts: principal, interest, and escrow on a mortgage, as [paying a loan](../move-money/#pay-a-loan) records it. A payment typed or imported as one plain transfer to the loan takes the whole amount off the balance, interest included, so the loan reads lower than it should.
 
-When Veritas keeps track of the loan's interest, the loan's page points out the oldest of these under **Needs you**, titled "Part of the payment on Oct 12 was interest", or "The payment on Oct 12 looks like all interest" when none of it was principal, with a line saying about how much: "All 412.00 came off the balance, though about 80.20 of it was interest and shouldn't have." Press **Split Payment…** and a sheet titled "Split the payment on Oct 12" opens with Interest filled in, the way a new payment would be. Change the parts to match your statement and press **Split Payment**, and the transfer becomes a split in its place, as if you'd recorded it that way.
+When we keep track of the loan's interest, the loan's page points out the oldest of these under **Needs you**, titled "Part of the payment on Oct 12 was interest", or "The payment on Oct 12 looks like all interest" when none of it was principal. A line says about how much, like "All 412.00 came off the balance, though about 80.20 of it was interest and shouldn't have."
 
-If you'd rather keep a payment whole, perhaps because every payment to this loan comes in that way, choose **Add Interest to the Balance from Oct 12…** from the row's **⋯** menu instead. From that date Veritas adds the loan's interest to its balance each month, so the balance stays right while the payments stay whole. Escrow and fees in a whole payment still come off the balance, which only splitting puts right.
+- Press **Split Payment…**. A sheet titled "Split the payment on Oct 12" opens with Interest filled in, the way a new payment would be. Change the parts to match your statement and press **Split Payment**. The transfer becomes a split in its place, as if you'd recorded it that way.
+- Or, if every payment to this loan comes in whole, choose **Add Interest to the Balance from Oct 12…** from the row's **⋯** menu. From that date we add the loan's interest to its balance each month, so the balance stays right while payments stay whole. Escrow and fees in a whole payment still come off the balance, which only splitting fixes.
 
-## Interest typed into a loan
+[Bills that pay a loan](../loan-bills/) covers loan payments in detail.
 
-On a loan whose interest Veritas keeps track of, interest has one place to live, and the sheet warns you before you count it a second time. Type a charge called interest into the loan's own register while you're paying the loan, and it says "This loan's interest comes from its payments, so this would count it twice." Give a payment more interest than has built up while Veritas is adding the loan's interest to its balance, and it says how much would be counted twice, as in "We already added this loan's interest through Jun 30, so 68.72 of this 100.00 would be counted twice." Either one still saves if you're sure.
+### Interest typed into a loan
+
+On a loan whose interest we keep track of, interest has one place to live, and the sheet warns you before you count it twice. Type a charge called interest into the loan's own register while you're paying the loan, and it says "This loan's interest comes from its payments, so this would count it twice." Give a payment more interest than has built up while we're adding interest to the balance, and it says how much would be counted twice, like "We already added this loan's interest through Jun 30, so 68.72 of this 100.00 would be counted twice." Either one still saves if you're sure.
 
 ## Payees
 
-Payees build up as you type. To tidy them, open the Accounts screen, press the More button in the toolbar and choose **Payees**. The list shows each payee with its number of transactions, and you can:
+To tidy your payees, open the Accounts screen, press the More button in the toolbar and choose **Payees**. The list shows each payee with how many transactions it has. You can:
 
-- **Rename…** a payee. Every transaction with that payee follows.
-- Mark one as a **Favorite**, so it's starred in suggestions.
-- Turn off **Learns envelope** for payees whose envelope changes every time, like a big-box store.
-- Select several and choose **Merge Payees…** (it names how many, like Merge 3 Payees…) when you have three spellings of the same shop. You pick the one to keep, and the others' transactions move to it.
-
-Merging works the way Actual Budget's does, so a merged budget still opens cleanly in Actual.
+- **Rename…** a payee, and every transaction with it follows;
+- mark one as a **Favorite**, so it's starred in suggestions;
+- turn off **Learns envelope** for a payee whose envelope changes every time;
+- select several spellings of the same shop and choose **Merge 3 Payees…**, or however many you picked. It asks which one to keep, and the others' transactions move to it. Merging works the way Actual's does, so the budget still opens cleanly in Actual.
 
 ## Tags
 
-Type `#` in any notes field, followed by a word, to tag a transaction: `#vacation`, `#reimbursable`, `#gift`. As you type, Veritas suggests tags you've used before. Tags show in color in the register's notes column. Right-click a tag to change its color or open **Manage Tags…**, which is also in ⌘K as Manage Tags.
+Type `#` and a word in any note to tag a transaction, like `#vacation` or `#reimbursable`. As you type, we suggest tags you've used before, and tags show in color in the register's notes column. Tags are for anything that cuts across envelopes: a trip touches Dining Out, Fuel and Lodging, and `#lisbon2027` gathers it all. Filter a register by the tag to see every transaction that has it. Right-click a tag to change its color or open **Manage Tags…**, which is also in Go to Anything.
 
-Tags are useful for anything that cuts across envelopes. A trip touches Dining Out, Fuel and Lodging, and `#japan2027` collects it all in one place. Filter a register by a tag to see every transaction that has it.
+Tags can also count transactions toward a total on the tax summary. [Statements and the tax summary](../statements-and-tax/) explains how.
 
 ## Find a transaction
 
 Above every register is a row of controls:
 
-- **The date menu** starts on All dates and offers Last 30 days, This month, Last month and This year.
-- **Search** finds what you type in payees, envelopes and notes. Edit › Find… (<kbd>⌘</kbd><kbd>F</kbd>) puts the cursor in it.
+- The date menu: **All dates**, **Last 30 days**, **This month**, **Last month** and **This year**.
+- **Search** looks in payees, envelopes and notes. Edit › **Find…** (<kbd>⌘</kbd><kbd>F</kbd>) puts the cursor in it.
 - **Filters** narrows by status (Uncleared, Cleared or Reconciled) and by tag.
 
-Click a column heading to sort by it. Drag the edge of a heading to make a column wider or narrower. Payee, Envelope, Notes and Account share the room that's left, and Date, Amount and Balance never get narrower than their widest figure. Each register remembers its own widths, so Checking can be laid out differently from On budget, and they come back after you quit. While a filter is on, the balance figures above the register show a **Filtered balance**. If nothing matches, the register says so and offers **Clear Filters**.
+Click a column heading to sort by it, and drag a heading's edge to resize the column. Payee, Envelope, Notes and Account share the room that's left, and Date, Amount and Balance never get narrower than their widest figure. Each register remembers its own column widths, so Checking can be laid out differently from On budget. While a filter is on, the figures above the register show a **Filtered balance**, and **Clear Filters** appears when nothing matches.
 
-Above that row, the **Balance over time** card charts the balance day by day for the dates you picked, and pointing at a day shows its exact balance. [Read an account's graph](../accounts/#read-an-accounts-graph) explains what it draws.
+Above that row, the **Balance over time** card charts the balance day by day for the dates you picked. Point at a day to see its exact balance. [Accounts](../accounts/) explains what it draws.
 
-<Screenshot name="register" alt="The Checking register with its balance and debit card, the Balance over time chart, the search and filter row, and cleared transactions: moves to Savings and Brokerage with notes, split car loan and mortgage payments, the electric and internet bills and two paychecks." wide />
+### Every account in one list
+
+**All accounts**, **On budget** and **Off budget** in the sidebar each open a combined register. They have no running balance and no Reconcile, because those only make sense for one account. They're the place to select two sides of a transfer and mark them as move money.
+
+## When something looks wrong
+
+### The envelope filled in wrong
+
+We copied it from the payee's last transaction. Change it before you save. If it's wrong every time, turn off **Learns envelope** for that payee, or add a [rule](../automations/#rules) that sets the envelope you want.
+
+### A transaction won't let you edit it
+
+It's reconciled. Right-click it and choose **Unlock Reconciled**, make your change, then reconcile again. If the whole budget won't take edits, it opened read-only; [a tour of the window](../the-window/) lists the reasons.
+
+### A transfer shows as spending
+
+It was recorded as an ordinary transaction with an envelope. Select it and the matching row in the other account, in a combined register, and choose **Mark as Move Money**.
+
+### You deleted the wrong thing
+
+Press <kbd>⌘</kbd><kbd>Z</kbd>, or **Undo** on the message at the bottom of the window.

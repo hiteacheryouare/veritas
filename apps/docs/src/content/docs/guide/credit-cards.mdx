@@ -1,0 +1,96 @@
+---
+title: Credit cards
+description: How card purchases, payments, interest and refunds work in an envelope budget, whether you pay in full each month or carry a balance.
+section: guide
+group: budget
+order: 6
+updated: 2027-01-01
+related:
+  - guide/move-money
+  - guide/move-budget
+  - guide/wallet
+  - guide/reconcile
+  - learn/how-credit-card-interest-is-worked-out
+---
+
+A credit card in Veritas is an on-budget account, the same as checking. A purchase on the card comes out of an envelope the day you make it, and paying the card bill moves money from checking to the card. That one idea covers most of what this page explains.
+
+## Add your card
+
+During setup, tick Credit Card on the accounts screen and type what you owe in **Amount owed**. Later, add one from the Accounts screen with the Credit card type. Every credit card account shows up in the [Wallet](../wallet/) on its own, and the Wallet's summary shows what you owe across all of them.
+
+A card's balance is negative while you owe money on it. Reports and the balance sheet count it as a liability.
+
+## Buying something with the card
+
+Record a card purchase like any other: in the card's account, with the envelope it's for. The envelope's Available goes down, the card's balance goes further below zero, and the purchase counts as spending in the month you made it.
+
+Because the envelope paid for the purchase, the money for the card bill is still sitting in your checking account. Your envelopes already say it's spent.
+
+For example, you buy $64.00 of groceries on the card. Groceries goes from $300.00 available to $236.00, and the card's balance goes from −$410.00 to −$474.00. Checking doesn't change until you pay the card.
+
+## Paying the card
+
+Paying the card is a move between two of your accounts, so it isn't spending and has no envelope.
+
+1. Choose Transactions › **Move Money…**.
+2. Choose checking in **From** and the card in **To**.
+3. Type the amount and press **Move Money**.
+
+Checking goes down and the card's balance comes up toward zero. Nothing changes on the Budget screen, because the purchases already came out of their envelopes. [Move money](../move-money/) has the details, including how to link a payment that came in from a bank file.
+
+If you pay the card on a schedule, add the payment to Bills with Move money as what happens, so it shows up with your other bills.
+
+## Paying in full each month
+
+If everything you put on the card came out of an envelope, paying the full statement balance is always covered. The envelopes already took the money when you bought things, and the payment just settles it. This is the simplest way to use a card with an envelope budget.
+
+Before you pay, [reconcile](../reconcile/) the card against its statement, so what you recorded matches what the bank says you owe.
+
+## When an envelope runs out
+
+If a card purchase takes an envelope below zero, cover it the same way you would any overspending: click the red amount and pick an envelope that can spare it. If you can't cover it this month, the shortfall comes out of next month's To Budget. Either way, the card's balance already shows the purchase, so you'll owe it when the bill comes.
+
+## Carrying a balance
+
+If you owed money on the card when you started, that balance counts against To Budget from the start, because it's money you've already spent. If you owe more than you have in cash, To Budget starts below zero and the To Budget card reads Overbudgeted.
+
+One way to handle that is to give the debt an envelope of its own, so the rest of your budget starts clean:
+
+1. Add an envelope for the card's debt. [Envelopes and groups](../envelopes-and-groups/) shows how.
+2. Right-click it and turn on **Roll Over Overspending**, so a negative Available carries from month to month instead of coming out of To Budget.
+3. Open Move Budget, choose the debt envelope in **From** and To Budget in **To**, and move the amount you owe.
+
+The debt envelope is now negative by what you owe, and To Budget is back where it would be with no debt.
+
+For example, you start with $1,500 in checking and owe $600 on the card, so To Budget starts at $900.00. Add an envelope called Card Debt, turn on Roll Over Overspending, and move $600 from Card Debt to To Budget. To Budget now reads $1,500.00 and Card Debt reads −$600.00. Budget $150 into Card Debt each month, and it reaches zero in four months, as long as you also pay the card $150 more than that month's new purchases. Each month, budget into the debt envelope whatever you plan to pay beyond this month's new purchases. As you do, its negative Available shrinks. When it reaches zero, the old debt is paid for.
+
+Record each payment with Move Money as usual. The budget doesn't change when you pay, because you budgeted the money already.
+
+If you use the card while carrying a balance, record new purchases in their own envelopes as usual, and make sure those envelopes are covered. Otherwise the new spending adds to the debt.
+
+## Interest and fees
+
+Record the card's interest and fees as a transaction in the card's account, in an envelope of your choice. It's spending, so it counts in reports like any other cost. If you're using a debt envelope as above, putting the interest there keeps the cost of the debt in one place.
+
+## Refunds to the card
+
+A refund goes back on the card as a deposit. Give it the same envelope as the purchase, and that envelope's Spent goes down by the refund. It isn't income. [Refunds and reimbursements](../refunds-and-reimbursements/) covers this in more detail.
+
+## Cash advances
+
+A cash advance is money moved from the card to checking, so record it with Move Money from the card to checking. It raises what you owe on the card. It isn't income, and it isn't spending until you spend the cash.
+
+## When something looks wrong
+
+### The card payment shows up as spending
+
+It was recorded as a transaction with an envelope, not as move money. Select it in the register and choose Transactions › **Mark as Move Money** to link it to the checking side. If both sides came in from bank files, select the two together. [Move money](../move-money/#link-two-transactions-you-already-have) has the steps.
+
+### The card payment counted twice
+
+You may have one transaction from the card's bank file and another from checking's, not linked. Linking them with **Mark as Move Money** makes them one move. If you typed the payment and it came in from a file too, delete the extra copy.
+
+### Checking has less than the card bill
+
+Some purchases didn't come out of an envelope: they were Uncategorized, or an envelope went overspent and was never covered. Look for Uncategorized transactions in the card's register, and for envelopes that ended a month overspent. The shortfall is real debt, so the carrying-a-balance steps above are the way to plan it.

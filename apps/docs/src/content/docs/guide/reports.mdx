@@ -3,19 +3,8 @@ title: Reports
 description: Read the dashboard's report cards, fix a payment that's counted the wrong way, build your own reports, and move between the four Reports tabs.
 section: guide
 group: reports
-order: 1
-updated: 2026-12-28
-faq:
-  - q: Why isn't my credit card payment in Where your money went?
-    a: Because the purchases on the card already counted as spending when you made them. With the card on budget, paying it only moves money between two of your budget accounts, so counting it again would count the same spending twice.
-  - q: What is Debt paydown?
-    a: The principal part of a loan payment. It lowers what you owe, so it isn't spending, but it is money that left your budget accounts. Net profit leaves it out, and Where your money went lists it as its own part.
-  - q: Why does a card say some of my spending may be debt paydown or savings?
-    a: Money went from an envelope to an account outside the budget, and that envelope hasn't been sorted yet. Budgets imported from Actual Budget or YNAB start this way. Press Sort… on the card and tell us what the envelope is for.
-  - q: Do hidden and archived envelopes show in reports?
-    a: Yes. Their transactions really happened, so every report counts them and labels them hidden or archived.
-  - q: Are my Actual Budget dashboards kept?
-    a: Yes. The pages, cards and custom reports you made in Actual open in Veritas, and the ones you make in Veritas open in Actual. The five Veritas cards stay in Veritas and don't appear in Actual.
+order: 0
+updated: 2027-01-01
 related:
   - guide/statements-and-tax
   - guide/wrapped
@@ -24,102 +13,141 @@ related:
   - guide/home-and-mortgage
 ---
 
-The Budget screen tells you what's left to spend this month. Reports answers the questions that come after: where did it all go, did the paycheck cover the month, how much went to the car loan. Every figure comes from your transactions, and most of them open the transactions behind them when you click.
+The Budget screen shows what's left to spend this month. Reports shows where the money went: what you spent, what you earned, what went to loans and savings, and how that changed over time. Every figure comes from your transactions, and most open the transactions behind them when you click.
 
-Choose **Reports** in the sidebar. The switcher in the middle of the toolbar moves between its four tabs: **Dashboard**, **Statements**, **Tax** and **Wrapped**. Reports opens on whichever tab you used last. This article covers the Dashboard tab. [Statements and Tax](../statements-and-tax/) and [Wrapped](../wrapped/) have their own.
+Choose **Reports** in the sidebar. The switcher in the toolbar moves between four tabs: **Dashboard**, **Statements**, **Tax** and **Wrapped**. This page covers the Dashboard. [Statements and tax](../statements-and-tax/) and [Wrapped](../wrapped/) have their own pages.
 
 ## The Dashboard tab
 
-The Dashboard tab is a page of cards, each answering one question about your money. Below the cards sit two lists. **Your reports** holds the custom reports you've made, and **New Report** starts another. **All reports** lists the reports Veritas has built in, each with the question it answers: **Net profit**, **Money flow**, **Net worth**, **Cash flow**, **Spending by envelope** and **Income and expenses**. Click a row to open that report full size. Its **⋯** menu has **Pin to Sidebar**, which keeps the report one click away in the sidebar.
+The Dashboard is a page of cards, each answering one question about your money. Below the cards are two lists. **Your reports** holds reports you've built, and **New Report** starts one. **All reports** lists the built-in reports: **Net profit**, **Money flow**, **Net worth**, **Cash flow**, **Spending by envelope** and **Income and expenses**. Click one to open it full size. **Pin to Sidebar** in its ⋯ menu keeps it one click away.
 
 <Screenshot name="dashboard" alt="The Reports dashboard with Where your money went, Net profit and Debt paydown in the first row, Bills this month and Goal progress in the second, and Net worth, Money flow by envelope and Balance with bills in the third, then Your reports and All reports." wide />
 
 ## The five report cards
 
-Every budget's first page starts with five cards Veritas makes from the same figures as the Net profit report, so a card and the report never disagree about the same dates:
+Every budget's first page starts with five cards. They use the same figures as the Net profit report, so a card and the report always agree for the same dates.
 
-- **Where your money went** splits everything that left your budget accounts into **Spending**, **Debt paydown**, **Savings** and, when there are any, **Unreviewed transfers**, with a **Total**. Paying a credit card isn't in it, because the purchases already counted. Neither is any other move between two of your budget accounts.
-- **Net profit** shows **Income**, **Expenses** and the difference. It leaves out debt paydown and savings, which are in Where your money went.
-- **Debt paydown** shows what went toward your loans' principal in these dates, and **Owed on loans** at the end of them, with how that changed since the day before they began.
-- **Bills this month** shows what you've paid on bills and scheduled transactions this month, what's left to pay by a date, and the next one due. Near the end of a month, that date falls in the next one. Click the card to open the Bills page.
-- **Goal progress** lists each open goal with what it holds against its target, what you've budgeted to them this month, and how many are on track. Click it to open the Goals page.
+| Card | What it shows |
+|---|---|
+| Where your money went | Everything that left your budget accounts, as **Spending**, **Debt paydown** and **Savings**, with a **Total**. **Unreviewed transfers** appears when there are any. |
+| Net profit | **Income**, **Expenses** and the difference. |
+| Debt paydown | What went toward your loans' principal, and **Owed on loans** at the end of the dates. |
+| Bills this month | What you've paid on bills and scheduled transactions this month, what's left to pay by a date, and the next one due. Near the end of a month, that date falls in the next one. Click it to open Bills. |
+| Goal progress | Each open goal with what it holds against its target, what you've budgeted to goals this month, and how many are on track. Click it to open Goals. |
 
-A budget you set up in Veritas follows them with three more: **Net worth**, **Money flow by envelope** and **Balance with bills**. A budget imported from Actual Budget keeps its own cards after the five.
+Paying a credit card isn't in Where your money went, because the purchases already counted. Neither is any other move between two of your budget accounts.
 
-Click Where your money went, Net profit or Debt paydown to open it full size. The full card breaks each part down, Spending and Savings by envelope and Debt paydown by loan, and any figure opens the transactions behind it.
+A budget you start in Veritas adds three more cards: **Net worth**, **Money flow by envelope** and **Balance with bills**. A budget from Actual keeps its own cards after the five.
+
+Click Where your money went, Net profit or Debt paydown to open it full size. The full card breaks each part down by envelope or by loan, and every figure opens its transactions.
 
 ### Dates and comparisons
 
-The five cards cover **This month** until you change them, from the 1st through today. A transaction dated later in the month waits for its day. Choose **Edit…** from a card's **⋯** menu to give it a name or another period: **A past month**, **The last complete months**, **This year so far** or **A past year**. Years follow your fiscal year setting.
+The five cards start on **This month**, from the 1st through today. To change that, choose **Edit…** from a card's ⋯ menu and pick **A past month**, **The last complete months**, **This year so far** or **A past year**. Years follow your fiscal year setting.
 
-Under the figure, a card compares it with the same stretch of the period before, as an amount with its sign and the dates it's measured against, never as a percentage. This month is compared with last month through the same day. When your budget doesn't have enough history before the period, there's no comparison rather than a misleading one.
+Under each figure, the card compares it with the same stretch of the period before, as an amount, never a percentage. This month is compared with last month through the same day. With too little history, there's no comparison.
 
 ### When a card asks you to sort something
 
-A few lines can appear under the figures. They aren't warnings, and the figures above them are right by the rules in force. They point out money that might belong somewhere else.
+A line can appear under a card's figures when some money might belong somewhere else. The figures above it are still right by the rules as they stand.
 
-- "… of Spending went to accounts outside the budget, and may be debt paydown or savings." Money left an envelope for an off-budget account, like a loan or a brokerage account, and nobody has said what that envelope is for. It counts as spending until you do, which is how Actual Budget counts it too. Press **Sort…**.
-- "… paid to Car loan isn't counted as debt paydown." A payment went to a loan from an envelope that counts as spending, or from no envelope at all. Press **Fix…**.
-- "… paid to Car loan isn't counted, because that account is on budget." A loan you keep on budget is treated like a credit card, so payments to it count nowhere. Press **Move Off Budget…** to see what moving it would change before anything does.
+- **"… of Spending went to accounts outside the budget, and may be debt paydown or savings."** An envelope sent money to an off-budget account, like a loan or a brokerage account, and nobody has said what the envelope is for. It counts as spending until you do. Press **Sort…**.
+- **"… paid to (loan) isn't counted as debt paydown."** A payment to a loan came from an ordinary envelope or from no envelope. Press **Fix…**.
+- **"… isn't counted, because that account is on budget."** A loan kept on budget is treated like a credit card, so payments to it count nowhere. **Move Off Budget…** shows what moving it would change first.
 
-Sort… and Fix… ask what the envelope is for, by name, and offer **Debt paydown**, **Savings** or **Spending**. The answer belongs to the envelope, so it changes every past transaction in it too, and the dialog says how many before you save. If the envelope also holds ordinary purchases, they stay spending, and the dialog says how many. A payment with no envelope gets the question **What was this payment for?** and is given one.
+Sort… and Fix… ask what the envelope is for: **Debt paydown**, **Savings** or **Spending**. The answer belongs to the envelope, so it changes every past transaction in it too, and the sheet says how many first. Ordinary purchases in the same envelope stay spending. A payment with no envelope is asked **What was this payment for?** and given one.
 
-## Add, arrange and organize cards
+## Add and arrange cards
 
-Press **Add Card** in the toolbar to open the gallery. Its sidebar groups the cards as **Suggested**, **Spending**, **Income**, **Accounts**, **Bills and goals**, **Text**, **Your reports** and **From Actual**, and each card shows a preview from your own budget with the question it answers. Pick one and press **Add Card**, or **Customize…** to choose its settings first. A card that's already on the page says so.
+Press **Add Card** in the toolbar to open the gallery. Its sidebar groups the cards as **Suggested**, **Spending**, **Money in and out**, **Accounts**, **Bills and goals**, **Looking ahead**, **Notes and numbers** and **Your reports**. Each card shows a preview from your own budget and the question it answers, like "Did you spend what you budgeted, month by month?" for Budget analysis. Choose one and press **Add Card**, or **Customize…** to set it up first. A card that's already there says "Already on this page".
 
-The cards from Actual Budget are **Net worth**, **Cash flow**, **Monthly spending**, **Budget analysis**, **Money flow by envelope**, **Calendar**, **Age of money**, **Balance with bills**, **Crossover point**, **Monte Carlo analysis**, **Summary** and **Formula**. They count the way Actual counts, from money moving in and out rather than from what your envelopes say the money was for. The **ⓘ** on a card says what it counts.
+| Group | Cards |
+|---|---|
+| Spending | Where your money went, Monthly spending, Budget analysis |
+| Money in and out | Net profit, Cash flow, Money flow by envelope, Calendar |
+| Accounts | Debt paydown, Net worth, Age of money |
+| Bills and goals | Bills this month, Goal progress |
+| Looking ahead | Balance with bills, Crossover point, Monte Carlo analysis |
+| Notes and numbers | Text, Summary, Formula |
+| Your reports | Reports you've built |
 
-**Monthly spending** compares one month's spending with another month, your budget or an average. For the current month before the 28th, the comparison counts only through the same day of the month, and otherwise in full.
+A few cards count money moving in and out of accounts rather than what your envelopes say it was for, so their totals can differ from Net profit's. Each says what it counts:
 
-In Customize… or Edit…, a Net worth card has filters under **More Options**, so a card that follows only your home and its mortgage shows [what you own outright](../home-and-mortgage/#see-what-you-own-outright).
+- **Cash flow**: "Money in and out of your budget accounts up to today. Transfers between accounts are left out."
+- **Monthly spending**: "Money out of your budget accounts minus money in, leaving out income envelopes. Transfers out of the budget count too."
+- **Calendar**: "Money in and out of every account, with both sides of each transfer counted."
 
-Each card's **⋯** menu has **Edit…**, **Duplicate**, **Move to Page** and **Remove**. Right-click a card for the same, plus **Open** and **Pin to Sidebar**. To rearrange, point at a card and drag it by its handle, or drag its corner to resize it. **Edit Layout** in the toolbar's More menu lets you move and resize every card at once, and **Done** ends it. It's unavailable while the window is too narrow to show the full grid.
+**Monthly spending** compares one month's spending with another month, your budget or an average. For the current month before the 28th, it compares only through the same day of the month.
 
-One page of cards is often enough, but you can have several. The More menu has **New Page…** and **Rename Page…**, and once there's more than one page, **Move Page Up**, **Move Page Down** and **Delete Page…** too. A menu with the page's name appears in the toolbar to switch between them.
+In Customize… or Edit…, a Net worth card has filters under **More Options**. A card that follows only your home and its mortgage shows [what you own outright](../home-and-mortgage/#see-what-you-own-outright).
+
+### Move, resize and remove
+
+A card's ⋯ menu has **Edit…**, **Duplicate**, **Move to Page** and **Remove**. Drag a card by its handle to move it, or by its corner to resize it. **Edit Layout** in the toolbar's More menu lets you move every card at once, and **Done** ends it.
+
+**Remove** takes the card off at once, with its settings, and the message that says "Removed" and the card's name has **Undo**.
+
+### Pages of cards
+
+One page of cards is often enough, but you can have several. The More menu has **New Page…** and **Rename Page…**, and once there's more than one page, **Move Page Up**, **Move Page Down** and **Delete Page** too. A menu with the page's name appears in the toolbar to switch between them.
+
+**Delete Page** deletes the page and its cards at once. The message says "Deleted" and the page's name, and **Undo** brings both back.
 
 ## Net profit
 
-**Net profit** is the report closest to a household income statement. Open it from All reports. It shows a column for each month and one for the whole range:
+Open **Net profit** from All reports. It has a column for each month and one for the whole range.
 
-- **Income**: money that came in to income envelopes, like paychecks.
-- **Expenses**: everything you spent, by group. Click the arrow to see each envelope. Interest, fees and escrow on loans are expenses. Refunds lower Expenses, and in a month with more refunds than spending, Expenses can be negative.
-- **Net profit**: Income minus Expenses.
+| Line | What it counts |
+|---|---|
+| Income | Money that came into income envelopes, like paychecks. |
+| Expenses | Everything you spent, by group. Loan interest, fees and escrow are expenses. Refunds lower Expenses, so a month with more refunds than spending can be negative. |
+| Net profit | Income minus Expenses. |
+| Debt paydown | The principal part of loan payments. |
+| Savings | Money moved to savings and investment accounts that are off budget. |
+| Net cash flow | Net profit less Debt paydown and Savings. Interest added to a loan's balance is added back, because no cash left for it. |
+| Unreviewed transfers | Money moved to or from an off-budget account with no envelope to say what it was for. It's kept out of Net cash flow. |
 
-Below that are the lines that aren't income or spending but still moved money out of your budget accounts:
+Moves between two budget accounts, like paying a credit card, appear nowhere. It's the same money in a different place.
 
-- **Debt paydown**: the principal part of loan payments.
-- **Savings**: money moved to savings and investment accounts that are off budget.
-- **Net cash flow**: Net profit minus Debt paydown and Savings. It's what your budget accounts gained or lost from income, spending, debt paydown and savings. Other things can move their balances too, such as unreviewed transfers, starting balances and reconciliation adjustments, and the [Cash flow statement](../statements-and-tax/#the-four-statements) lists them.
-- **Unreviewed transfers**, only when there are any: money that moved to or from an off-budget account without an envelope saying what it was for. They're left out of Net cash flow.
+Choose the range in the toolbar: **6 months**, **Year** or **Custom**. With a fiscal year set in Settings, Year reads Fiscal year. Any figure in the table opens its transactions.
 
-Transfers between your budget accounts, like paying a credit card or moving money from checking to savings when both are on budget, appear nowhere. They're the same money changing pockets.
-
-Choose the range in the toolbar: **6 months**, **Year** or **Custom**. If you've set a fiscal year in Settings, Year reads Fiscal year. The chart above the table shows Income against Expenses for each month, and any figure in the table opens its transactions.
-
-<Screenshot name="net-profit" alt="The Net profit report for June to November 2026, with Net profit at 25,721.81, a chart of Income against Expenses for each month, and a table with a column for each month and rows for Income, Expenses, Net profit, Debt paydown, Savings and Net cash flow." wide />
+<Screenshot name="net-profit" alt="The Net profit report for six months, with a chart of Income against Expenses for each month and a table with rows for Income, Expenses, Net profit, Debt paydown, Savings and Net cash flow." wide />
 
 ## Money flow
 
-**Money flow** draws money as a flow. Money comes in on the left, and everything on the left adds up to **Total** in the middle, which splits into groups and their envelopes, Debt paydown and Savings on the right. A thicker band means more money.
+**Money flow** draws money as bands. Money comes in on the left and adds up to **Total** in the middle, which splits into groups and envelopes, Debt paydown and Savings on the right. A thicker band is more money.
 
-Two more flows can appear. **Unallocated** is money that came in and wasn't spent, saved or paid toward debt in the period. **Shortfall** appears on the left when more went out than came in, and stands for money drawn from earlier balances. Refunds and money coming back from off-budget accounts show on the left as sources of their own.
+**Unallocated** is money that came in and wasn't spent, saved or paid toward debt. **Shortfall** appears on the left when more went out than came in, and stands for money from earlier balances. Refunds show on the left as sources of their own.
 
-Pick the period in the toolbar: **Month**, **Quarter**, **Year** or **Custom**. Quarters and years follow your fiscal year setting. Point at a band to highlight it and see its amount, and click to see the transactions in it.
+Choose **Month**, **Quarter**, **Year** or **Custom** in the toolbar. Point at a band to see its amount, and click it to see its transactions.
 
 <Screenshot name="sankey" alt="Money flow for one month, with income on the left adding up to Total in the middle, which flows into groups and their envelopes, Debt paydown and Savings, and what was left over as Unallocated." wide />
 
-## Custom reports
+## Build your own report
 
-When you have a specific question, like how much went to each grocery store this year, build a custom report. Press **New Report** beside Your reports.
+For a specific question, like how much went to each grocery store this year, press **New Report** beside Your reports.
 
-- **Show**: **Totals** for one figure per row, or **Over time** for a figure per interval.
-- **Dates**: a range like Last 6 months, Year to date or Last 12 months, or **Fixed dates** with From and To.
-- **Group by**: Envelope, Group, Payee, Account or Interval.
-- **Balance**: Payment, Deposit, Net, Net payment or Net deposit.
+| Setting | Choices |
+|---|---|
+| Show | **Totals** for one figure per row, or **Over time** for a figure per interval |
+| Dates | A range like Last 6 months or Year to date, or **Fixed dates** |
+| Group by | Envelope, Group, Payee, Account or Interval |
+| Balance | Payment, Deposit, Net, Net payment or Net deposit |
 
-More Options holds the **Chart** (Table, Bar, Stacked bar, Line, Area or Donut), the **Interval** for reports over time, **Sort by**, and switches to show empty rows, off-budget accounts, hidden envelopes and transactions with no envelope, include the current interval, and trim empty intervals. **Filters** narrow the rows with conditions like the ones in [rules](../automations/#rules), such as one account, a set of payees or a tag. The preview updates as you go. Name the report and press **Create Report**, and it's listed under Your reports and offered in the gallery as a card.
+**More Options** holds the **Chart** type, the **Interval**, **Sort by**, and switches for empty rows, off-budget accounts, hidden envelopes and transactions with no envelope. **Filters** narrow the rows with conditions like a [rule's](../automations/#rules), such as one account or a tag. Name the report and press **Create Report**. It's listed under Your reports and offered in the gallery as a card.
 
 <Tip>
-Custom reports and the cards from Actual add up rows the way Actual Budget does, which isn't always the way Net profit does, so their totals won't always match Expenses. When the two disagree, Net profit and the five report cards are the ones that answer "how much did we spend?"
+  <p>Custom reports, and cards like Cash flow and Monthly spending, add up rows the way Actual does, so their totals won't always match Net profit's Expenses. When they disagree, Net profit and the five report cards have the answer to how much you spent.</p>
 </Tip>
+
+## When something looks wrong
+
+**A card and a report disagree.** Check what each counts. Net profit and the five report cards count by what your envelopes say the money was for. Cash flow, Monthly spending, Calendar and custom reports count money moving in and out of accounts.
+
+**A loan payment shows as spending.** Its envelope hasn't been marked as debt paydown. Look for the line under Where your money went and press **Sort…** or **Fix…**, as [When a card asks you to sort something](#when-a-card-asks-you-to-sort-something) describes.
+
+**A credit card payment is missing.** That's on purpose. The purchases on the card already counted when you made them.
+
+**This month looks low next to last month.** This month runs from the 1st through today, and the comparison under each figure uses last month through the same day. A whole past month is under **A past month** in **Edit…**.
+
+**A figure has no comparison.** The budget doesn't have enough history for the period before.

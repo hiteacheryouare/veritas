@@ -2,18 +2,9 @@
 title: Backups and keeping your budget safe
 description: Where your budget lives, how Veritas saves it, the snapshots and backups it keeps for you, and how to get back to an earlier version.
 section: guide
-group: keep
-order: 1
-updated: 2026-12-28
-faq:
-  - q: Do I need to save?
-    a: No. Veritas saves your budget file on its own after every change. There's no Save command to remember.
-  - q: Can I keep my budget in iCloud Drive, Dropbox or OneDrive?
-    a: Yes. The budget is one ordinary file, and Veritas replaces it in a single step on each save, so a sync service always sees a complete file. Those services then upload it under their own terms.
-  - q: What's the difference between a snapshot and a backup?
-    a: Snapshots are taken automatically and often and kept on this device, and File › Restore from Snapshot… brings one back once you confirm. Backups go to a folder you choose, once a day by default, in a format Actual Budget can also open, so they survive losing this device.
-  - q: What happens if I restore a snapshot by mistake?
-    a: Veritas takes a snapshot of your budget just before it restores, so you can restore that one to get back to where you were.
+group: file
+order: 0
+updated: 2027-01-01
 related:
   - guide/settings
   - guide/troubleshooting
@@ -21,67 +12,85 @@ related:
   - guide/working-with-actual
 ---
 
-Your budget is a record of real money, and losing it would mean months of work. Veritas protects it in three ways: it saves every change, it keeps snapshots on your device, and it writes backups to a folder you choose. Each one below comes with how to go back to an earlier version.
+Veritas keeps your budget safe in three ways. It saves every change as you make it, it keeps snapshots on your device, and it writes backups to a folder you choose. This page covers each one, and how to go back to an earlier version.
 
 ## Your budget is one file
 
-A budget is a single file ending in `.veritas`, saved wherever you chose when you made it. You can move it, copy it, put it in a synced folder, or back it up with Time Machine like any other document. **Open Budget…** (<kbd>⌘</kbd><kbd>O</kbd>) and **Open Recent** in the File menu list the budgets you've opened on this device.
+A budget is one file ending in `.veritas`, saved where you chose when you made it. You can move it, copy it, put it in a synced folder or back it up like any other document. File › **Open Budget…** and **Open Recent** list the budgets you've opened on this device.
 
-While a budget is open, Veritas works on a private **working copy** of it inside the app's own storage. Every change you make is written to the working copy at once, and Veritas then saves the `.veritas` file from it, a moment later, in one step. The file is never half-written, so a crash or a sync service can't catch it in the middle of a save. If your device shuts down unexpectedly, the next launch finds any change the file didn't get yet and saves it first.
+While a budget is open, we work on a private working copy of it in the app's own storage. Each change goes into the working copy at once, and a moment later we save the `.veritas` file from it in one step. The file is never half-written, so a crash or a sync service can't catch it mid-save. If your device shuts down unexpectedly, the next launch saves any change the file didn't get yet.
 
-Close a budget before you move it to another drive. Finder moves a file between drives by copying it and then deleting the original, so a change Veritas saves in those few seconds goes into the original just before it's deleted, and the file on the new drive never gets it. The change is still in this device's working copy, and if you keep working in that window, Veritas saves the file again in its old folder with every change and tells you so.
+Close a budget before you move it to another drive. Moving between drives copies the file and then deletes the original, so a change we save in those few seconds goes into the original just before it's deleted, and the file on the new drive never gets it. The change is still in the working copy, though. If you keep working in that window, we save the file again in its old folder, with every change, and tell you so.
 
-Settings › Backups › **Budgets on this Mac** lists the working copies on this device with Show in Finder and **Remove from This Mac**. Removing one deletes this device's copy and its snapshots, and leaves the `.veritas` file where it is. If the copy has changes the file never got, which only happens when the file can't be found, Veritas says so before you remove it.
+Settings › Backups › **Budgets on this Mac** lists the working copies on this device. **Remove from This Mac** deletes a working copy and its snapshots, and leaves the `.veritas` file where it is.
 
 ## Undo
 
-Every change is one step on Edit › Undo (<kbd>⌘</kbd><kbd>Z</kbd>), and the menu names what it will undo, like "Undo Move Budget" or "Undo Assign Withholding". There's no limit while the budget is open. Undo history ends when you close the budget, which is where snapshots take over.
+Every change is one step on Edit › **Undo**, and the menu names what it will undo, like "Undo Move Budget". There's no limit while the budget is open. Undo history ends when you close the budget. After that, snapshots take over.
 
 ## Snapshots
 
-A **snapshot** is a full copy of your budget at a moment in time, kept on this device. Veritas takes them on its own:
+A **snapshot** is a full copy of the budget at a moment, kept on this device. We take one:
 
 - when you open a budget,
-- every hour while you're making changes,
-- and just before anything big: an import, an export to Actual, applying a rule to existing transactions, a bulk edit, or restoring another snapshot.
+- every hour while you're making changes, and
+- just before anything big, like an import, an export to Actual, applying a rule to existing transactions, or restoring another snapshot.
 
-By default Veritas keeps 48 hourly, 30 daily and 12 monthly snapshots, plus the ones taken before changes for 30 days. Change any of those in Settings › **Backups**, under Snapshots.
+We keep 48 hourly, 30 daily and 12 monthly snapshots, plus the ones taken before big changes for 30 days. You can change those numbers in Settings › **Backups**, under Snapshots.
 
 ### Restore a snapshot
 
-Choose File › **Restore from Snapshot…**, or open Settings › Backups, to find the list of snapshots, newest first. Press **Restore…** on the one you want, and confirm "Restore the budget to" that moment. The budget goes back to exactly how it was, and the file is saved.
+1. Choose File › **Restore from Snapshot…**. The list is newest first.
+2. Press **Restore…** on the one you want, and confirm.
 
-Veritas takes a snapshot right before it restores, so if you picked the wrong one, restore the snapshot labeled "Before a restore" to come back.
+The budget goes back to exactly how it was. We take a snapshot right before restoring, so if you chose the wrong one, restore the one labeled "Before a restore".
 
 ## Backups
 
-Snapshots live on this device, so they don't help if the device is lost or the drive fails. **Backups** do. Each backup is a zip in Actual Budget's own format, with a copy of your `.veritas` file next to it, written to a folder you choose. A backup can be opened by Veritas or imported by Actual, so it's useful even if you stop using Veritas.
+Snapshots stay on this device, so they don't help if the device is lost or the drive fails. Backups do. Each backup is a zip in Actual's export format, with a copy of your `.veritas` file beside it, in a folder you choose. Veritas can open the `.veritas` copy and Actual can import the zip, so a backup is useful even without Veritas.
 
-Each backup includes any suggestions from your AI app, pictures you uploaded, saved CSV mappings, statement packets and the cards in your Wallet, but not the settings kept on this device. The numbers, PINs and pictures on gift and transit cards go only into the `.veritas` copy, where the numbers and PINs stay encrypted under your [card password](../wallet/#numbers-pins-and-the-card-password). The Actual zip beside it never has them.
+A backup has everything in the budget, including suggestions from your AI app, pictures you uploaded, saved CSV mappings, statement packets and your Wallet. The numbers, PINs and pictures on gift and transit cards go only into the `.veritas` copy, where numbers and PINs stay encrypted under your [card password](../wallet/#numbers-pins-and-the-card-password). Settings kept on this device aren't in either.
 
-Setup asks for a backup folder and suggests one called **Veritas Backups** in your Documents folder. If you skipped that, a line at the top of the window says "Backups can't run until you choose a folder for them." with a **Choose Folder** button. If you close the line, it stays closed in that budget, and you can still choose a folder in Settings › Backups.
+Setup asks for a backup folder and suggests **Veritas Backups** in your Documents folder. If you skipped it, a banner says "Backups can't run until you choose a folder for them." with a **Choose Folder** button.
 
-In Settings › Backups you can set:
+Settings › Backups has:
 
-- **Default folder**, used by every budget on this device. Each budget gets its own subfolder inside it.
-- **Folder**, to give the open budget a different folder, or **Use Default** to go back.
-- **Schedule**: **Daily**, the default, **Weekly** or **Off**. A daily backup runs the first time you open or change the budget each day.
-- **Back Up Now**, any time, with **Last backup** showing when the most recent one ran. File › **Back Up Now** does the same from the menu bar.
+| Setting | What it does |
+|---|---|
+| Default folder | The folder every budget on this device backs up to. Each budget gets its own subfolder. |
+| Folder | A different folder for the open budget. **Use Default** goes back. |
+| Schedule | **Daily**, **Weekly** or **Off**. A daily backup runs the first time you open or change the budget each day. |
+| Back Up Now | Backs up at once. **Last backup** says when the last one ran. File › **Back Up Now** does the same from the menu bar. |
 
-Veritas keeps the last 7 daily backups, 4 weekly and 12 monthly in each budget's folder and removes older ones.
+We keep the last 7 daily, 4 weekly and 12 monthly backups in each budget's folder, and remove older ones.
 
-If a backup fails, for example because the folder is on a drive that isn't connected, a line at the top of the window says what happened. Backups never stop you working. Reconnect the drive or choose another folder, and the next backup runs as normal.
+If a backup fails, for example because the folder is on a drive that isn't connected, a banner says what happened. You can keep working. Reconnect the drive or choose another folder, and the next backup runs as usual.
 
 <Tip title="Put backups somewhere else">
-A backup folder on the same drive as your budget protects you from mistakes, but not from losing the drive. A folder that syncs to a cloud service, or one on an external drive, covers both.
+  <p>A backup folder on the same drive as your budget protects you from mistakes, but not from losing the drive. A folder that syncs to a cloud service, or one on an external drive, covers both.</p>
 </Tip>
 
 ### Restore from a backup
 
-To go back to a backup, open its `.veritas` copy with Open Budget…. Veritas sees that it's a copy of a budget you already have and opens it as a separate budget when you choose **Open as a Separate Budget**, so your current budget stays as it is until you decide which to keep. Open the `.veritas` copy rather than importing the zip, because only the `.veritas` copy has your gift and transit card numbers and PINs.
+1. Choose File › **Open Budget…** and open the backup's `.veritas` copy.
+2. We recognize it as a copy of a budget you already have. Choose **Open as a Separate Budget**.
+
+Your current budget stays as it is until you decide which to keep. Open the `.veritas` copy rather than importing the zip, because only the `.veritas` copy has your gift and transit card numbers and PINs.
 
 ## Using more than one device
 
-You can keep a budget in a synced folder and open it on two devices, one at a time. While a budget is open on one, the other sees "Open on" with that device's name and offers **Open Read-Only** or **Open Anyway**.
+You can keep a budget in a synced folder and open it on two devices, one at a time. While it's open on one, the other says it's open there and offers **Open Read-Only** or **Open Anyway**.
 
-If both devices did make changes, Veritas notices when it next saves and asks "Which version of" the budget "do you want to keep?" Each version shows when it was saved and how many transactions it has, and you press **Keep This One** on the one you want. The version you don't keep is saved alongside as a separate file, named with "not kept" and the date, so both versions stay on disk. For this to work with sync services that make their own "conflicted copy" files, Veritas needs to watch the budget's folder. In Settings, under Backups › **Budgets on this Mac**, press **Choose Folder…** on the **Watch the budget's folder** row and pick the folder the budget is in, or choose File › **Watch Budget Folder…**.
+If both devices made changes, we notice at the next save and ask which version to keep. Each version shows when it was saved and how many transactions it has. Press **Keep This One** on the one you want. The other is saved beside it as a separate file with "not kept" and the date in its name.
+
+Sync services that make their own "conflicted copy" files need one more step: we have to watch the budget's folder. In Settings › Backups › **Budgets on this Mac**, press **Choose Folder…** on the **Watch the budget's folder** row and choose the folder the budget is in. File › **Watch Budget Folder…** does the same.
+
+## When something looks wrong
+
+**A change you made is missing after a crash.** Open the budget again. The next launch saves any change the file didn't get. If it's still missing, look in File › **Restore from Snapshot…** for the hourly snapshot closest to it.
+
+**We can't find the budget.** The message names the file and says it may have been moved or deleted. If it's on a drive that isn't connected, connect it and open the budget again. Otherwise choose File › **Open Budget…** and find it where you moved it.
+
+**Backups stopped.** Check **Last backup** in Settings › Backups. A banner says why the last one failed, most often a folder on a drive that isn't connected. Reconnect it, or choose another folder and press **Back Up Now**.
+
+**Two copies of the budget appeared in a synced folder.** Both devices changed it while apart. Open the one with "not kept" in its name to check it has nothing you need, then move it out of the folder. If your sync service made a "conflicted copy" instead, set up [Watch the budget's folder](#using-more-than-one-device) so we catch it next time.

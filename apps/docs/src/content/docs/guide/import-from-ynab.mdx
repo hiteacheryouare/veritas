@@ -1,82 +1,114 @@
 ---
 title: Import a budget from YNAB
-description: Export your plan from YNAB, bring it into Veritas as a new budget, answer the few questions the files can't, and see what stays behind.
+description: Bring your transactions and monthly plan over from YNAB's export, answer the questions its files can't, and check what came across.
 section: guide
 group: data
-order: 3
-updated: 2026-12-31
-faq:
-  - q: Does Veritas connect to my YNAB account?
-    a: No. You download an export from YNAB and import the files. Veritas never signs in to YNAB or anything else.
-  - q: Can I import a YNAB 4 budget?
-    a: No. Veritas reads the export from today's YNAB, with its register and plan files. A YNAB 4 export is refused.
-  - q: Why are my credit card payment categories gone?
-    a: Veritas doesn't need them. A card purchase comes out of its own envelope when you make it, and paying the card is a move between accounts, so the import leaves those categories out unless you untick Leave out.
-  - q: Can I undo the import?
-    a: Yes. Edit › Undo Import from YNAB takes it all back in one step, leaving the new budget empty.
+order: 1
+updated: 2027-01-01
 related:
   - guide/getting-started
+  - guide/import-from-actual
   - guide/accounts
   - guide/move-money
-  - guide/export
 ---
 
-Moving from YNAB means bringing years of transactions and monthly plans with you, and Veritas can do most of that from YNAB's own export. The files leave out a few things YNAB knows, like which accounts are which kind, so the import asks you those questions first. Then it shows you the budget it read and asks where to save it, and nothing is made until you do.
+Veritas can build a budget from YNAB's export: every transaction, every account and what you assigned each month. YNAB's files leave out a few things, like what kind of account each one is, so the import asks you those questions before it reads anything.
 
 ## Export from YNAB
 
-In YNAB, use the export of your plan's data. It downloads a .zip with two CSV files: a **register** of every transaction and a **plan** of what you assigned each month. Keep the .zip as it is, or unzip it, whichever you like.
+Use YNAB's export of your plan's data. It downloads a .zip with two CSV files: a register of every transaction and a plan of what you assigned each month. You can import the .zip as it is, or unzip it and pick both files.
+
+Without the plan file, the budget comes across with no assigned amounts.
+
+The export has to come from today's YNAB. A YNAB 4 export is refused with "This looks like a YNAB 4 export, and we read only the export from today's YNAB."
 
 ## Start the import
 
-Choose **YNAB** on setup's first question, or **File › Import › From YNAB…** at any time, even with no budget open. The budget menu at the top of the sidebar has it too, under Import.
+Choose **YNAB** on setup's first question, or File › Import › **From YNAB…** at any time, even with no budget open. The budget menu at the top of the sidebar has it too, under Import. Pick the .zip, or the register and plan files together. A YNAB import always creates a new budget. It's never added to one you already have.
 
-Pick the .zip, or the register and plan files together. Without the plan, the budget comes in with no assigned amounts. A YNAB import always makes a new budget. It's never added to one you already have.
+The **Import from YNAB** sheet then goes through four steps. **Back** and **Continue** move between them.
 
-## Four questions
+### Name the new budget
 
-The import sheet walks through four steps, and Back and Continue move between them.
+Set the name, the **Currency** and the **Number format**. The currency has no default, because YNAB's files don't say what it is. Pick the one your amounts are in, since Veritas doesn't convert between currencies.
 
-**Name the new budget.** Set its name, its currency and its number format. The currency has no default, because YNAB's files don't say. Veritas doesn't convert amounts, so pick the currency they're in. If some dates could be read two ways, such as 03/04, the sheet asks how they're written.
+If some dates could be read two ways, like 03/04, the sheet asks **How are the dates written?**
 
-**What kind of account is each one?** YNAB's file doesn't say whether an account is checking, a card or a loan, so you choose. Veritas suggests a type where it can tell, with a line under the account saying why, and **Accept Suggested** takes all of its suggestions at once. An account you make off budget can't keep categories on its rows, so each line says how many rows would lose theirs.
+### Account types
 
-**Categories.** YNAB's card payment categories start with **Leave out** ticked, because in Veritas a card purchase comes out of its own envelope and paying the card moves money between accounts. Categories with no assigned money and no transactions are listed with a **Hide** box, and none is ticked for you. If the files don't make it clear where your income goes, the sheet asks **Which YNAB category holds your income?**
+The next step asks **What kind of account is each one?** Choose a type for each account: checking, savings, credit card, loan and so on. Where we can tell, we suggest a type with a line under the account saying why, and **Accept Suggested** takes every suggestion at once.
 
-**Review.** The counts of what will be made, what the import leaves out, any names that clash, and any month where Veritas's Available differs from YNAB's. Veritas works out Available by its own rules, which are Actual Budget's, so a small difference can appear in a month where YNAB handled overspending another way.
+Loans, investments and other assets are off budget. An off-budget account's transactions can't have envelopes, so if you make an account off budget, its line says how many transactions would lose theirs. Money moved into it from an on-budget account keeps its envelope on the on-budget side.
 
-Press **Import**, and the sheet closes while Veritas reads the files.
+<Screenshot name="import-ynab" alt="The YNAB import sheet on What kind of account is each one?, with Checking set to Checking and Everyday Card set to Credit card, a line under the card saying its name matches one of YNAB's card payment categories, and Continue at the bottom." />
 
-<Screenshot name="import-ynab" alt="The YNAB import sheet on What kind of account is each one?, with Checking set to Checking and Everyday Card set to Credit card under a line saying its name matches one of YNAB's card payment categories, Accept Suggested dimmed, and Continue at the bottom." />
+### Categories
+
+- **Card payment categories** start with **Leave out** ticked. In Veritas, a card purchase comes out of its own envelope when you make it, and paying the card moves money between your accounts, so these categories aren't needed. Untick Leave out to keep one anyway. [Credit cards](../credit-cards/) explains how cards work here.
+- **Categories with nothing assigned and no transactions** are listed with a **Hide** box. Tick any you don't want to see in the new budget. None start ticked.
+- If the files don't make clear where your income goes, the sheet asks **Which YNAB category holds your income?**
+
+### Review
+
+The last step shows what will be created, what the import leaves out, any names that clash, and any month where an envelope's Available works out differently from YNAB's. Veritas handles overspending the way Actual Budget does, so a month where YNAB treated overspending differently can show a small difference here.
+
+Press **Import**. The sheet closes while we read the files.
 
 ## Save the new budget
 
-Next comes **Save your new budget**. On the right is the budget as it will open, with your accounts, To Budget and the latest month's envelopes, and on the left a card gives its name and how many accounts and envelopes it has. Check that it looks like your budget in YNAB, then press **Save…** and choose where to keep it. The save panel starts in your Documents folder with the name filled in, and the budget becomes a Veritas file of its own.
+**Save your new budget** shows the budget as it will open, with your accounts, To Budget and the latest month's envelopes, and a card with its name and a count of the accounts and envelopes it has. Make sure it matches your budget in YNAB, then press **Save…** and choose where the file goes. The save panel starts in your Documents folder with the name filled in.
 
-Until you save, the × in the corner, or <kbd>Esc</kbd>, leaves without making anything. If you started from setup, **Back** returns to the drop area for other files. After the save, the backup folder question comes next if this device has no folder yet. An import doesn't ask whether you've budgeted with envelopes before, and [the setup guide](../getting-started/#coming-from-actual-or-ynab) says what it starts you on.
+Nothing is created until you save. The × in the corner, or <kbd>Esc</kbd>, leaves without making anything, and if you started from setup, **Back** returns to pick other files. After the save, the backup folder question comes next if this device doesn't have a folder yet. An import starts you at the middle level of on-screen explanations, which you can change in Settings.
 
-## Income and opening balances
+If the budget isn't what you expected after you've saved it, Edit › **Undo Import from YNAB** takes the whole import back in one step, leaving the new budget empty.
 
-Money that came in under Ready to Assign is filed under an income envelope. Any other category with money coming in stays a spending envelope, and that money counts as a refund that lowers spending. The review lists those rows category by category, so you can check them.
+## How income, balances and transfers come over
 
-In each account, the earliest row with the payee Starting Balance becomes the account's opening balance, so it's never counted as income.
+- Money that came in under Ready to Assign is filed under an income envelope, so it goes to To Budget.
+- Money coming into any other category stays in that envelope and counts as a refund, which lowers its spending. The review lists these category by category so you can check them.
+- In each account, the earliest transaction with the payee Starting Balance becomes the account's opening balance, so it's never counted as income.
+- When both sides of a transfer are in the files, on the same date with opposite amounts, they're linked as a move between accounts.
 
-## Transfers
+After you save, and before the set-up page, a sheet called **These look like money moved between accounts** may offer other likely pairs. Nothing is ticked for you. Tick the real ones and press **Mark as Move Money**, or press **Leave as They Are**.
 
-When both sides of a transfer are in the files, on the same date with opposite amounts, the import links them. Once you've saved the budget, and before the upgrade page, a sheet called **These look like money moved between accounts** offers other likely pairs. Nothing is ticked for you. Tick the real ones and press **Mark as Move Money**, or **Leave as They Are**.
+### An example
+
+Say your YNAB register has three transactions in March:
+
+| Payee | Category | Amount |
+|---|---|---|
+| Employer | Inflow: Ready to Assign | +2,400.00 |
+| Pharmacy | Health | +18.50 |
+| Transfer : Savings | (none) | −300.00 |
+
+The paycheck goes to an income envelope, so March's To Budget rises by $2,400.00. The $18.50 from the pharmacy stays in Health as a refund, so Health's Spent for March is $18.50 lower. If the Savings side of the $300 is in the files on the same day, the two are linked as a move between accounts; if not, the sheet after the save may offer to pair them.
 
 ## What doesn't come over
 
-- **Targets and category notes.** YNAB doesn't export them. Transaction memos come across as notes.
-- **Splits.** Each part comes in as its own transaction.
-- **Closed accounts.** The files don't say which accounts were closed, so every account starts open. Close the old ones from the Accounts screen.
-- **Hidden categories.** Every category is visible unless you ticked Hide.
-- **Gift cards.** A gift card you tracked in YNAB comes in as an ordinary account. To keep it in your Wallet, right-click it on the Accounts screen and choose **Make It a Gift Card…**, which works for an on-budget account holding zero or more.
+| What | What happens |
+|---|---|
+| Targets and category notes | YNAB doesn't export them. Transaction memos come across as notes. |
+| Split transactions | Each part comes in as its own transaction, and the review counts them. |
+| Closed accounts | The files don't say which were closed, so every account starts open. Close the old ones on the Accounts screen. |
+| Hidden categories | Every category is visible unless you ticked Hide. |
+| Gift cards | A gift card comes in as an ordinary account. Right-click it on the Accounts screen and choose **Make It a Gift Card…** to move it into the Wallet. That works for an on-budget account holding zero or more. |
 
-## The upgrade page
+## Choose what to set up
 
-When there's something to set up, the import ends on **What we can set up**, which offers to upgrade parts of the budget, such as envelopes that look like savings goals, or envelopes that pay a loan or move money to savings and should count as Debt paydown or Savings. Goals start unchecked and read "Needs a target", since YNAB's targets didn't come across, so give one a target before you check it. **Set Up My Budget** sets up what's checked, **Skip** sets up nothing, and **Budget › Upgrade to Veritas Features…** brings the list back whenever you like. [Import a budget from Actual](../import-from-actual/#the-upgrade-page) goes through the page row by row.
+When there's something to set up, the import ends on **What we can set up**, the same page an Actual import ends on. It can turn envelopes into goals, or mark envelopes that pay a loan or move money to savings so those count as debt paydown or savings in reports. Goals start unticked and read "Needs a target", because YNAB's targets don't come across. Give one a target before you tick it.
 
-<Tip>
-If an account you mark as a loan or investment held transactions with categories in YNAB, those rows lose their envelopes, because off-budget accounts don't spend from envelopes. Money moved into the account from checking keeps its envelope on the checking side. The account step tells you how many rows are affected before you choose.
-</Tip>
+**Set Up My Budget** sets up what's ticked and **Skip** sets up nothing. Budget › **Upgrade to Veritas Features…** brings the list back later. [Import a budget from Actual](../import-from-actual/#choose-what-to-set-up) goes through the page in detail.
+
+## When something looks wrong
+
+### An envelope's Available differs from YNAB's
+
+The review lists every month where an envelope works out differently. Veritas handles overspending the way Actual does: overspending left at the end of a month comes out of next month's To Budget, unless Roll Over Overspending is on for that envelope. If YNAB handled a month another way, the difference shows up there. To match a figure you had in YNAB, [move budget](../move-budget/) in the month it starts.
+
+### An account's transactions lost their envelopes
+
+That happens when you make an account off budget, like a loan or an investment. Off-budget accounts don't spend from envelopes. Money moved into the account from checking keeps its envelope on the checking side. The account step says how many transactions are affected before you choose, so go back and pick an on-budget type if that's not what you meant.
+
+### Spending looks too low in a category
+
+Money coming into a spending category counts as a refund. If YNAB had income filed there, like a reimbursement from work, it lowers that envelope's spending in Veritas. That's usually right; [refunds and reimbursements](../refunds-and-reimbursements/) explains the difference.

@@ -1,91 +1,115 @@
 ---
 title: Import a budget from Actual
-description: Export your budget from Actual Budget, bring the .zip into Veritas, choose which Veritas features to turn on, and what to do when a file won't open normally.
+description: Export your budget from Actual Budget, bring it into Veritas, and choose which Veritas features to set up from it.
 section: guide
 group: data
-order: 1
-updated: 2026-12-31
-faq:
-  - q: Does Veritas connect to my Actual server?
-    a: No. Veritas never connects to anything. You export a .zip from Actual and import the file, so the budget never leaves your device.
-  - q: Is my Actual budget changed by importing it?
-    a: No. Veritas only reads the .zip and makes its own budget from it. Your Actual budget, and the .zip, stay as they were.
-  - q: What happens if I import the same file twice?
-    a: You get two separate budgets. Each import makes a new budget, so nothing you've done in the first one is overwritten.
-  - q: Can I keep using Actual too?
-    a: Yes. Export to Actual writes the budget back as a .zip Actual can import. The article on working alongside Actual explains how to move back and forth.
+order: 0
+updated: 2027-01-01
 related:
   - guide/working-with-actual
   - guide/getting-started
-  - guide/export
+  - guide/import-from-ynab
   - guide/troubleshooting
-  - guide/wallet
 ---
 
-If you budget in Actual Budget today, you don't have to start over. Veritas reads Actual's own file format, so your accounts, envelopes, transactions, budget amounts, bills, rules and dashboards come across as they are, and every number matches what Actual showed you.
+Veritas reads Actual Budget's file format, so a budget from Actual comes across whole: accounts, envelopes, every transaction, every month's budget, schedules, rules and reports. To Budget and every envelope's Available match what Actual showed on the day you exported.
 
-Moving a budget takes two steps: export a .zip from Actual, then import it into Veritas.
+It takes two steps. Export a .zip from Actual, then import it into Veritas.
 
 ## Export from Actual
 
-In Actual, open **Settings** and choose **Export data**. Actual saves a .zip named with the date and your budget's name, such as `2026-12-05-Household.zip`. If you use Actual with a server, export from the budget you want while it's open, and the file has everything synced so far.
+1. Open the budget in Actual.
+2. Go to **Settings** and choose **Export data**.
+3. Actual saves a .zip named with the date and the budget's name.
+
+If you use Actual with a server, export while the budget is open and synced. The file holds everything synced so far.
 
 ## Import the file
 
-You can start the import from several places:
+Start the import from any of these:
 
-- During setup, by choosing **Actual** on the first question.
-- From the window you see when no budget is open, with the **Actual** tile.
-- **File › Import › From Actual…**
-- The budget menu at the top of the sidebar, under **Import › From Actual…**
+- setup's first question, by choosing **Actual**;
+- the window you see when no budget is open, with the **Actual** tile;
+- File › Import › **From Actual…**;
+- the budget menu at the top of the sidebar, under Import;
 - Settings › **Import & export**, with **Choose File…** beside Actual.
 
-Wherever you start, Veritas reads the .zip and checks the budget in it before anything is saved, then shows **Save your new budget**. On the right is the budget as it will open, with your accounts, To Budget and the latest month's envelopes. On the left, a card gives the budget's name and what came across, such as "7 accounts, 22 envelopes, 9 bills and 2 paychecks". Check that it looks like your budget in Actual, then press **Save…** and choose where to keep it. The save panel starts in your Documents folder with the name filled in, and the budget becomes a `.veritas` file of its own. Your .zip is only read.
+Drag the .zip onto the window or press **Choose a File…** and pick it. We read the whole budget and check it before anything is saved, then show **Save your new budget**.
 
-Until you save, nothing is made, so if it isn't the budget you meant, press the × in the corner or <kbd>Esc</kbd>, or during setup, **Back** to pick another file. If Veritas can't save where you chose, the step says why, as in "We couldn't save Household there. If the drive is full, free up some space, or choose another place.", and **Save…** is still there to try again.
+The preview on the right is the budget as it will open. The card on the left gives its name and a count of what came across, like accounts, envelopes, bills and paychecks. Make sure it matches your budget in Actual, then press **Save…** and choose where the new `.veritas` file goes. The save panel starts in your Documents folder with the budget's name filled in. Your .zip is only read and never changed, and so is your budget in Actual.
 
-After the save comes the backup folder question, if this device has no folder yet, and then the upgrade page below. An import doesn't ask whether you've budgeted with envelopes before, and [the setup guide](../getting-started/#coming-from-actual-or-ynab) says what it starts you on.
+Nothing is created until you save. If it's the wrong budget, press <kbd>Esc</kbd> or the × in the corner, or **Back** during setup, and pick another file.
+
+If we can't save where you chose, the step says why, like "We couldn't save Household there. If the drive is full, free up some space, or choose another place." **Save…** stays there so you can try again.
+
+An import doesn't ask whether you've budgeted with envelopes before. It starts you at the middle level of explanations, which [setup](../getting-started/) describes, and you can change it in Settings.
 
 ## What comes across
 
-Everything Actual stores comes into Veritas: accounts, open and closed; envelopes and groups, including hidden ones; every transaction, with splits, transfers, notes, cleared and reconciled state; budget amounts for every month; schedules, which Veritas files as bills, paychecks or scheduled transactions; rules; payees; tags; and dashboards and custom reports.
+Everything Actual stores:
 
-The budget math is Actual's, so To Budget, each envelope's Available and every carryover match what Actual showed on the day you exported.
+- accounts, open and closed;
+- envelopes and groups, hidden ones included;
+- every transaction, with splits, transfers, notes, and cleared and reconciled status;
+- every month's budget amounts, holds and Roll Over Overspending settings;
+- schedules, which become bills, paychecks or scheduled transactions;
+- rules, payees and tags;
+- dashboards and custom reports.
 
-A few things work differently once they're in Veritas:
+Some things work differently once they're in Veritas:
 
-- **Account types.** Actual knows only on budget and off budget. Veritas works out whether each account is cash, credit, an investment or asset, or a loan, from its balance and loan details. Check them with Account Type… on the Accounts screen.
-- **Tracking budgets.** Veritas edits envelope budgets only. A tracking budget opens so you can read it, but not change it.
-- **Goal templates.** Actual's `#template` and `#goal` lines stay in the notes. Veritas doesn't apply templates itself, but it reads a target from them when it offers to turn an envelope into a goal.
-- **Rules that use templates or formulas** are kept and marked "Runs only in Actual". Actual still runs them if you go back.
-- **Gift and transit cards.** Actual has no cards, so a gift card you tracked there comes in as an ordinary account. To move it into your Wallet, right-click it on the Accounts screen and choose **Make It a Gift Card…** or **Make It a Transit Card…**. A budget that went from Veritas to Actual and back keeps its cards. Gift and transit card numbers, PINs and pictures never go into an export, so add back any you'd saved.
+| In Actual | In Veritas |
+|---|---|
+| Accounts are on budget or off budget | Each account also gets a type, like checking, credit card or loan. We choose one from its balance and loan details, and you can change it with **Account Type…** on the Accounts screen. |
+| Tracking budgets | Veritas edits envelope budgets only, so a tracking budget opens read-only. |
+| `#template` and `#goal` lines in notes | They stay in the notes. Veritas doesn't run templates, but it reads a target from them when it offers to turn an envelope into a goal. |
+| Rules that use templates or formulas | They're kept and marked Runs only in Actual. Actual still runs them if you go back. |
+| A gift card tracked as an account | It stays an ordinary account. To move it into the Wallet, right-click it on the Accounts screen and choose **Make It a Gift Card…** or **Make It a Transit Card…**. A budget that went from Veritas to Actual and back keeps its cards, but card numbers, PINs and pictures never go into an export, so add back any you'd saved. |
 
-## The upgrade page
+## Choose what to set up
 
-An import ends on **What we can set up**, which offers to move some of how you used Actual onto Veritas's own features. It shows once per budget, only when there's something to set up, and never for a budget that opens read-only. What it found comes in up to four groups:
+After saving, and after the backup folder question if this device doesn't have a folder yet, the import ends on **What we can set up**. It offers to move parts of your budget onto Veritas features, in up to four groups:
 
-- **Goals**, for an envelope you've been filling toward a target.
-- **Debt and savings**, for an envelope whose money goes to a loan or to savings and could count as Debt paydown or Savings. The group always ends with **What each account is**, which lists every open account with the type Veritas gave it and a menu to change it.
-- **Bills**, for bills, paychecks and scheduled transactions that could get an icon, or a clearer name where two share one. The heading names whichever of those it holds.
+- **Goals**, for envelopes you've been filling toward a target.
+- **Debt and savings**, for envelopes whose money goes to a loan or to savings. Setting one up means those moves count as debt paydown or savings in reports, instead of spending. The group ends with **What each account is**, where you can check and change every account's type.
+- **Bills**, for bills, paychecks and scheduled transactions that could get an icon or a clearer name.
 - **Reports**, for a report of yours that could become the Net worth card.
 
-The ones we're sure of start checked, and a line such as "2 more to check" at the end of a group opens the rest. Each row says what would change before you open it, as in "12 past moves (3,000.00) will count as debt paydown instead of spending, in past reports too." Open a row to see **Found in**, **Why** and **What changes**. A checked goal needs a target, and one without says "Give it a target, or uncheck it."
+The page shows once per budget, only when there's something to set up, and never for a budget that opens read-only.
 
-<Screenshot name="import-actual" alt="The upgrade page after importing an Actual budget, titled What we can set up, with We've selected the ones we're sure of under the title. Below it, Goals lists six envelopes from Home Repairs to Winter Tires, each unchecked and needing a target. Debt and savings lists Loan Principal and Investing, unchecked, each saying what it would change, and ends with What each account is for 9 accounts. Paychecks and scheduled transactions has one checked row, 2 paychecks and 1 scheduled transaction get an icon. Back, Skip and Set Up My Budget sit at the bottom, beside a preview of the budget." wide />
+The ones we're sure of start ticked. A line like "2 more to check" at the end of a group shows the rest. Each row says what would change before you open it, like "12 past moves (3,000.00) will count as debt paydown instead of spending, in past reports too." Open a row to see **Found in**, **Why** and **What changes**. A ticked goal needs a target, and one without says "Give it a target, or uncheck it." The Bills group's heading names what it holds, like Paychecks and scheduled transactions.
 
-**Set Up My Budget** sets up everything that's checked and opens the budget. **Skip** sets up nothing, and **Budget › Upgrade to Veritas Features…** brings the same list back whenever you like, with what you've already set up at the end.
+<Screenshot name="import-actual" alt="The page What we can set up after an import, with Goals listing six envelopes that need a target, Debt and savings listing Loan Principal and Investing unticked and What each account is, and Paychecks and scheduled transactions with one ticked row. Back, Skip and Set Up My Budget sit at the bottom." wide />
 
-Every upgraded item can be put back: with **Revert** beside it in that list, **Revert Upgrade…** in an envelope's or goal's menu, the **Revert Upgrade** button in a bill's editor, or **Show the Imported Report Again** on an upgraded dashboard card.
+**Set Up My Budget** sets up everything that's ticked and opens the budget. **Skip** sets up nothing. Budget › **Upgrade to Veritas Features…** brings the same list back whenever you like, with what you've already set up at the end.
+
+Anything you set up can be undone later. Use **Revert** beside it in that list, **Revert Upgrade…** in an envelope's or goal's menu, **Revert Upgrade** in a bill's editor, or **Show the Imported Report Again** on a dashboard card.
+
+<Tip>
+  <p>Setting up debt and savings envelopes changes past reports too. If you paid a loan from a Loan Principal envelope for two years, those payments move from spending to debt paydown in every month they happened. The row says how many transactions and how much before you tick it.</p>
+</Tip>
 
 ## When a file won't open normally
 
-- **"That file isn't an Actual budget."** The file isn't an Actual export, so nothing was imported. Check that you picked the .zip from Export data.
-- **"This budget needs a newer version of Actual."** An older Actual saved it. Open the budget in the version of Actual the message names, or a newer one, and export again.
-- **"We didn't save Household because the file you're importing is damaged."** The budget in the .zip failed its integrity check while Veritas read it, so nothing was saved. Export the budget from Actual again and import the new file.
-- **"A newer version of Actual saved this budget, so it's read-only."** Actual has moved ahead of this version of Veritas. You can read the budget, and an update to Veritas lets you edit it.
-- **"This is a tracking budget, and Veritas edits envelope budgets only, so it's read-only here."** See above.
-- **"The integrity check found problems in this budget, so it's read-only."** Veritas checks every budget in the background after it opens. If it finds something inconsistent, like a transfer missing its other side, it stops editing rather than guess at a fix. Press **Show Report** to open the Budget check, which lists each problem. The [troubleshooting article](../troubleshooting/) explains what to do next.
+| Message | What to do |
+|---|---|
+| That file isn't an Actual budget | Nothing was imported. Make sure you picked the .zip from Actual's Export data. |
+| This budget needs a newer version of Actual | An older version of Actual saved it. Open it in the version of Actual the message names, or a newer one, and export again. |
+| We didn't save it because the file you're importing is damaged | The budget in the .zip failed our check while we read it. Export from Actual again and import the new file. |
+| A newer version of Actual saved this budget, so it's read-only | You can read the budget. Update Veritas to edit it. |
+| This is a tracking budget, and Veritas edits envelope budgets only, so it's read-only here | See the table above. |
+| The integrity check found problems in this budget, so it's read-only | We check every budget after it opens, and stop editing if something doesn't add up, like a transfer missing its other side. Press **Show Report** to see each problem. [Troubleshooting](../troubleshooting/) has next steps. |
 
-<Tip>
-Importing creates a new budget every time. If you import a fresh export from Actual after working in Veritas for a while, you'll have two budgets, and the newer import doesn't include anything you did in Veritas. To move work between the two apps, export from the one you've been using.
-</Tip>
+## Check it against Actual
+
+Before you start budgeting in Veritas, compare a few figures with Actual, side by side if you still have it open:
+
+1. To Budget for this month.
+2. The Available of two or three envelopes you use a lot.
+3. The balance of each account.
+
+They should match to the cent. If one doesn't, check that you exported after your last change in Actual, and with a server, that the budget finished syncing first. If they still differ, Budget › **Check Budget for Problems…** looks for the cause, and [troubleshooting](../troubleshooting/) has next steps.
+
+## Importing again
+
+Each import creates a new budget. If you import a newer export from Actual after working in Veritas for a while, you'll have two separate budgets, and the new one has none of your work in Veritas. Your first budget is left as it was. To move work between the two apps, export from the one you've been using. [Work alongside Actual](../working-with-actual/) explains how to go back and forth.
