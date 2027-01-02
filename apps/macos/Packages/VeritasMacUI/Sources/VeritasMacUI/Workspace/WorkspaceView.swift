@@ -311,6 +311,12 @@ struct ToastClearance: ViewModifier {
 	func body(content: Content) -> some View {
 		content
 			.contentMargins(.bottom, max(room, kept), for: .scrollContent)
+			.environment(\.toastRoom, max(room, kept))
 			.onChange(of: room, initial: true) { kept = max(kept, $1) }
 	}
+}
+
+extension EnvironmentValues {
+	/// The same room, for an AppKit scroll view: content margins don't reach one.
+	@Entry var toastRoom: CGFloat = 0
 }
