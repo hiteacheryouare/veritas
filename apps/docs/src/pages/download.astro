@@ -4,15 +4,13 @@ import Band from '../components/sections/band.astro';
 import Base from '../layouts/base.astro';
 ---
 
-<Base title="Download | Veritas" description="Veritas isn't out yet. The download will be here when it is." current="download" narrow>
+<Base title="Download | Veritas" description="Veritas isn't out yet." current="download" narrow>
 	<Band class="download" labelledby="download-title">
 		<h1 class="display" id="download-title">Veritas isn't out yet</h1>
-		<div class="section-text"><p>The download will be on this page when it's ready. You'll need a Mac with macOS 27 or later.</p></div>
 		<Medallion slot="art" id="download-medal" />
 	</Band>
 </Base>
 
 <style>
-	.section-text { margin-top: 1.5rem; font-size: 1.3rem; }
 	:global(.download .art) { width: min(26rem, 78%); margin-inline: auto; }
 </style>

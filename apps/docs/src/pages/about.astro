@@ -9,12 +9,13 @@ import Base from '../layouts/base.astro';
 import { repo } from '../lib/links.ts';
 ---
 
-<Base title="About | Veritas" description="Who makes Veritas, what we care about and where it's going." current="about" narrow>
+<Base title="About | Veritas" description="Who makes Veritas and what we care about." current="about" narrow>
 	<Band class="opening" labelledby="about-title">
 		<h1 class="display" id="about-title">Know Where You Stand</h1>
 		<div class="section-text">
-			<p>Veritas is a Mac app that puts your budget, accounts, bills, loans, goals, cards, reports and forecasts together, so you can see everything at once and decide what to do next.</p>
+			<p>Veritas is an app that puts your budget, accounts, bills, loans, goals, cards, reports and forecasts together, so you can see everything at once and decide what to do next.</p>
 			<p>Veritas is made by Ryan Mullin. It's a Lattice & Company project.</p>
+			<p>It was designed as an envelope budget anyone can pick up, with every feature you could want built in.</p>
 		</div>
 		<Medallion slot="art" id="about-medal" />
 	</Band>
@@ -49,7 +50,7 @@ import { repo } from '../lib/links.ts';
 		<div class="beside picture-last">
 			<div>
 				<h3 class="section-title">Making it nice to use</h3>
-				<div class="section-text"><p>You'll be opening Veritas a lot, so we've tried to make it pleasant. It snows in December, fireworks go off for the New Year, and your budget gets a little celebration on its birthday. If decorations aren't your thing, you can turn them off in Settings.</p></div>
+				<div class="section-text"><p>You'll be opening Veritas a lot, so we've tried to make it pleasant. A goal you reach gets a medal, frost grows under your budget's name in December, and your budget gets a postage stamp on its birthday. If decorations aren't your thing, you can turn them off in Settings.</p></div>
 			</div>
 			<Shot
 				name="goals"
@@ -61,11 +62,8 @@ import { repo } from '../lib/links.ts';
 	</section>
 
 	<section class="container headed" aria-labelledby="headed">
-		<h2 class="section-title" id="headed">Where we're headed</h2>
+		<h2 class="section-title" id="headed">Built in the open</h2>
 		<div class="section-text">
-			<h3>More places to use it</h3>
-			<p>Veritas is on the Mac first. We're planning versions for Windows, the web and your phone, though we don't have dates for them yet.</p>
-			<h3>Built in the open</h3>
 			<p>Everything happens on GitHub, where you can follow along, <a href={`${repo}/issues`}>report a problem</a> or pitch in.</p>
 		</div>
 	</section>
@@ -89,9 +87,6 @@ import { repo } from '../lib/links.ts';
 
 	.headed {
 		padding-top: 7rem;
-
-		h3 { margin: 0 0 0.4rem; font-size: 1.4rem; }
-		p + h3 { margin-top: 2rem; }
 	}
 
 	.answer {

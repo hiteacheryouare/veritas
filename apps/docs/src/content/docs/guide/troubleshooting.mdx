@@ -30,10 +30,10 @@ When something gets in the way of opening or saving a budget, Veritas puts a not
 When Veritas can't safely change a budget, it still opens it so you can read everything, and a notice explains why editing is off:
 
 - **"A newer version of Actual saved this budget, so it's read-only. Update Veritas to edit it."**
-- **"A newer version of Veritas changed this budget, so it's read-only. Update Veritas to edit it."** It was saved by a newer Veritas, perhaps on another Mac.
+- **"A newer version of Veritas changed this budget, so it's read-only. Update Veritas to edit it."** It was saved by a newer Veritas, perhaps on another device.
 - **"This is a tracking budget, and Veritas edits envelope budgets only, so it's read-only here."** Actual has two kinds of budget, tracking and envelope.
 - **"This budget is open in another window, so it's read-only here. Close it there to edit it."** Two windows can't edit the same budget at once.
-- **"This budget is open on another Mac, so it's read-only here."** The same rule, across Macs. Close it on the other Mac.
+- **"This budget is open on another Mac, so it's read-only here."** The same rule, across devices. Close it on the other one.
 - **"The integrity check found problems in this budget, so it's read-only."** See the next section.
 
 If you close the notice, the sidebar keeps a short line under the budget's name that brings it back.
@@ -52,32 +52,32 @@ Press **Show Report** on the notice. The Budget check lists each problem and whe
 
 - **"We can't find Household.veritas. It may have been moved or deleted. If it's on a drive that isn't connected, connect it and open the budget again."** Use Open Budget… to find the file where it is now. If it's gone for good, open the `.veritas` copy in your newest backup, as [the backups article](../backups/) describes.
 - **"Household.veritas is in the Trash. Move it out of the Trash to open it."**
-- **"Household hasn't finished downloading. Open it again once it has."** The file is in iCloud Drive or another synced folder, and only a placeholder is on this Mac so far.
-- **"Open this budget while it's open on Kitchen iMac?"** The budget is open on another Mac, and the question says since when. **Open Read-Only** lets you look without changing anything. **Open Anyway** lets you edit it here too, but if you edit it in both places, you'll have two versions to choose between later.
+- **"Household hasn't finished downloading. Open it again once it has."** The file is in iCloud Drive or another synced folder, and only a placeholder is on this device so far.
+- **"Open this budget while it's open on Kitchen Computer?"** The budget is open on another device, and the question says since when. **Open Read-Only** lets you look without changing anything. **Open Anyway** lets you edit it here too, but if you edit it in both places, you'll have two versions to choose between later.
 - **"This is a copy of Household, so it opens as a separate budget."** The file is a copy of a budget you already have, such as the `.veritas` file in a backup. **Open as a Separate Budget** opens it as a budget of its own and leaves the original as it is.
 
 ## Veritas stopped saving to the file
 
-While a budget is open, Veritas saves your changes to its `.veritas` file. If something happens to that file, Veritas stops saving to it rather than write over something it doesn't understand, and the window tells you what happened, how many changes the file is missing, and that every change you've made is in the copy Veritas keeps on this Mac.
+While a budget is open, Veritas saves your changes to its `.veritas` file. If something happens to that file, Veritas stops saving to it rather than write over something it doesn't understand, and the window tells you what happened, how many changes the file is missing, and that every change you've made is in the copy Veritas keeps on this device.
 
 - **"Household.veritas is in the Trash, so we stopped saving to it."** Press **Put Back** to return it to where it was, or **Save Somewhere Else…**.
 - **"Household.veritas and its folder are gone, so we can't save it there."** The folder may be on a drive that isn't connected. Connect it and press **Try Again**, or save the budget somewhere else.
 - **"Household.veritas was gone from Documents when we went to save, so we saved it there again with all your changes."** The file was moved or deleted while the budget was open. If you moved it to another drive, the moved file is missing the last changes, so keep working from the one in its old folder, or close the budget and move it again.
 - **"Household.veritas was deleted when the Trash was emptied, so we can't save to it."** There's no file to put back, so **Save Somewhere Else…** is how you keep working on it.
-- **"Something else changed Household.veritas, so we stopped saving to it."** Another app or another Mac wrote to the file.
+- **"Something else changed Household.veritas, so we stopped saving to it."** Another app or another device wrote to the file.
 - **"We couldn't save Household."**, followed by the reason, such as a disk that's full. Fix what it names and press **Try Again**, or save the budget somewhere else.
 
-**Close Budget** is there too, and it asks first. Your changes stay in this Mac's copy, and Veritas saves them to the file the next time you open the budget, once the file is back where it can reach it.
+**Close Budget** is there too, and it asks first. Your changes stay in this device's copy, and Veritas saves them to the file the next time you open the budget, once the file is back where it can reach it.
 
 ### Two versions of the same budget
 
-When a budget is used on two Macs and both made changes, you end up with two versions. Veritas notices it from one of these:
+When a budget is used on two devices and both made changes, you end up with two versions. Veritas notices it from one of these:
 
 - **"iCloud kept another version of Household.veritas, so we stopped saving to it."**
 - **"Household 2.veritas has changes saved on another Mac, so we stopped saving to Household.veritas."**
 - A notice that your sync service renamed the file, "probably because of a conflict".
 
-Veritas then asks **"Which version of Household do you want to keep?"** Each version shows which Mac saved it, when, and how many transactions it has, and you press **Keep This One** on the one you want. The other version is saved beside it with "not kept" and the date in its name, so both stay on disk, or Veritas asks where to save it. The [backups article](../backups/#using-more-than-one-mac) explains how Veritas handles a budget used on more than one Mac, including File › **Watch Budget Folder…**.
+Veritas then asks **"Which version of Household do you want to keep?"** Each version shows which device saved it, when, and how many transactions it has, and you press **Keep This One** on the one you want. The other version is saved beside it with "not kept" and the date in its name, so both stay on disk, or Veritas asks where to save it. The [backups article](../backups/#using-more-than-one-device) explains how Veritas handles a budget used on more than one device, including File › **Watch Budget Folder…**.
 
 ### A single change didn't save
 
