@@ -10,6 +10,8 @@ The entry point. These rules are binding for every screen, sheet and string in t
 | `motion.md` | Every motion, its token and its Reduce Motion form |
 | `layouts.md` | Wireframes and measurements for the big screens |
 
+The website's line art, the banknote-style rings, ribbons and seals, is described in `art.md`, along with what the app shares with it and where it must not go.
+
 If a screen needs something this file does not describe, stop and ask (see "Ask Ryan first").
 
 ## 1. Principles
