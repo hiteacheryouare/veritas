@@ -16,22 +16,24 @@ An **automation** is a transaction scheduled for later, or a rule that fills in 
 
 ## Scheduled transactions
 
-A scheduled transaction is one you set up ahead of time that isn't a bill or a paycheck: a payment you'll make once, a tax refund you're expecting, or a weekly move from checking to savings. Rent, card payments, loan payments and paychecks belong on [Bills](../bills/).
+A scheduled transaction is one you set up ahead of time that isn't a bill or a paycheck: a payment you'll make once, a tax refund you're expecting, or a weekly move from checking to savings. We file these here on our own: anything that happens once, a repeating move to an account that isn't a card or a loan, like savings, and money drawn back from a brokerage account with no income envelope. Rent, card payments, loan payments and paychecks belong on [Bills](../bills/).
+
+Both kinds count in the Bills page's figures, and **File As** moves one to the other.
 
 The page sorts them like the Bills page does. **Needs you** holds anything due today or missed, with a **Post Today** button on the row. **Coming up** holds the rest at their next date. **Paused** and **Finished** are folded at the bottom. A finished row shows the amount and date it last posted, or "Ended, never posted" if you called it off first.
 
-Each row has a line with where the money goes and when. When the money leaves your budget, the line ends with "counts in Left to pay", because the [Bills page's figures](../bills/#the-three-figures) count it too.
+Each row shows the icon, the name, and a line with where the money goes and when, like "Checking → Savings · Dec 30, weekly". When the money leaves your budget, the line ends with "counts in Left to pay", because the [Bills page's figures](../bills/#the-three-figures) count it too. Click a row to edit it, or its icon to change the icon.
 
 <Screenshot name="automations" alt="The Automations page on Scheduled, with a missed payment under Needs you and its Post Today button, a one-time purchase, a weekly move to savings and an expected tax refund under Coming up, and Paused and Finished folded at the bottom." wide />
 
 ### Schedule a transaction
 
-1. Press **New Scheduled Transaction** in the toolbar.
+1. Press **New Scheduled Transaction** in the toolbar, or type it into Go to Anything.
 2. Under **What happens**, choose **Pay someone**, **Get paid** or **Move money**. This names the two rows below it: **Pay** and **From**, **From** and **Into**, or **From** and **To**.
 3. Fill in the name, envelope, amount and date. It starts as a one-time transaction dated today. Choose **Repeats** for one that comes back.
 4. Save.
 
-The rest of the editor is the bill editor. [Add a bill](../bills/#add-a-bill) goes through each field.
+The rest of the editor is the bill editor: Name, Envelope, an Exactly, About or Between amount, **When it's due** (**When it arrives** for money you get), and Once or Repeats. [Add a bill](../bills/#add-a-bill) goes through each field.
 
 One set to **We add it** adds itself on its date while the budget is open. One set to **You mark it paid** moves to Needs you on its date and waits for **Post Today**, or for **Mark Paid…** in its menu if you want to set the date and amount yourself.
 
@@ -39,11 +41,13 @@ One set to **We add it** adds itself on its date while the budget is open. One s
 
 A row's ⋯ menu, or a right-click, has the same items as a [bill's card](../bills/#skip-pause-or-end-a-bill): **Edit…**, **Mark Paid…**, **Skip Once**, Change Amount for a coming date, **Post Today**, **Pause**, **End**, **Change Icon…**, **File As** and **Delete**. Delete happens at once, with an **Undo** button on the message that follows.
 
-**File As** moves a scheduled transaction to Bills, as a bill when money goes out or as a paycheck when it comes in. Filing changes only which page the row is on, never an amount or a transaction.
+**File As** moves a scheduled transaction to Bills, as a bill when money goes out or as a paycheck when it comes in. Filing a one-time payment as a bill is handy when you think of it as one, like an annual fee you'd rather see beside rent. Filing changes only which page the row is on, never an amount, a transaction or a figure, and the message that says where it went has an **Undo** button.
+
+For example, you're buying $640 of tires on the credit card on the 19th. Add a scheduled transaction with Pay someone, From Credit Card, Envelope Car Maintenance, Exactly 640.00, Once on the 19th, and We add it. It counts in Left to pay on the Bills page until then, and on the 19th the purchase appears in the card's register on its own.
 
 ## Rules
 
-A rule says: when a transaction looks like this, fill in that. It can rename the payee, choose the envelope, add a note or split the amount. Rules are most useful for bank files, where a coffee shop might arrive as "CORNER CAFE 0423 ANYTOWN" every time.
+Bank files are full of names like "CORNER CAFE 0423 ANYTOWN" and "MOSSBELL MKT #114 POS". After the third time you change one by hand, it's time for a rule. A rule says: when a transaction looks like this, fill in that. It can rename the payee, choose the envelope, add a note or split the amount, every time a matching transaction arrives.
 
 Choose **Rules** in the switcher. Each rule reads as a sentence, like this:
 
@@ -85,16 +89,42 @@ Most rules belong in Default. Put a rule in Before when it cleans up a payee nam
 2. Each matching transaction is listed with what would change. Uncheck any you want to leave alone.
 3. Press **Apply to**, followed by the count.
 
-Unlike a rule on a new transaction, this changes fields that already have a value. The whole change is one step you can undo with Edit › Undo. A row marked "Changes a reconciled balance" would change a balance you've already matched to a statement.
+If nothing matches, the sheet says "No transactions match this rule." Unlike a rule on a new transaction, this changes fields that already have a value, which is why it shows you each one first. The whole change is one step you can undo with Edit › Undo. Reconciled transactions are marked in the list, and a row marked "Changes a reconciled balance" would change a balance you've already matched to a statement, so think twice before leaving it checked.
 
 ### Rules from Actual
 
 Rules imported from Actual run the same way here, in the same order. Two kinds don't:
 
-- A rule that builds a value from a template or a formula is marked **Runs only in Actual**. We keep it but don't run it. Actual runs it on transactions you add or import there.
+- A rule that builds a value from a template or a formula is marked **Runs only in Actual**. We keep it but don't run it, and its editor says so beside the field: "We don't run rules with templates or formulas. Actual does, on transactions you add or import there."
 - A rule with settings the editor can't show has a **Can't Edit Here** button instead of a menu. Click it to see which settings only Actual can edit. You can't change, apply or delete it here, and it goes back to Actual exactly as it came.
 
 Bills, paychecks and scheduled transactions are rules too in Actual's format, so they appear in the list. Each has an **Open Bill**, **Open Paycheck** or **Open Scheduled Transaction** button, because you change them in their own editor.
+
+### An example
+
+Your bank writes the same grocery store three ways: "MOSSBELL MKT #114 POS", "MOSSBELL MARKET 0221" and "MOSSBELL ONLINE". One rule handles all three:
+
+> When imported payee contains "MOSSBELL" → set payee to Mossbell Market, set envelope to Groceries
+
+Put it in Default. Now add a second rule for the online orders you pay with the credit card, which are usually household supplies:
+
+> When imported payee contains "MOSSBELL ONLINE" and account is Credit Card → set envelope to Household
+
+Both match an online order on the card. The second has more conditions, so it runs later in the stage and has the last word: the payee is Mossbell Market and the envelope is Household. Other Mossbell transactions stay in Groceries.
+
+## When something looks wrong
+
+### A rule didn't change a transaction
+
+Rules run when a transaction is added, not when you edit one. On one you typed, they only fill fields you left empty. To change transactions already in the register, use **Apply to Existing…**. Also check whether the rule matches **Imported payee** or **Payee**: a transaction you typed has no imported payee.
+
+### The wrong rule won
+
+Rules in a later stage, and more specific rules within a stage, run last and have the last word. Move the rule you want to win to **After** in its **Stage** row.
+
+### A scheduled transaction didn't post
+
+One set to You mark it paid waits in Needs you for **Post Today**. One set to We add it posts the first time the budget is open on or after its date; if its account is closed, it doesn't post and says why.
 
 <Tip>
   <p>A payee's Learns envelope setting does a similar job to a rule that sets the envelope. If a payee keeps landing in the wrong envelope despite a rule, check whether the rule matches the imported payee or the payee. A bank file's name and the name you see are often different.</p>

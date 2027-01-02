@@ -14,6 +14,8 @@ related:
 
 A **goal** is an envelope with a target, an optional date and a lifecycle. It holds money and spends like any envelope, and it also tells you whether you're on pace, what to budget each month, and when you'll get there. When you've bought the thing, you close the goal and it moves to an archive with its history.
 
+Actual sees each goal as an ordinary envelope. The target date, the goal's status and the archive are kept by Veritas, and the target can also go into the envelope's note for Actual, as below.
+
 ## Make a goal
 
 To start a new one:
@@ -46,6 +48,16 @@ Each card has a ring that fills as the envelope grows, the amount saved against 
 
 The pace is the middle figure of what you budgeted to the goal in the last three complete months, so one unusual month doesn't throw it off. Spending from the goal doesn't slow it. The monthly amount is what's left of the target divided by the months left, counting this one, rounded up to the cent.
 
+### An example
+
+It's March. A New Laptop goal has a target of $1,200.00 by August, and $300.00 carried into March from earlier months.
+
+- **Monthly amount.** $900 is left, and March through August is 6 months, so the card asks for $150.00 a month.
+- **Pace.** You budgeted $100, $150 and $120 in December, January and February. The middle figure is $120, and at $120 a month the goal gets there after August, so the card reads **Not on track, needs $150.00**.
+- **Rounding.** With a target of $1,000.00 and 3 months left, the monthly amount is $333.34, rounded up, so the last month needs a cent or two less.
+
+Budget $150 in March and the card moves toward On track as your pace catches up.
+
 Your first two open goals also show as cards under To Budget on the Budget screen. Dense rows hides them.
 
 On the Goals screen, the arrow keys move between goals and <kbd>Return</kbd> opens **Change Target…** for the selected one. Budget › Goal in the menu bar has **Close Goal…**, **Change Target…**, **Change Icon…** and **Reopen Goal**.
@@ -58,7 +70,7 @@ Click the To Budget card and choose **Fund Goals for This Month**. It budgets ea
 
 When the envelope holds the target, the goal becomes **Reached** and its card shows a 🎯. With Settings › Celebrations & nudges › **Celebrate when a goal is reached** on, the ring closes with a check and a small burst.
 
-A goal stays reached when you spend from it. After you buy the thing, the card reads **Reached and spent**, with how much you spent and how much is left. If you spend more than the target, it reads **Reached, then overspent**. Either way, the card has a **Close Goal** button.
+A goal stays reached when you spend from it, because buying the thing is the point of saving for it. After you buy it, the card reads **Reached and spent**, with how much you spent and how much is left. If you spend more than the target, it reads **Reached, then overspent**. Either way, the card has a **Close Goal** button.
 
 To make a goal bigger, choose **Change Target…** from its menu and set a new amount or date. The goal goes back to active with a new monthly amount. We remember when it was first reached, so [Wrapped](../wrapped/) counts it once.
 
@@ -93,3 +105,21 @@ To use one again, choose **Reopen Goal** from its menu. It comes back with whate
 ## Turn a goal back into an envelope
 
 Choose **Turn into Envelope…** from an open goal's menu. The sheet says which group the envelope goes to, that it loses its target and monthly amount, whether Wrapped stops counting it as reached, and whether its note keeps the "#goal" line. If we can't tell which group it belongs in, choose one. Press **Turn into Envelope**. Its money and history stay where they are.
+
+## When something looks wrong
+
+### The monthly amount jumped
+
+The target date got closer without the envelope catching up, or you spent from the goal before it was reached, so more is left to save in fewer months. If the date can move, choose **Change Target…** and set a later one.
+
+### A goal says Too soon to say when
+
+It hasn't had a full month of saving yet. The pace line appears after the first complete month you budget to it.
+
+### Fund Goals for This Month skipped a goal
+
+It has no target date, so there's no monthly amount to fund, or To Budget ran out first. The row in the To Budget popover says which goals it skipped and why.
+
+### A closed goal's envelope is overspent
+
+A transaction landed in it after you closed it. Reopen the goal with **Reopen Goal**, or cover it from the "Archived envelopes that aren't at zero" list on the Budget screen, as [envelopes and groups](../envelopes-and-groups/) explains.
