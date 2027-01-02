@@ -373,12 +373,15 @@ private struct TakeoverItemPresentation<Item: Identifiable, Body: View>: ViewMod
 /// up, the content behind blurs, darkens, ignores input and is hidden from VoiceOver.
 public struct TakeoverHost<Content: View>: View {
 	let center: TakeoverCenter
+	let bottomRoom: CGFloat
 	let content: Content
 	@State private var height: CGFloat = .infinity
 	@Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
-	public init(center: TakeoverCenter, @ViewBuilder content: () -> Content) {
+	/// `bottomRoom` is what the working strip takes at the bottom of the window, which no dialog reaches into.
+	public init(center: TakeoverCenter, bottomRoom: CGFloat = 0, @ViewBuilder content: () -> Content) {
 		self.center = center
+		self.bottomRoom = bottomRoom
 		self.content = content()
 	}
 
@@ -398,7 +401,8 @@ public struct TakeoverHost<Content: View>: View {
 					.zIndex(Double(center.entries.firstIndex { $0.id == entry.id } ?? 0) + 1)
 			}
 		}
-		.environment(\.takeoverMaxHeight, height - 2 * Spacing.s5)
+		.environment(\.takeoverMaxHeight, height - 2 * (Spacing.s5 + bottomRoom))
+		.motion(.settle, value: bottomRoom)
 		.environment(center)
 		.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
 		.motion(.overlay, value: center.entries.map(\.id))

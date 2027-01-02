@@ -354,7 +354,9 @@ The system keeps open and save panels, the quit-time prompt and permission promp
 
 ## Loading
 
-`ScreenState(kind: .loading)`: nothing for 250 ms, then a spinner that fades in over `fast`. After `delay-loading-line` a loading line fades in under it and changes every `period-loading-line`. Determinate work shows a linear progress bar on `track` with the line under it. Every sheet and dialog that loads uses this, never a bare `ProgressView`.
+`ScreenState(kind: .loading)`: nothing for 250 ms, then a spinner that fades in over `fast`. After `delay-loading-line` a loading line fades in under it and changes every `period-loading-line`. Every sheet and dialog that loads uses this, never a bare `ProgressView`.
+
+With `isFullPage`, the wait drawing takes the spinner's place after `delay-loading-line`: `WaitRosette`, 72 pt, one closed line of seven turns and eighteen petals. The whole line is there at 18%, and the accent draws it as far as the work has gone. When the size isn't known, a short stretch of it travels round instead, so it never reads as an amount. With Reduce Motion that stretch isn't drawn, the rosette is still, and the plain spinner sits beside the line of text. Pages use it through `.waits(_:)`, which also keeps a spinner up for its 400 ms with what loaded dim under it.
 
 Every other wait goes through `busyGate`: nothing for 250 ms, then shown for at least 400 ms.
 
@@ -365,6 +367,25 @@ Every other wait goes through `busyGate`: nothing for 250 ms, then shown for at 
 | `BusyButton` | A button whose title gives way to a spinner |
 | `ProgressBar` | Determinate progress on `track` |
 | `.dimsWhileReloading` | After 400 ms, old figures dim to 55% with a spinner at the top. Never blank a figure |
+| `WorkingStrip` | A long job at the bottom of the window, below |
+
+### Working strip
+
+```
+┌──────────────────────────────────────────────────┐
+│  Exporting Home Budget   ━━━━━━━━────    Cancel  │   36 tall, radius-section
+└──────────────────────────────────────────────────┘
+```
+
+Shows a job that takes more than 400 ms: an export, a PDF, undo, redo, or deleting a budget..
+
+- The undo toast's surface with a smaller shadow, so it doesn't darken a toast above it, at the bottom of the window under the middle of the page's column. It sits over dialogs, so a job can be cancelled while one is up. A dialog's tallest size leaves room for it.
+- A spinner until the core has counted the work, then a 140 pt bar. The counts are rows from the core, or pages of a PDF. Never a guess.
+- **Cancel** only where the work can stop and leave no file and no change. Undo, redo and delete have none.
+- A saved file replaces it with "Saved {file}" and **Show in Finder**, for 6 s and for as long as the pointer is over it. This shows however quick the save was. One saved file at a time; jobs still running stack above each other.
+- **With the undo toast:** the strip keeps the bottom and the toast stands `space-2` above it, moving with `settle`. The page's room under its last row covers both.
+- **The seal** (`SealedPage`): after a statement, tax or Wrapped PDF is saved, the strip shows the first page, 56 by 73, and a blind seal comes down on it over `duration-seal`, with the budget's name round the dollar sign and the year under it. It is on screen only; the file never has it. A name over 22 characters is cut. With Reduce Motion the seal is already there.
+- VoiceOver hears the start after 1.2 s, and the finish.
 
 A `SearchField` with `isSearching` swaps its magnifier for a spinner. A confirm made with `waitingFor:` stays up until its work is done.
 
