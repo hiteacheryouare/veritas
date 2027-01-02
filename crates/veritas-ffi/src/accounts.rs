@@ -118,7 +118,7 @@ pub struct RegisterRow {
 	pub transfer_account_id: Option<String>,
 	pub counterpart_id: Option<String>,
 	/// v9. When the other side is a split line, its split's id: deleting this
-	/// row deletes that whole split (DEBT-6 A.5), so confirm first.
+	/// row deletes that whole split (DEBT-6 A.5).
 	pub counterpart_parent_id: Option<String>,
 	pub lines: Vec<RegisterLine>,
 	pub split_difference: Option<i64>,
@@ -161,6 +161,40 @@ pub struct RegisterTotals {
 	pub cleared: i64,
 	pub uncleared: i64,
 	pub filtered: Option<i64>,
+}
+
+/// What deleting transactions takes beyond the rows chosen (v97, DEBT-6 A.5).
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
+pub enum AlsoDeleted {
+	/// The whole payment a loan's row came from.
+	Payment { paid_from: String },
+	/// A transfer's rows in one other account.
+	Rows { account_name: String, rows: u32 },
+	/// Rows in other accounts, and whether whole loan payments went too.
+	Several { payments: bool },
+}
+
+pub(crate) fn also_deleted(
+	data: &BudgetData,
+	ids: &[TransactionId],
+) -> Result<Option<AlsoDeleted>, CoreError> {
+	use transactions::AlsoDeleted as Found;
+	let name = |id: &AccountId| {
+		let account = data.accounts.get(id);
+		account.map(|it| it.name.clone()).unwrap_or_default()
+	};
+	Ok(
+		transactions::also_deleted(data, ids)?.map(|found| match found {
+			Found::Payment { paid_from } => AlsoDeleted::Payment {
+				paid_from: name(&paid_from),
+			},
+			Found::Rows { account, rows } => AlsoDeleted::Rows {
+				account_name: name(&account),
+				rows: u32::try_from(rows).unwrap_or(u32::MAX),
+			},
+			Found::Several { payments } => AlsoDeleted::Several { payments },
+		}),
+	)
 }
 
 /// A transaction as the register or quick entry edits it. A payee is

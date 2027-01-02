@@ -675,7 +675,7 @@ pub struct InterestRates {
 	pub rates: Vec<InterestRate>,
 	/// When a loan's rate was last checked.
 	pub last_checked: Option<String>,
-	/// Deleting the only rate turns interest off, so ask first.
+	/// Deleting the only rate turns interest off, so its toast says so.
 	pub deleting_turns_off: bool,
 	/// A loan's, newest first.
 	pub stretches: Vec<LoanStretch>,

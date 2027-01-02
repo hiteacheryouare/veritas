@@ -360,9 +360,7 @@ fn moving_the_loan_side_of_a_split_payment_moves_the_whole_payment() {
 
 #[test]
 fn deleting_the_loan_side_of_a_payment_deletes_the_whole_payment() {
-	// DEBT-6 A.5's recommendation, after the shell confirms: the loan-side
-	// row's `counterpartParentId` tells the shell the delete takes the whole
-	// payment, and the delete tombstones the parent, every line and the
+	// DEBT-6 A.5: the delete tombstones the parent, every line and the
 	// counterpart in one step. From the checking side it already does (A.2).
 	use NewAccountKind::{Checking, Loan};
 	let scratch = Scratch::new("delete-loan-side");
@@ -435,6 +433,121 @@ fn deleting_the_loan_side_of_a_payment_deletes_the_whole_payment() {
 		actual["computed"]["accounts"][&loan]["balance"].as_i64(),
 		Some(-980_000)
 	);
+}
+
+#[test]
+fn a_delete_says_what_else_goes_and_never_counts_a_chosen_row() {
+	use NewAccountKind::{Checking, Loan, Savings};
+	use veritas_ffi::AlsoDeleted;
+	let scratch = Scratch::new("also-deleted");
+	let session = import(&scratch);
+	let checking = new_account(&session, "Joint checking", Checking, 500_000);
+	let savings = new_account(&session, "Rainy day", Savings, 0);
+	let loan = new_account(&session, "Car loan", Loan, 980_000);
+	let boat = new_account(&session, "Boat loan", Loan, 300_000);
+	let also = |ids: &[&str]| {
+		let ids = ids.iter().map(|id| (*id).to_owned()).collect();
+		session.also_deleted(ids).unwrap()
+	};
+	let from_checking = |rows| {
+		Some(AlsoDeleted::Rows {
+			account_name: "Joint checking".to_owned(),
+			rows,
+		})
+	};
+
+	add(&session, entry("plain", &checking, "2026-11-02", -500));
+	add(&session, entry("other", &savings, "2026-11-02", 700));
+	assert_eq!(also(&["plain"]), None);
+	assert_eq!(also(&["plain", "other"]), None);
+
+	let mut save = entry("save", &checking, "2026-11-03", -20_000);
+	save.payee_id = Some(transfer_payee(&session, &savings));
+	add(&session, save);
+	let saved = shown(&session, "save").counterpart_id.unwrap();
+	assert_eq!(
+		also(&["save"]),
+		Some(AlsoDeleted::Rows {
+			account_name: "Rainy day".to_owned(),
+			rows: 1
+		})
+	);
+	assert_eq!(also(&[&saved]), from_checking(1));
+	assert_eq!(also(&["save", &saved]), None, "both sides were chosen");
+	assert_eq!(also(&["save", &saved, "plain"]), None);
+	assert_eq!(
+		also(&["save", "plain"]),
+		Some(AlsoDeleted::Several { payments: false })
+	);
+
+	let payment = split_payment(&session, &checking, &loan, "2026-11-04");
+	let loan_side = shown(&session, &payment).lines[0]
+		.counterpart_id
+		.clone()
+		.unwrap();
+	assert_eq!(
+		also(&[&loan_side]),
+		Some(AlsoDeleted::Payment {
+			paid_from: "Joint checking".to_owned()
+		})
+	);
+	assert_eq!(
+		also(&[&payment]),
+		Some(AlsoDeleted::Rows {
+			account_name: "Car loan".to_owned(),
+			rows: 1
+		}),
+		"the payment itself was chosen, so only the loan's row is another"
+	);
+	assert_eq!(also(&[&loan_side, &payment]), None);
+	assert_eq!(
+		also(&[&loan_side, "plain"]),
+		Some(AlsoDeleted::Several { payments: true })
+	);
+	assert_eq!(
+		also(&[&loan_side, &payment, "save"]),
+		Some(AlsoDeleted::Several { payments: false })
+	);
+
+	let mut paycheck = entry("paycheck", &checking, "2026-11-05", -9_000);
+	let mut kept = line(-4_000, None);
+	kept.payee_id = Some(transfer_payee(&session, &savings));
+	paycheck.splits = vec![kept, line(-5_000, Some(&category(&session, "Groceries")))];
+	add(&session, paycheck);
+	let kept = shown(&session, "paycheck").lines[0]
+		.counterpart_id
+		.clone()
+		.unwrap();
+	assert_eq!(also(&[&kept]), from_checking(1), "savings isn't a loan");
+
+	let groceries = category(&session, "Groceries");
+	let mut both = entry("both", &checking, "2026-11-06", -3_000);
+	both.splits = [&loan, &boat]
+		.map(|owed| {
+			let mut part = line(-1_500, Some(&groceries));
+			part.payee_id = Some(transfer_payee(&session, owed));
+			part
+		})
+		.to_vec();
+	add(&session, both);
+	assert_eq!(
+		also(&["both"]),
+		Some(AlsoDeleted::Several { payments: false })
+	);
+	let car_side = shown(&session, "both").lines[0]
+		.counterpart_id
+		.clone()
+		.unwrap();
+	assert_eq!(
+		also(&[&car_side]),
+		Some(AlsoDeleted::Payment {
+			paid_from: "Joint checking".to_owned()
+		})
+	);
+
+	let before = total(&session, &checking);
+	assert!(session.also_deleted(vec!["nope".to_owned()]).is_err());
+	assert_eq!(total(&session, &checking), before, "asking writes nothing");
 }
 
 fn total(session: &Session, id: &str) -> i64 {
