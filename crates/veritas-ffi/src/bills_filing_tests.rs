@@ -1168,8 +1168,8 @@ fn an_icon_replaces_a_picture_and_the_letter_clears_both() {
 	};
 	assert_eq!(pick(&mut book, BillIconChoice::Image(png)), (None, true));
 	assert_eq!(
-		pick(&mut book, BillIconChoice::Icon("house.fill".to_owned())),
-		(Some("house.fill".to_owned()), false)
+		pick(&mut book, BillIconChoice::Icon("house".to_owned())),
+		(Some("house".to_owned()), false)
 	);
 	assert_eq!(pick(&mut book, BillIconChoice::Letter), (None, false));
 	for refused in [
@@ -1178,6 +1178,16 @@ fn an_icon_replaces_a_picture_and_the_letter_clears_both() {
 	] {
 		assert!(set_bill_icon(&book.data, &id, &refused).is_err());
 	}
+}
+
+#[test]
+fn an_icon_this_version_does_not_know_can_be_saved_unchanged() {
+	let mut book = Book::new();
+	let id = book.monthly("rent", exact(-165_000), "2026-12-28");
+	let newer = BillIconChoice::Icon("hologram".to_owned());
+	assert!(set_bill_icon(&book.data, &id, &newer).is_err());
+	book.data.schedule_meta.entry(id.clone()).or_default().icon = Some("hologram".to_owned());
+	assert!(set_bill_icon(&book.data, &id, &newer).unwrap().is_empty());
 }
 
 /// BL-8's example.

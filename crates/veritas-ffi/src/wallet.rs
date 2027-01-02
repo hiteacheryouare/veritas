@@ -1264,8 +1264,8 @@ impl Session {
 	}
 
 	/// v81. The budget's first card password, which leaves the numbers
-	/// unlocked. Not an undo step. `password` is in Unicode normalization form
-	/// C, here and in the two calls below.
+	/// unlocked. Not an undo step. Pass passwords as they were typed, here and
+	/// in the two calls below.
 	pub async fn set_card_password(
 		&self,
 		password: String,

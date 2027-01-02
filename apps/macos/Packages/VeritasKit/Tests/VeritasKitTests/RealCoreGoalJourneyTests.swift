@@ -42,12 +42,12 @@ struct RealCoreGoalJourneyTests {
 			#expect(!(await goals.setIcon(bike, to: "🚲🚲", inline: { refusal = $0 })), "two emoji are refused too")
 			#expect(budget.workspace.alert == nil, "a refusal is shown beside the field, not as an alert")
 
-			for icon in ["🚲", "👨‍👩‍👧", "🏴󠁧󠁢󠁥󠁮󠁧󠁿", "car.fill"] {
+			for icon in ["🚲", "👨‍👩‍👧", "🏴󠁧󠁢󠁥󠁮󠁧󠁿", "car"] {
 				#expect(await goals.setIcon(bike, to: icon, inline: { Issue.record("\(icon): \($0)") }))
 				bike = try #require(goals.goals.first { $0.id == bike.id })
 				#expect(bike.icon == icon)
 			}
-			#expect(GoalIcon(bike.icon) == .symbol("car.fill"))
+			#expect(GoalIcon(bike.icon) == .symbol("car"))
 
 			await budget.workspace.undo()
 			await goals.load()
@@ -70,11 +70,11 @@ struct RealCoreGoalJourneyTests {
 			#expect(goals.goals.isEmpty)
 			let due = try date(monthsAhead: 5)
 
-			#expect(await goals.create(name: "New laptop", target: 150_000, date: due.date, icon: "laptopcomputer", color: "#34c759"))
+			#expect(await goals.create(name: "New laptop", target: 150_000, date: due.date, icon: "laptop", color: "#34c759"))
 			var laptop = try #require(goals.open.first { $0.name == "New laptop" })
 			#expect(laptop.state == .active)
 			#expect(laptop.targetDate == due.text)
-			#expect(laptop.icon == "laptopcomputer")
+			#expect(laptop.icon == "laptop")
 			#expect(laptop.color == "#34c759")
 			#expect(laptop.monthsLeft == 6)
 			#expect(laptop.suggestedMonthly == 25_000)

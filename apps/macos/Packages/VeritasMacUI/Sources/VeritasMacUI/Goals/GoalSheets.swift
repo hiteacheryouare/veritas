@@ -59,7 +59,7 @@ struct NewGoalSheet: View {
 						Picker("Icon", selection: $icon) {
 							Text("None").tag(String?.none)
 							ForEach(Self.icons, id: \.self) { symbol in
-								Image(systemName: symbol).tag(String?.some(symbol))
+								Image(systemName: GoalIcon.systemName(symbol) ?? "").tag(String?.some(symbol))
 							}
 						}
 						.labelsHidden()

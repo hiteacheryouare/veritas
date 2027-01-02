@@ -64,7 +64,7 @@ public struct MoneyFormat: Hashable, Sendable {
 		case .commaDot: (",", ".")
 		case .dotComma: (".", ",")
 		case .spaceComma: ("\u{202F}", ",")
-		case .apostropheDot: ("'", ".")
+		case .apostropheDot: ("\u{2019}", ".")
 		case .commaDotIn: (",", ".")
 		}
 		self.init(

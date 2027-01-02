@@ -16,7 +16,7 @@ struct CardPasswordTests {
 	}
 
 	@Test func anAccentTypedTheOtherWayOpensTheSameNumbers() async throws {
-		#expect(Array(composed.utf8) != Array(decomposed.utf8), "the core sees different bytes")
+		#expect(Array(composed.utf8) != Array(decomposed.utf8), "the core is given different bytes")
 		try await withSession { session in
 			_ = try await session.setCardPassword(CardPassword(typed: decomposed))
 			try await session.unlockCards(CardPassword(typed: composed))

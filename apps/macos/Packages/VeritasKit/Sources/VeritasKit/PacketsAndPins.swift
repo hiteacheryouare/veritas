@@ -20,13 +20,10 @@ public struct PacketsAndPins: Equatable, Sendable {
 	}
 
 	/// As the core keeps them.
-	public init(packets: [StatementPacketText], pins: [String]) {
+	public init(packets: StatementPackets, pins: [String]) {
 		self.init()
-		for row in packets {
-			let year = Int(row.year)
-			self.packets[year] = StatementPacket(text: row.content)
-			if self.packets[year] == nil { unreadPackets.insert(year) }
-		}
+		for row in packets.packets { self.packets[Int(row.year)] = StatementPacket(row.packet) }
+		unreadPackets = Set(packets.unread.map(Int.init))
 		self.pins = pins.compactMap(Pin.init(rawValue:))
 		otherPins = pins.filter { Pin(rawValue: $0) == nil }
 	}
@@ -41,16 +38,21 @@ public struct PacketsAndPins: Equatable, Sendable {
 }
 
 extension StatementPacket {
-	init?(text: String) {
-		guard let packet = try? JSONDecoder().decode(StatementPacket.self, from: Data(text.utf8)) else { return nil }
-		self = packet
+	init(_ stored: StoredPacket) {
+		self.init(
+			pages: stored.pages.map { PacketPage(id: $0.id, content: PacketPage.Content($0.content)) },
+			notes: Dictionary(stored.notes.map { (StatementKind($0.statement).rawValue, $0.text) }) { $1 }
+		)
 	}
 
-	/// Keys are sorted so the same packet is always the same text.
-	var text: String {
-		let encoder = JSONEncoder()
-		encoder.outputFormatting = .sortedKeys
-		return (try? encoder.encode(self)).map { String(decoding: $0, as: UTF8.self) } ?? ""
+	/// As the core keeps it. Notes go in the statements' own order, so the same packet is always the same.
+	var stored: StoredPacket {
+		StoredPacket(
+			pages: pages.map { StoredPage(id: $0.id, content: $0.content.stored) },
+			notes: Self.standard().statements.compactMap { kind in
+				notes[kind.rawValue].map { StoredNote(statement: kind.stored, text: $0) }
+			}
+		)
 	}
 
 	/// This packet with the pages and notes only `other` has. The four statements
@@ -82,6 +84,48 @@ extension StatementPacket {
 			}
 		}
 		return packet
+	}
+}
+
+private extension StatementKind {
+	init(_ stored: PacketStatement) {
+		switch stored {
+		case .incomeStatement: self = .incomeStatement
+		case .ownersEquity: self = .ownersEquity
+		case .balanceSheet: self = .balanceSheet
+		case .cashFlow: self = .cashFlow
+		}
+	}
+
+	var stored: PacketStatement {
+		switch self {
+		case .incomeStatement: .incomeStatement
+		case .ownersEquity: .ownersEquity
+		case .balanceSheet: .balanceSheet
+		case .cashFlow: .cashFlow
+		}
+	}
+}
+
+private extension PacketPage.Content {
+	init(_ stored: StoredPageContent) {
+		switch stored {
+		case .preface(let text): self = .preface(text: text)
+		case .statement(let statement): self = .statement(StatementKind(statement))
+		case .custom(let title, let text): self = .custom(title: title, text: text)
+		case .dashboardCard(let card, let title): self = .chart(.dashboardCard(id: card, title: title))
+		case .sankey: self = .chart(.sankey)
+		}
+	}
+
+	var stored: StoredPageContent {
+		switch self {
+		case .preface(let text): .preface(text: text)
+		case .statement(let kind): .statement(statement: kind.stored)
+		case .custom(let title, let text): .custom(title: title, text: text)
+		case .chart(.dashboardCard(let id, let title)): .dashboardCard(card: id, title: title)
+		case .chart(.sankey): .sankey
+		}
 	}
 }
 
@@ -308,7 +352,7 @@ extension WorkspaceModel {
 		switch value {
 		case .packet(let packet, let year, let visit):
 			guard !kept.unreadPackets.contains(year) else { return .noBudget }
-			return await run(.setStatementPacket(year: Int32(year), content: packet.text, isContinuing: lastSavedVisit == visit))
+			return await run(.setStatementPacket(year: Int32(year), packet: packet.stored, isContinuing: lastSavedVisit == visit))
 		case .pins(let pins):
 			kept.pins = pins
 			return await run(.setPins(pins: kept.allPins))
@@ -394,7 +438,7 @@ extension WorkspaceModel {
 			if kept != inFile {
 				let moving = kept.packets.filter { inFile.packets[$0.key] != $0.value }
 				let command = Command.moveIntoFile(
-					packets: moving.sorted { $0.key < $1.key }.map { StatementPacketText(year: Int32($0.key), content: $0.value.text) },
+					packets: moving.sorted { $0.key < $1.key }.map { YearPacket(year: Int32($0.key), packet: $0.value.stored) },
 					pins: kept.allPins
 				)
 				movedFromThisMac = MovedFromThisMac(kept: here, undoName: try undoName(command: command, transferPayeeIds: []))

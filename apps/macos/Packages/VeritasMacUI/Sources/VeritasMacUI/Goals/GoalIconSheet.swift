@@ -11,12 +11,12 @@ extension GoalIcon {
 	}
 
 	static func isDrawable(_ name: String) -> Bool {
-		NSImage(systemSymbolName: name, accessibilityDescription: nil) != nil
+		systemName(name).map { NSImage(systemSymbolName: $0, accessibilityDescription: nil) != nil } ?? false
 	}
 }
 
-/// A goal's icon: an SF Symbol drawn as an image, an emoji drawn as text. A
-/// symbol name this Mac doesn't have draws nothing.
+/// A goal's icon: one of ours drawn as an SF Symbol, an emoji drawn as text. An
+/// icon this version doesn't know draws nothing.
 struct GoalIconView: View {
 	let icon: GoalIcon
 	var size: CGFloat = 17
@@ -24,8 +24,8 @@ struct GoalIconView: View {
 	var body: some View {
 		switch icon {
 		case .symbol(let name):
-			if GoalIcon.isDrawable(name) {
-				Image(systemName: name)
+			if GoalIcon.isDrawable(name), let systemName = GoalIcon.systemName(name) {
+				Image(systemName: systemName)
 					.font(.system(size: size, weight: .medium))
 					.foregroundStyle(.textSecondary)
 			}
@@ -137,7 +137,7 @@ private struct SymbolTile: View {
 
 	private var button: some View {
 		Button(action: action) {
-			Image(systemName: name)
+			Image(systemName: GoalIcon.systemName(name) ?? "")
 				.font(.text(.heading))
 				.frame(width: 40, height: 36)
 				.background(isSelected ? AnyShapeStyle(.accentSoft) : AnyShapeStyle(.clear), in: .rect(cornerRadius: Radius.control))

@@ -11,7 +11,7 @@ public enum FormatChoices {
 		case .commaDot: whole = "1,000"
 		case .dotComma: whole = "1.000"
 		case .spaceComma: whole = "1\u{202F}000"
-		case .apostropheDot: whole = "1'000"
+		case .apostropheDot: whole = "1\u{2019}000"
 		case .commaDotIn: whole = "1,00,000"
 		}
 		guard !hidesDecimals else { return whole }

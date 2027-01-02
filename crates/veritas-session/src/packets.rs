@@ -1,19 +1,82 @@
 //! What a person writes and arranges that isn't a figure: the statement packet
-//! of each statement year and the sidebar's pins. The app writes and reads
-//! both; the core only keeps them in the budget.
+//! of each statement year and the sidebar's pins. docs/native-format.md has
+//! the packet's JSON.
 
-use veritas_domain::{BudgetData, PinRow, Row, StatementPacketRow};
+use std::collections::BTreeMap;
+
+use serde::{Deserialize, Serialize};
+use veritas_domain::{BudgetData, CoreError, PinRow, Row, StatementPacketRow};
 
 use crate::undo_name::UndoName;
 
-pub fn set_statement_packet(data: &BudgetData, year: i32, content: Option<&str>) -> Vec<Row> {
-	if data.statement_packets.get(&year).map(String::as_str) == content {
-		return Vec::new();
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum PacketStatement {
+	IncomeStatement,
+	OwnersEquity,
+	BalanceSheet,
+	CashFlow,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "kebab-case", deny_unknown_fields)]
+pub enum PacketContent {
+	Preface { text: String },
+	Statement { statement: PacketStatement },
+	Custom { title: String, text: String },
+	DashboardCard { card: String, title: String },
+	Sankey {},
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PacketPage {
+	pub id: String,
+	pub content: PacketContent,
+}
+
+/// The pages between a statement export's cover and its back page, in order,
+/// and the Markdown notes under each statement.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct StatementPacket {
+	pub pages: Vec<PacketPage>,
+	pub notes: BTreeMap<PacketStatement, String>,
+}
+
+impl StatementPacket {
+	/// `None` for anything this version can't read whole, such as a page a
+	/// newer Veritas added. Saving over it would lose that.
+	pub fn from_stored(content: &str) -> Option<Self> {
+		serde_json::from_str(content).ok()
 	}
-	vec![Row::StatementPacket(StatementPacketRow {
+
+	fn stored(&self) -> Result<String, CoreError> {
+		serde_json::to_string(self).map_err(|error| CoreError::Internal(error.to_string()))
+	}
+}
+
+/// Refuses to replace or remove a packet this version can't read. The app
+/// shows one as unread and offers no way to edit it, so asking is a bug.
+pub fn set_statement_packet(
+	data: &BudgetData,
+	year: i32,
+	packet: Option<&StatementPacket>,
+) -> Result<Vec<Row>, CoreError> {
+	let stored = data.statement_packets.get(&year);
+	if stored.is_some_and(|content| StatementPacket::from_stored(content).is_none()) {
+		return Err(CoreError::Internal(format!(
+			"a newer Veritas wrote the {year} statement packet"
+		)));
+	}
+	let content = packet.map(StatementPacket::stored).transpose()?;
+	if stored == content.as_ref() {
+		return Ok(Vec::new());
+	}
+	Ok(vec![Row::StatementPacket(StatementPacketRow {
 		year,
-		content: content.map(str::to_owned),
-	})]
+		content,
+	})])
 }
 
 /// `pins` is every pin in order. A pin given twice keeps its first place.

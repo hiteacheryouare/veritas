@@ -331,7 +331,7 @@ With one thing: "A CSV export leaves out rules. An Actual export doesn't."
 
 Built (schema 11).
 
-- The native table `statement_packets (year, content)` holds each year's packet, with `content` as the JSON the app writes. Its twin is `veritas_statement_packet`. The core stores it and never reads into it.
+- The native table `statement_packets (year, content)` holds each year's packet, with `content` as the JSON docs/native-format.md describes. Its twin is `veritas_statement_packet`, with the same text.
 - The sidebar's pins are in `budget_pins (pin, position)`, with the twin `veritas_pin`. A pin is `report:<report>`, `account:<id>` or `goal:<id>`.
 - One visit to the packet sheet is one undo step, however often it saved. Pinning, unpinning and moving a pin are a step each.
 - Collapsed groups and column widths stay on this Mac. That was chosen on purpose, to match Actual (`Maintenance.swift:80-83`), and nobody loses work with them.

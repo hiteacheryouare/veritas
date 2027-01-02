@@ -121,7 +121,7 @@ final class BillsJourneyTests: XCTestCase {
 		let picker = element(app, "sheet.iconPicker")
 		XCTAssertTrue(picker.waitForExistence(timeout: 5))
 		attachScreenshot(of: app, named: "icon-picker")
-		picker.buttons["iconPicker.symbol.tram"].reveal(in: picker.scrollViews.firstMatch).click()
+		picker.buttons["iconPicker.symbol.train"].reveal(in: picker.scrollViews.firstMatch).click()
 		picker.buttons["iconPicker.save"].click()
 		XCTAssertTrue(picker.waitForDisappearance())
 	}

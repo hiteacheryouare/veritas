@@ -142,7 +142,7 @@ pub use from_actual::{ActualEdit, ActualExportOptions, ActualExportReview};
 pub use goals::{GoalList, GoalPace, GoalState, GoalSummary, MonthAmount};
 pub use identity::{
 	AccountIdentityPick, AccountIdentityShown, AccountIdentityView, BankLogoKind, BankLogoView,
-	CategoryEmojiPick, CategoryEmojiSource, CategoryEmojiView, account_monogram,
+	CategoryEmojiPick, CategoryEmojiSource, CategoryEmojiView, account_monogram, icon_names,
 	search_bank_logos_by_name, suggested_category_emoji,
 };
 pub use imports::{
@@ -198,7 +198,10 @@ pub use own_cards::{
 	CardLoan, CardPeriod, CardUncounted, DebtPaydownCard, EnvelopeSorting, GoalsProgressCard,
 	MoneyWentCard, NetProfitCard,
 };
-pub use packets::StatementPacketText;
+pub use packets::{
+	PacketStatement, StatementPackets, StoredNote, StoredPacket, StoredPage, StoredPageContent,
+	YearPacket,
+};
 pub use paycheck_bill::{DepositCadence, PaycheckDates, paycheck_dates};
 pub use proposals::{
 	BridgeIngest, ProposalApproval, ProposalCard, ProposalCardStatus, ProposalChangeState,

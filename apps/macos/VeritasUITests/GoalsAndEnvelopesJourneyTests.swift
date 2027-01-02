@@ -44,7 +44,7 @@ final class GoalsAndEnvelopesJourneyTests: XCTestCase {
 		let app = openGoals()
 		let laptop = app.descendants(matching: .any)["goal.laptop"]
 		XCTAssertTrue(laptop.waitForExistence(timeout: 5))
-		XCTAssertTrue(app.descendants(matching: .any)["goal.laptop.icon.laptopcomputer"].exists)
+		XCTAssertTrue(app.descendants(matching: .any)["goal.laptop.icon.laptop"].exists)
 		XCTAssertTrue(app.descendants(matching: .any)["goal.japan.icon.🗾"].exists, "an emoji is drawn as text")
 		laptop.rightClick()
 		contextItem(app, "Change Icon…")?.click()

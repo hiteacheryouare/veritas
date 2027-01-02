@@ -1593,6 +1593,41 @@ fn a_bill_revert_brings_back_the_replaced_name_and_icon() {
 }
 
 #[test]
+fn renaming_a_bill_keeps_an_icon_this_version_does_not_know() {
+	let mut budget = bill_budget();
+	let gym = ScheduleId::new("g1");
+	schedule(&mut budget, "g1", None, "gym", -4_000, Some("fitness"));
+	schedule(&mut budget, "g2", None, "gym", -4_000, Some("health"));
+	budget.data.schedule_meta.insert(
+		gym.clone(),
+		veritas_domain::ScheduleMeta {
+			icon: Some("arrow.down.circle".to_owned()),
+			..Default::default()
+		},
+	);
+	let picked = |icon: &str| {
+		let mut picked = tick(&["bill:g1"]);
+		picked.items[0].edits.icon = Some(icon.to_owned());
+		picked
+	};
+	assert!(matches!(
+		budget.apply(TODAY, &picked("car.fill")),
+		Err(CoreError::Invalid(_))
+	));
+	for selection in [tick(&["bill:g1"]), picked("arrow.down.circle")] {
+		let rows = budget.apply(TODAY, &selection).unwrap();
+		let meta = rows.iter().find_map(|row| match row {
+			Row::ScheduleMeta(row) if row.schedule == gym => Some(&row.meta),
+			_ => None,
+		});
+		assert_eq!(
+			meta.map(|meta| (meta.display_name.as_deref(), meta.icon.as_deref())),
+			Some((Some("Gym (Fitness)"), Some("arrow.down.circle")))
+		);
+	}
+}
+
+#[test]
 fn a_bill_revert_keeps_a_picture_uploaded_since() {
 	let mut budget = bill_budget();
 	let pay = ScheduleId::new("pay");

@@ -2989,7 +2989,7 @@ pub(crate) mod tests {
 				name: name.to_owned(),
 				target,
 				target_date: due.map(str::to_owned),
-				icon: Some("laptopcomputer".to_owned()),
+				icon: Some("laptop".to_owned()),
 				color: None,
 			})
 			.unwrap();

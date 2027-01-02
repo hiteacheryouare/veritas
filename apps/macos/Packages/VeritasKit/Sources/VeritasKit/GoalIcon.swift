@@ -1,8 +1,8 @@
 import Foundation
 
-/// A goal's icon as the core stores it (R-GOAL-1, v18): text that is all
-/// ASCII is an SF Symbol name, anything else is one emoji. The core decides
-/// what it accepts; this only tells the two apart for drawing.
+/// A goal's icon as the core stores it (R-GOAL-1): text that is all ASCII is
+/// one of its `iconNames()`, anything else is one emoji. The core decides what
+/// it accepts; this only tells the two apart for drawing.
 public enum GoalIcon: Hashable, Sendable {
 	case symbol(String)
 	case emoji(String)
@@ -18,10 +18,15 @@ public enum GoalIcon: Hashable, Sendable {
 		}
 	}
 
-	/// The symbols the icon picker offers, the new-goal sheet's first.
+	/// The SF Symbol that draws one of the core's icons, or `nil` for one this version doesn't know.
+	public static func systemName(_ icon: String) -> String? {
+		IconSymbols.names[icon]
+	}
+
+	/// The icons the picker offers, the new-goal sheet's first.
 	public static let symbols = [
-		"laptopcomputer", "airplane", "car", "house", "gift", "heart", "graduationcap", "umbrella",
-		"bicycle", "pawprint", "stroller", "bed.double", "sofa", "tent", "camera", "gamecontroller",
-		"guitars", "tshirt", "wrench.and.screwdriver", "cross.case", "leaf", "banknote", "building.columns", "sparkles"
+		"laptop", "airplane", "car", "house", "gift", "heart", "graduation-cap", "umbrella",
+		"bicycle", "paw", "stroller", "bed", "sofa", "tent", "camera", "game-controller",
+		"guitar", "t-shirt", "tools", "first-aid", "leaf", "banknote", "bank", "sparkles"
 	]
 }

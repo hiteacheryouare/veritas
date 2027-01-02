@@ -459,7 +459,7 @@ struct UpgradeModelTests {
 	@Test func oneOfEachKindIsNamedAndCountedAsItself() async throws {
 		let session = UpgradeSession()
 		var paycheck = suggestion("bill:pay", .bill, name: "", confidence: .preTicked, filing: .paycheck)
-		paycheck.proposal.icon = "arrow.down.circle"
+		paycheck.proposal.icon = "money-in"
 		var bill = suggestion("bill:gym", .bill, name: "Gym", confidence: .preTicked, filing: .bill)
 		bill.proposal.displayName = "Gym (Health)"
 		var transfer = suggestion("bill:loan", .bill, name: "Car loan", confidence: .preTicked, filing: .scheduled)

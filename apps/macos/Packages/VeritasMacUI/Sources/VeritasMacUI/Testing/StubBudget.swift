@@ -66,7 +66,7 @@ final class StubBudget: @unchecked Sendable {
 	/// The lines of each split the register added, so TB-12's offer can find a paycheck's withholding.
 	private var splits: [String: [(category: String?, amount: Int64)]] = [:]
 	private var goalList: [GoalSummary] = [
-		StubBudget.goal("laptop", "New laptop", target: 150_000, available: 112_000, date: "2027-03-01", state: .active, monthly: 7_600, pace: .onTrack(etaMonth: Month(year: 2027, month: 3)), icon: "laptopcomputer"),
+		StubBudget.goal("laptop", "New laptop", target: 150_000, available: 112_000, date: "2027-03-01", state: .active, monthly: 7_600, pace: .onTrack(etaMonth: Month(year: 2027, month: 3)), icon: "laptop"),
 		StubBudget.goal("japan", "Japan trip", target: 600_000, available: 231_000, date: "2027-09-01", state: .active, monthly: 33_546, monthsLeft: 11, pace: .behind(neededMonthly: 33_546), icon: "🗾"),
 		StubBudget.goal("tires", "Winter tires", target: 85_000, available: 2_000, date: nil, state: .reachedSpent, spent: 83_000),
 		StubBudget.goal("vet", "Vet bill", target: 120_418, available: 0, date: nil, state: .closed, spent: 120_418, closed: Month(year: 2026, month: 8))
@@ -449,11 +449,10 @@ final class StubBudget: @unchecked Sendable {
 		return goal
 	}
 
-	/// The core's icon rule (v18): an SF Symbol name or one emoji; blank is none.
+	/// The core's icon rule: one of its icons or one emoji; blank is none.
 	static func checkedIcon(_ icon: String?) throws -> String? {
 		guard let icon, !icon.isEmpty else { return nil }
-		let symbol = icon.utf8.count <= 64 && !icon.hasPrefix(".") && !icon.hasSuffix(".")
-			&& icon.unicodeScalars.allSatisfy { ("a"..."z").contains($0) || ("0"..."9").contains($0) || $0 == "." }
+		let symbol = iconNames().contains(icon)
 		let emoji = icon.count == 1 && icon.utf8.count <= 35 && icon.unicodeScalars.contains { $0.properties.isEmojiPresentation || $0.properties.isEmoji && !$0.isASCII }
 		guard symbol || emoji else { throw FfiError.Invalid(message: "Choose a symbol or one emoji.") }
 		return icon

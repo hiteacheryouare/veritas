@@ -580,11 +580,7 @@ fn wrapped_years_lists_exactly_the_years_with_data_and_pins_today() {
 }
 
 #[test]
-fn a_goal_icon_is_a_symbol_name_or_one_emoji_in_create_and_in_set() {
-	// The Architect's v18 call: Ryan asked for icons or emojis, so a goal's
-	// icon is an SF Symbol name (ASCII a-z, 0-9 and dots, 1 to 64, no dot at
-	// either end) or one emoji of up to 35 bytes, checked the same way when
-	// the goal is made and when its icon changes.
+fn a_goal_icon_is_one_of_ours_or_one_emoji_in_create_and_in_set() {
 	let (_scratch, session) = fresh("goal-icon-kinds", "USD");
 	let create = |name: &str, icon: Option<&str>| {
 		session.perform(Command::CreateGoal {
@@ -598,7 +594,7 @@ fn a_goal_icon_is_a_symbol_name_or_one_emoji_in_create_and_in_set() {
 	let goals = || session.goals(TODAY.to_owned()).unwrap().goals;
 	let icon_of = |id: &str| goals().into_iter().find(|goal| goal.id == id).unwrap().icon;
 
-	let laptop = create("New laptop", Some("laptopcomputer"))
+	let laptop = create("New laptop", Some("laptop"))
 		.unwrap()
 		.entities
 		.into_iter()
@@ -607,10 +603,10 @@ fn a_goal_icon_is_a_symbol_name_or_one_emoji_in_create_and_in_set() {
 		.unwrap();
 	assert_eq!(
 		icon_of(&laptop).as_deref(),
-		Some("laptopcomputer"),
-		"the Mac sheet's symbol names keep working"
+		Some("laptop"),
+		"one of icon_names()"
 	);
-	for refused in ["Laptop", "car fill", ".car", "🎯🎯"] {
+	for refused in ["Laptop", "car.fill", "spaceship", "🎯🎯"] {
 		assert!(
 			matches!(
 				create("Refused", Some(refused)),
@@ -642,17 +638,10 @@ fn a_goal_icon_is_a_symbol_name_or_one_emoji_in_create_and_in_set() {
 		.unwrap();
 	assert_eq!(icon_of(&blank), None, "empty is no icon");
 
-	let longest_name = "a".repeat(64);
 	let family_of_three = "👨‍👩‍👧";
 	let england = "🏴\u{E0067}\u{E0062}\u{E0065}\u{E006E}\u{E0067}\u{E007F}";
 	assert_eq!((family_of_three.len(), england.len()), (18, 28));
-	for accepted in [
-		"car.fill",
-		longest_name.as_str(),
-		family_of_three,
-		england,
-		"👩🏻‍❤️‍💋‍👨🏼",
-	] {
+	for accepted in ["car", family_of_three, england, "👩🏻‍❤️‍💋‍👨🏼"] {
 		perform(
 			&session,
 			Command::SetGoalIcon {
@@ -663,7 +652,7 @@ fn a_goal_icon_is_a_symbol_name_or_one_emoji_in_create_and_in_set() {
 		assert_eq!(icon_of(&laptop).as_deref(), Some(accepted));
 	}
 	for refused in [
-		"a".repeat(65),
+		"airplane.circle".to_owned(),
 		"🧑‍🧑‍🧑‍🧑‍🧑‍🧑".to_owned(),
 		"car.".to_owned(),
 		"Car".to_owned(),
@@ -3139,6 +3128,51 @@ fn with_unknown_bucket(scratch: &Scratch, session: Arc<Session>, category: &str)
 	});
 	session.budget_month(NOVEMBER, TODAY.to_owned()).unwrap();
 	session
+}
+
+#[test]
+fn a_goal_keeps_an_icon_this_version_does_not_know() {
+	let (scratch, session) = fresh("goal-icon-newer", "USD");
+	session
+		.perform(Command::CreateGoal {
+			name: "New laptop".to_owned(),
+			target: 50_000,
+			target_date: None,
+			icon: Some("laptop".to_owned()),
+			color: None,
+		})
+		.unwrap();
+	session.close().unwrap();
+	rusqlite::Connection::open(Path::new(&scratch.budget()).join(veritas_session::DB_FILE))
+		.unwrap()
+		.execute("UPDATE goals SET icon = 'hologram'", [])
+		.unwrap();
+	let session = children::while_no_child_starts(|| {
+		block_on(Session::open(
+			scratch.budget(),
+			TODAY.to_owned(),
+			CancelToken::new(),
+		))
+		.unwrap()
+	});
+	let goal = || session.goals(TODAY.to_owned()).unwrap().goals.remove(0);
+	let set = |icon: &str| {
+		session.perform(Command::SetGoalIcon {
+			goal_id: goal().id,
+			icon: Some(icon.to_owned()),
+		})
+	};
+	set("hologram").unwrap();
+	assert!(matches!(set("spaceship"), Err(FfiError::Invalid { .. })));
+	session
+		.perform(Command::RetargetGoal {
+			goal_id: goal().id,
+			target: 60_000,
+			target_date: None,
+		})
+		.unwrap();
+	assert_eq!(goal().target, 60_000);
+	assert_eq!(goal().icon.as_deref(), Some("hologram"));
 }
 
 #[test]

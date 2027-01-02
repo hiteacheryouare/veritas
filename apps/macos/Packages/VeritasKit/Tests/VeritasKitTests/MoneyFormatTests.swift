@@ -119,7 +119,7 @@ struct BudgetMoneyFormatTests {
 		(NumberStyle.commaDot, "2,140.18"),
 		(.dotComma, "2.140,18"),
 		(.spaceComma, "2\u{202F}140,18"),
-		(.apostropheDot, "2'140.18")
+		(.apostropheDot, "2\u{2019}140.18")
 	])
 	func theBudgetsStyleSetsTheSeparators(style: NumberStyle, expected: String) {
 		#expect(MoneyFormat(NumberFormat(currency: nil, style: style, hideDecimals: false), currency: nil).amount(214_018) == expected)
@@ -149,7 +149,7 @@ struct BudgetMoneyFormatTests {
 			NumberFormat(currency: "CHF", style: .apostropheDot, hideDecimals: false, symbolFirst: true, symbolSpace: true),
 			currency: Currency(code: "CHF", name: "Swiss Franc", symbol: "CHF", decimalPlaces: 2, numberFormat: .apostropheDot, symbolFirst: true)
 		)
-		#expect(franc.currency(123_456) == "CHF\u{202F}1'234.56")
+		#expect(franc.currency(123_456) == "CHF\u{202F}1\u{2019}234.56")
 	}
 
 	@Test func unsetPreferencesReadAsActualsDefault() {

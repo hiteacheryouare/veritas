@@ -301,6 +301,54 @@ mod tests {
 	}
 
 	#[test]
+	fn money_text_matches_the_cases_every_front_end_reads() {
+		let cases: Vec<serde_json::Value> =
+			serde_json::from_str(include_str!("../../../contracts/cases/money-text.json")).unwrap();
+		assert!(!cases.is_empty());
+		for case in &cases {
+			let text = |key: &str| case[key].as_str().unwrap();
+			let flag = |key: &str| case[key].as_bool().unwrap();
+			let amount = Money::from_minor(case["minorUnits"].as_i64().unwrap());
+			let prefs = FormatPrefs {
+				number_format: Some(text("numberStyle").to_owned()),
+				hide_fraction: flag("hidesDecimals"),
+				hide_fraction_pref: Some(flag("hidesDecimals").to_string()),
+				currency_code: Some(text("currency").to_owned()),
+				symbol_position: Some(
+					if flag("symbolAfter") {
+						"after"
+					} else {
+						"before"
+					}
+					.to_owned(),
+				),
+				symbol_space: Some(flag("symbolSpace").to_string()),
+			};
+			let places = if prefs.hide_fraction {
+				0
+			} else {
+				prefs.decimal_places()
+			};
+			let format = NumberFormat::from_preference(text("numberStyle"));
+			assert_eq!(
+				amount_text(amount, format, places).replace('-', "\u{2212}"),
+				text("amount"),
+				"{case}"
+			);
+			assert_eq!(
+				currency_text(amount, &prefs),
+				text("currencyText"),
+				"{case}"
+			);
+			assert_eq!(
+				currency_text_at(amount, &prefs, 0),
+				text("wholeCurrencyText"),
+				"{case}"
+			);
+		}
+	}
+
+	#[test]
 	fn copy_shows_the_extreme_amounts_exactly() {
 		let text = |minor| currency_text(Money::from_minor(minor), &FormatPrefs::default());
 		assert_eq!(text(i64::MIN), "\u{2212}92,233,720,368,547,758.08");

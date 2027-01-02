@@ -6,6 +6,7 @@
 use std::collections::{BTreeSet, HashMap};
 
 use chrono::{DateTime, TimeDelta, Utc};
+use unicode_normalization::UnicodeNormalization;
 use veritas_domain::{
 	BudgetData, CardField, CardId, CardVault, CoreError, SealedField, SecretChange,
 	count_characters,
@@ -89,13 +90,13 @@ pub struct NewCardPassword {
 	key: DataKey,
 }
 
-/// `password` is taken as typed, in Unicode normalization form C.
 pub fn new_card_password(
 	password: &Secret,
 	cost: Cost,
 ) -> Result<NewCardPassword, CardDetailsError> {
-	check_length(password)?;
-	let (header, key) = veritas_vault::create(password, cost)?;
+	let password = composed(password);
+	check_length(&password)?;
+	let (header, key) = veritas_vault::create(&password, cost)?;
 	Ok(NewCardPassword {
 		vault: stored(header),
 		key,
@@ -139,13 +140,24 @@ impl PasswordCheck {
 		new: &Secret,
 		cost: Cost,
 	) -> Result<ChangedPassword, CardDetailsError> {
-		check_length(new)?;
+		check_length(&composed(new))?;
 		Ok(ChangedPassword {
 			from_key: open_vault(&self.vault, old)?,
 			from: self.vault,
 			to: new_card_password(new, cost)?,
 		})
 	}
+}
+
+/// "é" can be typed as one character or two. Either has to open what the
+/// other locked, so every password is used in normalization form C.
+fn composed(password: &Secret) -> Secret {
+	let typed = password.expose();
+	// Quirk: a string that outgrows its space leaves a copy nothing wipes, and
+	// this form is never more than three times as long.
+	let mut text = String::with_capacity(typed.len() * 3);
+	text.extend(typed.nfc());
+	Secret::new(text)
 }
 
 fn check_length(password: &Secret) -> Result<(), CardDetailsError> {
@@ -156,10 +168,12 @@ fn check_length(password: &Secret) -> Result<(), CardDetailsError> {
 }
 
 fn open_vault(vault: &CardVault, password: &Secret) -> Result<DataKey, CardDetailsError> {
-	header(vault).open(password).map_err(|error| match error {
-		VaultError::Damaged => CardDetailsError::PasswordDamaged,
-		other => other.into(),
-	})
+	header(vault)
+		.open(&composed(password))
+		.map_err(|error| match error {
+			VaultError::Damaged => CardDetailsError::PasswordDamaged,
+			other => other.into(),
+		})
 }
 
 /// What each encrypted number and PIN became under a new key. An undo step

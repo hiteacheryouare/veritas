@@ -50,24 +50,9 @@ pub fn is_currency_symbol(c: char) -> bool {
 /// RGI emoji, the longest being a kiss with two skin tones (35).
 pub const MAX_EMOJI_BYTES: usize = 35;
 
-/// The longest SF Symbol name a goal icon may be.
-pub const MAX_SYMBOL_CHARS: usize = 64;
-
-/// A goal's icon: an SF Symbol name or exactly one emoji. ASCII means a
-/// symbol name, anything else an emoji.
+/// A goal's or a bill's icon: one of [`crate::ICONS`] or exactly one emoji.
 pub fn is_goal_icon(text: &str) -> bool {
-	is_symbol_name(text) || is_single_emoji(text)
-}
-
-/// An SF Symbol name: 1 to 64 of `a-z`, `0-9` and `.`, not starting or
-/// ending with `.`.
-pub fn is_symbol_name(text: &str) -> bool {
-	(1..=MAX_SYMBOL_CHARS).contains(&text.len())
-		&& text
-			.bytes()
-			.all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'.')
-		&& !text.starts_with('.')
-		&& !text.ends_with('.')
+	crate::is_icon_name(text) || is_single_emoji(text)
 }
 
 /// Whether `text` is one emoji: a flag (two regional indicators), a keycap,
@@ -179,8 +164,8 @@ fn is_attached_mark(c: char) -> bool {
 mod tests {
 	use super::{
 		count_characters, end_with_period, is_goal_icon, is_js_whitespace, is_single_emoji,
-		is_symbol_name,
 	};
+	use crate::ICONS;
 
 	const FAMILY_OF_THREE: &str = "👨‍👩‍👧";
 	#[test]
@@ -267,37 +252,35 @@ mod tests {
 	}
 
 	#[test]
-	fn a_goal_icon_is_a_symbol_name_or_one_emoji() {
-		for name in [
-			"laptopcomputer",
-			"car.fill",
-			"graduationcap",
-			"1",
-			"airplane.circle.fill",
-		] {
-			assert!(is_symbol_name(name) && is_goal_icon(name), "{name}");
+	fn a_goal_icon_is_one_of_our_icons_or_one_emoji() {
+		for icon in ICONS.iter().chain(&["🎯", FAMILY_OF_THREE, ENGLAND]) {
+			assert!(is_goal_icon(icon), "{icon}");
 		}
-		let longest = "a".repeat(64);
-		assert!(is_goal_icon(&longest));
-		for not_a_name in [
+		for neither in [
 			"",
-			"Laptop",
-			".car",
-			"car.",
-			".",
-			"car fill",
-			"car-fill",
-			"car_fill",
-			"café",
-			&"a".repeat(65),
+			"ab🎯",
+			"🎯🎯",
+			"Car",
+			"car ",
+			" ",
+			"🎯car",
+			"car.fill",
+			"laptopcomputer",
+			"spaceship",
 		] {
-			assert!(!is_symbol_name(not_a_name), "{not_a_name:?}");
-		}
-		for emoji in ["🎯", FAMILY_OF_THREE, ENGLAND] {
-			assert!(is_goal_icon(emoji) && !is_symbol_name(emoji), "{emoji}");
-		}
-		for neither in ["", "ab🎯", "🎯🎯", "Car", "car ", " ", "🎯car"] {
 			assert!(!is_goal_icon(neither), "{neither:?}");
+		}
+	}
+
+	#[test]
+	fn every_icon_is_listed_once_and_named_in_plain_ascii() {
+		let unique: std::collections::BTreeSet<_> = ICONS.iter().collect();
+		assert_eq!(unique.len(), ICONS.len());
+		for icon in ICONS {
+			assert!(
+				icon.bytes().all(|b| b.is_ascii_lowercase() || b == b'-'),
+				"{icon}"
+			);
 		}
 	}
 

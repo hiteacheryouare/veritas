@@ -14,8 +14,10 @@ use crate::schema::{self, APPLICATION_ID};
 use crate::working_copy::{WorkingCopy, remove_database};
 use crate::{new_id, now_ms, open_database, storage};
 
-/// How many generation ids a file's lineage keeps, newest first.
-pub const LINEAGE_LEN: usize = 64;
+/// How many generation ids a save keeps in the file's lineage, newest first.
+/// A longer lineage still reads, so this can grow without an older Veritas
+/// refusing the file. At 39 bytes an id, a full one is 40 KB of every save.
+pub const LINEAGE_LEN: usize = 1024;
 
 /// A document's `document` row.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -187,8 +189,8 @@ pub(crate) fn read_header(conn: &Connection) -> Result<Result<DocumentHeader, St
 		Some("the budget id isn't a UUID".to_owned())
 	} else if !is_uuid(&generation) {
 		Some("the generation isn't a UUID".to_owned())
-	} else if lineage.is_empty() || lineage.len() > LINEAGE_LEN {
-		Some(format!("the lineage holds {} generations", lineage.len()))
+	} else if lineage.is_empty() {
+		Some("the lineage holds no generations".to_owned())
 	} else if lineage
 		.iter()
 		.any(|(id, kind)| kind != "text" || !is_uuid(id))

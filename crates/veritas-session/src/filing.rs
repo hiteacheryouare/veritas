@@ -134,7 +134,9 @@ fn stored_filing(
 fn with_icon(meta: ScheduleMeta, choice: &BillIconChoice) -> Result<ScheduleMeta, CoreError> {
 	let (icon, image) = match choice {
 		BillIconChoice::Letter => (None, None),
-		BillIconChoice::Icon(icon) if is_goal_icon(icon) => (Some(icon.clone()), None),
+		BillIconChoice::Icon(icon) if is_goal_icon(icon) || meta.icon.as_ref() == Some(icon) => {
+			(Some(icon.clone()), None)
+		}
 		BillIconChoice::Icon(_) => {
 			return Err(CoreError::Invalid(
 				"Choose a symbol or one emoji.".to_owned(),

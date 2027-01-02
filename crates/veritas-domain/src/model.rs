@@ -254,7 +254,7 @@ pub struct ScheduleMeta {
 	pub paused: bool,
 	/// MIG-6.2: the name Bills shows in Veritas only. Actual never sees it.
 	pub display_name: Option<String>,
-	/// MIG-6.3: an SF Symbol name or one emoji, Veritas only.
+	/// MIG-6.3: one of `ICONS` or one emoji, Veritas only.
 	pub icon: Option<String>,
 	/// A PNG no larger than 128 by 128. Shown only when there is no `icon`.
 	pub image: Option<Vec<u8>>,
@@ -557,7 +557,8 @@ pub struct BudgetData {
 	pub asset_valuations: BTreeMap<ValuationId, crate::AssetValuation>,
 	/// D93: Veritas's own dashboard cards, once someone has changed them.
 	pub report_cards: BTreeMap<ReportCardId, crate::ReportCard>,
-	/// The statement packet of each statement year, as the app's own JSON.
+	/// The statement packet of each statement year, as the JSON docs/native-format.md
+	/// describes.
 	pub statement_packets: BTreeMap<i32, String>,
 	/// What is pinned to the sidebar, with its place in the order.
 	pub pins: BTreeMap<String, i64>,

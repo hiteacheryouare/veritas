@@ -29,7 +29,9 @@ use veritas_domain::{
 	ProposalDecision, ProposalId, ProposalSource, ReadOnlyReason, Row, ScheduleMeta,
 	ScheduleMetaRow, Tag, TagId, YearMonth,
 };
-use veritas_session::packets::{pins, set_pins, set_statement_packet};
+use veritas_session::packets::{
+	PacketContent, PacketPage, StatementPacket, pins, set_pins, set_statement_packet,
+};
 use veritas_session::{
 	DB_FILE, SNAPSHOTS_DIR, Session, SessionOptions, SnapshotReason, list_snapshots,
 };
@@ -444,6 +446,22 @@ fn a_version_2_budget_keeps_its_inbox_through_the_phase_c_migrations() {
 	);
 }
 
+fn packet(words: &str) -> StatementPacket {
+	StatementPacket {
+		pages: vec![PacketPage {
+			id: "1".to_owned(),
+			content: PacketContent::Preface {
+				text: words.to_owned(),
+			},
+		}],
+		..StatementPacket::default()
+	}
+}
+
+fn packet_in(data: &BudgetData) -> Option<StatementPacket> {
+	StatementPacket::from_stored(&data.statement_packets[&2031])
+}
+
 #[test]
 fn a_snapshot_from_before_packets_and_pins_leaves_the_budgets_own() {
 	let root = TempDir::new("restore-packets");
@@ -457,7 +475,7 @@ fn a_snapshot_from_before_packets_and_pins_leaves_the_budgets_own() {
 		let pins: Vec<String> = pins.iter().map(|pin| (*pin).to_owned()).collect();
 		session
 			.perform(&|data: &BudgetData| {
-				let mut rows = set_statement_packet(data, 2031, Some(text));
+				let mut rows = set_statement_packet(data, 2031, Some(&packet(text)))?;
 				rows.extend(set_pins(data, &pins));
 				Ok(rows)
 			})
@@ -510,7 +528,7 @@ fn a_snapshot_from_just_before_packets_or_pins_moved_in_leaves_them() {
 	let only_pins = before(&mut session);
 	session
 		.perform(&|data: &BudgetData| {
-			let mut rows = set_statement_packet(data, 2031, Some("First words"));
+			let mut rows = set_statement_packet(data, 2031, Some(&packet("First words")))?;
 			rows.extend(set_pins(data, &["goal:h".to_owned()]));
 			Ok(rows)
 		})
@@ -518,13 +536,13 @@ fn a_snapshot_from_just_before_packets_or_pins_moved_in_leaves_them() {
 
 	session.restore(&nothing).unwrap();
 	let data = session.data().unwrap();
-	assert_eq!(data.statement_packets[&2031], "First words");
+	assert_eq!(packet_in(data), Some(packet("First words")));
 	assert_eq!(pins(data), ["goal:h"]);
 
 	session.restore(&only_pins).unwrap();
 	session.reload().unwrap();
 	let data = session.data().unwrap();
-	assert_eq!(data.statement_packets[&2031], "First words");
+	assert_eq!(packet_in(data), Some(packet("First words")));
 	assert_eq!(pins(data), ["goal:g"], "the snapshot's own pins");
 }
 

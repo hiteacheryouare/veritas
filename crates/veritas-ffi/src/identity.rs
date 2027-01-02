@@ -5,7 +5,7 @@
 
 use veritas_domain::{
 	AccountIdentityChoice, BankLogo, BankLogoKind as CoreLogoKind, BudgetData, CategoryEmojiChoice,
-	EmojiSource, ShownIdentity, category_emoji_shown, monogram, search_bank_logos,
+	EmojiSource, ICONS, ShownIdentity, category_emoji_shown, monogram, search_bank_logos,
 	suggest_category_emoji,
 };
 use veritas_session::Backend;
@@ -227,6 +227,13 @@ pub fn search_bank_logos_by_name(query: String) -> Result<Vec<BankLogoView>, Ffi
 			.map(BankLogoView::from)
 			.collect())
 	})
+}
+
+/// v97. Every icon a goal or a bill can have, by name. Each front end draws
+/// them its own way, and draws nothing for a name it doesn't know.
+#[uniffi::export]
+pub fn icon_names() -> Vec<String> {
+	ICONS.iter().map(|&name| name.to_owned()).collect()
 }
 
 /// v27. An account name's initials: the first letters of its first two words,

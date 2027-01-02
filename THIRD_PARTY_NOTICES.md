@@ -322,7 +322,9 @@ The core and the `veritas-mcp` helper are also built with these crates:
 - static_assertions 1.1.0: https://github.com/nvzqz/static-assertions-rs
 - tempfile 3.27.0: https://github.com/Stebalien/tempfile
 - thiserror 2.0.21: https://github.com/dtolnay/thiserror
+- tinyvec 1.13.3: https://github.com/Lokathor/tinyvec
 - typed-path 0.13.0: https://github.com/chipsenkbeil/typed-path
+- unicode-normalization 0.1.26: https://github.com/unicode-rs/unicode-normalization
 - uuid 1.29.2: https://github.com/uuid-rs/uuid
 - zlib-rs 0.6.8: https://github.com/trifectatechfoundation/zlib-rs
 - zmij 1.0.23: https://github.com/dtolnay/zmij
@@ -349,13 +351,11 @@ These are linked into the `veritas-mcp` helper only:
 - sha2 0.11.3: https://github.com/RustCrypto/hashes
 - slab 0.4.12: https://github.com/tokio-rs/slab
 - socket2 0.6.7: https://github.com/rust-lang/socket2
-- tinyvec 1.13.3: https://github.com/Lokathor/tinyvec
 - tokio 1.54.2: https://github.com/tokio-rs/tokio
 - tokio-util 0.7.20: https://github.com/tokio-rs/tokio
 - tracing 0.1.45: https://github.com/tokio-rs/tracing
 - tracing-core 0.1.37: https://github.com/tokio-rs/tracing
 - unicode-general-category 1.1.0: https://github.com/yeslogic/unicode-general-category
-- unicode-normalization 0.1.26: https://github.com/unicode-rs/unicode-normalization
 
 All of them except foldhash, zlib-rs, constant_time_eq, ryu and unicode-general-category are offered under MIT, alone or beside another license, and are used under the MIT license. The license files of anyhow, camino, cargo-platform, cargo_metadata, dyn-clone, fastrand, itoa, once_cell, pin-project-lite, ref-cast, rustix, semver, serde_core, serde_json, thiserror, tinyvec, typed-path and zmij have no copyright line.
 

@@ -25,7 +25,7 @@ use crate::dashboards::{self, WidgetConfig};
 use crate::interest::{InterestChanges, InterestCommand, InterestPreview};
 use crate::rules::{self, RuleDraft, RuleSource};
 use crate::wallet::WalletCommand;
-use crate::{Month, StatementPacketText};
+use crate::{Month, StoredPacket, YearPacket};
 use veritas_reports as reports;
 
 /// A user action. Each one is a single transaction and a single undo step.
@@ -212,7 +212,7 @@ pub enum Command {
 		target: i64,
 		target_date: Option<String>,
 	},
-	/// v18: the goal's icon, an SF Symbol name or exactly one emoji, kept only
+	/// v18: the goal's icon, one of `icon_names()` or exactly one emoji, kept only
 	/// in Veritas's goal table; `None` or empty clears it. Moves no money.
 	SetGoalIcon {
 		goal_id: String,
@@ -699,14 +699,13 @@ pub enum Command {
 	SetEntityName {
 		name: String,
 	},
-	/// v83. The statement packet of a statement year, as the app's own JSON,
-	/// which the core never reads. No `content` removes it. With
+	/// v97. The statement packet of a statement year. No `packet` removes it. With
 	/// `is_continuing`, a save that follows another of the same packet joins
 	/// its undo step, so one visit to the sheet undoes as one. The
 	/// `statementPacket` entity.
 	SetStatementPacket {
 		year: i32,
-		content: Option<String>,
+		packet: Option<StoredPacket>,
 		is_continuing: bool,
 	},
 	/// v83. Everything pinned to the sidebar, in order. The `pin` entity.
@@ -716,7 +715,7 @@ pub enum Command {
 	/// v83. Packets and pins an earlier Veritas kept on this Mac, as one undo
 	/// step. `pins` is every pin the budget should have afterwards.
 	MoveIntoFile {
-		packets: Vec<StatementPacketText>,
+		packets: Vec<YearPacket>,
 		pins: Vec<String>,
 	},
 	/// v53. The budget's currency, `code` as `currencies()` lists it, set the
@@ -2105,21 +2104,18 @@ impl Command {
 			Command::SetEntityName { name } => {
 				veritas_session::settings::set_entity_name(data, name)
 			}
-			Command::SetStatementPacket { year, content, .. } => Ok(
-				veritas_session::packets::set_statement_packet(data, *year, content.as_deref()),
-			),
+			Command::SetStatementPacket { year, packet, .. } => {
+				crate::packets::rows(data, *year, packet.as_ref())
+			}
 			Command::SetPins { pins } => Ok(veritas_session::packets::set_pins(data, pins)),
-			Command::MoveIntoFile { packets, pins } => Ok(packets
-				.iter()
-				.flat_map(|packet| {
-					veritas_session::packets::set_statement_packet(
-						data,
-						packet.year,
-						Some(&packet.content),
-					)
-				})
-				.chain(veritas_session::packets::set_pins(data, pins))
-				.collect()),
+			Command::MoveIntoFile { packets, pins } => {
+				let mut rows = Vec::new();
+				for moved in packets {
+					rows.extend(crate::packets::rows(data, moved.year, Some(&moved.packet))?);
+				}
+				rows.extend(veritas_session::packets::set_pins(data, pins));
+				Ok(rows)
+			}
 			Command::SetCurrency { code } => veritas_session::settings::set_currency(data, code),
 			Command::SetNumberFormat { style } => veritas_session::settings::set_number_format(
 				data,

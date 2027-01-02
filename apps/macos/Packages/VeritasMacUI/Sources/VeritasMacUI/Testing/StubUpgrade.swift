@@ -64,7 +64,7 @@ final class StubUpgrade: @unchecked Sendable {
 		),
 		suggestion(
 			"bill:paycheck", .bill, "Paycheck", .preTicked, signals: [signal("income", "It brings money in.")],
-			proposal: MigrationProposal(target: nil, targetDate: nil, kind: nil, displayName: nil, icon: "arrow.down.circle", nativeType: nil, nativeMeta: nil), filing: .paycheck
+			proposal: MigrationProposal(target: nil, targetDate: nil, kind: nil, displayName: nil, icon: "money-in", nativeType: nil, nativeMeta: nil), filing: .paycheck
 		),
 		suggestion(
 			"bill:gym", .bill, "Gym", .preTicked, signals: [signal("same_name", "Another bill is also called Gym.")],
