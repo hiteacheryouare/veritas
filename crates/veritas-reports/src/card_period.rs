@@ -253,6 +253,24 @@ mod tests {
 	}
 
 	#[test]
+	fn fiscal_years_match_the_cases_every_front_end_reads() {
+		let cases: Vec<serde_json::Value> =
+			serde_json::from_str(include_str!("../../../contracts/cases/fiscal-years.json"))
+				.unwrap();
+		assert!(!cases.is_empty());
+		for case in &cases {
+			let start = u32::try_from(case["startMonth"].as_u64().unwrap()).unwrap();
+			let ends_in = i32::try_from(case["endsIn"].as_i64().unwrap()).unwrap();
+			let day = date(case["day"].as_str().unwrap()).naive();
+			let holding = year_of(YearMonth::new(day.year(), day.month()).unwrap(), start).unwrap();
+			assert_eq!(holding, fiscal_year(ends_in, start).unwrap(), "{case}");
+			let month = |date: CivilDate| date.naive().format("%Y-%m").to_string();
+			assert_eq!(month(holding.first()), case["firstMonth"], "{case}");
+			assert_eq!(month(holding.last()), case["lastMonth"], "{case}");
+		}
+	}
+
+	#[test]
 	fn a_fiscal_year_replaces_january_and_december() {
 		assert_eq!(
 			dates("this-year", "2026-03-10", 7),

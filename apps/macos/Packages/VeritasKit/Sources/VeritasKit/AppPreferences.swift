@@ -437,7 +437,7 @@ public enum DatePreferences {
 
 	/// The fiscal year that holds `month`, starting in `startMonth`.
 	public static func fiscalYear(containing month: Month, startMonth: Int = fiscalYearStart) -> ReportPeriod {
-		let start = UInt32(min(max(startMonth, 1), 12))
+		let start: UInt32 = (1...12).contains(startMonth) ? UInt32(startMonth) : 1
 		let year = month.month >= start ? month.year : month.year - 1
 		let first = Month(year: year, month: start)
 		return ReportPeriod(first: first, last: first.adding(months: 11))
@@ -447,7 +447,7 @@ public enum DatePreferences {
 	public static func statementYear(of day: String, startMonth: Int = fiscalYearStart) -> Int {
 		let parts = day.split(separator: "-").compactMap { Int($0) }
 		guard parts.count >= 2 else { return 0 }
-		let start = min(max(startMonth, 1), 12)
+		let start = (1...12).contains(startMonth) ? startMonth : 1
 		return start > 1 && parts[1] >= start ? parts[0] + 1 : parts[0]
 	}
 
