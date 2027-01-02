@@ -12,7 +12,7 @@ struct CsvImportSheet: View {
 	@Environment(\.dismissTakeover) private var dismiss
 
 	var body: some View {
-		TakeoverDialog(title) {
+		TakeoverDialog(title, onClose: leave) {
 			VStack(alignment: .leading, spacing: Spacing.s4) {
 				subtitle
 				content
@@ -85,17 +85,23 @@ struct CsvImportSheet: View {
 		if let problem = model.problem { AccessibilityNotification.Announcement(problem).post() }
 	}
 
+	/// Cancel stops an import on its way, and the sheet stays.
+	private func leave() {
+		if model.isApplying { model.stopApplying() } else { dismiss() }
+	}
+
 	@ViewBuilder private var footer: some View {
 		Group {
 			if model.step == .review {
 				Text(CsvWords.summary(added: model.added, linked: model.linked, toImported: model.linkedToImported))
 					.foregroundStyle(.textSecondary)
 					.accessibilityIdentifier("csv.summary")
+				ImportProgress(isApplying: model.isApplying, meter: model.meter)
 			}
 			Spacer()
 			switch model.step {
 			case .mapper:
-				Button(CsvWords.cancelButton) { dismiss() }
+				Button(CsvWords.cancelButton, action: leave)
 					.buttonStyle(.secondary)
 					.accessibilityIdentifier("csv.cancel")
 				Button(CsvWords.continueButton) { unlessArriving { await model.continueFromMapper() } }
@@ -104,7 +110,7 @@ struct CsvImportSheet: View {
 					.disabled(!model.canContinueFromMapper)
 					.accessibilityIdentifier("csv.continue")
 			case .accounts, .categories:
-				Button(CsvWords.cancelButton) { dismiss() }
+				Button(CsvWords.cancelButton, action: leave)
 					.buttonStyle(.secondary)
 					.accessibilityIdentifier("csv.cancel")
 				Button(CsvWords.backButton) { model.back() }
@@ -119,7 +125,7 @@ struct CsvImportSheet: View {
 				Button(CsvWords.backButton) { model.back() }
 					.buttonStyle(.secondary)
 					.accessibilityIdentifier("csv.back")
-				Button(CsvWords.cancelButton) { dismiss() }
+				Button(CsvWords.cancelButton, action: leave)
 					.buttonStyle(.secondary)
 					.accessibilityIdentifier("csv.cancel")
 				Button(CsvWords.importButton(adding: model.added)) { unlessArriving(importReviewed) }

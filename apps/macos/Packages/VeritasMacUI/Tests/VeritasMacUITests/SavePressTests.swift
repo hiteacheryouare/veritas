@@ -109,6 +109,18 @@ struct SavePressTests {
 		}
 	}
 
+	@Test func aSpinnerInTheButtonStaysLongEnoughToSee() async throws {
+		try await listening { dialog in
+			dialog.pressSave(waits: true)
+			try await until { dialog.press.isWaiting(on: "Save") }
+			let shown = ContinuousClock.now
+			dialog.open()
+			try await until { !dialog.saved.isEmpty }
+			#expect(.now - shown >= .milliseconds(350))
+			#expect(dialog.writes == 1)
+		}
+	}
+
 	@Test func somethingMissingIsSaidUntilItIsThereAndOnlyOnceOnScreen() async throws {
 		try await listening { dialog in
 			var needs = Self.news

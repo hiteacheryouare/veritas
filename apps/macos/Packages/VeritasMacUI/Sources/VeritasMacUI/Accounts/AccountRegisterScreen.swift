@@ -267,7 +267,7 @@ struct AccountRegisterScreen: View {
 			}
 			.overlay {
 				if !register.hasLoaded {
-					ScreenState(kind: .loading)
+					EmptyView()
 				} else if isEmpty {
 					EmptyState(titles: DelightWords.Empty.registerTitles, symbol: "tray", message: DelightWords.Empty.registerMessage) {
 						Button("Add Transaction") { editing = TransactionEditorModel(workspace: workspace, accountID: accountID) }
@@ -281,6 +281,7 @@ struct AccountRegisterScreen: View {
 					RegisterNoMatch(register: register, search: $search)
 				}
 			}
+			.waits(!register.hasLoaded)
 		}
 		.onGeometryChange(for: RegisterRoom.self) { RegisterRoom(height: $0.size.height - needsYouRoom) } action: { room = $0 }
 		.loads(false, failure: register.failure ?? accounts.failure, in: workspace) {

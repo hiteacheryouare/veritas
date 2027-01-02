@@ -8,6 +8,8 @@ import VeritasKit
 struct SavePress {
 	/// How long a save takes before its button shows it.
 	private static let noticeable = Duration.seconds(Motion.Duration.readyGate)
+	/// How long the button shows it once it does, so it never blinks.
+	private static let shortest = Duration.seconds(Motion.Duration.busyMinimum)
 
 	private var drawn = LinesToRead()
 	private var opening = OpeningPress()
@@ -75,12 +77,14 @@ struct SavePress {
 		guard !NSEvent.isRepeatClick(), let read = press.wrappedValue.began(lines()), let being = read.press else { return }
 		let run = press.wrappedValue.run
 		Task {
-			let showing = Task {
-				try? await Task.sleep(for: noticeable)
-				if !Task.isCancelled { press.wrappedValue.waitingButton = button }
+			let showing = Task { () -> ContinuousClock.Instant? in
+				guard (try? await Task.sleep(for: noticeable)) != nil else { return nil }
+				press.wrappedValue.waitingButton = button
+				return .now
 			}
 			let isSaved = await write(read)
 			showing.cancel()
+			if let shownAt = await showing.value { try? await Task.sleep(for: shortest - (.now - shownAt)) }
 			let state = being.state
 			being.finish()
 			(run.current, run.isSaved) = (nil, isSaved)
