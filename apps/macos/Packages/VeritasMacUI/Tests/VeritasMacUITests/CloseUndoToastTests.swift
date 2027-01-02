@@ -105,6 +105,25 @@ struct CloseUndoToastTests {
 		}
 	}
 
+	@Test func newsFromTheSameDeleteNeverTakesItsToastsPlace() async throws {
+		try await withAllFeaturesBudget { workspace in
+			let register = RegisterModel(workspace: workspace, scope: .all)
+			await register.load()
+			let transfer = try #require(register.loadedRows.first { $0.isTransfer && !$0.reconciled })
+			let plain = try #require(register.loadedRows.first { !$0.isTransfer && $0.lines.isEmpty && !$0.reconciled })
+			let toasts = ToastCenter.held()
+
+			await RegisterDeletion.delete([transfer], from: register, in: workspace, toasts: toasts).value
+			let said = try #require(toasts.current?.message)
+			#expect(said.hasPrefix("Deleted the transaction and "))
+			toasts.offerUndo("Brought back Corner Coffee", in: workspace, step: workspace.stepCount)
+			#expect(toasts.current?.message == said)
+
+			await RegisterDeletion.delete([plain], from: register, in: workspace, toasts: toasts).value
+			#expect(toasts.current?.message == "Deleted the transaction", "a later change has its own toast, and a plain row says only that")
+		}
+	}
+
 	@Test func savingAnotherTypeInTheEditorSaysWhichPageItWentTo() async throws {
 		try await withAllFeaturesBudget { workspace in
 			let bills = BillsModel(workspace: workspace)

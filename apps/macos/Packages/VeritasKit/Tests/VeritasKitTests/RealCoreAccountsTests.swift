@@ -377,13 +377,17 @@ struct RealCoreAccountsTests {
 			let steps = workspace.stepCount
 			async let first = register.delete([loanSide.id])
 			async let second = register.delete([loanSide.id])
-			#expect(await [first, second].filter { $0 }.count == 1, "a double press deletes it once")
+			let checking = try #require(before[Self.checking]?.name)
+			#expect(await [first, second].compactMap(\.self) == [AccountWords.deleted(1, with: .payment(paidFrom: checking))], "a double press deletes it once, and says the whole payment went")
 			#expect(workspace.stepCount == steps + 1)
 			#expect(try await !Self.allRows(workspace, .account(accountId: Self.checking)).contains { $0.id == payment.id }, "the payment it came from goes too")
 
 			await workspace.undo()
 			#expect(try await Self.allRows(workspace, .account(accountId: Self.checking)).first { $0.id == payment.id } == payment, "one undo brings back every line")
 			#expect(try await Self.allRows(workspace, .account(accountId: Self.carLoan)).contains { $0.id == loanSide.id })
+
+			let loan = try #require(before[Self.carLoan]?.name)
+			#expect(await register.delete([payment.id]) == AccountWords.deleted(1, with: .rows(accountName: loan, rows: 1)), "from checking, the payment is the row that was chosen")
 		}
 	}
 

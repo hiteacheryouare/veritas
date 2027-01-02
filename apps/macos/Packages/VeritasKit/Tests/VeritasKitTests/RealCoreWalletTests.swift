@@ -311,6 +311,8 @@ struct RealCoreWalletTests {
 			try #require(await budget.workspace.perform(.addTransaction(transaction: refund)), "\(String(describing: budget.workspace.alert))")
 			#expect(budget.workspace.cards.card(id)?.putAway == nil)
 			#expect(budget.workspace.cardNews == CardNews(step: budget.workspace.stepCount, message: "Brought back Corner Coffee"))
+			let deleted = AccountWords.deleted(1, with: .payment(paidFrom: "Checking"))
+			#expect(budget.workspace.message(for: deleted) == "\(deleted.message). Brought back Corner Coffee", "a delete that says more keeps its own words first")
 		}
 	}
 

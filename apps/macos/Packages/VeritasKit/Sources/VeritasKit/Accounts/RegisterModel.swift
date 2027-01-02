@@ -322,13 +322,14 @@ public final class RegisterModel {
 
 	/// One undo step. The core skips a row that another row's delete already took, such as a transfer's other side.
 	@discardableResult
-	public func delete(_ ids: [String]) async -> Bool {
-		guard !ids.isEmpty, deleting.isDisjoint(with: ids) else { return false }
+	public func delete(_ ids: [String]) async -> Deleted? {
+		guard !ids.isEmpty, deleting.isDisjoint(with: ids) else { return nil }
 		deleting.formUnion(ids)
 		defer { deleting.subtract(ids) }
-		guard await workspace.perform(.deleteTransactions(transactionIds: ids)) else { return false }
+		let also = try? await workspace.quietly { try await $0.alsoDeleted(with: ids) }
+		guard await workspace.perform(.deleteTransactions(transactionIds: ids)) else { return nil }
 		selection.subtract(ids)
-		return true
+		return AccountWords.deleted(ids.count, with: also ?? nil)
 	}
 
 	/// The copy's id is picked here so it can be selected.

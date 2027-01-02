@@ -3126,6 +3126,12 @@ public final class WorkspaceModel {
 		noteInterest(.added(added), step: stepCount)
 	}
 
+	public func message(for deleted: Deleted) -> String {
+		let card = cardNews.flatMap { $0.step == stepCount ? $0.message : nil }
+		let interest = interestNews.flatMap { $0.step == stepCount ? $0.message : nil }
+		return [deleted.message, card, interest].compactMap(\.self).joined(separator: ". ")
+	}
+
 	func noteInterest(_ effect: InterestEffect, step: Int) {
 		interestNews = InterestNews(step: step, effect: effect)
 	}

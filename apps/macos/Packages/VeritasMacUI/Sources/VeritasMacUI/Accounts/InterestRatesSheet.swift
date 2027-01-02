@@ -247,7 +247,7 @@ struct InterestRatesSheet: View {
 
 	private func delete(_ rate: InterestRate) {
 		Task {
-			if await model.delete(rate) { toasts?.offerUndo(InterestWords.deletedRate, in: model.workspace) }
+			if let deleted = await model.delete(rate) { toasts?.offerUndo(deleted, in: model.workspace) }
 		}
 	}
 

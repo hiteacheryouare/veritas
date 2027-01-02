@@ -501,9 +501,11 @@ public final class InterestRatesModel: Identifiable {
 		RateEditorModel(workspace: workspace, accountID: accountID, current: rates?.rates.first, editing: rate, isLoan: isLoan, canForgive: canForgive)
 	}
 
-	@discardableResult
-	public func delete(_ rate: InterestRate) async -> Bool {
-		await perform(.deleteRate(accountId: accountID, from: rate.from))
+	public func delete(_ rate: InterestRate) async -> Deleted? {
+		let id = accountID
+		let turnsOff = try? await workspace.quietly { try await $0.interestRates(id) }?.deletingTurnsOff
+		guard await perform(.deleteRate(accountId: id, from: rate.from)) else { return nil }
+		return InterestWords.deletedRate(turnsOff: turnsOff == true ? accountName : nil)
 	}
 
 	public func edit(_ stretch: LoanStretch) -> StretchEditor { StretchEditor(stretch, words: words) }

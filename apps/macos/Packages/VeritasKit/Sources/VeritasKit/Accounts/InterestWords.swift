@@ -144,7 +144,10 @@ public struct InterestWords: Equatable, Sendable {
 	public static let ratesTitle = "Interest rates"
 	public static let editRate = "Edit Rate…"
 	public static let deleteRate = "Delete Rate"
-	public static let deletedRate = "Deleted the rate"
+	public static func deletedRate(turnsOff account: String?) -> Deleted {
+		guard let account else { return Deleted("Deleted the rate") }
+		return Deleted("Deleted the rate. Interest is now off for \(account)", saysMore: true)
+	}
 	public static let stretchesHeading = "When we add interest"
 	public static let notBeingPaid = "Not being paid"
 	public static let keptWhole = "Payments kept whole"

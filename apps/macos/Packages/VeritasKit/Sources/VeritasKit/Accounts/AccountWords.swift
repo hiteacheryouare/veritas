@@ -10,4 +10,32 @@ public enum AccountWords {
 			gap.later == 0 ? nil : "Transactions dated after today come to \(format.currency(gap.later)), which isn't in net worth yet."
 		].compactMap(\.self)
 	}
+
+	public static func deleted(_ count: Int, with also: AlsoDeleted?) -> Deleted {
+		let rows = count == 1 ? "Deleted the transaction" : "Deleted \(count) transactions"
+		let its = count == 1 ? "its" : "their"
+		return switch also {
+		case nil: Deleted(rows)
+		case .payment(let account): Deleted("\(rows) and the whole payment from \(account)", saysMore: true)
+		case .rows(let account, 1): Deleted("\(rows) and its matching row in \(account)", saysMore: true)
+		case .rows(let account, let others): Deleted("\(rows) and its \(others) matching rows in \(account)", saysMore: true)
+		case .several(payments: false): Deleted("\(rows) and \(its) matching rows in other accounts", saysMore: true)
+		case .several(payments: true): Deleted("\(rows), \(its) matching rows in other accounts and the whole payments they belong to", saysMore: true)
+		}
+	}
+
+	public static func deletedValue(startingBalance: Int64?, format: MoneyFormat) -> Deleted {
+		guard let startingBalance else { return Deleted("Deleted the value") }
+		return Deleted("Deleted the value. \(format.currency(startingBalance)) stays as the account's starting balance", saysMore: true)
+	}
+}
+
+public struct Deleted: Equatable, Sendable {
+	public let message: String
+	public let saysMore: Bool
+
+	init(_ message: String, saysMore: Bool = false) {
+		self.message = message
+		self.saysMore = saysMore
+	}
 }

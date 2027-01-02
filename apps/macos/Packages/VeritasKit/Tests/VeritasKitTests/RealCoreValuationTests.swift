@@ -39,6 +39,33 @@ struct RealCoreValuationTests {
 		#expect(await budget.workspace.perform(.setAssetValue(accountId: house, date: "2026-10-31", value: 35_000_000, note: nil, today: Self.today)))
 	}
 
+	@Test func deletingTheOpeningValueSaysTheAmountThatStays() async throws {
+		try await RealBudget.with { budget in
+			let workspace = budget.workspace
+			let house = try #require(try await workspace.quietly {
+				try await $0.createAccount(NewAccount(name: "House", kind: .property, startingBalance: 0), loan: nil)
+			})
+			for (date, value) in [("2026-03-31", 32_000_000), ("2026-10-31", 35_000_000)] as [(String, Int64)] {
+				#expect(await workspace.perform(.setAssetValue(accountId: house, date: date, value: value, note: nil, today: Self.today)))
+			}
+			let model = AssetValuesModel(workspace: workspace, accountID: house, today: { Self.today })
+			await model.load()
+			let (opening, later) = (try #require(model.values.first), try #require(model.values.last))
+			try #require(opening.opening && !later.opening)
+
+			#expect(await model.delete(later) == AccountWords.deletedValue(startingBalance: nil, format: workspace.format))
+			await workspace.undo()
+			#expect(await model.delete(opening) == AccountWords.deletedValue(startingBalance: 32_000_000, format: workspace.format))
+			let rows = try await RealCoreAccountsTests.allRows(workspace, .account(accountId: house))
+			#expect(rows.contains { $0.startingBalance && $0.amount == 32_000_000 }, "the amount it says is the row it left")
+			await workspace.undo()
+
+			#expect(await model.delete(later) != nil)
+			await model.load()
+			#expect(await model.delete(opening) == AccountWords.deletedValue(startingBalance: nil, format: workspace.format), "nothing else depends on it, so nothing stays")
+		}
+	}
+
 	@Test func aValuedHouseChangesNoSpendingOrIncomeAnswer() async throws {
 		try await RealBudget.with { budget in
 			let before = try await answers(budget)

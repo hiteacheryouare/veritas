@@ -654,7 +654,7 @@ Under the toolbar, inset from the page edges, colored by meaning.
 
 `PageScaffold(summary:explainer:sections:)` in `VeritasMacUI/Components` holds the scroll view, the paddings and the order, so a page can't drift.
 
-- **Room for the undo toast.** The first toast on a page adds 84 pt under its last row (`size-control-large` and `space-5` twice), so the end of the page can scroll clear of it. The room stays until the person leaves the page, because taking it back would move the rows under the pointer. A page that hasn't shown a toast doesn't have it. The working strip adds its own height the same way, and both together when both show.
+- **Room for the undo toast.** The first toast on a page adds 84 pt under its last row (`size-control-large` and `space-5` twice, and more when its message wraps), so the end of the page can scroll clear of it. The room stays until the person leaves the page, because taking it back would move the rows under the pointer. A page that hasn't shown a toast doesn't have it. The working strip adds its own height the same way, and both together when both show.
 
 Words in these wireframes are placeholders that show each string's job. The content-writer writes the real ones.
 
@@ -1575,7 +1575,7 @@ When the person's own action brings a gift card to exactly 0 across all its rows
 - Once per time it reaches zero. Never for an import, a sync, a bill Veritas posted, an undo or a delete, never when a card is opened already at 0, never for a transit card. No confetti, no figure, no sound.
 - The notice stays until × or Put Away, and comes back only if the card reaches zero again. Closing it leaves the card open at 0, which is fine.
 - **Putting it away** from the Wallet moves the face into Used up with `settle` as the count goes up. From its register, it goes back to the Wallet first. The undo toast is there for 6 seconds.
-- **Coming back:** a refund on a put-away card brings it back in the same step, and the toast or the import review says so (GC-7.5). It takes the place of the change's own toast. A change to an account that takes its credit or debit card out of the Wallet says that the same way, and Undo puts both back.
+- **Coming back:** a refund on a put-away card brings it back in the same step, and the toast or the import review says so (GC-7.5). It takes the place of the change's own toast, except after a delete that took more than the rows chosen, when that comes first and both show. A change to an account that takes its credit or debit card out of the Wallet says that the same way, and Undo puts both back.
 - A picture someone added has no other form. It rises 2 pt and settles, and the notice comes as usual.
 
 ### Holding the lamp

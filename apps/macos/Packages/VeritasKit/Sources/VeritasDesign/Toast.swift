@@ -10,6 +10,7 @@ public final class ToastCenter {
 		public let id = UUID()
 		public let message: String
 		public let tag: Int?
+		let holdsPlace: Bool
 		let undo: (() async -> Void)?
 	}
 
@@ -20,6 +21,7 @@ public final class ToastCenter {
 	public var isCovered = false {
 		didSet { if oldValue, !isCovered { schedule() } }
 	}
+	public internal(set) var height: CGFloat = 0
 	private(set) var expiry: Task<Void, Never>?
 	private let clock: any Clock<Duration>
 
@@ -35,10 +37,15 @@ public final class ToastCenter {
 	/// `tag` names the change the toast can take back, so `clear(unlessTagged:)` can retire it once another change lands.
 	/// Without `undo` it only says what happened.
 	/// VoiceOver says `spoken` in place of the message.
-	public func show(_ message: String, tag: Int? = nil, spoken: String? = nil, undo: (() async -> Void)? = nil) {
-		current = Toast(message: message, tag: tag, undo: undo)
+	public func show(_ message: String, tag: Int? = nil, spoken: String? = nil, holdsPlace: Bool = false, undo: (() async -> Void)? = nil) {
+		height = 0
+		current = Toast(message: message, tag: tag, holdsPlace: holdsPlace, undo: undo)
 		AccessibilityNotification.Announcement(spoken ?? message).post()
 		schedule()
+	}
+
+	public func isHeld(for tag: Int) -> Bool {
+		current?.holdsPlace == true && current?.tag == tag
 	}
 
 	public func undoCurrent() async {
@@ -86,7 +93,8 @@ public struct ToastOverlay: View {
 					Text(toast.message)
 						.font(.text(.body))
 						.foregroundStyle(.textPrimary)
-						.lineLimit(1)
+						.fixedSize(horizontal: false, vertical: true)
+						.padding(.vertical, Spacing.s2)
 					if toast.undo != nil {
 						Button("Undo") {
 							Task { await center.undoCurrent() }
@@ -99,6 +107,7 @@ public struct ToastOverlay: View {
 				.padding(.leading, Spacing.s4)
 				.padding(.trailing, toast.undo == nil ? Spacing.s4 : Spacing.s2)
 				.floatingBar()
+				.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { center.height = $0 }
 				.onHover { center.isHovered = $0 }
 				.accessibilityElement(children: .contain)
 				.accessibilityIdentifier("toast")
@@ -106,6 +115,7 @@ public struct ToastOverlay: View {
 				.motionTransition(.rise)
 			}
 		}
+		.padding(.horizontal, Spacing.s5)
 		.padding(.bottom, Spacing.s5 + lift)
 		.motion(.settle, value: lift)
 		.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)

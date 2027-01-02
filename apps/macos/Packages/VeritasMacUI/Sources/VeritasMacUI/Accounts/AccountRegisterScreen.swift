@@ -116,7 +116,7 @@ struct AccountRegisterScreen: View {
 
 	private func delete(_ value: AssetValue) {
 		Task {
-			if await values.delete(value) { toasts?.offerUndo("Deleted the value", in: workspace) }
+			if let deleted = await values.delete(value) { toasts?.offerUndo(deleted, in: workspace) }
 		}
 	}
 

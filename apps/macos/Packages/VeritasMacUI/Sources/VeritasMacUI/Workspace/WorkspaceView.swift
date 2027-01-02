@@ -302,7 +302,7 @@ private struct ToastClearance: ViewModifier {
 	@State private var kept: CGFloat = 0
 
 	private var room: CGFloat {
-		let toast = toasts?.current == nil ? 0 : Size.controlLarge
+		let toast = toasts.map { $0.current == nil ? 0 : max($0.height, Size.controlLarge) } ?? 0
 		let (strip, lift) = (stripRoom?.height ?? 0, stripRoom?.lift ?? 0)
 		let bars = toast > 0 ? toast + lift : strip
 		return bars > 0 ? bars + 2 * Spacing.s5 : 0

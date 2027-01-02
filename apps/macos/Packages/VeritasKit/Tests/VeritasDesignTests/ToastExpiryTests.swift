@@ -57,6 +57,16 @@ struct ToastExpiryTests {
 		#expect(toasts.current == nil)
 	}
 
+	@Test func aToastThatHoldsItsPlaceHoldsItForItsOwnChangeOnly() {
+		let toasts = ToastCenter()
+		toasts.show("Deleted the rate. Interest is now off", tag: 4, holdsPlace: true) {}
+		#expect(toasts.isHeld(for: 4) && !toasts.isHeld(for: 5))
+		toasts.clear(unlessTagged: 5)
+		#expect(!toasts.isHeld(for: 4))
+		toasts.show("Deleted the rate", tag: 4) {}
+		#expect(!toasts.isHeld(for: 4))
+	}
+
 	@Test func aNewToastStartsItsOwnTime() async throws {
 		let clock = ManualClock()
 		let toasts = ToastCenter(clock: clock)
