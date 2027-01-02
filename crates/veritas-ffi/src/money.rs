@@ -439,6 +439,31 @@ pub struct TagSummary {
 	pub color: Option<String>,
 	pub hidden: bool,
 	pub count: u64,
+	/// v98. Its row in Actual's `tags` table, which a rename keeps. `nil` for
+	/// one only written in notes.
+	#[uniffi(default = None)]
+	pub id: Option<String>,
+}
+
+/// v98. A tag in the tag list: a row of Actual's `tags` table.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct ListedTag {
+	pub id: String,
+	pub name: String,
+	pub color: Option<String>,
+	/// `nil` when it has none or an empty one.
+	pub description: Option<String>,
+	pub hidden: bool,
+	/// Transactions whose notes carry it.
+	pub count: u64,
+}
+
+/// v98. The tag list, in Actual's order.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct TagList {
+	pub tags: Vec<ListedTag>,
+	/// How many there are before the search.
+	pub unfiltered: u64,
 }
 
 /// v40. One piece of a note: plain text, or a `#tag` (its name without the
@@ -468,6 +493,12 @@ pub struct TagCompletion {
 pub struct TagEdit {
 	pub text: String,
 	pub cursor: u32,
+}
+
+/// v98. Refuses a color no tag can have, as the commands that set one do.
+#[uniffi::export]
+pub fn check_tag_color(color: String) -> Result<(), FfiError> {
+	Ok(tags::check_tag_color(&color)?)
 }
 
 /// v40. Notes split into text and tags, as Actual's notes display does for
@@ -506,6 +537,7 @@ fn tag_summary(tag: register::TagSummary) -> TagSummary {
 		color: tag.color,
 		hidden: tag.hidden,
 		count: tag.count as u64,
+		id: tag.id.map(|id| id.to_string()),
 	}
 }
 
@@ -839,6 +871,30 @@ impl Session {
 				.into_iter()
 				.map(tag_summary)
 				.collect())
+		})
+	}
+
+	/// v98. The tags with a row in Actual's `tags` table whose names hold
+	/// `search`, without regard to case or accents. One only written in notes
+	/// isn't there until `discoverTags`.
+	pub fn tag_list(&self, search: String, with_hidden: bool) -> Result<TagList, FfiError> {
+		self.core.call(|session| {
+			let list = tags::tag_list(session.data()?, &search, with_hidden);
+			Ok(TagList {
+				tags: list
+					.tags
+					.into_iter()
+					.map(|tag| ListedTag {
+						id: tag.id.to_string(),
+						name: tag.name,
+						color: tag.color,
+						description: tag.description,
+						hidden: tag.hidden,
+						count: tag.count as u64,
+					})
+					.collect(),
+				unfiltered: list.unfiltered as u64,
+			})
 		})
 	}
 

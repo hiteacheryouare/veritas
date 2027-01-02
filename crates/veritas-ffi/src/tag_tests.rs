@@ -32,6 +32,7 @@ fn tags(core: &Core<crate::session::NativeStore>) -> Vec<TagSummary> {
 				color: tag.color,
 				hidden: tag.hidden,
 				count: tag.count as u64,
+				id: tag.id.map(|id| id.to_string()),
 			})
 			.collect())
 	})
@@ -215,11 +216,11 @@ fn deleting_hiding_and_reviving_a_tag_are_named_undo_steps_that_never_hard_delet
 		tag: "kept".to_owned(),
 	})
 	.unwrap();
-	assert_eq!(undo_name(&core).as_deref(), Some("Create Tag"));
+	assert_eq!(undo_name(&core).as_deref(), Some("Add Tag"));
 	set_color(&core, "kept", Some("#112233"));
 
-	core.perform(Command::SetTagHidden {
-		tag: "kept".to_owned(),
+	core.perform(Command::SetTagsHidden {
+		tags: vec!["kept".to_owned()],
 		hidden: true,
 	})
 	.unwrap();
@@ -228,15 +229,15 @@ fn deleting_hiding_and_reviving_a_tag_are_named_undo_steps_that_never_hard_delet
 		named(&core, "kept").unwrap().hidden,
 		"hidden tags stay in tags()"
 	);
-	core.perform(Command::SetTagHidden {
-		tag: "kept".to_owned(),
+	core.perform(Command::SetTagsHidden {
+		tags: vec!["kept".to_owned()],
 		hidden: false,
 	})
 	.unwrap();
 	assert_eq!(undo_name(&core).as_deref(), Some("Show Tag"));
 
-	core.perform(Command::DeleteTag {
-		tag: "kept".to_owned(),
+	core.perform(Command::DeleteTags {
+		tags: vec!["kept".to_owned()],
 	})
 	.unwrap();
 	assert_eq!(undo_name(&core).as_deref(), Some("Delete Tag"));
@@ -306,8 +307,8 @@ fn tag_commands_refuse_what_actual_refuses() {
 		color: None
 	}));
 	assert!(matches!(
-		core.perform(Command::DeleteTag {
-			tag: "never-existed".to_owned()
+		core.perform(Command::DeleteTags {
+			tags: vec!["never-existed".to_owned()]
 		}),
 		Err(FfiError::NotFound { .. })
 	));
@@ -316,6 +317,101 @@ fn tag_commands_refuse_what_actual_refuses() {
 		None,
 		"a refused command leaves nothing to undo"
 	);
+}
+
+#[test]
+fn renaming_discovering_and_deleting_tags_are_one_undo_step_each() {
+	let (_scratch, core): Open = imported("small");
+	let account = account(&core);
+	for notes in ["#trip flights", "hotel #trip #work"] {
+		core.perform(Command::AddTransaction {
+			transaction: draft(&account, notes),
+		})
+		.unwrap();
+	}
+	let start = data(&core);
+
+	core.perform(Command::DiscoverTags).unwrap();
+	assert_eq!(undo_name(&core).as_deref(), Some("Find Tags in Notes"));
+	let found = data(&core);
+	let steps = core.perform(Command::DiscoverTags).unwrap();
+	assert!(steps.entities.is_empty(), "nothing is left to discover");
+	core.perform(Command::SetTagDescription {
+		tag: "trip".to_owned(),
+		description: "Summer".to_owned(),
+	})
+	.unwrap();
+	assert_eq!(undo_name(&core).as_deref(), Some("Edit Tag Description"));
+	core.undo().unwrap();
+
+	core.perform(Command::RenameTag {
+		tag: "trip".to_owned(),
+		name: "travel".to_owned(),
+	})
+	.unwrap();
+	assert_eq!(undo_name(&core).as_deref(), Some("Rename Tag"));
+	assert_eq!(named(&core, "travel").unwrap().count, 2);
+	assert!(named(&core, "trip").is_none());
+
+	core.perform(Command::DeleteTags {
+		tags: vec!["travel".to_owned(), "work".to_owned()],
+	})
+	.unwrap();
+	assert_eq!(undo_name(&core).as_deref(), Some("Delete Tags"));
+	assert_eq!(named(&core, "travel").unwrap().count, 2, "in the notes");
+
+	core.undo().unwrap();
+	core.undo().unwrap();
+	assert_eq!(data(&core).tags, found.tags);
+	assert_eq!(data(&core).transactions, start.transactions);
+}
+
+#[test]
+fn a_color_is_checked_before_there_is_a_tag() {
+	assert!(crate::check_tag_color("#1A2b3C".to_owned()).is_ok());
+	for odd in ["", "#12", "teal", "#+12345"] {
+		assert!(matches!(
+			crate::check_tag_color(odd.to_owned()),
+			Err(FfiError::Invalid { .. })
+		));
+	}
+}
+
+#[test]
+fn the_tag_list_says_how_many_there_are_before_the_search() {
+	let (_scratch, core): Open = imported("small");
+	core.perform(Command::AddTag {
+		tag: "zebra10".to_owned(),
+		color: Some("#112233".to_owned()),
+		description: Some(String::new()),
+	})
+	.unwrap();
+	core.perform(Command::AddTag {
+		tag: "Zebra9".to_owned(),
+		color: None,
+		description: Some("Stripes".to_owned()),
+	})
+	.unwrap();
+	let session = Session {
+		core: Arc::new(core),
+	};
+	let list = session.tag_list("zebra".to_owned(), false).unwrap();
+	let shown: Vec<_> = list
+		.tags
+		.iter()
+		.map(|tag| (tag.name.as_str(), tag.description.as_deref()))
+		.collect();
+	assert_eq!(shown, [("Zebra9", Some("Stripes")), ("zebra10", None)]);
+	let all = session.tag_list(String::new(), false).unwrap();
+	assert_eq!(list.unfiltered, all.tags.len() as u64);
+	let ids: Vec<_> = session
+		.tags()
+		.unwrap()
+		.into_iter()
+		.filter(|tag| tag.name.to_lowercase().starts_with("zebra"))
+		.map(|tag| tag.id.unwrap())
+		.collect();
+	assert!(list.tags.iter().all(|tag| ids.contains(&tag.id)));
 }
 
 #[test]
@@ -328,8 +424,8 @@ fn suggestions_come_from_the_open_budget_and_accepting_one_edits_the_text() {
 		})
 		.unwrap();
 	}
-	core.perform(Command::SetTagHidden {
-		tag: "gifts".to_owned(),
+	core.perform(Command::SetTagsHidden {
+		tags: vec!["gifts".to_owned()],
 		hidden: true,
 	})
 	.unwrap();
@@ -431,8 +527,8 @@ mod against_actual {
 	}
 
 	fn hidden(tag: &str, hidden: bool) -> Command {
-		Command::SetTagHidden {
-			tag: tag.to_owned(),
+		Command::SetTagsHidden {
+			tags: vec![tag.to_owned()],
 			hidden,
 		}
 	}
@@ -444,8 +540,8 @@ mod against_actual {
 	}
 
 	fn delete(tag: &str) -> Command {
-		Command::DeleteTag {
-			tag: tag.to_owned(),
+		Command::DeleteTags {
+			tags: vec![tag.to_owned()],
 		}
 	}
 
@@ -552,5 +648,99 @@ mod against_actual {
 			"the tags table, ids included, is as Actual left it"
 		);
 		assert_eq!(table(&ours, "tags").len(), 4);
+	}
+
+	#[test]
+	fn renaming_discovering_and_adding_write_what_actuals_tag_page_writes() {
+		let (_, today) = this_month();
+		let (scratch, empty, checking, ..) = two_account_base("tag-page-oracle");
+		let core = imported_from(&scratch, &empty, "noted");
+		for notes in [
+			"#trip flights",
+			"hotel #trip#work ##trip",
+			"#tripod é#trip\u{a0}bus",
+			"#Trip #gone",
+			"#trip #trip\n#a.b",
+		] {
+			core.perform(Command::AddTransaction {
+				transaction: super::draft(&checking, notes),
+			})
+			.unwrap();
+		}
+		let base = scratch.0.join("noted.zip");
+		export(&core, &base);
+
+		let core = imported_from(&scratch, &base, "veritas");
+		for command in [
+			create("gone"),
+			delete("gone"),
+			Command::AddTag {
+				tag: "trip".to_owned(),
+				color: Some("#112233".to_owned()),
+				description: Some("Away".to_owned()),
+			},
+			Command::DiscoverTags,
+			Command::RenameTag {
+				tag: "trip".to_owned(),
+				name: "travel$&".to_owned(),
+			},
+			Command::RenameTag {
+				tag: "a.b".to_owned(),
+				name: "ab".to_owned(),
+			},
+		] {
+			core.perform(command).unwrap();
+		}
+		let veritas = scratch.0.join("veritas.zip");
+		export(&core, &veritas);
+
+		let actual = scratch.0.join("actual.zip");
+		let ops = json!([
+			{"op": "createTag", "id": "t-gone", "tag": "gone"},
+			{"op": "deleteTag", "id": "t-gone"},
+			{"op": "createTag", "id": "t-trip", "tag": "trip", "color": "#112233", "description": "Away"},
+			{"op": "discoverTags"},
+			{"op": "renameTag", "tag": "trip", "name": "travel$&"},
+			{"op": "renameTag", "tag": "a.b", "name": "ab"},
+		]);
+		if !actual_apply(&base, ops, &actual, &today) {
+			return;
+		}
+		let ours = actual_reads(&veritas, &today).expect("Actual opens the export");
+		let theirs = actual_reads(&actual, &today).unwrap();
+		assert_eq!(tags_without_ids(&ours), tags_without_ids(&theirs));
+		let notes = |dump: &Value| -> Vec<(Value, Value)> {
+			table(dump, "transactions")
+				.iter()
+				.map(|row| (row["id"].clone(), row["notes"].clone()))
+				.collect()
+		};
+		assert!(
+			notes(&ours)
+				.iter()
+				.any(|(_, text)| text == "hotel #travel$&#work ##trip")
+		);
+		assert_eq!(notes(&ours), notes(&theirs));
+	}
+
+	#[test]
+	fn whether_actual_shows_hidden_tags_comes_through_a_round_trip() {
+		let (_, today) = this_month();
+		let (scratch, base, ..) = two_account_base("tags-show-hidden");
+		let shown = scratch.0.join("shown.zip");
+		let ops = json!([{"op": "setPreference", "id": "show-hidden-tags", "value": "true"}]);
+		if !actual_apply(&base, ops, &shown, &today) {
+			return;
+		}
+		let core = imported_from(&scratch, &shown, "adopted");
+		core.perform(create("new")).unwrap();
+		let back = scratch.0.join("back.zip");
+		export(&core, &back);
+		let dump = actual_reads(&back, &today).unwrap();
+		assert!(
+			table(&dump, "preferences")
+				.iter()
+				.any(|row| row["id"] == "show-hidden-tags" && row["value"] == "true")
+		);
 	}
 }

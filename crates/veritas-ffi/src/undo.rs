@@ -209,10 +209,18 @@ impl Command {
 			Command::SetTaxTag { .. } => UndoName::ChangeTaxTag,
 
 			Command::SetTagColor { .. } => UndoName::SetTagColor,
-			Command::CreateTag { .. } => UndoName::CreateTag,
-			Command::SetTagHidden { hidden: true, .. } => UndoName::HideTag,
-			Command::SetTagHidden { hidden: false, .. } => UndoName::ShowTag,
-			Command::DeleteTag { .. } => UndoName::DeleteTag,
+			Command::CreateTag { .. } | Command::AddTag { .. } => UndoName::CreateTag,
+			Command::RenameTag { .. } => UndoName::RenameTag,
+			Command::SetTagDescription { .. } => UndoName::EditTagDescription,
+			Command::SetTagsHidden { tags, hidden } => match (hidden, tags.len()) {
+				(true, 1) => UndoName::HideTag,
+				(true, _) => UndoName::HideTags,
+				(false, 1) => UndoName::ShowTag,
+				(false, _) => UndoName::ShowTags,
+			},
+			Command::DeleteTags { tags } if tags.len() == 1 => UndoName::DeleteTag,
+			Command::DeleteTags { .. } => UndoName::DeleteTags,
+			Command::DiscoverTags => UndoName::DiscoverTags,
 
 			Command::Wallet { command, .. } => command.usual_name(),
 			Command::Interest { command, .. } => command.usual_name(),
@@ -468,12 +476,17 @@ mod tests {
 		};
 		assert_eq!(name(off_budget(true)), "Move Off Budget");
 		assert_eq!(name(off_budget(false)), "Move On Budget");
-		let tag_hidden = |hidden| Command::SetTagHidden {
-			tag: "t".to_owned(),
+		let tags = |count| vec!["t".to_owned(); count];
+		let tags_hidden = |count, hidden| Command::SetTagsHidden {
+			tags: tags(count),
 			hidden,
 		};
-		assert_eq!(name(tag_hidden(true)), "Hide Tag");
-		assert_eq!(name(tag_hidden(false)), "Show Tag");
+		assert_eq!(name(tags_hidden(1, true)), "Hide Tag");
+		assert_eq!(name(tags_hidden(1, false)), "Show Tag");
+		assert_eq!(name(tags_hidden(2, true)), "Hide Tags");
+		assert_eq!(name(tags_hidden(2, false)), "Show Tags");
+		assert_eq!(name(Command::DeleteTags { tags: tags(1) }), "Delete Tag");
+		assert_eq!(name(Command::DeleteTags { tags: tags(2) }), "Delete Tags");
 		assert_eq!(
 			name(Command::SetCategoryGroupNote {
 				group_id: "g".to_owned(),

@@ -112,12 +112,8 @@ public enum DelightWords {
 		]
 		public static let rulesMessage = "A rule fills in an envelope, payee or note on transactions that match it, so you stop doing it by hand."
 
-		public static let tagsTitles = [
-			"No tags yet.",
-			"Nothing tagged yet.",
-			"No #tags so far."
-		]
-		public static let tagsMessage = "Type # and a word in a transaction's note to tag it, and the tag shows up here."
+		public static let tagsTitle = "No tags yet"
+		public static let tagsMessage = "Tag a transaction by typing # and a word in its note, or bring in the tags your notes already have."
 
 		public static let dashboardsTitles = [
 			"Nothing pinned up yet.",

@@ -6,6 +6,7 @@ enum SettingsGroup: String, CaseIterable, Identifiable {
 	case sidebar
 	case budget
 	case dates
+	case tags
 	case nudges
 	case backups
 	case importExport
@@ -13,12 +14,16 @@ enum SettingsGroup: String, CaseIterable, Identifiable {
 
 	var id: String { rawValue }
 
+	/// The whole group, for `WorkspaceModel.showSettings(target:)`.
+	var target: String { "group.\(rawValue)" }
+
 	var symbol: String {
 		switch self {
 		case .appearance: "paintpalette"
 		case .sidebar: "sidebar.left"
 		case .budget: "tray.full"
 		case .dates: "calendar"
+		case .tags: "tag"
 		case .nudges: "party.popper"
 		case .backups: "externaldrive"
 		case .importExport: "arrow.left.arrow.right"
@@ -32,6 +37,7 @@ enum SettingsGroup: String, CaseIterable, Identifiable {
 		case .sidebar: "Sidebar"
 		case .budget: "Budget screen"
 		case .dates: "Dates & numbers"
+		case .tags: TagWords.title
 		case .nudges: "Celebrations & nudges"
 		case .backups: "Backups"
 		case .importExport: "Import & export"
@@ -45,6 +51,7 @@ enum SettingsGroup: String, CaseIterable, Identifiable {
 		case .sidebar: "Which sections show, their order, and the screen a budget opens on."
 		case .budget: "The month it opens on, its columns, row density, groups and hidden envelopes."
 		case .dates: "Currency, number format, date format, the first day of the week and the fiscal year."
+		case .tags: TagWords.summary
 		case .nudges: "Confetti, bill reminders, how much help the screens show, and the tour."
 		case .backups: "Backup folder, schedule, snapshots, and the budgets this Mac keeps a copy of."
 		case .importExport: "Bring a budget in from another app, or save this one in another format."
@@ -68,7 +75,7 @@ struct SettingsResult: Identifiable, Equatable {
 	let title: String
 	let target: String?
 
-	var id: String { target ?? "group.\(group.rawValue)" }
+	var id: String { target ?? group.target }
 }
 
 enum SettingsCatalog {
@@ -125,6 +132,8 @@ enum SettingsCatalog {
 		SettingsEntry(group: .dates, title: "Date format", keywords: "day month year order iso slash write", target: "dates.format"),
 		SettingsEntry(group: .dates, title: "First day of the week", keywords: "week start monday sunday saturday calendar", target: "dates.weekStart"),
 		SettingsEntry(group: .dates, title: "Fiscal year starts in", keywords: "fiscal financial year start month reports quarter", target: "dates.fiscalYear"),
+		SettingsEntry(group: .tags, title: TagWords.add, keywords: "add create make hashtag label color colour description", target: "tags.add"),
+		SettingsEntry(group: .tags, title: TagWords.discover, keywords: "discover existing hashtag show hidden", target: "tags.more"),
 		SettingsEntry(group: .nudges, title: celebrateTitle(format: format), keywords: "confetti animation burst motion zero assigned party celebration", target: "budget.celebrate"),
 		SettingsEntry(group: .nudges, title: Celebrations.monthCoveredTitle, keywords: "glow drain bar overspent covered month celebration animation", target: "nudges.monthCovered"),
 		SettingsEntry(group: .nudges, title: Celebrations.goalReachedTitle, keywords: "goal reached target ring check burst confetti celebration animation", target: "nudges.goalReached"),

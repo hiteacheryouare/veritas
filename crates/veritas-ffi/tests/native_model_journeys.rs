@@ -374,15 +374,15 @@ fn an_actual_budget_edited_natively_exports_imports_and_exports_again_with_nothi
 	);
 	perform(
 		&session,
-		Command::SetTagHidden {
-			tag: "reimburse-me".to_owned(),
+		Command::SetTagsHidden {
+			tags: vec!["reimburse-me".to_owned()],
 			hidden: true,
 		},
 	);
 	perform(
 		&session,
-		Command::DeleteTag {
-			tag: "old-tag".to_owned(),
+		Command::DeleteTags {
+			tags: vec!["old-tag".to_owned()],
 		},
 	);
 

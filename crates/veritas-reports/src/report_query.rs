@@ -357,7 +357,7 @@ pub fn report_rows(
 
 /// Actual's `getNormalisedString` for the letters it can meet in Latin text:
 /// lowercase, a few letters that have no decomposition, then accents removed.
-pub(crate) fn normalise(text: &str) -> String {
+pub fn normalise(text: &str) -> String {
 	const PLAIN: &str = "aaaaaaæceeeeiiiiðnooooo÷øuuuuyþy";
 	let mut out = String::new();
 	for c in text.to_lowercase().chars() {

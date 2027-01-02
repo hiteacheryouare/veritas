@@ -283,8 +283,6 @@ struct WorkspaceWindow: View {
 			TransactionSheet(workspace: model, accountID: model.accountOnScreen)
 		case .moveMoney:
 			MoveMoneySheet(workspace: model, fromID: model.currentAccountID)
-		case .manageTags:
-			TagManagerSheet(workspace: model)
 		}
 	}
 
@@ -372,7 +370,6 @@ struct WorkspaceWindow: View {
 private extension WorkspaceSheet {
 	var takeoverSize: TakeoverSize {
 		switch self {
-		case .manageTags: .small
 		case .integrityReport, .addTransaction, .moveMoney: .medium
 		}
 	}

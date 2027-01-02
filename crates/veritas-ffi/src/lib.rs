@@ -175,11 +175,11 @@ pub use migration::{
 };
 pub use money::{
 	BalanceAfter, BalanceChange, BalanceHistory, BalancePoint, CategoryKind, DebtChange, DebtWay,
-	HiddenCategoryMatch, KindCategoryPlan, KindTarget, LaterInterest, LoanInterestBlank,
+	HiddenCategoryMatch, KindCategoryPlan, KindTarget, LaterInterest, ListedTag, LoanInterestBlank,
 	LoanInterestTwice, LoanPaymentDefaults, LoanPaymentDraft, LoanPaymentDue, LoanPaymentPreview,
 	LoanPaymentProblem, LoanSide, LoanSideChoice, LoanSideQuestion, LoanTerms, NoteSegment,
-	TagCompletion, TagEdit, TagSummary, TransferPreview, apply_tag_completion, evaluate_rate,
-	parse_notes,
+	TagCompletion, TagEdit, TagList, TagSummary, TransferPreview, apply_tag_completion,
+	check_tag_color, evaluate_rate, parse_notes,
 };
 pub use monte_carlo::{
 	MonteCarloAllocation, MonteCarloBound, MonteCarloCashflow, MonteCarloCashflowGroup,

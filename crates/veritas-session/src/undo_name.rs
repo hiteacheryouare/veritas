@@ -186,10 +186,16 @@ undo_names! {
 	ChangeTaxTag => "Change Tax Tag",
 
 	SetTagColor => "Set Tag Color",
-	CreateTag => "Create Tag",
+	CreateTag => "Add Tag",
+	RenameTag => "Rename Tag",
+	EditTagDescription => "Edit Tag Description",
 	HideTag => "Hide Tag",
+	HideTags => "Hide Tags",
 	ShowTag => "Show Tag",
+	ShowTags => "Show Tags",
 	DeleteTag => "Delete Tag",
+	DeleteTags => "Delete Tags",
+	DiscoverTags => "Find Tags in Notes",
 
 	AddWhatIf => "Add What-If",
 	RenameWhatIf => "Rename What-If",
@@ -215,7 +221,7 @@ mod tests {
 
 	use super::UndoName;
 
-	const LOWERCASE_WORDS: &[&str] = &["a", "and", "as", "for", "from", "into", "the", "to"];
+	const LOWERCASE_WORDS: &[&str] = &["a", "and", "as", "for", "from", "in", "into", "the", "to"];
 
 	#[test]
 	fn every_title_is_unique() {
@@ -268,6 +274,7 @@ mod tests {
 			"End",
 			"Favorite",
 			"File",
+			"Find",
 			"Finish",
 			"Fund",
 			"Hide",

@@ -85,17 +85,34 @@ final class AccountsJourneyTests: XCTestCase {
 	}
 
 	@MainActor
-	func testTagManagerListsTagsAndHidesOne() {
+	func testManageTagsOpensSettingsWhereTagsAreAddedHiddenAndFollowedToTheirTransactions() {
 		let app = openChecking()
 		app.openPalette()
 		app.typeText("Manage tags")
 		app.typeKey(.return, modifierFlags: [])
-		let sheet = app.descendants(matching: .any)["sheet.manageTags"]
-		XCTAssertTrue(sheet.waitForExistence(timeout: 5))
-		XCTAssertTrue(sheet.descendants(matching: .any)["tag.medical"].exists)
-		sheet.buttons["tag.hide.medical"].click()
-		XCTAssertTrue(waitUntil { sheet.buttons["tag.hide.medical"].label == "Show" })
-		attachScreenshot(of: app, named: "tag-manager")
+		let pane = app.descendants(matching: .any)["settings.tags"]
+		XCTAssertTrue(pane.waitForExistence(timeout: 5))
+		XCTAssertTrue(pane.buttons["tag.medical"].waitForExistence(timeout: 5))
+
+		pane.buttons["tags.add"].click()
+		let name = pane.textFields["tags.new.name"]
+		XCTAssertTrue(name.waitForExistence(timeout: 5))
+		name.click()
+		name.typeText("road-trip\r")
+		XCTAssertTrue(pane.buttons["tag.road-trip"].waitForExistence(timeout: 5))
+		pane.buttons["tags.new.cancel"].click()
+
+		pane.checkBoxes["tag.select.road-trip"].click()
+		XCTAssertTrue(pane.buttons["tags.selected.hide"].waitForExistence(timeout: 5))
+		attachScreenshot(of: app, named: "tags-settings")
+		pane.buttons["tags.selected.hide"].click()
+		XCTAssertTrue(pane.buttons["tag.road-trip"].waitForDisappearance())
+
+		pane.buttons["tag.medical"].rightClick()
+		app.menuItems["Show Transactions"].click()
+		XCTAssertTrue(pane.waitForDisappearance())
+		XCTAssertTrue(waitUntil { app.staticTexts["register.title"].exists && app.staticTexts["register.count"].exists }, "All accounts, filtered")
+		XCTAssertTrue(app.buttons["register.chip.tag"].waitForExistence(timeout: 5))
 	}
 
 	@MainActor

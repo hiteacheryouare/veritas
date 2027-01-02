@@ -43,10 +43,11 @@ final class StubAccounts: @unchecked Sendable {
 	private var payees: [String: PayeeDetail] = [:]
 	private(set) var txns: [Txn] = []
 	private var notes: [String: String] = ["checking": "Joint with Sam. Statement closes on the 9th."]
-	private var tagState: [(name: String, color: String?, hidden: Bool, count: UInt64)] = [
-		("medical", "#0F8A9A", false, 14), ("gift", "#5A6614", false, 11), ("reimbursable", "#5D6B82", false, 9),
-		("donation", nil, false, 6), ("japan-trip", nil, false, 4), ("side-gig", nil, false, 3)
+	private var tagState: [(id: String, name: String, color: String?, hidden: Bool, count: UInt64)] = [
+		("medical", "medical", "#0F8A9A", false, 14), ("gift", "gift", "#5A6614", false, 11), ("reimbursable", "reimbursable", "#5D6B82", false, 9),
+		("donation", "donation", nil, false, 6), ("japan-trip", "japan-trip", nil, false, 4), ("side-gig", "side-gig", nil, false, 3)
 	]
+	private var tagDescriptions = ["medical": "Receipts for the FSA", "reimbursable": "Work pays these back"]
 	private var reconciledAt: [String: String] = [:]
 
 	static let categories: [String: String] = [
@@ -384,8 +385,18 @@ final class StubAccounts: @unchecked Sendable {
 				pinnedLabels[id] = label
 			case .setTagColor(let tag, let color): setTag(tag) { $0.color = color }
 			case .createTag(let tag): setTag(tag) { $0.color = nil }
-			case .setTagHidden(let tag, let hidden): setTag(tag) { $0.hidden = hidden }
-			case .deleteTag(let tag): tagState.removeAll { $0.name == tag }
+			case .addTag(let tag, let color, let description):
+				guard !tagState.contains(where: { $0.name == tag }) else { throw FfiError.Invalid(message: "You already have a tag with that name.") }
+				setTag(tag) { $0.color = color }
+				tagDescriptions[tag] = description
+			case .renameTag(let tag, let name):
+				guard !tagState.contains(where: { $0.name == name }) else { throw FfiError.Invalid(message: "You already have a tag with that name.") }
+				setTag(tag) { $0.name = name }
+				tagDescriptions[name] = tagDescriptions.removeValue(forKey: tag)
+			case .setTagDescription(let tag, let description): tagDescriptions[tag] = description
+			case .setTagsHidden(let tags, let hidden): for tag in tags { setTag(tag) { $0.hidden = hidden } }
+			case .deleteTags(let tags): tagState.removeAll { tags.contains($0.name) }
+			case .discoverTags: break
 			case .setAccountNote(let id, let text):
 				let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
 				notes[id] = trimmed.isEmpty ? nil : trimmed
@@ -512,7 +523,21 @@ final class StubAccounts: @unchecked Sendable {
 
 	/// The register mockup's tags, with invented counts.
 	func tagSummaries() -> [TagSummary] {
-		lock.withLock { tagState.map { TagSummary(name: $0.name, color: $0.color, hidden: $0.hidden, count: $0.count) } }
+		lock.withLock { tagState.map { TagSummary(name: $0.name, color: $0.color, hidden: $0.hidden, count: $0.count, id: $0.id) } }
+	}
+
+	/// The core orders and folds names as Actual does; these are plain enough for `<`.
+	func tagList(search: String, withHidden: Bool) -> TagList {
+		lock.withLock {
+			let shown = tagState.filter { withHidden || !$0.hidden }.sorted { $0.name < $1.name }
+			let found = shown.filter { search.isEmpty || $0.name.localizedCaseInsensitiveContains(search) }
+			return TagList(
+				tags: found.map { tag in
+					ListedTag(id: tag.id, name: tag.name, color: tag.color, description: tagDescriptions[tag.name].flatMap { $0.isEmpty ? nil : $0 }, hidden: tag.hidden, count: tag.count)
+				},
+				unfiltered: UInt64(shown.count)
+			)
+		}
 	}
 
 	/// A prefix match on the word before the cursor; the core fuzzy-matches.
@@ -530,11 +555,11 @@ final class StubAccounts: @unchecked Sendable {
 	}
 
 	/// Called from `perform`, which holds the lock.
-	private func setTag(_ name: String, _ change: (inout (name: String, color: String?, hidden: Bool, count: UInt64)) -> Void) {
+	private func setTag(_ name: String, _ change: (inout (id: String, name: String, color: String?, hidden: Bool, count: UInt64)) -> Void) {
 		if let index = tagState.firstIndex(where: { $0.name == name }) {
 			change(&tagState[index])
 		} else {
-			var tag = (name: name, color: String?.none, hidden: false, count: UInt64(0))
+			var tag = (id: name, name: name, color: String?.none, hidden: false, count: UInt64(0))
 			change(&tag)
 			tagState.append(tag)
 		}

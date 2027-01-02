@@ -5,14 +5,14 @@ import VeritasCore
 @testable import VeritasKit
 @testable import VeritasMacUI
 
-/// A color typed in the tag color popover, by each way of leaving it, from Manage Tags and from a register row.
+/// A color typed in the tag color popover, by each way of leaving it, from Settings and from a register row.
 @MainActor
 @Suite(.serialized, .processGlobals)
 struct TagColorPopoverTests {
 	private typealias Press = ConfirmButtonPressTests
 
 	private enum Way: String, CaseIterable { case escape = "Esc", voiceOver = "VoiceOver's escape", returnKey = "Return", outside = "a click outside" }
-	private enum Place: CaseIterable { case manageTags, register }
+	private enum Place: CaseIterable { case settings, register }
 
 	private static let old = "#0288D1"
 
@@ -45,7 +45,7 @@ struct TagColorPopoverTests {
 			let tags = workspace.tagDirectory.tags.map(\.name)
 			try #require(tags.count > 1)
 			for tag in tags.prefix(2) { #expect(await TagColorModel(workspace: workspace, tag: tag).save(Self.old)) }
-			let window = TakeoverWindow(size: CGSize(width: 900, height: 900)) { PresentedOnce(size: .medium) { TagManagerSheet(workspace: workspace) } }
+			let window = TakeoverWindow(size: CGSize(width: 900, height: 900)) { PresentedOnce(size: .medium) { TagsSettingsView(workspace: workspace) } }
 			defer { window.close() }
 			await window.settle(0.6)
 			let second = try await window.middle(of: "tag.\(tags[1])")
@@ -73,14 +73,14 @@ struct TagColorPopoverTests {
 			try await withAllFeaturesBudget { workspace in
 				let tag = try #require(workspace.tagDirectory.tags.first).name
 				#expect(await TagColorModel(workspace: workspace, tag: tag).save(Self.old))
-				let window = TakeoverWindow(size: CGSize(width: 900, height: 900)) { PresentedOnce(size: .medium) { TagManagerSheet(workspace: workspace) } }
+				let window = TakeoverWindow(size: CGSize(width: 900, height: 900)) { PresentedOnce(size: .medium) { TagsSettingsView(workspace: workspace) } }
 				defer { window.close() }
 				await window.settle(0.6)
 				nonisolated(unsafe) var shown: NSPopover?
 				let watch = NotificationCenter.default.addObserver(forName: NSPopover.didShowNotification, object: nil, queue: nil) { shown = $0.object as? NSPopover }
 				defer { NotificationCenter.default.removeObserver(watch) }
 				switch place {
-				case .manageTags:
+				case .settings:
 					window.click(try await window.middle(of: "tag.\(tag)"))
 				case .register:
 					let host = try #require(window.window.contentView)

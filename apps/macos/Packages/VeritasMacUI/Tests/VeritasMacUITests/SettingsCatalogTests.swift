@@ -1,4 +1,5 @@
 import Testing
+import VeritasKit
 @testable import VeritasMacUI
 
 struct SettingsCatalogTests {
@@ -33,6 +34,12 @@ struct SettingsCatalogTests {
 	@Test(arguments: [("working copies", "backups.budgets"), ("remind me about bills", "nudges.bills")])
 	func aRenamedControlIsStillFoundByItsEarlierName(_ query: String, _ target: String) {
 		#expect(SettingsCatalog.search(query, groups: SettingsGroup.allCases).contains { $0.target == target })
+	}
+
+	@Test func tagsAreFoundByTheirNameOrAHashtag() {
+		#expect(SettingsCatalog.search("tags", groups: SettingsGroup.allCases).first == SettingsResult(group: .tags, title: TagWords.title, target: nil))
+		#expect(SettingsCatalog.search("hashtag", groups: SettingsGroup.allCases).map(\.target) == ["tags.add", "tags.more"])
+		#expect(SettingsGroup.tags.target == WorkspaceModel.tagsSettings)
 	}
 
 	@Test func everyWordHasToMatch() {

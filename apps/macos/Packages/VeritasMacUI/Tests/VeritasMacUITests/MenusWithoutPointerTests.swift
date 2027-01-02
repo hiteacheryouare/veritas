@@ -106,11 +106,12 @@ struct MenusWithoutPointerTests {
 				defer { window.close() }
 				try await Self.expectMenu(on: "note.content", in: window, has: "#food")
 			}
-			let tag = try #require(workspace.tagDirectory.tags.first)
+			#expect(await workspace.perform(.discoverTags))
+			let tag = try #require(workspace.tagDirectory.tags.first { !$0.hidden })
 			do {
-				let window = TakeoverWindow { TagManagerSheet(workspace: workspace) }
+				let window = TakeoverWindow(size: CGSize(width: 600, height: 900)) { TagsSettingsView(workspace: workspace) }
 				defer { window.close() }
-				try await Self.expectMenu(on: "tag.hide.\(tag.name)", in: window, has: tag.hidden ? "Show" : "Hide")
+				try await Self.expectMenu(on: "tag.description.\(tag.name)", in: window, has: TagWords.hide)
 			}
 			workspace.togglePin(.account(id: "checking"))
 			do {

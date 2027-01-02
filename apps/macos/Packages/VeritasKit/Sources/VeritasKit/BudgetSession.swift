@@ -439,6 +439,8 @@ public protocol BudgetSession: AnyObject, Sendable {
 	func assetValueNotes(today: String) async throws -> AssetValueNotes
 	/// Every tag, most used first.
 	func tags() async throws -> [TagSummary]
+	/// Settings › Tags: the tags with a row of their own, in Actual's order.
+	func tagList(search: String, withHidden: Bool) async throws -> TagList
 	func suggestTags(text: String, cursor: UInt32) async throws -> TagCompletion?
 
 	/// Whether the core can add, remove and configure widgets and dashboards,

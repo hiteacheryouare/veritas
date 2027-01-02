@@ -122,6 +122,8 @@ public final class RegisterModel {
 	@ObservationIgnored private var stalePages: [Int: [RegisterRow]] = [:]
 	@ObservationIgnored private var loading: Set<Int> = []
 	@ObservationIgnored private var generation = 0
+	/// The row of the tag the filter names, so the filter stays on it under a new name.
+	@ObservationIgnored private var filteredTag: (id: String, name: String)?
 	/// Called with the row range a late page filled or couldn't, so the table reloads just those.
 	@ObservationIgnored public var rowsArrived: ((Range<Int>) -> Void)?
 	@ObservationIgnored let workspace: WorkspaceModel
@@ -169,6 +171,7 @@ public final class RegisterModel {
 	/// Starts over from the first page, as after any change.
 	public func load() async {
 		defer { hasLoaded = true }
+		await followRenamedTag()
 		generation += 1
 		stalePages = pages.merging(stalePages) { fresh, _ in fresh }
 		pages = [:]
@@ -181,6 +184,18 @@ public final class RegisterModel {
 		await loadTotals()
 		await loadChart()
 		await refreshMakeTransfer()
+	}
+
+	/// A rename in Settings, or ⌘Z after one, would otherwise leave the filter on a name no note has.
+	private func followRenamedTag() async {
+		if filteredTag?.name != filter.tag { filteredTag = nil }
+		guard let name = filter.tag, let tags = await workspace.report({ try await $0.tags() }), filter.tag == name else { return }
+		if let id = filteredTag?.id, let row = tags.first(where: { $0.id == id }) {
+			filteredTag = (id, row.name)
+			if row.name != name { filter.tag = row.name }
+		} else if let id = tags.first(where: { $0.name == name })?.id {
+			filteredTag = (id, name)
+		}
 	}
 
 	private func loadTotals() async {
@@ -290,6 +305,14 @@ public final class RegisterModel {
 
 	public func clearFilters() async {
 		await setFilter { $0 = Self.unfiltered }
+	}
+
+	/// Only the transactions that carry `tag`.
+	public func show(tagged tag: String) async {
+		await setFilter {
+			$0 = Self.unfiltered
+			$0.tag = tag
+		}
 	}
 
 	public func setFilter(_ change: (inout RegisterFilter) -> Void) async {

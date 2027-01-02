@@ -367,6 +367,14 @@ jobs:
           ../../../../.github/scripts/swiftTests.sh 10 "$RUNNER_TEMP/sweep.log" 1 --skip-build --filter '\.AccentSystemControlsTests/everyCheckboxIsDrawnOnTheFill'
           grep -Eq 'Test everyCheckboxIsDrawnOnTheFill[A-Za-z]*\(.*\) started' "$RUNNER_TEMP/sweep.log"
 
+      - name: Settings pictures
+        if: ${{ !cancelled() && matrix.shard == 'b' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: settings-screenshots
+          path: target/screenshots/settings
+          retention-days: 7
+
   done:
     name: done
     needs: [plan, rust, vault-linux, scripts, docs, oracle, bindings, app-build, window-tests]
