@@ -20,9 +20,11 @@ Use YNAB's export of your plan's data. It downloads a .zip with two CSV files: a
 
 Without the plan file, the budget comes across with no assigned amounts.
 
+The export has to come from today's YNAB. A YNAB 4 export is refused with "This looks like a YNAB 4 export, and we read only the export from today's YNAB."
+
 ## Start the import
 
-Choose **YNAB** on setup's first question, or File › Import › **From YNAB…** at any time. Pick the .zip, or the register and plan files together. A YNAB import always creates a new budget.
+Choose **YNAB** on setup's first question, or File › Import › **From YNAB…** at any time, even with no budget open. The budget menu at the top of the sidebar has it too, under Import. Pick the .zip, or the register and plan files together. A YNAB import always creates a new budget. It's never added to one you already have.
 
 The **Import from YNAB** sheet then goes through four steps. **Back** and **Continue** move between them.
 
@@ -42,7 +44,7 @@ Loans, investments and other assets are off budget. An off-budget account's tran
 
 ### Categories
 
-- **Card payment categories** start with **Leave out** ticked. Paying a card moves money between your accounts, so these categories don't need envelopes in Veritas.
+- **Card payment categories** start with **Leave out** ticked. In Veritas, a card purchase comes out of its own envelope when you make it, and paying the card moves money between your accounts, so these categories aren't needed. Untick Leave out to keep one anyway. [Credit cards](../credit-cards/) explains how cards work here.
 - **Categories with nothing assigned and no transactions** are listed with a **Hide** box. Tick any you don't want to see in the new budget. None start ticked.
 - If the files don't make clear where your income goes, the sheet asks **Which YNAB category holds your income?**
 
@@ -54,16 +56,32 @@ Press **Import**. The sheet closes while we read the files.
 
 ## Save the new budget
 
-**Save your new budget** shows the budget as it will open, with a count of the accounts and envelopes it has. Make sure it matches your budget in YNAB, then press **Save…** and choose where the file goes. Nothing is created until you save.
+**Save your new budget** shows the budget as it will open, with your accounts, To Budget and the latest month's envelopes, and a card with its name and a count of the accounts and envelopes it has. Make sure it matches your budget in YNAB, then press **Save…** and choose where the file goes. The save panel starts in your Documents folder with the name filled in.
+
+Nothing is created until you save. The × in the corner, or <kbd>Esc</kbd>, leaves without making anything, and if you started from setup, **Back** returns to pick other files. After the save, the backup folder question comes next if this device doesn't have a folder yet. An import starts you at the middle level of on-screen explanations, which you can change in Settings.
+
+If the budget isn't what you expected after you've saved it, Edit › **Undo Import from YNAB** takes the whole import back in one step, leaving the new budget empty.
 
 ## How income, balances and transfers come over
 
 - Money that came in under Ready to Assign is filed under an income envelope, so it goes to To Budget.
-- Money coming into any other category stays in that envelope and counts as a refund, which lowers its spending. The review lists these so you can check them.
-- In each account, the earliest Starting Balance transaction becomes the account's opening balance.
+- Money coming into any other category stays in that envelope and counts as a refund, which lowers its spending. The review lists these category by category so you can check them.
+- In each account, the earliest transaction with the payee Starting Balance becomes the account's opening balance, so it's never counted as income.
 - When both sides of a transfer are in the files, on the same date with opposite amounts, they're linked as a move between accounts.
 
-After you save, a sheet called **These look like money moved between accounts** may offer other likely pairs. Nothing is ticked for you. Tick the real ones and press **Mark as Move Money**, or press **Leave as They Are**.
+After you save, and before the set-up page, a sheet called **These look like money moved between accounts** may offer other likely pairs. Nothing is ticked for you. Tick the real ones and press **Mark as Move Money**, or press **Leave as They Are**.
+
+### An example
+
+Say your YNAB register has three transactions in March:
+
+| Payee | Category | Amount |
+|---|---|---|
+| Employer | Inflow: Ready to Assign | +2,400.00 |
+| Pharmacy | Health | +18.50 |
+| Transfer : Savings | (none) | −300.00 |
+
+The paycheck goes to an income envelope, so March's To Budget rises by $2,400.00. The $18.50 from the pharmacy stays in Health as a refund, so Health's Spent for March is $18.50 lower. If the Savings side of the $300 is in the files on the same day, the two are linked as a move between accounts; if not, the sheet after the save may offer to pair them.
 
 ## What doesn't come over
 
@@ -73,10 +91,24 @@ After you save, a sheet called **These look like money moved between accounts** 
 | Split transactions | Each part comes in as its own transaction, and the review counts them. |
 | Closed accounts | The files don't say which were closed, so every account starts open. Close the old ones on the Accounts screen. |
 | Hidden categories | Every category is visible unless you ticked Hide. |
-| Gift cards | A gift card comes in as an ordinary account. Right-click it on the Accounts screen and choose **Make It a Gift Card…** to move it into the Wallet. |
+| Gift cards | A gift card comes in as an ordinary account. Right-click it on the Accounts screen and choose **Make It a Gift Card…** to move it into the Wallet. That works for an on-budget account holding zero or more. |
 
 ## Choose what to set up
 
-When there's something to set up, the import ends on **What we can set up**, the same page an Actual import ends on. It can turn envelopes into goals, or mark envelopes that pay a loan or move money to savings so those count as debt paydown or savings in reports. Goals start unticked and need a target, because YNAB's targets don't come across.
+When there's something to set up, the import ends on **What we can set up**, the same page an Actual import ends on. It can turn envelopes into goals, or mark envelopes that pay a loan or move money to savings so those count as debt paydown or savings in reports. Goals start unticked and read "Needs a target", because YNAB's targets don't come across. Give one a target before you tick it.
 
 **Set Up My Budget** sets up what's ticked and **Skip** sets up nothing. Budget › **Upgrade to Veritas Features…** brings the list back later. [Import a budget from Actual](../import-from-actual/#choose-what-to-set-up) goes through the page in detail.
+
+## When something looks wrong
+
+### An envelope's Available differs from YNAB's
+
+The review lists every month where an envelope works out differently. Veritas handles overspending the way Actual does: overspending left at the end of a month comes out of next month's To Budget, unless Roll Over Overspending is on for that envelope. If YNAB handled a month another way, the difference shows up there. To match a figure you had in YNAB, [move budget](../move-budget/) in the month it starts.
+
+### An account's transactions lost their envelopes
+
+That happens when you make an account off budget, like a loan or an investment. Off-budget accounts don't spend from envelopes. Money moved into the account from checking keeps its envelope on the checking side. The account step says how many transactions are affected before you choose, so go back and pick an on-budget type if that's not what you meant.
+
+### Spending looks too low in a category
+
+Money coming into a spending category counts as a refund. If YNAB had income filed there, like a reimbursement from work, it lowers that envelope's spending in Veritas. That's usually right; [refunds and reimbursements](../refunds-and-reimbursements/) explains the difference.
