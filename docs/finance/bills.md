@@ -434,7 +434,7 @@ Checking, Savings and Visa are on-budget. Brokerage and Car Loan are off-budget.
 
 ### Snapshot direction
 
-The AI snapshot's bill `direction` follows the sign of the scheduled amount (snapshot.md SNAP-4.3), not rule 3.
+The AI snapshot's bill `direction` is rule 3's: `out`, `in` or `move` (snapshot.md SNAP-4.3).
 
 ### Product questions for Ryan
 

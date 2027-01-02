@@ -60,7 +60,7 @@ struct AnswerGroup<Answer: Hashable, Tile: View>: View {
 				tile(answer) { pick(answer) }
 					.overlay {
 						RoundedRectangle(cornerRadius: Radius.section + 2 * Spacing.s0)
-							.strokeBorder(Color(nsColor: .keyboardFocusIndicatorColor), lineWidth: Spacing.s0)
+							.strokeBorder(Color.focusRing, lineWidth: Spacing.s0)
 							.padding(-2 * Spacing.s0)
 							.opacity(focused == answer ? 1 : 0)
 							.allowsHitTesting(false)

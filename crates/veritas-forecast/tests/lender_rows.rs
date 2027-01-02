@@ -262,6 +262,56 @@ fn lr_e10_two_loans_each_take_their_own() {
 }
 
 #[test]
+fn lr_e11_two_equal_loans_share_the_rows() {
+	let mut book = two_loans(Some(150_000), 150_000);
+	for month in OLD_MONTHS {
+		old(&mut book, &format!("{month}-01"), 150_000);
+		old(&mut book, &format!("{month}-01"), 150_000);
+	}
+	assert_eq!(taken(&book).len(), 10);
+	assert_eq!(january(&book), (300_000, 0));
+}
+
+#[test]
+fn lr_e12_a_row_goes_on_to_the_other_loan_once_the_nearer_date_has_one() {
+	let mut book = two_loans(Some(145_000), 145_000);
+	for month in OLD_MONTHS {
+		old(&mut book, &format!("{month}-01"), 150_000);
+		old(&mut book, &format!("{month}-01"), 150_000);
+	}
+	assert_eq!(taken(&book).len(), 10);
+	assert_eq!(january(&book), (295_000, 0));
+}
+
+/// The home loan, and a second at 145000 whose recorded payment is December's.
+fn second_paid_in_december() -> Book {
+	let mut book = home_loan();
+	book.account("SECOND", true);
+	book.opening("SECOND", "2026-05-31", -10_000_000);
+	lent(&mut book, "SECOND", Some(145_000));
+	book.transfer("CHK", "SECOND", "2026-12-01", -145_000);
+	book
+}
+
+#[test]
+fn lr_e13_a_row_goes_on_to_the_other_loan_when_the_nearer_date_is_paid() {
+	let mut book = second_paid_in_december();
+	old(&mut book, "2026-11-02", 148_000);
+	assert_eq!(taken(&book), rows(&[("2026-11-02", 148_000)]));
+}
+
+#[test]
+fn lr_e14_a_loan_that_is_not_forecast_still_keeps_the_row() {
+	let mut book = second_paid_in_december();
+	book.account("THIRD", true);
+	book.opening("THIRD", "2026-05-31", -10_000_000);
+	lent(&mut book, "THIRD", None);
+	book.transfer("CHK", "THIRD", "2026-11-01", -147_000);
+	old(&mut book, "2026-11-02", 149_000);
+	assert!(taken(&book).is_empty());
+}
+
+#[test]
 fn lr_4_due_dates_take_the_nearest_amount_then_the_nearest_date() {
 	let mut book = home_loan();
 	old(&mut book, "2026-10-01", 151_000);

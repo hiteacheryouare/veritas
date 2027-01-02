@@ -185,6 +185,7 @@ struct DashboardScreen: View {
 					sheet: sheet, model: model, desk: desk, isNarrow: isNarrow, openedID: openedID, morphSpace: morphSpace,
 					actions: CardActions(open: { open($0) }, edit: edit, remove: { removing = $0 })
 				)
+				.dimsWhileReloading(model.isLoading)
 			}
 		} else if model.hasLoaded {
 			EmptyState(titles: DelightWords.Empty.dashboardsTitles, symbol: "rectangle.3.group", message: DelightWords.Empty.dashboardsMessage) {

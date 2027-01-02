@@ -404,7 +404,7 @@ struct RegisterFilters: View {
 	private var controls: some View {
 		HStack(spacing: Spacing.s2) {
 			RegisterRangePicker(register: register)
-			SearchField("Search payees, envelopes or notes", text: $search, identifier: "register.search", isFocused: $isSearchFocused)
+			SearchField("Search payees, envelopes or notes", text: $search, identifier: "register.search", isFocused: $isSearchFocused, isSearching: register.isSearching)
 				.frame(minWidth: 220, idealWidth: 260, maxWidth: 260)
 				.layoutPriority(1)
 				.onSubmit { Task { await applySearch() } }
@@ -852,23 +852,21 @@ struct BalanceGraph: View {
 
 	/// ST-9.7's figure, or for a loan ST-9.10's: the size of the change, and which way the debt went.
 	static func shownChange(_ history: BalanceHistory, isLoan: Bool) -> ShownChange? {
-		guard let fraction = history.change else { return nil }
-		guard isLoan else { return ShownChange(figure: change(fraction)) }
-		guard let first = history.points.first, let last = history.points.last, first.balance < 0, last.balance <= 0 else { return nil }
-		// Rounding never says a debt is paid off while some of it is still owed.
-		let figure = size(last.balance < 0 ? min(fraction, 0.999) : fraction)
-		guard figure != size(0) else { return ShownChange(figure: figure) }
-		return ShownChange(figure: figure, direction: fraction > 0 ? "less owed" : "more owed")
+		guard let change = history.change else { return nil }
+		guard isLoan else { return ShownChange(figure: percent(change.tenths, signed: change.tenths != 0)) }
+		guard let debt = change.debt else { return nil }
+		let direction: String? = switch debt.way {
+		case .less: "less owed"
+		case .more: "more owed"
+		case .same: nil
+		}
+		return ShownChange(figure: percent(debt.tenths), direction: direction)
 	}
 
-	/// "+101.4%": the core's fraction, with its sign. One that rounds to nothing has none.
-	static func change(_ fraction: Double) -> String {
-		guard size(fraction) != size(0) else { return size(0) }
-		return fraction.formatted(.percent.precision(.fractionLength(1)).sign(strategy: .always()))
-	}
-
-	private static func size(_ fraction: Double) -> String {
-		abs(fraction).formatted(.percent.precision(.fractionLength(1)))
+	/// "+101.4%" from the core's tenths of a percent.
+	private static func percent(_ tenths: Int64, signed: Bool = false) -> String {
+		let style = Decimal.FormatStyle.Percent.percent.precision(.fractionLength(1))
+		return (Decimal(tenths) / 1000).formatted(signed ? style.sign(strategy: .always()) : style)
 	}
 }
 

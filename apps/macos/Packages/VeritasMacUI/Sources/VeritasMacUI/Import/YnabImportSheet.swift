@@ -58,8 +58,8 @@ struct YnabImportSheet: View {
 
 	@ViewBuilder private var footer: some View {
 		Group {
-			if model.isStale || model.isLoading {
-				ProgressView().controlSize(.small)
+			WhenBusy(model.isStale || model.isLoading) {
+				WorkingMark("Updating")
 					.accessibilityIdentifier("ynab.updating")
 			}
 			Spacer()

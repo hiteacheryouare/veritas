@@ -36,7 +36,12 @@ public final class ForecastModel {
 	public var isReadOnly: Bool { workspace.readOnly != nil }
 	public var compared: [String] { workspace.comparedScenarios }
 
+	public private(set) var loadsInFlight = 0
+	public var isLoading: Bool { loadsInFlight > 0 }
+
 	public func load() async {
+		loadsInFlight += 1
+		defer { loadsInFlight -= 1 }
 		loadGeneration += 1
 		let generation = loadGeneration
 		let today = today

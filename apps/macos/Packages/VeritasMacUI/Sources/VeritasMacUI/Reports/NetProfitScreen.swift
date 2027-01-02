@@ -41,12 +41,14 @@ struct NetProfitScreen: View {
 				}
 			}
 		}
+		.dimsWhileReloading(model.isLoading && model.report != nil)
 		.loads(model.report == nil, failure: model.failure, in: workspace) { await model.load() }
 		.focusable()
 		.focusEffectDisabled()
 		.focused($hasKeyFocus)
 		.restoresKeyFocus($hasKeyFocus)
 		.defaultFocus($hasKeyFocus, true)
+		.pageSwallowsArrows()
 		.focusedSceneValue(\.budgetMonths, BudgetMonthActions(
 			canGoBack: true,
 			canGoForward: model.canGoForward,

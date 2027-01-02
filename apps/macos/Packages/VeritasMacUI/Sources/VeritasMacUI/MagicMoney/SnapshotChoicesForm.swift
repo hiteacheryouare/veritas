@@ -171,8 +171,7 @@ private struct SharedItemsButton: View {
 	let groups: [SharedItemGroup]
 	@Binding var leftOut: [String]
 	@State private var isShown = false
-
-	private var rows: Int { groups.reduce(0) { $0 + $1.items.count + ($1.name == nil ? 0 : 1) } }
+	@State private var listHeight: CGFloat = 320
 
 	var body: some View {
 		Button(MagicMoneyWords.choose(title, leftOut: leftOut.count)) { isShown = true }
@@ -183,8 +182,9 @@ private struct SharedItemsButton: View {
 					SharedItems(groups: groups, leftOut: $leftOut)
 						.padding(Spacing.s3)
 						.frame(maxWidth: .infinity, alignment: .leading)
+						.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { listHeight = $0 }
 				}
-				.frame(width: 260, height: min(CGFloat(rows) * 26 + 24, 320))
+				.frame(width: 260, height: min(listHeight, 320))
 			}
 	}
 }

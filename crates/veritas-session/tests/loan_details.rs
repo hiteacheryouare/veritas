@@ -1485,35 +1485,20 @@ fn on_the_first(details: &mut LoanDetails) {
 
 type Change = fn(&mut LoanDetails);
 
-/// The known limit under INT-4.1a's `accrue_from`: the loan counts from January
-/// 30's payment, which is taken as January's though it has no interest in it.
-/// January's 115625 belongs on the loan, which makes the balance 29755625.
+/// INT-4.1a, A second payment for the same due date: January 30's payment has no
+/// interest in it, so January's 115625 is added on February 1.
 #[test]
-fn known_limit_a_payment_before_a_stretch_leaves_its_month_out() {
+fn a_payment_before_a_stretch_leaves_its_month_in() {
 	let january = ("2027-02-01", -115_625);
-	let without = (29_640_000, vec![]);
 	let right = (29_755_625, rows(&[january]));
 	let state = |book: &Book| (owed(book), added(book));
-	let correct = |book: &mut Book| {
-		drop_payment(book, "2027-01-30");
-		pay(book, "2027-01-30", 180_000, 0);
-	};
 	let changes: [(Change, Change); 2] = [(daily, by_month), (on_the_second, on_the_first)];
 	let change_and_back = |book: &mut Book, (there, back): (Change, Change)| {
-		let planned = save_with_due(book, there);
-		let changed = planned.reworked.iter().map(|one| one.was.on);
-		let named: Vec<_> = planned
-			.removed
-			.dates
-			.iter()
-			.copied()
-			.chain(changed)
-			.collect();
-		assert_eq!(named, [day("2027-02-01")], "the confirm lists it");
+		save_with_due(book, there);
 		save_with_due(book, back);
 	};
 
-	let mut left_out = vec![unpaid_since_an_earlier_payment("2027-01-30", 0)];
+	let mut books = vec![unpaid_since_an_earlier_payment("2027-01-30", 0)];
 	for change in changes {
 		let mut book = paid_february_first();
 		save_with_due(&mut book, |details| {
@@ -1522,38 +1507,42 @@ fn known_limit_a_payment_before_a_stretch_leaves_its_month_out() {
 		pay(&mut book, "2027-01-30", 180_000, 0);
 		assert_eq!(state(&book), right);
 		change_and_back(&mut book, change);
-		left_out.push(book);
+		books.push(book);
 	}
 
-	for mut book in left_out {
-		assert_eq!(state(&book), without);
+	for mut book in books {
+		assert_eq!(state(&book), right);
+		for change in changes {
+			change_and_back(&mut book, change);
+			assert_eq!(state(&book), right);
+		}
 
 		let mut late = Book::with("2027-02-02", |data| data.clone_from(book.data()));
-		run(&mut late, "2027-03-02");
-		assert_eq!(added(&late), rows(&[("2027-03-01", -114_238)]));
-		correct(&mut late);
-		assert_eq!(offers(&late), rows(&[("2027-03-01", -114_683)]));
-		uses(&mut late, "2027-03-01");
 		let both = rows(&[january, ("2027-03-01", -114_683)]);
 		for on in ["2027-03-02", "2027-03-03", "2027-03-04"] {
 			run(&mut late, on);
 			assert_eq!(state(&late), (29_870_308, both.clone()), "{on}");
 			assert_eq!(offers(&late), []);
 		}
-
-		correct(&mut book);
-		for on in ["2027-02-02", "2027-02-03", "2027-02-04"] {
-			run(&mut book, on);
-			assert_eq!(state(&book), right, "{on}");
-			assert_eq!(offers(&book), []);
-		}
-		for change in changes {
-			change_and_back(&mut book, change);
-			assert_eq!(state(&book), without, "it has to be repeated");
-			correct(&mut book);
-			assert_eq!(state(&book), right);
-		}
 	}
+}
+
+/// A whole transfer on December 28 paid January's, and nothing else was recorded
+/// for January 1 once the loan stopped being paid.
+#[test]
+fn a_payment_made_early_still_covers_its_month() {
+	let mut book = owing("2027-01-20", AccountLabel::Mortgage, 30_000_000);
+	pay(&mut book, "2026-12-28", 180_000, 0);
+	pay(&mut book, "2027-01-20", 180_000, 0);
+	save_with_due(&mut book, |details| {
+		details.rate_e8 = Some(4_625_000);
+		details.payment_day = Some(1);
+		details.last_payment = Some(day("2027-01-20"));
+		details.paying = not_since("2027-01-15");
+	});
+	run(&mut book, "2027-02-02");
+	let dates: Vec<_> = added(&book).into_iter().map(|(on, _)| on).collect();
+	assert_eq!(dates, ["2027-02-01"]);
 }
 
 /// INT-4.1a, beside the known limit: a payment more than 15 days before a due

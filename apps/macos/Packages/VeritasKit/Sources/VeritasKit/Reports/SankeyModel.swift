@@ -113,7 +113,12 @@ public final class SankeyModel {
 	public var title: String { span.title(of: period) }
 	public var canGoForward: Bool { period.last < thisMonth }
 
+	public private(set) var loadsInFlight = 0
+	public var isLoading: Bool { loadsInFlight > 0 }
+
 	public func load() async {
+		loadsInFlight += 1
+		defer { loadsInFlight -= 1 }
 		let period = period
 		let answer = await workspace.attempt { session in
 			(

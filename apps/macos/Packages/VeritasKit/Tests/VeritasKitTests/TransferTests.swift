@@ -126,7 +126,7 @@ final class TransferFakeSession: BudgetSession, @unchecked Sendable {
 	@Guarded var historyAsked: [String] = []
 	func balanceHistory(_ accountID: String, from: String, to: String) async throws -> BalanceHistory {
 		historyAsked.append("\(accountID) \(from)...\(to)")
-		return BalanceHistory(points: [BalancePoint(date: from, balance: 100_000), BalancePoint(date: to, balance: 201_400)], change: 1.014)
+		return BalanceHistory(points: [BalancePoint(date: from, balance: 100_000), BalancePoint(date: to, balance: 201_400)], change: BalanceChange(tenths: 1_014, debt: nil))
 	}
 	@Guarded var firstDate: String? = "2026-03-04"
 	func registerFirstDate(_ scope: RegisterScope, today: String) async throws -> String? { firstDate }
@@ -524,7 +524,7 @@ struct TransferTests {
 		let register = RegisterModel(workspace: await workspace(), scope: .account(accountId: "checking"))
 		await register.setFilter { $0.from = "2026-10-10"; $0.to = "2026-11-09" }
 		#expect(session.historyAsked.last == "checking 2026-10-10...2026-11-09")
-		#expect(register.history?.change == 1.014)
+		#expect(register.history?.change == BalanceChange(tenths: 1_014, debt: nil))
 		#expect(register.tags.map(\.name) == ["medical"])
 		#expect(register.showsBalance, "a date range keeps the running balance")
 		await register.setFilter { $0.tag = "medical" }

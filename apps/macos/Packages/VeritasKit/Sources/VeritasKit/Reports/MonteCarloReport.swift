@@ -95,7 +95,12 @@ public final class MonteCarloReportModel {
 
 	public var format: MoneyFormat { workspace.format }
 
+	public private(set) var loadsInFlight = 0
+	public var isLoading: Bool { loadsInFlight > 0 }
+
 	public func load() async {
+		loadsInFlight += 1
+		defer { loadsInFlight -= 1 }
 		let widgetID = widgetID
 		let percentile = scenarioPercentile
 		async let report = workspace.report { try await $0.monteCarloReport(widgetID) }

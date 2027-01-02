@@ -119,9 +119,11 @@ private struct ConnectionSetup: View {
 	}
 
 	private var lastRead: some View {
-		Text(bridge.lastRead.map { MagicMoneyWords.Setup.lastRead($0.formatted(.relative(presentation: .named))) } ?? MagicMoneyWords.Setup.neverRead)
-			.accessibilityIdentifier("settings.bridge.lastRead")
-
+		HStack(spacing: Spacing.s2) {
+			Text(bridge.lastRead.map { MagicMoneyWords.Setup.lastRead($0.formatted(.relative(presentation: .named))) } ?? MagicMoneyWords.Setup.neverRead)
+				.accessibilityIdentifier("settings.bridge.lastRead")
+			WhenBusy(bridge.isOn && bridge.lastRead == nil) { WorkingMark("Waiting for the AI app") }
+		}
 	}
 }
 
