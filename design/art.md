@@ -198,13 +198,13 @@ Every piece with its name is on the site's `/art/` page, which search engines an
 
 ### What holds them together
 
-- **Seen straight on, lit from the top left.** Shade falls on the right and along the bottom. Only coins, cups and dishes show their top.
+- **Seen straight on, lit from the top left.** Shade falls on the right and along the bottom. Only round things, such as coins, cups and hat brims, show their top.
 - **Three weights**, `rim`, `line` and `fine`, set once per family and size in `cuts`. A rim is a bit over twice a fine line. A drawing names a weight and never a number.
 - **A fence.** A large flat shape gets a fine line just inside its rim, the heavy and thin pair the big rings use.
 - **One pitch.** Shading lines sit one `gap` apart, or a stated multiple of it.
 - **Lines behind stop short.** Whatever is in front clears a `halo` around itself, so shapes stay apart without a fill behind them. There is no `--ground` to set, and a piece works on any plain color.
 - **One green mark**, the thing the picture is about: the seal, the door that opens, the slice that goes.
-- **A vignette stands in a disc** 188 units across, made of ruled sky, night, rays, rings, a woven ring or lathe work, and on a ground line with rules under it that shorten as they go down. Four fill their own frame instead: the curtain, the shelves, the vault and the window. `scenery.ts` has the parts.
+- **Most vignettes stand in a disc** 188 units across, made of ruled sky, night, rays, rings, a woven ring or lathe work, and on a ground line with rules under it that shorten as they go down. A few are their own frame, such as the curtain, the shelves, the vault and the window. `scenery.ts` has the parts.
 
 ### Two sizes of each
 
