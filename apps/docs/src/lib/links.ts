@@ -8,10 +8,20 @@ export const siteLinks = [
 	{ id: 'about', label: 'About', href: withBase('/about/') },
 ] as const;
 
+export const downloadLink = { id: 'download', label: 'Download', href: withBase('/download/') } as const;
+
 export const legalLinks = [
 	{ id: 'privacy', label: 'Privacy', href: withBase('/privacy/') },
-	{ id: 'licenses', label: 'Licenses and credits', href: withBase('/licenses/') },
+	{ id: 'disclaimers', label: 'Disclaimers', href: withBase('/disclaimers/') },
+	{ id: 'licenses', label: 'Licenses', href: withBase('/licenses/') },
+	{ id: 'credits', label: 'Credits', href: withBase('/credits/') },
+] as const;
+
+export const githubLinks = [
+	{ label: 'Source code', href: repo },
+	{ label: 'Report a problem', href: `${repo}/issues/new` },
+	{ label: 'Report a security issue', href: `${repo}/security/policy` },
 ] as const;
 
 export type LegalPage = typeof legalLinks[number]['id'];
-export type PageId = typeof siteLinks[number]['id'] | LegalPage | 'download' | 'faq';
+export type PageId = typeof siteLinks[number]['id'] | LegalPage | 'download';

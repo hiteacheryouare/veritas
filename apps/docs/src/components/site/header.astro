@@ -43,7 +43,6 @@ const currentFor = (id: PageId) => (id === current ? 'page' : undefined);
 	<div class="drawer-body">
 		<ul>
 			{siteLinks.map((link) => <li><a href={link.href} aria-current={currentFor(link.id)}>{link.label}</a></li>)}
-			<li><a href={withBase('/faq/')} aria-current={currentFor('faq')}>Questions and answers</a></li>
 		</ul>
 		<a class="btn-solid theme-primary" href={withBase('/download/')}>Download</a>
 	</div>
@@ -149,7 +148,7 @@ const currentFor = (id: PageId) => (id === current ? 'page' : undefined);
 
 	.download {
 		--bs-btn-bg: var(--vt-on-band);
-		--bs-btn-color: var(--vt-band);
+		--bs-btn-color: #23169c;
 
 		margin-left: 0.5rem;
 

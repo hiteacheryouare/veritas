@@ -13,6 +13,7 @@ export default defineConfig({
 	integrations: [mdx()],
 	trailingSlash: 'always',
 	redirects: {
+		'/faq/': `${base}/guide/`,
 		'/guide/rules/': `${base}/guide/automations/#rules`,
 	},
 	fonts: [
