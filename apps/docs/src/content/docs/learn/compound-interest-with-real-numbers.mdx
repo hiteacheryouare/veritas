@@ -1,6 +1,6 @@
 ---
 title: Compound interest with real numbers
-description: "Interest that earns interest, worked out month by month: a savings plan over 30 years, and the same arithmetic running against you on a card balance."
+description: "Interest that earns interest, worked out month by month: a savings plan over 30 years, and the same math working against you on a card balance."
 section: learn
 group: save
 order: 17
@@ -38,19 +38,19 @@ sources:
 
 ---
 
-Compound interest gets described as a force of nature, which makes it sound more mysterious than it is. It's one rule applied over and over: interest is added to the balance, and from then on the interest earns interest too. Investor.gov's definition is a single line, "interest paid on principal and on accumulated interest."<Cite id="investor-compound-glossary" />
+Compound interest is one rule applied over and over: interest is added to the balance, and from then on the interest earns interest too. Investor.gov defines it in one line, "interest paid on principal and on accumulated interest."<Cite id="investor-compound-glossary" />
 
-What's hard to feel is how lopsided it gets over time. The numbers below follow one savings plan for 30 years, then turn the same rule around and point it at a card balance.
+What's hard to see is how lopsided it gets over time. The numbers below follow one savings plan for 30 years, then apply the same rule to a card balance.
 
 ## Interest on interest, one year at a time
 
-Start with Investor.gov's own example. Put $100 somewhere that pays 5% a year. After one year you have $105. After the second year you have $110.25: $5 of interest on the original $100, and 25 cents of interest on the first year's $5.<Cite id="investor-what-is-compound" />
+Start with Investor.gov's example. Put $100 somewhere that pays 5% a year. After one year you have $105. After the second year you have $110.25: $5 of interest on the original $100, and 25 cents of interest on the first year's $5.<Cite id="investor-what-is-compound" />
 
-Twenty-five cents is nothing much. Keep going without adding a dime, though, and after 10 years the $100 has become $162.89, and after 25 years $338.64.<Cite id="investor-what-is-compound" /> By year 25, each year's interest is about $16, more than three times the $5 the account earned in its first year, on the same $100 you put in.
+Twenty-five cents isn't much. But keep going without adding anything, and after 10 years the $100 has become $162.89, and after 25 years $338.64.<Cite id="investor-what-is-compound" /> By year 25, each year's interest is about $16, more than three times the $5 the account earned in its first year, on the same $100.
 
-The **principal** is the money you put in. The rest is interest that has itself been earning. The longer the money sits, the more of the balance is interest and the less is principal.
+The **principal** is the money you put in. The rest is interest that has been earning interest of its own. The longer the money sits, the more of the balance is interest.
 
-## A savings plan, thirty years long
+## A 30-year savings plan
 
 Here's a plan closer to how people actually save. You open an account with $1,000 and add $100 at the end of every month. The account pays 4% a year, and adds interest every month at one-twelfth of that rate, rounded to the cent.
 
@@ -61,43 +61,41 @@ Here's a plan closer to how people actually save. You open an account with $1,00
 | 20 years | $38,899.98 | $25,000.00 | $13,899.98 |
 | 30 years | $72,718.37 | $37,000.00 | $35,718.37 |
 
-After the first year, interest is a rounding error next to your deposits. After 30 years it's nearly half the balance. The interest earned in the last ten years alone, $21,818.39, is more than the first twenty years earned together. Nothing about the account changed in year 21. The balance was big enough by then that the same 4% produced much more.
+After the first year, the interest is tiny next to your deposits. After 30 years it's nearly half the balance. The interest earned in the last ten years alone, $21,818.39, is more than the first twenty years earned together. Nothing about the account changed in year 21. The balance was just big enough by then that the same 4% earned a lot more.
 
-Try your own figures below. Move along the chart with the arrow keys, or point at a year, to see how much of the balance is deposits and how much is interest.
+Try your own numbers below. Move along the chart with the arrow keys, or point at a year, to see how much of the balance is deposits and how much is interest.
 
 <CompoundGrower />
 
-The calculator adds interest at the end of each month and then the month's deposit, the way the table above does. A real account may work interest out daily and pay it monthly, which gives slightly different cents.
+The calculator adds interest at the end of each month and then the month's deposit, the same as the table above. A real account may work interest out daily and pay it monthly, which gives slightly different cents.
 
-## Why does how often interest is added matter?
+## How often interest is added
 
-An account that pays 4% a year and adds interest monthly pays a little more than 4% over a year, because each month's interest earns interest in the months that follow. Over a full year, 4% added monthly works out to about 4.07%.
+An account that pays 4% a year and adds interest monthly pays a little more than 4% over a year, because each month's interest earns interest in the months after. Over a full year, 4% added monthly works out to about 4.07%.
 
-That's why U.S. banks quote savings in **annual percentage yield**, or APY. It's the yearly return with compounding already counted in, worked out by a formula set in federal rules, so accounts that add interest on different schedules can be compared on one number.<Cite id="reg-dd" /> If two accounts quote the same APY, they pay the same over a year however often each one adds interest.
+That's why U.S. banks quote savings rates as **annual percentage yield**, or APY. It's the yearly return with compounding already counted, worked out with a formula set in federal rules, so you can compare accounts that add interest on different schedules.<Cite id="reg-dd" /> Two accounts with the same APY pay the same over a year, however often each one adds interest.
 
-A rough shortcut for the long run is the Rule of 72: divide 72 by the yearly rate to estimate how many years it takes money to double. At 9%, that's about 8 years.<Cite id="investor-what-is-compound" /> At 4%, it's about 18 years, and $1,000 left alone at 4% added monthly comes to about $2,052 after 18 years, close to the estimate.
+For a rough long-run estimate, use the Rule of 72: divide 72 by the yearly rate to get about how many years it takes money to double. At 9%, that's about 8 years.<Cite id="investor-what-is-compound" /> At 4%, it's about 18 years, and $1,000 left alone at 4% added monthly comes to about $2,052 after 18 years, close to the estimate.
 
-## The same arithmetic, pointed the other way
+## The same math working against you
 
 Debt compounds too. When interest on a balance isn't paid off, it's added to the balance, and next month you're charged interest on it.
 
-Say you carry $3,000 on a credit card at 21.19% a year. That's the average rate on all credit card accounts at U.S. commercial banks in the third quarter of 2026.<Cite id="fed-g19" /> You stop using the card and pay a fixed amount each month. As with the savings plan, we'll charge one-twelfth of the yearly rate each month. Real cards usually work interest out from the daily balance, so a statement would come out a few cents different.
+Say you have $3,000 on a credit card at 21.19% a year. That's the average rate on all credit card accounts at U.S. commercial banks in the third quarter of 2026.<Cite id="fed-g19" /> You stop using the card and pay a fixed amount each month. As with the savings plan, we'll charge one-twelfth of the yearly rate each month. Real cards usually work interest out from the daily balance, so a statement would come out a few cents different.
 
 | Pay each month | Months to pay it off | Interest paid |
 | ---: | ---: | ---: |
 | $100 | 44 | $1,310.41 |
 | $200 | 18 | $516.34 |
 
-Doubling the payment cuts the time by more than half and the interest by more than half, because every extra dollar of principal paid early stops being charged in every later month.
+Doubling the payment cuts both the time and the interest by more than half, because every extra dollar of principal you pay early isn't charged interest in any later month.
 
-Now look at a payment of $50. The first month's interest on $3,000 at 21.19% is $52.98. A $50 payment doesn't cover it, so the balance grows even though you're paying every month, and it never reaches zero. This is compound interest running against you at full speed: any payment smaller than the month's interest leaves you owing more than before.
+Now try a payment of $50. The first month's interest on $3,000 at 21.19% is $52.98. A $50 payment doesn't cover it, so the balance grows even though you pay every month, and it never reaches zero. Any payment smaller than the month's interest leaves you owing more than before.
 
-The savings plan and the card balance use the same rule. What differs is the rate, and the side you're on. At 4%, compounding works slowly in your favor. At 21.19%, it works quickly against you, which is why paying down a balance like that earns you, in effect, the card's rate on every dollar.
+The savings plan and the card balance follow the same rule. What's different is the rate, and which side you're on. At 4%, compounding works slowly for you. At 21.19%, it works quickly against you, which is why paying down a balance like that earns you, in effect, the card's rate on every dollar.
 
-## Where does the rate in a calculator come from?
+## Where a calculator's rate comes from
 
-The catch with any compound interest table, including the ones above, is that it assumes the rate holds for the whole time. Most savings account rates can change whenever the bank decides, so a 30-year table at today's rate is an illustration, not a forecast. A CD's disclosure states whether its rate is fixed or variable, and a fixed rate holds only until the CD matures.<Cite id="investor-cds" /> Even a fixed rate can lose ground if prices rise faster than the interest, which Investor.gov calls the main risk of a CD.<Cite id="investor-cds" />
+Any compound interest table, including the ones above, assumes the rate stays the same the whole time. Most savings account rates can change whenever the bank decides, so a 30-year table at today's rate only shows what happens if the rate never changes. A CD's disclosure says whether its rate is fixed or variable, and a fixed rate holds only until the CD matures.<Cite id="investor-cds" /> Even a fixed rate can lose ground if prices rise faster than the interest, which Investor.gov calls the main risk of a CD.<Cite id="investor-cds" />
 
-Investments such as stock funds don't pay a set rate at all. Their returns rise and fall from year to year, and a calculator's steady line hides that.
-
-What holds up is the shape. Money left to compound grows slowly and then quickly. A balance left to compound against you grows quickly from the start. Either way, the number of years does more to the result than any single month's deposit or payment.
+Investments such as stock funds don't pay a set rate at all. Their returns go up and down from year to year, and a calculator's smooth line hides that.
