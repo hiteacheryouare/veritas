@@ -15,7 +15,7 @@ Stop and ask before you make a product decision:
 - a new dependency, a network call or a new entitlement
 - anything that leaves the repository: a push to `mega`, a release, a published page
 
-Branches: work happens on `ws/<name>` branches and merges into `dev` with a merge commit. `mega` is the release branch and the GitHub default, and only a release merges `dev` into it.
+Branches: work happens on `ws/<name>` branches and merges into `dev` with a merge commit. A PR merges when CI passes and Ryan, or the agent he put in charge, says so. `mega` is the release branch and the GitHub default, and only a release merges `dev` into it.
 
 ## Rules
 
@@ -35,12 +35,12 @@ Branches: work happens on `ws/<name>` branches and merges into `dev` with a merg
 
 - `.agents/VOICE.md`: how Veritas sounds. Read it before you write any copy.
 - `design/system.md`: the design system's rules, then `design/tokens.md`, `design/components.md`, `design/motion.md` and `design/layouts.md`.
-- `PLAN.md`: architecture, glossary and the merge bar. `docs/adr/decisions.md` for past rulings.
+- `PLAN.md`: architecture and glossary. `docs/adr/decisions.md` for past rulings.
 - `.claude/agents/`: the team. When a job belongs to a specialist, hand it to them.
   - `ui-designer`: how it looks and moves
   - `content-writer`: every word a person reads, in the app and on the website. It runs on Opus 5.5 because Ryan prefers its writing. No other model writes user-facing copy.
   - `fred`: money semantics and financial claims
-  - `code-reviewer` and `the-coverage-cowboy`: review and proof before merge
+  - `code-reviewer` and `the-coverage-cowboy`: a second read and proof, when you want them
 
 ## Glossary
 
