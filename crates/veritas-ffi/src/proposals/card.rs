@@ -26,8 +26,7 @@ use crate::goals::{GoalSummary, goal_list};
 use crate::rules::RuleSource;
 
 pub(super) const NOT_IN_BUDGET: &str = "That month isn't in this budget.";
-pub(super) const LATER_MONTHS: &str =
-	"Later months' figures can change with this one.";
+pub(super) const LATER_MONTHS: &str = "Later months' figures can change with this one.";
 pub(super) const PAST_MONTH: &str = "This changes a month that's already over.";
 pub(super) const NO_EFFECT: &str = "To Budget stays the same.";
 pub(super) const NO_GOAL_BEFORE: &str = "Approving this adds a new goal with its own envelope.";
@@ -38,7 +37,8 @@ pub(super) const STALE: &str = "{what} was {x} when the AI app looked, and it's 
 pub(super) const UNCHECKED: &str = "The AI app didn't say which amounts it saw, so we couldn't check whether they've changed since.";
 pub(super) const LARGE_SHARE: &str =
 	"This is a large change, worth at least 5% of the income in the month's budget.";
-pub(super) const LARGE_NO_INCOME: &str = "This month has no income in its budget, so any change counts as large.";
+pub(super) const LARGE_NO_INCOME: &str =
+	"This month has no income in its budget, so any change counts as large.";
 pub(super) const LARGE_KIND: &str = "This changes how the transaction counts in your reports.";
 pub(super) const RULE_MATCHES: &str =
 	"{n} transactions you already have match this rule, and adding it won't change them.";

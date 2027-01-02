@@ -745,7 +745,7 @@ pub fn actual_export_review(
 			LossKind::NotShownInActual,
 			unseen.len(),
 			format!(
-				"Actual won't show {}, but it all comes back when you import the file into Veritas.",
+				"Actual won't show {}. It all comes back when you import the file into Veritas.",
 				joined(&unseen)
 			),
 		));

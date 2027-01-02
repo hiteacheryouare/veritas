@@ -354,11 +354,7 @@ fn the_category_step_creates_categories_in_one_group_and_one_undo_removes_them()
 	let review = preview(&session, &import).unwrap();
 	assert_eq!(review.categories.len(), 2);
 	assert!(review.categories.iter().all(|line| line.proposed.is_none()));
-	assert!(
-		review
-			.losses
-			.contains(&"We'll add 2 envelopes.".to_owned())
-	);
+	assert!(review.losses.contains(&"We'll add 2 envelopes.".to_owned()));
 
 	session
 		.perform(Command::ImportCsv {

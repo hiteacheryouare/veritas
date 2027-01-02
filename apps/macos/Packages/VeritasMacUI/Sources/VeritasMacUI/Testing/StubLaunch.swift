@@ -471,11 +471,11 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 		]
 		return ActualExportReview(
 			withNoteLines: [
-				"Actual won't show goal icons, colors and history, which tags count toward a tax bucket, loan payment parts like interest and escrow, account types, what-ifs, Veritas's own report cards, bill names and icons, what you chose under File As, emoji and bank logos, and the name on your statements, but it all comes back when you import the file into Veritas.",
+				"Actual won't show goal icons, colors and history, which tags count toward a tax bucket, loan payment parts like interest and escrow, account types, what-ifs, Veritas's own report cards, bill names and icons, what you chose under File As, emoji and bank logos, and the name on your statements. It all comes back when you import the file into Veritas.",
 				"The notes on goals, savings and debt paydown envelopes, envelopes in a tax bucket, and loans get a line starting with "Veritas:" so you can read those details in Actual. We take it out again when the file comes back, unless you've edited it.",
 			] + rest,
 			withoutNoteLines: [
-				"Actual won't show goal targets, dates, icons, colors and history, tax buckets, which envelopes are for savings or debt paydown, loan details, account types, what-ifs, Veritas's own report cards, bill names and icons, what you chose under File As, emoji and bank logos, and the name on your statements, but it all comes back when you import the file into Veritas.",
+				"Actual won't show goal targets, dates, icons, colors and history, tax buckets, which envelopes are for savings or debt paydown, loan details, account types, what-ifs, Veritas's own report cards, bill names and icons, what you chose under File As, emoji and bank logos, and the name on your statements. It all comes back when you import the file into Veritas.",
 			] + rest,
 			hasNoteLines: true
 		)

@@ -2025,8 +2025,7 @@ fn cl17_counts_the_rows_whose_category_was_left_off() {
 		],
 	);
 	assert!(loss_texts(&world.prepared(&file, &spec)).contains(
-		&"2 rows go into SAV, which is off budget, so their envelopes were left off."
-			.to_owned()
+		&"2 rows go into SAV, which is off budget, so their envelopes were left off.".to_owned()
 	));
 
 	spec.categories = Vec::new();
@@ -2105,8 +2104,7 @@ fn the_account_step_counts_what_the_plan_and_the_report_count() {
 	let left_off: usize = prepared.account_categories.iter().map(|c| c.left_off).sum();
 	assert_eq!(left_off, 2);
 	assert!(loss_texts(&prepared).contains(
-		&"2 rows go into SAV, which is off budget, so their envelopes were left off."
-			.to_owned()
+		&"2 rows go into SAV, which is off budget, so their envelopes were left off.".to_owned()
 	));
 }
 
@@ -2232,8 +2230,7 @@ fn csv_14_an_off_budget_row_stores_no_category_cl17_counts_it_and_a_left_uncateg
 	let texts = loss_texts(&world.prepared(&file, &spec));
 	assert!(
 		texts.contains(
-			&"1 row goes into SAV, which is off budget, so its envelope was left off."
-				.to_owned()
+			&"1 row goes into SAV, which is off budget, so its envelope was left off.".to_owned()
 		),
 		"{texts:#?}"
 	);
@@ -2266,8 +2263,7 @@ fn cl17_names_the_account_only_when_every_row_goes_into_one() {
 	let texts = loss_texts(&world.prepared(&file, &spec));
 	assert!(
 		texts.contains(
-			&"2 rows go into off-budget accounts, so their envelopes were left off."
-				.to_owned()
+			&"2 rows go into off-budget accounts, so their envelopes were left off.".to_owned()
 		),
 		"{texts:#?}"
 	);
@@ -2794,7 +2790,8 @@ fn dining_file(world: &World, rows: &[DiningRow], dining: &CategoryId) -> (Strin
 	(file, spec)
 }
 
-const CL17_ONE_SAV: &str = "1 row goes into SAV, which is off budget, so its envelope was left off.";
+const CL17_ONE_SAV: &str =
+	"1 row goes into SAV, which is off budget, so its envelope was left off.";
 const CL16_ONE: &str = "1 row enters the account and will reduce spending in Dining. If it's income, choose an income envelope.";
 
 fn counts(prepared: &Prepared) -> Vec<(usize, usize)> {
@@ -3117,7 +3114,7 @@ fn csv_d7_the_off_budget_loan_warning_follows_the_balance_as_of_today() {
 		prepared
 			.warnings
 			.iter()
-			.any(|line| line.starts_with("Rows imported into an off-budget account")),
+			.any(|line| line.starts_with("Transactions imported into an off-budget account")),
 		"{:#?}",
 		prepared.warnings
 	);

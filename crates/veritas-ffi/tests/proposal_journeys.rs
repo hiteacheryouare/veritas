@@ -348,9 +348,9 @@ fn a_move_card_shows_the_real_figures_and_one_click_applies_it_as_one_undo_step(
 	assert!(shown.to_budget.is_empty());
 	assert_eq!(shown.notes[0], "To Budget stays the same.");
 	assert!(
-		shown.notes.contains(
-			&"Later months' figures can change with this one.".to_owned()
-		),
+		shown
+			.notes
+			.contains(&"Later months' figures can change with this one.".to_owned()),
 		"the budget has months after November"
 	);
 	assert_eq!(

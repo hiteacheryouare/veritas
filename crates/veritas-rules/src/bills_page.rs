@@ -339,9 +339,7 @@ impl AccountProblem {
 	pub fn refusal(self) -> &'static str {
 		match self {
 			Self::NotChosen => "Choose an account first.",
-			Self::Deleted => {
-				"Its account was deleted, so choose another one."
-			}
+			Self::Deleted => "Its account was deleted, so choose another one.",
 			Self::Closed => {
 				"Its account is closed. Choose an open one, or end it if you're done with it."
 			}

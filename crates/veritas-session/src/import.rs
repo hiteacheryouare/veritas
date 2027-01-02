@@ -61,12 +61,10 @@ fn staged_of(plan: &ImportPlan) -> Result<&StagedTransactions, CoreError> {
 	}
 }
 
-pub const ALREADY_IMPORTED: &str =
-	"You've already imported this file.";
+pub const ALREADY_IMPORTED: &str = "You've already imported this file.";
 pub const ALREADY_IMPORTED_WITH_VALUE: &str =
 	"You've already imported this file, including its value.";
-pub const VALUE_ALREADY_IMPORTED: &str =
-	"You've already imported this file's value.";
+pub const VALUE_ALREADY_IMPORTED: &str = "You've already imported this file's value.";
 
 /// The review's line when the file adds nothing: every row was imported
 /// before and its value, if it states one Veritas can record, is already saved.

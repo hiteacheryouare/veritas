@@ -345,7 +345,7 @@ fn every_export_says_what_it_leaves_off_gift_and_transit_cards() {
 		assert_eq!(
 			review(&data),
 			[
-				"Actual won't show cards in your Wallet, but it all comes back when you import the file into Veritas.",
+				"Actual won't show cards in your Wallet. It all comes back when you import the file into Veritas.",
 				NOT_ON_CARDS,
 			]
 		);
@@ -774,7 +774,7 @@ fn a_transfer_only_actual_posts_says_which_account_takes_it() {
 		reviewed(&budget(), outside).concat()
 	};
 	assert!(line(true, false).contains("in the closed account"));
-	assert!(line(false, true).contains("is deleted, but Actual adds only one side"));
+	assert!(line(false, true).contains("one side of an automatic transfer to a deleted account"));
 	assert!(line(true, true).contains("closed or deleted"));
 	assert_eq!(line(false, false), "");
 }
@@ -988,7 +988,7 @@ fn report_cards_are_named_until_theyre_removed() {
 	assert_eq!(
 		review(&live),
 		[
-			"Actual won't show Veritas's own report cards, but it all comes back when you import the file into Veritas."
+			"Actual won't show Veritas's own report cards. It all comes back when you import the file into Veritas."
 		]
 	);
 	for line in everywhere(&live) {
@@ -1030,7 +1030,7 @@ fn a_full_list_reads_as_sentences() {
 			}
 		),
 		[
-			"Actual won't show goal targets, dates, icons and colors, which tags count toward a tax bucket, which envelopes are for savings or debt paydown, loan details, account types, what-ifs, Veritas's own report cards, statement packets, what you pinned to the sidebar, bill icons, what you chose under File As, emoji and bank logos, cards in your Wallet, and the name on your statements, but it all comes back when you import the file into Veritas.",
+			"Actual won't show goal targets, dates, icons and colors, which tags count toward a tax bucket, which envelopes are for savings or debt paydown, loan details, account types, what-ifs, Veritas's own report cards, statement packets, what you pinned to the sidebar, bill icons, what you chose under File As, emoji and bank logos, cards in your Wallet, and the name on your statements. It all comes back when you import the file into Veritas.",
 			NOT_ON_CARDS,
 			"Actual counts money you move off budget through a savings or debt paydown envelope as spending.",
 			"Actual shows a bill, paycheck or scheduled transaction you've paused as completed, as if it had ended. It comes back paused when you import the file into Veritas.",

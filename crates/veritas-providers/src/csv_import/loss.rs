@@ -281,19 +281,14 @@ pub fn refunds_reduce_spending(n: usize, category: &str) -> Loss {
 pub fn categories_left_off(n: usize, account: Option<&str>) -> Loss {
 	let (one, many) = match account {
 		Some(name) => (
-			format!(
-				"1 row goes into {name}, which is off budget, so its envelope was left off."
-			),
+			format!("1 row goes into {name}, which is off budget, so its envelope was left off."),
 			format!(
 				"{n} rows go into {name}, which is off budget, so their envelopes were left off."
 			),
 		),
 		None => (
-			"1 row goes into an off-budget account, so its envelope was left off."
-				.to_owned(),
-			format!(
-				"{n} rows go into off-budget accounts, so their envelopes were left off."
-			),
+			"1 row goes into an off-budget account, so its envelope was left off.".to_owned(),
+			format!("{n} rows go into off-budget accounts, so their envelopes were left off."),
 		),
 	};
 	Loss::new(LossKind::CategoriesLeftOff, n, one_or(n, one, many))

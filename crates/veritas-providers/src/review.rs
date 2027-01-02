@@ -893,7 +893,11 @@ fn losses(
 			} else {
 				"transfers"
 			},
-			if transfers == 1 { "It comes" } else { "They come" },
+			if transfers == 1 {
+				"It comes"
+			} else {
+				"They come"
+			},
 			if transfers == 1 {
 				"an ordinary transaction"
 			} else {
