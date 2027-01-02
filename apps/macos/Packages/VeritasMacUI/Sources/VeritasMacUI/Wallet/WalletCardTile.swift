@@ -13,8 +13,8 @@ struct WalletCardTile<MenuContent: View>: View {
 	let hasKeyFocus: Bool
 	let menuRequests: Int
 	let isDragged: Bool
-	/// Passes over the card once when the person spends the last of it (GC-7.1).
-	let lamp: CardLamp?
+	/// Lands once when the person spends the last of it (GC-7.1), and stays.
+	let postmark: CardPostmark?
 	let open: () -> Void
 	let drag: (CGSize, _ ended: Bool) -> Void
 	@ViewBuilder let menu: MenuContent
@@ -28,10 +28,10 @@ struct WalletCardTile<MenuContent: View>: View {
 	/// Under this a press is still a click.
 	private static var dragStart: CGFloat { 6 }
 
-	private var isRaised: Bool { isDragged || lamp?.isRaised == true || (isHovering && !isPressed) }
+	private var isRaised: Bool { isDragged || (isHovering && !isPressed) }
 
 	var body: some View {
-		CardFace(art, strip: .shown(words.strip), isPutAway: card.putAway != nil, isRaised: isRaised, lamp: lamp)
+		CardFace(art, strip: .shown(words.strip), isPutAway: card.putAway != nil, isRaised: isRaised, postmark: postmark)
 			.overlay(alignment: .topTrailing) {
 				if isHovering, !isDragged {
 					moreButton.motionTransition(.instant)

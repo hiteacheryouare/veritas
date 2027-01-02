@@ -129,6 +129,8 @@ public enum WalletWords {
 	public static let updateBalance = "Update Balance…"
 	public static let editCard = "Edit Card…"
 	public static let changeDesign = "Change Design…"
+	/// On a gift card with nothing left.
+	public static let postmark = "SPENT"
 	public static let turnOnLamp = "Turn On the Lamp"
 	public static let turnOffLamp = "Turn Off the Lamp"
 	/// What VoiceOver says when it goes off. When it goes on, it says what the lamp shows.

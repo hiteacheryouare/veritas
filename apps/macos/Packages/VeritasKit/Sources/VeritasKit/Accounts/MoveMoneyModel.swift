@@ -466,9 +466,11 @@ public final class MoveMoneyModel: Identifiable {
 		switch ready {
 		case .payment(let payment):
 			var step = 0
-			let effect = await workspace.change(inline: { problem = $0 }, recorded: { step = $0 }) { try await $0.recordLoanPayment(payment) }
-			if case .some(.some(let effect)) = effect { workspace.noteInterest(effect, step: step) }
-			return effect != nil
+			let news = await workspace.change(inline: { problem = $0 }, recorded: { step = $0 }) { try await $0.recordLoanPayment(payment) }
+			guard let news else { return false }
+			workspace.notePayoffs(news.paidOff)
+			if let effect = news.interest { workspace.noteInterest(effect, step: step) }
+			return true
 		case .move(let command):
 			return await workspace.perform(command)
 		}

@@ -41,7 +41,7 @@ struct WhatIfsScreen: View {
 		.loads(!model.hasLoaded, failure: model.failure, in: workspace) { await model.load() }
 		.overlay {
 			if model.hasLoaded, model.failure == nil, model.scenarios.isEmpty {
-				EmptyState(titles: DelightWords.Empty.whatIfsTitles, symbol: "arrow.triangle.branch", message: DelightWords.Empty.whatIfsMessage) {
+				EmptyState(titles: DelightWords.Empty.whatIfsTitles, message: DelightWords.Empty.whatIfsMessage) {
 					Button("New What-If") { isCreating = true }
 						.buttonStyle(.primary)
 						.disabled(model.isReadOnly)

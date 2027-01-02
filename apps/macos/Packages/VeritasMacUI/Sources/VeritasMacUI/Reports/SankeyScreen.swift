@@ -49,7 +49,11 @@ struct SankeyScreen: View {
 		}
 		.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { pageHeight = $0 }
 		.overlay {
-			if isEmpty { ScreenState(kind: .empty(title: "No income or spending in \(model.title)")) }
+			if isEmpty { 
+				EmptyState("No income or spending in \(model.title)")
+					.frame(maxWidth: .infinity, maxHeight: .infinity)
+					.containerIdentifier("screenState")
+			 }
 		}
 		.dimsWhileReloading(model.isLoading && model.report != nil)
 		.loads(model.report == nil, failure: model.failure, in: workspace) { await model.load() }

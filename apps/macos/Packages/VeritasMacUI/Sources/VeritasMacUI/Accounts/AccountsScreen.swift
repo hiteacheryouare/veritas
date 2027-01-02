@@ -68,7 +68,7 @@ struct AccountsScreen: View {
 		.loads(model.list == nil, failure: model.failure, in: workspace) { await model.load() }
 		.overlay {
 			if model.list != nil, model.failure == nil, model.onBudget.isEmpty, model.offBudget.isEmpty, model.closed.isEmpty {
-				EmptyState(titles: DelightWords.Empty.accountsTitles, symbol: "building.columns", message: DelightWords.Empty.accountsMessage) {
+				EmptyState(titles: DelightWords.Empty.accountsTitles, message: DelightWords.Empty.accountsMessage) {
 					Button("New Account") { isCreating = true }
 						.buttonStyle(.primary)
 						.disabled(model.isReadOnly)

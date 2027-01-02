@@ -1,8 +1,7 @@
 import SwiftUI
 
 /// App icon art drawn at runtime: the Dock tile's frame around a bundled
-/// render, the December snow cap, and the accent icon for a custom color,
-/// which has no Icon Composer render. All of it works on a 1024 px canvas.
+/// render, and the accent icon for a custom color, which has no Icon Composer render. All of it works on a 1024 px canvas.
 public enum AppIconArt {
 	public static let canvas: CGFloat = 1024
 	/// macOS draws an icon's body 824 px wide, 100 px in from the canvas edge.
@@ -14,101 +13,20 @@ public enum AppIconArt {
 	public static let darkGround = (top: RGBA(0x202020), bottom: RGBA(0x0e0e0e))
 }
 
-/// An edge-to-edge icon render framed the way the Dock frames a bundled icon,
-/// with the snow cap resting on its coin when `cap` is set. A pixel-art icon
-/// passes its `pixelCell` so the cap is stepped on the sprite's own grid. On a
-/// light icon the cap takes the snow's edge, so it still shows on white.
+/// An edge-to-edge icon render framed the way the Dock frames a bundled icon.
 public struct DockIconArt: View {
 	let art: Image
-	let cap: (center: CGPoint, radius: CGFloat)?
-	let pixelCell: CGFloat?
-	let isDark: Bool
 
-	public init(art: Image, cap: (center: CGPoint, radius: CGFloat)?, pixelCell: CGFloat? = nil, isDark: Bool = false) {
+	public init(art: Image) {
 		self.art = art
-		self.cap = cap
-		self.pixelCell = pixelCell
-		self.isDark = isDark
 	}
 
 	public var body: some View {
-		ZStack {
-			art.resizable().interpolation(.high)
-			if let cap, let pixelCell {
-				PixelSnowCap(center: cap.center, radius: cap.radius, cell: pixelCell)
-					.fill(Color(rgba: ColorToken.seasonalSnow.light))
-					.shadow(color: Color(rgba: RGBA(0x000000, alpha: 0.35)), radius: 0, y: pixelCell / 2)
-			} else if let cap {
-				IconSnowCap(center: cap.center, radius: cap.radius)
-					.fill(Color(rgba: ColorToken.seasonalSnow.light))
-					.shadow(color: Color(rgba: RGBA(0x000000, alpha: 0.4)), radius: 5, y: 8)
-				IconSnowCap(center: cap.center, radius: cap.radius)
-					.stroke(Color(rgba: isDark ? ColorToken.seasonalSnowEdge.dark : ColorToken.seasonalSnowEdge.light), lineWidth: 4)
-			}
-		}
-		.frame(width: AppIconArt.canvas, height: AppIconArt.canvas)
-		.scaleEffect(AppIconArt.body / AppIconArt.canvas)
-		.shadow(color: Color(rgba: RGBA(0x000000, alpha: 0.3)), radius: 12, y: 10)
-		.frame(width: AppIconArt.canvas, height: AppIconArt.canvas)
-	}
-}
-
-/// Snow on a pixel-art coin, in whole cells: two deep over the crown, one at
-/// the shoulders, stopping short of the rim. The coin is the cells whose
-/// centers fall within `radius` plus a fifth of a cell, as the sprite is cut.
-public struct PixelSnowCap: Shape {
-	public let center: CGPoint
-	public let radius: CGFloat
-	public let cell: CGFloat
-
-	public init(center: CGPoint, radius: CGFloat, cell: CGFloat) {
-		self.center = center
-		self.radius = radius
-		self.cell = cell
-	}
-
-	public func path(in rect: CGRect) -> Path {
-		let cut = radius / cell + 0.2
-		var path = Path()
-		for column in -6..<6 {
-			let middle = Double(column) + 0.5
-			let topRow = (-(cut * cut - middle * middle).squareRoot() - 0.5).rounded(.up)
-			let depth: CGFloat = abs(middle) < 4 ? 2 : 1
-			let top = center.y + topRow * cell
-			path.addRect(CGRect(x: center.x + CGFloat(column) * cell, y: top - depth * cell, width: cell, height: depth * cell))
-		}
-		return path
-	}
-}
-
-/// Snow lying on the top of an icon's coin, thickest at the crown.
-public struct IconSnowCap: Shape {
-	public let center: CGPoint
-	public let radius: CGFloat
-
-	public init(center: CGPoint, radius: CGFloat) {
-		self.center = center
-		self.radius = radius
-	}
-
-	public func path(in rect: CGRect) -> Path {
-		let from = Double.pi * 1.13, to = Double.pi * 1.87
-		let inner = radius * (1 - 4 / 312), depth = min(radius * 52 / 312, max(0, center.y - radius - 40))
-		let steps = 30
-		var path = Path()
-		for step in 0...steps {
-			let angle = from + (to - from) * Double(step) / Double(steps)
-			let point = CGPoint(x: center.x + cos(angle) * inner, y: center.y + sin(angle) * inner)
-			if step == 0 { path.move(to: point) } else { path.addLine(to: point) }
-		}
-		for step in stride(from: steps, through: 0, by: -1) {
-			let share = Double(step) / Double(steps)
-			let angle = from + (to - from) * share
-			let reach = radius + depth * pow(sin(.pi * share), 0.7) * (1 + 0.15 * sin(share * 19 + 1))
-			path.addLine(to: CGPoint(x: center.x + cos(angle) * reach, y: center.y + sin(angle) * reach))
-		}
-		path.closeSubpath()
-		return path
+		art.resizable().interpolation(.high)
+			.frame(width: AppIconArt.canvas, height: AppIconArt.canvas)
+			.scaleEffect(AppIconArt.body / AppIconArt.canvas)
+			.shadow(color: Color(rgba: RGBA(0x000000, alpha: 0.3)), radius: 12, y: 10)
+			.frame(width: AppIconArt.canvas, height: AppIconArt.canvas)
 	}
 }
 

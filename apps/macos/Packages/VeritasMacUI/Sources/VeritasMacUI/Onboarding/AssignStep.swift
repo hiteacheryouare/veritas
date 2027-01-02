@@ -23,6 +23,7 @@ private struct AssignContent: View {
 	let flow: OnboardingFlow
 	let celebrates: Bool
 	let advance: () -> Void
+	@State private var weaving: Date?
 
 	private var monthName: String {
 		assign.month.date()?.formatted(.dateTime.month(.wide)) ?? ""
@@ -61,7 +62,9 @@ private struct AssignContent: View {
 				.primaryAction()
 				.accessibilityIdentifier("onboarding.continue")
 		}
-		.overlay { ConfettiBurstView(trigger: celebrates ? assign.completions : 0, originY: 280) }
+		.onChange(of: assign.completions) {
+			if celebrates { weaving = .now }
+		}
 	}
 
 	private var card: some View {
@@ -77,7 +80,9 @@ private struct AssignContent: View {
 						.font(.text(.heading, weight: .semibold))
 					if done {
 						HStack(spacing: Spacing.s3) {
-							CheckPop(size: 40, symbol: 22, fill: Color.textOnToBudgetDone, mark: .toBudgetDone)
+							PlayedOnce(from: weaving, length: WovenCheck.length) {
+								WovenCheck(size: Size.wovenCheck, ink: .textOnToBudgetDone, time: $0)
+							}
 							Text(ToBudgetWords.allAssigned)
 								.font(.text(.display, weight: .bold))
 						}

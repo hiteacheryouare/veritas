@@ -60,11 +60,13 @@ public struct CardFace: View {
 	let isPutAway: Bool
 	let isRaised: Bool
 	let lamp: CardLamp?
+	let postmark: CardPostmark?
 	@Environment(\.colorScheme) private var scheme
 	@Environment(\.colorSchemeContrast) private var contrast
 
-	public init(_ art: CardArt, strip: Strip, stripOpacity: Double = 1, isPutAway: Bool = false, isRaised: Bool = false, lamp: CardLamp? = nil) {
+	public init(_ art: CardArt, strip: Strip, stripOpacity: Double = 1, isPutAway: Bool = false, isRaised: Bool = false, lamp: CardLamp? = nil, postmark: CardPostmark? = nil) {
 		self.art = art
+		self.postmark = postmark
 		self.lamp = lamp
 		self.strip = strip
 		self.stripOpacity = stripOpacity
@@ -89,6 +91,12 @@ public struct CardFace: View {
 						Rectangle().padding(.bottom, strip == .art || stripOpacity < 1 ? 0 : Size.cardStrip)
 					}
 			}
+			.overlay {
+				if let postmark {
+					PostmarkedArt(postmark: postmark, ground: tints?.ground)
+						.padding(.bottom, strip == .art ? 0 : Size.cardStrip)
+				}
+			}
 			.overlay(alignment: .bottom) { stripView.compositingGroup().opacity(stripOpacity) }
 			.clipShape(outline)
 			.overlay { outline.strokeBorder(contrast == .increased ? Color.edgeControl : Color.edgeGrouped) }
@@ -108,6 +116,39 @@ public struct CardFace: View {
 	}
 
 	private var background: Color { tints.map { Color($0.strip) } ?? .surfaceGrouped }
+}
+
+/// The cancellation on a card with nothing left on it. It lands at `start`, or is already there.
+public struct CardPostmark: Equatable, Sendable {
+	public let words: String
+	public let start: Date?
+
+	public init(_ words: String, start: Date? = nil) {
+		self.words = words
+		self.start = start
+	}
+}
+
+private struct PostmarkedArt: View {
+	let postmark: CardPostmark
+	let ground: CardInk?
+
+	/// White ink on a dark card, black on a light one, each over a soft edge of the other so it reads on any picture.
+	private var isOnDark: Bool { (ground?.oklch.l ?? 0) < 0.66 }
+
+	var body: some View {
+		GeometryReader { card in
+			let height = min(card.size.height * 0.62, card.size.width * 0.8 / Postmark.aspectRatio)
+			PlayedOnce(from: postmark.start, length: Postmark.length) { time in
+				Postmark(postmark.words, height: height, ink: isOnDark ? .textOnBrand : .textPaper, time: time)
+			}
+			.shadow(color: (isOnDark ? Color.textPaper : .textOnBrand).opacity(0.55), radius: 1.5)
+			.rotationEffect(.degrees(-9))
+			.position(x: card.size.width * 0.54, y: card.size.height * 0.5)
+		}
+		.allowsHitTesting(false)
+		.accessibilityHidden(true)
+	}
 }
 
 /// A card's outline and strip with nothing behind them, for placing a picture under them.

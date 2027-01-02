@@ -10,6 +10,10 @@ extension GoalIcon {
 		symbols.filter(isDrawable)
 	}
 
+	var isDrawable: Bool {
+		if case .symbol(let name) = self { Self.isDrawable(name) } else { true }
+	}
+
 	static func isDrawable(_ name: String) -> Bool {
 		NSImage(systemSymbolName: name, accessibilityDescription: nil) != nil
 	}
@@ -20,6 +24,7 @@ extension GoalIcon {
 struct GoalIconView: View {
 	let icon: GoalIcon
 	var size: CGFloat = 17
+	var ink = Color.textSecondary
 
 	var body: some View {
 		switch icon {
@@ -27,7 +32,7 @@ struct GoalIconView: View {
 			if GoalIcon.isDrawable(name) {
 				Image(systemName: name)
 					.font(.system(size: size, weight: .medium))
-					.foregroundStyle(.textSecondary)
+					.foregroundStyle(ink)
 			}
 		case .emoji(let emoji):
 			Text(emoji).font(.system(size: size))

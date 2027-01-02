@@ -83,11 +83,8 @@ struct GoalProgress: View {
 	}
 }
 
-/// A goal's progress ring. When the person's own edit reaches the goal, a
-/// bright point runs the last stretch, the ring swells once, one ripple leaves
-/// it and the check draws itself (`GoalClosingRun`, design/motion.md, CEL-3).
-/// Any other change into reached, and every change under Reduce Motion, closes
-/// it plainly with the check already drawn.
+/// A goal's progress ring. When the person's own edit reaches the target it closes and turns over
+/// to the goal's medal, which is what a reached goal shows from then on.
 struct GoalRing: View {
 	let goal: GoalSummary
 	let tone: VeritasDesign.MoneyTone
@@ -96,18 +93,11 @@ struct GoalRing: View {
 	var showsPercent = false
 	/// Whether the change that just arrived was the person's own edit (CEL-3).
 	var isOwnEdit: () -> Bool = { false }
-	/// Tests set this to pin Reduce Motion on or off.
-	var isStill: Bool?
 	@AppStorage(Celebrations.goalReachedKey, store: AppPreferences.store) private var celebrates = true
 	@Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+	@Environment(\.holdsStill) private var holdsStill
 	@Environment(\.effectStarted) private var effectStarted
-	@Environment(\.colorScheme) private var colorScheme
-	@State private var run: (start: Date, from: Double)?
-
-	/// The ring the closing run was designed on; smaller rings scale it down.
-	static let designSize: CGFloat = 88
-	static let rippleReach: CGFloat = 16
-	static let swellWidth: CGFloat = 2
+	@State private var strike: (start: Date, from: Double)?
 
 	private struct Progress: Equatable {
 		let state: GoalState
@@ -120,112 +110,64 @@ struct GoalRing: View {
 
 	private var isReached: Bool { goal.state == .reached }
 
-	private var reduceMotion: Bool { isStill ?? systemReduceMotion }
-
-	private var scale: CGFloat { size / Self.designSize }
-
 	private var ringColor: Color { Color(tone == .neutral ? ColorToken.moneyNeutral : tone.fill) }
 
 	var body: some View {
-		ZStack {
-			Circle().stroke(Color.track, lineWidth: lineWidth)
-			Group {
-				Circle()
-					.trim(from: 0, to: fraction)
-					.stroke(ringColor, style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
-					.rotationEffect(.degrees(-90))
-					.motion(.fast, value: fraction)
-				if isReached {
-					GoalCheck()
-						.stroke(Color(tone.text), style: StrokeStyle(lineWidth: 4 * scale, lineCap: .round, lineJoin: .round))
-						.frame(width: 24 * scale, height: 17 * scale)
-						.offset(y: -0.5 * scale)
-						.motionTransition(.fade)
-				} else if showsPercent {
-					Text("\(goal.progressPercent)%")
-						.font(.figures(.title, weight: .bold))
-				}
-			}
-			.opacity(run == nil ? 1 : 0)
+		PlayedOnce(from: strike?.start, length: GoalStrike.length) { time in
+			face(time.map { GoalStrike.frame(at: $0, from: strike?.from ?? 0) })
 		}
-		.frame(width: size, height: size)
-		.padding(lineWidth / 2)
-		.overlay {
-			if let run {
-				TimelineView(.animation) { timeline in
-					let elapsed = timeline.date.timeIntervalSince(run.start) / Motion.timeScale
-					let frame = GoalClosingRun.frame(at: elapsed, from: run.from)
-					Canvas { context, canvas in
-						let center = CGPoint(x: canvas.width / 2, y: canvas.height / 2)
-						draw(frame, in: context, center: center)
-						if showsPercent, elapsed < Motion.Duration.fast {
-							var fading = context
-							fading.opacity = 1 - elapsed / Motion.Duration.fast
-							fading.draw(Text("\(Int((run.from * 100).rounded()))%").font(.figures(.title, weight: .bold)), at: center)
-						}
-					}
-				}
-				.frame(width: size * 2, height: size * 2)
-			}
-		}
+		.frame(width: size + lineWidth, height: size + lineWidth)
 		.motion(.fast, value: isReached)
 		.onChange(of: Progress(state: goal.state, fraction: fraction)) { old, new in
-			guard Celebrations.goalReachedPlays(from: old.state, to: new.state, isOn: celebrates, reduceMotion: reduceMotion, isOwnEdit: isOwnEdit()) else { return }
-			run = (.now, old.fraction)
+			guard Celebrations.goalReachedPlays(from: old.state, to: new.state, isOn: celebrates, reduceMotion: holdsStill ?? systemReduceMotion, isOwnEdit: isOwnEdit()) else { return strike = nil }
+			strike = (.now, old.fraction)
 			effectStarted?(.goalReached)
-		}
-		.task(id: run?.start) {
-			guard run != nil else { return }
-			try? await Task.sleep(for: .seconds(GoalClosingRun.duration * Motion.timeScale))
-			guard !Task.isCancelled else { return }
-			run = nil
 		}
 		.accessibilityHidden(true)
 	}
 
-	private func draw(_ frame: GoalClosingRun.Frame, in context: GraphicsContext, center: CGPoint) {
-		let radius = size / 2
-		let top = Angle.degrees(-90)
-		let end = Angle.radians(top.radians + 2 * .pi * frame.fraction)
-		func arc(from start: Angle, to finish: Angle) -> Path {
-			Path { $0.addArc(center: center, radius: radius, startAngle: start, endAngle: finish, clockwise: false) }
-		}
-		let width = lineWidth + Self.swellWidth * scale * frame.swell
-		context.stroke(arc(from: top, to: end), with: .color(ringColor), style: StrokeStyle(lineWidth: width, lineCap: .round))
-		if frame.head > 0 {
-			let isLight = colorScheme == .light
-			var lit = context
-			if !isLight { lit.addFilter(.shadow(color: Color(tone.text).opacity(0.45), radius: 1.5 * scale)) }
-			let step = 0.045
-			for segment in 0..<10 {
-				var tail = lit
-				tail.opacity = frame.head * 0.9 * (1 - Double(segment) / 10)
-				let from = Angle.radians(end.radians - Double(segment + 1) * step), to = Angle.radians(end.radians - Double(segment) * step)
-				tail.stroke(arc(from: from, to: to), with: .color(.textOnAccent), style: StrokeStyle(lineWidth: max(lineWidth - 3 * scale, 1)))
-			}
-			let point = CGPoint(x: center.x + cos(end.radians) * radius, y: center.y + sin(end.radians) * radius)
-			let glow = (isLight ? 8 : 12) * scale
-			var light = lit
-			light.opacity = frame.head
-			light.fill(
-				Path(ellipseIn: CGRect(x: point.x - glow, y: point.y - glow, width: 2 * glow, height: 2 * glow)),
-				with: .radialGradient(Gradient(colors: [Color.textOnAccent.opacity(0.95), Color.textOnAccent.opacity(0)]), center: point, startRadius: 0, endRadius: glow)
-			)
-			if isLight {
-				let core = 0.45 * lineWidth
-				light.fill(Path(ellipseIn: CGRect(x: point.x - core, y: point.y - core, width: 2 * core, height: 2 * core)), with: .color(.textOnAccent))
+	private func face(_ frame: GoalStrike.Frame?) -> some View {
+		ZStack {
+			if frame?.showsMedal ?? (isReached && celebrates) {
+				GoalMedal(size: size + lineWidth, ink: Color(tone.text), metal: .tone(.success, .wash)) { device($0) }
+					.motionTransition(.fade)
+			} else {
+				ring(frame?.fraction ?? fraction, isPlaying: frame != nil)
 			}
 		}
-		if let ripple = frame.ripple {
-			var ring = context
-			ring.opacity = ripple.opacity
-			let reach = radius + lineWidth / 2 + Self.rippleReach * scale * ripple.spread
-			ring.stroke(Path(ellipseIn: CGRect(x: center.x - reach, y: center.y - reach, width: 2 * reach, height: 2 * reach)), with: .color(Color(tone.text)), lineWidth: 2 * ripple.weight + 0.5)
+		.scaleEffect(x: max(frame?.width ?? 1, 0.02))
+	}
+
+	private func ring(_ fraction: Double, isPlaying: Bool) -> some View {
+		ZStack {
+			Circle().stroke(Color.track, lineWidth: lineWidth)
+			Circle()
+				.trim(from: 0, to: fraction)
+				.stroke(ringColor, style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
+				.rotationEffect(.degrees(-90))
+				.motion(.fast, value: isPlaying ? 0 : fraction)
+			if isReached, !isPlaying {
+				check(width: size * 0.27)
+			} else if showsPercent, !isPlaying {
+				Text("\(goal.progressPercent)%")
+					.font(.figures(.title, weight: .bold))
+			}
 		}
-		if frame.check > 0 {
-			let box = CGRect(x: center.x - 12 * scale, y: center.y - 9 * scale, width: 24 * scale, height: 17 * scale)
-			context.stroke(GoalCheck().path(in: box).trimmedPath(from: 0, to: frame.check), with: .color(Color(tone.text)), style: StrokeStyle(lineWidth: 4 * scale, lineCap: .round, lineJoin: .round))
+		.padding(lineWidth / 2)
+	}
+
+	@ViewBuilder private func device(_ size: CGFloat) -> some View {
+		if let icon = GoalIcon(goal.icon), icon.isDrawable {
+			GoalIconView(icon: icon, size: size, ink: Color(tone.text))
+		} else {
+			check(width: size)
 		}
+	}
+
+	private func check(width: CGFloat) -> some View {
+		GoalCheck()
+			.stroke(Color(tone.text), style: StrokeStyle(lineWidth: width / 6, lineCap: .round, lineJoin: .round))
+			.frame(width: width, height: width * 17 / 24)
 	}
 }
 

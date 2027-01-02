@@ -20,7 +20,10 @@ struct CardScreen: View {
 	@State private var form: CardForm?
 	@State private var search = ""
 	@State private var lamp = CardLamp()
-	/// The used-up notice waits for the lamp to pass over the card.
+	@AppStorage(Celebrations.giftCardSpentKey, store: AppPreferences.store) private var postmarks = true
+	@State private var stamped: Date?
+	@Environment(\.effectStarted) private var effectStarted
+	/// The used-up notice waits for the postmark to land.
 	@State private var isNoticed = false
 	@Environment(ToastCenter.self) private var toasts: ToastCenter?
 
@@ -41,7 +44,7 @@ struct CardScreen: View {
 			NoticeStack(notices)
 			VStack(alignment: .leading, spacing: Spacing.s3) {
 				if let shown = card.card {
-					CardHeader(model: card, art: CardArt(shown, in: workspace.cards), account: accounts.account(accountID), lamp: lamp, changeDesign: wallet.isReadOnly ? nil : { form = .design(shown) }, openEnvelope: workspace.openEnvelope)
+					CardHeader(model: card, art: CardArt(shown, in: workspace.cards), account: accounts.account(accountID), lamp: lamp, postmark: postmarks ? shown.postmark(landing: stamped) : nil, changeDesign: wallet.isReadOnly ? nil : { form = .design(shown) }, openEnvelope: workspace.openEnvelope)
 				}
 				SearchField(WalletWords.searchThisCard, text: $search, identifier: "card.search", isSearching: register.isSearching)
 					.frame(maxWidth: 260)
@@ -77,9 +80,13 @@ struct CardScreen: View {
 		.task(id: workspace.changeCount) { await load() }
 		.onChange(of: isUsedUp, initial: true) { was, used in
 			isNoticed = was && used
-			guard used, !was else { return }
+			guard used, !was else { return stamped = nil }
+			if postmarks {
+				stamped = .now
+				effectStarted?(.cardSpent)
+			}
 			Task {
-				await lamp.pass()
+				if postmarks { try? await Task.sleep(for: .seconds(Postmark.length * Motion.timeScale)) }
 				Motion.perform(.settle) { isNoticed = true }
 			}
 		}
@@ -119,7 +126,7 @@ struct CardScreen: View {
 		if !register.hasLoaded {
 			ScreenState(kind: .loading)
 		} else if isEmpty {
-			EmptyState(WalletWords.emptyRegisterTitle, symbol: "tray", message: WalletWords.emptyRegisterMessage(card.card?.kind ?? .gift)) { EmptyView() }
+			EmptyState(WalletWords.emptyRegisterTitle, message: WalletWords.emptyRegisterMessage(card.card?.kind ?? .gift)) { EmptyView() }
 				.frame(maxWidth: .infinity, maxHeight: .infinity)
 				.accessibilityIdentifier("card.empty")
 		} else if register.matchesNothing {
@@ -255,6 +262,14 @@ extension View {
 	}
 }
 
+extension WalletCard {
+	/// A gift card with nothing left on it, whether or not it's put away yet.
+	func postmark(landing start: Date? = nil) -> CardPostmark? {
+		guard kind == .gift, offerPutAway || putAway.map({ !$0.withMoney }) == true else { return nil }
+		return CardPostmark(WalletWords.postmark, start: start)
+	}
+}
+
 /// Shown only while there's something to lock.
 struct LockCardDetails: View {
 	let secrets: CardSecrets
@@ -279,6 +294,7 @@ struct CardHeader: View {
 	let art: CardArt
 	let account: AccountDetail?
 	let lamp: CardLamp
+	let postmark: CardPostmark?
 	let changeDesign: (() -> Void)?
 	let openEnvelope: (String) -> Void
 	@State private var width: CGFloat = 0
@@ -295,7 +311,7 @@ struct CardHeader: View {
 
 	var body: some View {
 		HStack(alignment: .top, spacing: Spacing.s5) {
-			LampCard(art: art, isPutAway: model.card?.putAway != nil, lamp: lamp, changeDesign: changeDesign)
+			LampCard(art: art, isPutAway: model.card?.putAway != nil, postmark: postmark, lamp: lamp, changeDesign: changeDesign)
 				.frame(width: isNarrow ? Size.cardHeaderNarrow : Size.cardHeader)
 				.opacity(model.card.map { flight?.isAway($0.id) == true } == true ? 0 : 1)
 				.reportsCardFrame(when: width > 0) { frame in

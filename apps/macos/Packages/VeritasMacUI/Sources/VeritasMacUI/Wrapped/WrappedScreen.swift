@@ -20,7 +20,7 @@ struct WrappedScreen: View {
 			if !archive.isLoaded {
 				Color.clear
 			} else if archive.years.isEmpty {
-				EmptyState(titles: DelightWords.Empty.wrappedArchiveTitles, symbol: "sparkles", message: DelightWords.Empty.wrappedArchiveMessage)
+				EmptyState(titles: DelightWords.Empty.wrappedArchiveTitles, message: DelightWords.Empty.wrappedArchiveMessage)
 					.containerIdentifier("wrapped.empty")
 			} else {
 				ScrollView {

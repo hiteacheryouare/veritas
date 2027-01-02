@@ -56,7 +56,7 @@ struct BudgetSwitcher: View {
 					.accessibilityHidden(true)
 				WhenBusy(model.openingName != nil) { WorkingMark("Opening") }
 			}
-			.keepsSnowClear("budget.name")
+			.keepsClear("budget.name")
 			.frame(maxWidth: .infinity, alignment: .leading)
 			.contentShape(.rect)
 			.accessibilityElement(children: .ignore)
@@ -92,7 +92,7 @@ private struct BudgetNameField: View {
 		TextField("Budget name", text: $draft)
 			.font(.text(.body, weight: .semibold))
 			.veritasField()
-			.keepsSnowClear("budget.field")
+			.keepsClear("budget.field")
 			.focused($isFocused)
 			.onSubmit(commit)
 			.onExitCommand(perform: cancel)
@@ -139,27 +139,31 @@ struct RecentBudgetItems: View {
 	}
 }
 
-/// The Veritas lockup above the budget's name. It's decoration, so VoiceOver
-/// skips it. At launch the launch logo lands on it, so it stays hidden until then.
+/// The Veritas lockup above the budget's name, with its coin turned over on certain days. It's
+/// decoration, so VoiceOver skips it. At launch the launch logo lands on it, so it stays hidden until then.
 struct SidebarLockup: View {
 	/// Above design/brand's 11 pt minimum, with half of it as clear space above and below.
 	static let capHeight: CGFloat = 13
 
 	var seasonal = SeasonalState.none
-	var isStill: Bool?
+	/// The launch logo lands with its $ up, so the coin turns from there.
+	@State private var landed: Date?
 	@Environment(\.launchCovers) private var isCovered
 	@Environment(\.sidebarLockupMoved) private var moved
 
 	var body: some View {
-		VeritasLockup(capHeight: Self.capHeight)
-			.foregroundStyle(Color.accent)
-			.overlay(alignment: .leading) {
-				SeasonalLockupMarks(state: seasonal, coinDiameter: VeritasLockup.height(capHeight: Self.capHeight), isStill: isStill)
-			}
-			.padding(.vertical, Self.capHeight / 2)
-			.onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { moved?($0) }
-			.opacity(isCovered ? 0 : 1)
-			.accessibilityHidden(true)
+		let coin = seasonal.coin
+		OncePerEvent(effect: .coin, name: "coin.\(coin?.layer.rawValue ?? "")", marker: coin == nil ? nil : seasonal.day, isPreview: seasonal.isPretend) { phase in
+			TurnedLockup(capHeight: Self.capHeight, back: phase == .waiting ? nil : coin.map { CoinBack($0.side) }, turningFrom: phase.start ?? landed)
+		}
+		.foregroundStyle(Color.accent)
+		.padding(.vertical, Self.capHeight / 2)
+		.onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { moved?($0) }
+		.opacity(isCovered ? 0 : 1)
+		.accessibilityHidden(true)
+		.onChange(of: isCovered) { _, covered in
+			if !covered { landed = .now }
+		}
 	}
 }
 

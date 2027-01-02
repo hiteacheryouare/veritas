@@ -37,11 +37,6 @@ struct WrappedGrid {
 	}
 }
 
-extension EnvironmentValues {
-	/// December: snow falls behind the story's figure block.
-	@Entry var wrappedSnow = false
-}
-
 /// One moment: its figure, the words after it, a detail line and a chart.
 /// It draws only the story's own text, so the screen, the card and the PDF
 /// say the same thing.
@@ -84,8 +79,6 @@ struct WrappedMomentView: View {
 			}
 		}
 	}
-
-	@Environment(\.wrappedSnow) private var snows
 
 	/// A name reads at display size; an amount, count or year at hero size.
 	private var figureIsName: Bool { moment.figure.contains(where: \.isLetter) && moment.figure != WrappedWords.notApplicable }
@@ -140,12 +133,6 @@ struct WrappedMomentView: View {
 				}
 				.frame(width: grid.span(7), alignment: .leading)
 				.frame(maxHeight: .infinity)
-				.background {
-					if snows {
-						SnowField(flake: theme.snow, edge: theme.snowEdge)
-							.padding(.vertical, -Spacing.s8)
-					}
-				}
 				if let chart = moment.chart {
 					WrappedChartView(chart: chart, spoken: moment.spoken, theme: theme)
 						.frame(width: grid.span(5))

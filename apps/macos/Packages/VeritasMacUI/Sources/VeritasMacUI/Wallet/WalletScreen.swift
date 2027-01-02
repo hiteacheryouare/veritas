@@ -24,9 +24,11 @@ struct WalletScreen: View {
 	@State private var moving: MoveMoneyModel?
 	@State private var form: CardForm?
 	@State private var menuRequests = 0
-	/// The lamp over each card just used up, and the ones it has already passed over.
-	@State private var lamps: [String: CardLamp] = [:]
+	@AppStorage(Celebrations.giftCardSpentKey, store: AppPreferences.store) private var postmarks = true
+	/// When each card just used up was postmarked, and the ones whose notice is out.
+	@State private var stamped: [String: Date] = [:]
 	@State private var noticed: Set<String> = []
+	@Environment(\.effectStarted) private var effectStarted
 	@FocusState private var hasKeyFocus: Bool
 	@Environment(\.cardFlight) private var flight
 	@Environment(ToastCenter.self) private var toasts: ToastCenter?
@@ -86,7 +88,7 @@ struct WalletScreen: View {
 			// The first look: they were used up somewhere else.
 			guard old != new else { return noticed = new }
 			noticed.formIntersection(new)
-			for card in new.subtracting(old) { passLamp(over: card) }
+			for card in new.subtracting(old) { postmark(card) }
 		}
 		.onChange(of: workspace.pendingCardID, initial: true) { _, card in
 			guard let card else { return }
@@ -122,7 +124,7 @@ struct WalletScreen: View {
 		}
 	}
 
-	/// One for each card just used up, after the lamp has passed over it.
+	/// One for each card just used up, once its postmark has landed.
 	private var notices: [NoticeItem] {
 		workspace.cards.cards.filter { workspace.cards.justUsedUp.contains($0.id) && noticed.contains($0.id) }.map { card in
 			NoticeItem(
@@ -138,7 +140,7 @@ struct WalletScreen: View {
 		ForEach(wallet.sections) { section in
 			VStack(alignment: .leading, spacing: Spacing.s2) {
 				SectionTitle(section.title)
-				WalletGrid(cards: section.cards, wallet: wallet, cells: cells, hasKeyFocus: hasKeyFocus, menuRequests: menuRequests, lamps: lamps, actions: actions, open: open)
+				WalletGrid(cards: section.cards, wallet: wallet, cells: cells, hasKeyFocus: hasKeyFocus, menuRequests: menuRequests, stamped: postmarks ? stamped : nil, actions: actions, open: open)
 			}
 			.onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
 			.contentShape(.rect)
@@ -149,7 +151,7 @@ struct WalletScreen: View {
 		}
 		if !wallet.usedUp.isEmpty {
 			CollapsedLane(title: WalletWords.usedUp, count: wallet.usedUp.count, identifier: "wallet.usedUp", isShown: $wallet.showsUsedUp) {
-				WalletGrid(cards: wallet.usedUp, wallet: wallet, cells: cells, hasKeyFocus: hasKeyFocus, menuRequests: menuRequests, lamps: lamps, actions: actions, open: open)
+				WalletGrid(cards: wallet.usedUp, wallet: wallet, cells: cells, hasKeyFocus: hasKeyFocus, menuRequests: menuRequests, stamped: postmarks ? stamped : nil, actions: actions, open: open)
 			}
 			.onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
 		}
@@ -234,13 +236,14 @@ struct WalletScreen: View {
 		workspace.go(to: destination, arrival: .drill)
 	}
 
-	private func passLamp(over card: String) {
-		let lamp = CardLamp()
-		lamps[card] = lamp
+	private func postmark(_ card: String) {
 		wallet.selection = card
+		if postmarks {
+			stamped[card] = .now
+			effectStarted?(.cardSpent)
+		}
 		Task {
-			await lamp.pass()
-			lamps[card] = nil
+			if postmarks { try? await Task.sleep(for: .seconds(Postmark.length * Motion.timeScale)) }
 			Motion.perform(.settle) { _ = noticed.insert(card) }
 		}
 	}
@@ -266,7 +269,8 @@ private struct WalletGrid: View {
 	let cells: CardReorder.Cells
 	let hasKeyFocus: Bool
 	let menuRequests: Int
-	let lamps: [String: CardLamp]
+	/// When cards were postmarked on this visit. `nil` with postmarks off.
+	let stamped: [String: Date]?
 	let actions: WalletCardActions
 	let open: (WalletCard) -> Void
 	@State private var reorder: CardReorder?
@@ -282,7 +286,7 @@ private struct WalletGrid: View {
 				let isDragged = current?.id == card.id
 				WalletCardTile(
 					card: card, words: wallet.words(card), art: CardArt(card, in: wallet.workspace.cards), isSelected: wallet.selection == card.id, hasKeyFocus: hasKeyFocus, menuRequests: menuRequests, isDragged: isDragged,
-					lamp: lamps[card.id],
+					postmark: stamped.flatMap { card.postmark(landing: $0[card.id]) },
 					open: { open(card) }, drag: { drag(card, $0, ended: $1) }
 				) {
 					WalletCardMenu(card: card, wallet: wallet, actions: actions)

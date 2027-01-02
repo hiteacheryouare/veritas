@@ -13,8 +13,9 @@ struct ToBudgetCard: View {
 	let dense: Bool
 	let screen: BudgetScreenModel
 	let moveToCategory: () -> Void
-	/// Called when To Budget reaches $0, for the screen to play its burst.
-	var celebrate: () -> Void = {}
+	@AppStorage(ToBudgetCelebration.storageKey) private var celebrates = true
+	@State private var weaving: Date?
+	@Environment(\.effectStarted) private var effectStarted
 	@State private var isShowingActions = false
 	@State private var isHovering = false
 
@@ -47,7 +48,10 @@ struct ToBudgetCard: View {
 				.reportsFrame("budget.toBudget")
 				.tourAnchor(.toBudget)
 				.onChange(of: reading) { old, new in
-					if ToBudgetCelebration.plays(from: old, to: new) { celebrate() }
+					guard celebrates, ToBudgetCelebration.plays(from: old, to: new) else { return }
+					guard ToBudgetCelebration.isFirst(new.month, budget: screen.workspace.overview?.document.path() ?? "") else { return }
+					weaving = .now
+					effectStarted?(.assigned)
 				}
 			if let result = screen.quickResult {
 				ToBudgetResultLine(text: result, screen: screen)
@@ -153,36 +157,15 @@ struct ToBudgetCard: View {
 	/// is still read to VoiceOver by the card's label.
 	private var allAssigned: some View {
 		HStack(spacing: Spacing.s3) {
-			CheckPop(size: dense ? 30 : 48, symbol: dense ? 16 : 26, fill: ink, mark: .toBudgetDone)
+			PlayedOnce(from: weaving, length: WovenCheck.length) {
+				WovenCheck(size: dense ? Size.controlLarge : Size.wovenCheck, ink: ink, time: $0)
+			}
 			Text(ToBudgetWords.allAssigned)
 				.font(.text(dense ? .heading : .display, weight: .bold))
 				.foregroundStyle(ink)
 				.lineLimit(1)
 				.minimumScaleFactor(0.5)
 		}
-	}
-}
-
-/// The check that comes with "All assigned": it grows from 60% as it fades in,
-/// with no overshoot. With Reduce Motion it is simply there.
-struct CheckPop: View {
-	let size: CGFloat
-	let symbol: CGFloat
-	let fill: Color
-	let mark: Color
-	@State private var shown = false
-	@Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-	var body: some View {
-		Image(systemName: "checkmark")
-			.font(.system(size: symbol, weight: .heavy))
-			.foregroundStyle(mark)
-			.frame(width: size, height: size)
-			.background(fill, in: .circle)
-			.scaleEffect(shown || reduceMotion ? 1 : 0.6)
-			.opacity(shown || reduceMotion ? 1 : 0)
-			.motion(.sheet, value: shown)
-			.onAppear { shown = true }
 	}
 }
 

@@ -5,7 +5,6 @@ import VeritasKit
 enum AppIconWords {
 	static let title = "App icon"
 	static let note = "The Dock shows this icon while Veritas is open. Finder always shows the standard one, and so does the Dock once you quit."
-	static let snowCapTitle = "A snow cap on the Dock icon"
 
 	static func name(_ choice: AppIconChoice) -> String {
 		switch choice {
@@ -238,20 +237,5 @@ struct AppIconPicker: View {
 			.padding(-outset)
 			.opacity(isShown ? 1 : 0)
 			.allowsHitTesting(false)
-	}
-}
-
-/// Appearance › Seasonal touches: the Dock icon's snow cap, under the snow.
-struct AppIconSnowCapRow: View {
-	@AppStorage(AppIconChoice.snowCapKey, store: AppPreferences.store) private var isOn = true
-
-	var body: some View {
-		LabeledRow(AppIconWords.snowCapTitle) {
-			Toggle(AppIconWords.snowCapTitle, isOn: $isOn)
-				.toggleStyle(.checkbox).veritasToggle()
-				.labelsHidden()
-				.accessibilityIdentifier("settings.seasonal.iconSnowCap")
-		}
-		.onChange(of: isOn) { AppIconDock.shared.apply() }
 	}
 }

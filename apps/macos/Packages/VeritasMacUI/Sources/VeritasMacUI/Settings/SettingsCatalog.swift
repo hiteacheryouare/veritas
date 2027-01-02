@@ -45,7 +45,7 @@ enum SettingsGroup: String, CaseIterable, Identifiable {
 		case .sidebar: "Which sections show, their order, and the screen a budget opens on."
 		case .budget: "The month it opens on, its columns, row density, groups and hidden envelopes."
 		case .dates: "Currency, number format, date format, the first day of the week and the fiscal year."
-		case .nudges: "Confetti, bill reminders, how much help the screens show, and the tour."
+		case .nudges: "Celebrations, bill reminders, how much help the screens show, and the tour."
 		case .backups: "Backup folder, schedule, snapshots, and the budgets this Mac keeps a copy of."
 		case .importExport: "Bring a budget in from another app, or save this one in another format."
 		case .magicMoney: "Whether AI apps on this Mac can read this budget."
@@ -107,8 +107,8 @@ enum SettingsCatalog {
 		SettingsEntry(group: .appearance, title: AppIconWords.searchTitle(.pictures), keywords: "app dock icon pixel ledger night deposit receipt envelope", target: AppIconCategory.pictures.settingsTarget),
 		SettingsEntry(group: .appearance, title: AppIconWords.searchTitle(.coins), keywords: "app dock icon coin penny copper nickel dime quarter half golden dollar", target: AppIconCategory.coins.settingsTarget),
 		SettingsEntry(group: .appearance, title: AppIconWords.searchTitle(.bankNotes), keywords: "app dock icon bank note banknote bill cash money uv dollar euro pound sterling yen rupee franc swiss australian us kingfisher bird river ship wave swan wattle dandelion torch quill eagle blossom fort arch", target: AppIconCategory.bankNotes.settingsTarget),
-		SettingsEntry(group: .appearance, title: SeasonalWords.masterTitle, keywords: "seasonal holiday snow cap december christmas winter new year fireworks thanksgiving autumn fall leaves halloween pumpkin birthday anniversary decoration", target: "appearance.seasonal"),
-		SettingsEntry(group: .appearance, title: SeasonalWords.pretendTitle, keywords: "advanced pretend date day seasonal preview test december halloween thanksgiving new year birthday", target: "appearance.pretend"),
+		SettingsEntry(group: .appearance, title: SeasonalWords.masterTitle, keywords: "seasonal holiday frost snowflake december christmas hanukkah eid winter spring summer new year july 4 independence fireworks autumn fall leaves halloween pumpkin wrapped ribbon month end birthday anniversary decoration", target: "appearance.seasonal"),
+		SettingsEntry(group: .appearance, title: SeasonalWords.pretendTitle, keywords: "advanced pretend date day seasonal preview test december halloween autumn new year birthday", target: "appearance.pretend"),
 		SettingsEntry(group: .sidebar, title: "Sidebar sections", keywords: "hide show order reorder move rearrange navigation", target: "sidebar.sections"),
 		SettingsEntry(group: .sidebar, title: "Start on", keywords: "start screen open opens first home default launch landing", target: "sidebar.startScreen"),
 		SettingsEntry(group: .budget, title: "Open on", keywords: "month default current last viewed remember start", target: "budget.defaultMonth"),
@@ -125,9 +125,11 @@ enum SettingsCatalog {
 		SettingsEntry(group: .dates, title: "Date format", keywords: "day month year order iso slash write", target: "dates.format"),
 		SettingsEntry(group: .dates, title: "First day of the week", keywords: "week start monday sunday saturday calendar", target: "dates.weekStart"),
 		SettingsEntry(group: .dates, title: "Fiscal year starts in", keywords: "fiscal financial year start month reports quarter", target: "dates.fiscalYear"),
-		SettingsEntry(group: .nudges, title: celebrateTitle(format: format), keywords: "confetti animation burst motion zero assigned party celebration", target: "budget.celebrate"),
+		SettingsEntry(group: .nudges, title: celebrateTitle(format: format), keywords: "ring check animation motion zero assigned celebration", target: "budget.celebrate"),
 		SettingsEntry(group: .nudges, title: Celebrations.monthCoveredTitle, keywords: "glow drain bar overspent covered month celebration animation", target: "nudges.monthCovered"),
-		SettingsEntry(group: .nudges, title: Celebrations.goalReachedTitle, keywords: "goal reached target ring check burst confetti celebration animation", target: "nudges.goalReached"),
+		SettingsEntry(group: .nudges, title: Celebrations.goalReachedTitle, keywords: "goal reached target ring medal celebration animation", target: "nudges.goalReached"),
+		SettingsEntry(group: .nudges, title: Celebrations.loanPaidOffTitle, keywords: "loan debt paid off postmark bill celebration animation", target: "nudges.loanPaidOff"),
+		SettingsEntry(group: .nudges, title: Celebrations.giftCardSpentTitle, keywords: "gift card spent used up empty postmark celebration animation", target: "nudges.giftCardSpent"),
 		SettingsEntry(group: .nudges, title: "Bill reminders", keywords: "remind me about bills payments scheduled transactions due soon upcoming missed notification banner reminder nudge", target: "nudges.bills"),
 		SettingsEntry(group: .nudges, title: "Explanations and hints", keywords: "help experience beginner new expert tips explain what's this info hint frequency", target: "nudges.experience"),
 		SettingsEntry(group: .nudges, title: "Show Tour", keywords: "walkthrough guide coach marks help intro replay tutorial", target: "nudges.tour"),

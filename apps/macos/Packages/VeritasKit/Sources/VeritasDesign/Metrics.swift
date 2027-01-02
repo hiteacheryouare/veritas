@@ -17,9 +17,16 @@ public enum Size {
 	public static let row: CGFloat = 40
 	public static let rowDense: CGFloat = 24
 	public static let controlSmall: CGFloat = 24
+	/// The year's coin at the end of a sidebar row.
+	public static let sidebarCoin: CGFloat = 17
 	public static let control: CGFloat = 28
 	public static let controlLarge: CGFloat = 36
 	public static let controlXL: CGFloat = 44
+	/// The check in its woven ring, by "All assigned".
+	public static let wovenCheck: CGFloat = 60
+	/// The coin on an empty page, and in an empty window.
+	public static let blankCoin: CGFloat = 64
+	public static let blankCoinLarge: CGFloat = 88
 	public static let sidebar: CGFloat = 252
 	public static let bar: CGFloat = 6
 	public static let ring: CGFloat = 52

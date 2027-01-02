@@ -82,13 +82,18 @@ public struct StepperLabel: View {
 	let id: String
 	let widest: String?
 	let marker: String?
+	let roll: (year: Int, start: Date?)?
+	let turnsCorner: Bool
 
 	/// With `marker`, a dot sits under the text and VoiceOver reads the marker's text instead.
-	public init(text: String, id: String, widest: String? = nil, marker: String? = nil) {
+	/// `roll` rolls the year up from the one before, and `turnsCorner` puts the text on a page with its corner up.
+	public init(text: String, id: String, widest: String? = nil, marker: String? = nil, roll: (year: Int, start: Date?)? = nil, turnsCorner: Bool = false) {
 		self.text = text
 		self.id = id
 		self.widest = widest
 		self.marker = marker
+		self.roll = roll
+		self.turnsCorner = turnsCorner
 	}
 
 	/// With `widest`, the label takes that text's width, so the arrows stay put as it changes.
@@ -97,8 +102,15 @@ public struct StepperLabel: View {
 			if let widest {
 				Text(widest).hidden().accessibilityHidden(true)
 			}
-			Text(text)
+			title
+				.background {
+					if turnsCorner {
+						TurnedPage().padding(.horizontal, -Spacing.s2).padding(.vertical, -Spacing.s1)
+					}
+				}
+				.accessibilityElement(children: .ignore)
 				.accessibilityLabel(marker ?? text)
+				.accessibilityAddTraits(.isStaticText)
 				.accessibilityIdentifier(id)
 		}
 		.overlay(alignment: .bottom) {
@@ -108,6 +120,14 @@ public struct StepperLabel: View {
 				.offset(y: 9)
 				.opacity(marker == nil ? 0 : 1)
 				.accessibilityHidden(true)
+		}
+	}
+
+	@ViewBuilder private var title: some View {
+		if let roll {
+			PlayedOnce(from: roll.start, length: YearRoll.length) { YearRoll(text, year: roll.year, time: $0) }
+		} else {
+			Text(text)
 		}
 	}
 }

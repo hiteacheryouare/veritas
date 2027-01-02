@@ -9,7 +9,7 @@
 // Run it from the repository root. It rewrites design/brand/ (SVGs, PNGs,
 // favicon, menu bar template, the Icon Composer app icon, its variants and the
 // previews), apps/macos/Veritas/AppIcon.icon, VeritasDesign's BrandArtwork.swift,
-// and the App icon renders and AppIconArtwork.swift in VeritasMacUI.
+// and the App icon renders in VeritasMacUI.
 
 import AppKit
 import CoreGraphics
@@ -663,10 +663,8 @@ print("Built \(artworks.count * (variants.count + 1)) SVGs, favicons, menu bar t
 enum IconOutput {
 	static let variants = brand.appending(path: "app-icon/variants")
 	static let renders = root.appending(path: "apps/macos/Packages/VeritasMacUI/Sources/VeritasMacUI/Resources/AppIcons")
-	static let artwork = root.appending(path: "apps/macos/Packages/VeritasMacUI/Sources/VeritasMacUI/AppIcon/AppIconArtwork.swift")
 	static let accentSource = root.appending(path: "apps/macos/Packages/VeritasKit/Sources/VeritasDesign/AccentChoice.swift")
 	static let canvas: CGFloat = 1024
-	static let standardCoin = (center: CGPoint(x: 512, y: 512), radius: CGFloat(310))
 }
 
 struct IconLayer {
@@ -689,7 +687,6 @@ struct IconVariant {
 	var gradientFill = false
 	/// Front to back, as Icon Composer lists them. At most four.
 	let groups: [IconGroup]
-	let coin: (center: CGPoint, radius: CGFloat)
 }
 
 func iconJSON(_ v: IconVariant) throws -> Data {
@@ -865,7 +862,6 @@ struct CoinArt {
 		return svg.text
 	}
 
-	var snowCap: (center: CGPoint, radius: CGFloat) { (center, radius) }
 }
 
 struct USCoin {
@@ -900,7 +896,7 @@ func coinVariant(id: String, art: CoinArt) -> IconVariant {
 		IconGroup(layers: [IconLayer(name: "2-relief", light: art.relief(), glass: true)], shadow: ("neutral", 0.25)),
 		IconGroup(layers: [IconLayer(name: "1-coin", light: art.body())], shadow: ("neutral", 0.6)),
 		IconGroup(layers: [IconLayer(name: "0-ground", light: brandGround(dark: false), dark: brandGround(dark: true))], shadow: ("none", 0))
-	], coin: art.snowCap)
+	])
 }
 
 // MARK: Variants
@@ -920,7 +916,7 @@ func accentVariant(id: String, fill: String, inkDark: String) -> IconVariant {
 	IconVariant(id: "accent-\(id)", fill: (fill, "#1B1A24"), gradientFill: true, groups: [
 		IconGroup(layers: [IconLayer(name: "2-dollar", light: markLayerSVG(coinDollar, fill: Palette.white), glass: true, darkFill: inkDark)], translucency: 0.2),
 		IconGroup(layers: [IconLayer(name: "1-rings", light: markLayerSVG(coinRings, fill: Palette.white), glass: true, darkFill: inkDark)], translucency: 0.3)
-	], coin: IconOutput.standardCoin)
+	])
 }
 
 func funVariants() -> [IconVariant] {
@@ -953,7 +949,7 @@ func ledger() -> IconVariant {
 		IconGroup(layers: [IconLayer(name: "2-dollar", light: markLayerSVG(coinDollar, fill: Palette.primary), glass: true, darkFill: Palette.primaryDarkMode)], shadow: ("neutral", 0.35)),
 		IconGroup(layers: [IconLayer(name: "1-rings", light: markLayerSVG(coinRings, fill: Palette.primary), glass: true, darkFill: Palette.primaryDarkMode)], shadow: ("neutral", 0.35)),
 		IconGroup(layers: [IconLayer(name: "0-paper", light: ledgerPaper(dark: false), dark: ledgerPaper(dark: true))], shadow: ("none", 0))
-	], coin: IconOutput.standardCoin)
+	])
 }
 
 // MARK: Night deposit
@@ -1031,7 +1027,7 @@ func nightDeposit() -> IconVariant {
 		IconGroup(layers: [IconLayer(name: "2-relief", light: moon.relief(), glass: true)], shadow: ("neutral", 0.2)),
 		IconGroup(layers: [IconLayer(name: "1-moon", light: moon.body())], shadow: ("none", 0)),
 		IconGroup(layers: [IconLayer(name: "0-sky", light: nightSky(dark: false, moon: moon), dark: nightSky(dark: true, moon: moon))], shadow: ("none", 0))
-	], coin: moon.snowCap)
+	])
 }
 
 // MARK: Envelope
@@ -1064,7 +1060,6 @@ struct WaxSeal {
 
 	func wobble(_ a: CGFloat) -> CGFloat { 1 + 0.045 * sin(5 * a + 0.7) + 0.03 * sin(9 * a + 2.1) + 0.018 * sin(14 * a + 0.3) }
 	/// The snow cap rests on the top of the blob, where the wobble pulls it in a little.
-	var snowCap: (center: CGPoint, radius: CGFloat) { (center, radius * wobble(1.5 * .pi)) }
 
 	var outline: String {
 		var d = ""
@@ -1104,7 +1099,7 @@ func envelope() -> IconVariant {
 		IconGroup(layers: [IconLayer(name: "2-relief", light: light.relief(), dark: dark.relief(), glass: true)], shadow: ("neutral", 0.3)),
 		IconGroup(layers: [IconLayer(name: "1-seal", light: light.body(), dark: dark.body(), glass: true)], shadow: ("neutral", 0.55)),
 		IconGroup(layers: [IconLayer(name: "0-envelope", light: kraftEnvelope(dark: false), dark: kraftEnvelope(dark: true))], shadow: ("none", 0))
-	], coin: light.snowCap)
+	])
 }
 
 // MARK: Receipt
@@ -1165,7 +1160,7 @@ func receipt() -> IconVariant {
 	IconVariant(id: "receipt", fill: ("#2A1CA8", "#1B1A24"), groups: [
 		IconGroup(layers: [IconLayer(name: "1-slip", light: receiptSlip(dark: false), dark: receiptSlip(dark: true))], shadow: ("neutral", 0.6)),
 		IconGroup(layers: [IconLayer(name: "0-ground", light: brandGround(dark: false), dark: brandGround(dark: true))], shadow: ("none", 0))
-	], coin: ReceiptLayout.logo)
+	])
 }
 
 // MARK: Pixel
@@ -1310,7 +1305,7 @@ func pixel(_ direction: PixelDirection) -> IconVariant {
 	let ground = PixelPalette.of(direction, dark: false).ground(0, 16)
 	return IconVariant(id: direction == .arcade ? "pixel" : "pixel-\(direction.rawValue)", fill: (ground, PixelPalette.of(direction, dark: true).ground(0, 16)), groups: [
 		IconGroup(layers: [IconLayer(name: "0-sprite", light: pixelArt(direction, dark: false), dark: pixelArt(direction, dark: true))], shadow: ("none", 0))
-	], coin: (CGPoint(x: 512, y: 512), PixelCoin.radius * PixelCoin.cell))
+	])
 }
 
 /// The proposal's Pixel sketch, kept for the preview: the coin thresholded onto
@@ -1341,7 +1336,7 @@ func pixelSketch() -> IconVariant {
 	}
 	return IconVariant(id: "pixel-sketch", groups: [
 		IconGroup(layers: [IconLayer(name: "0-sprite", light: art(dark: false), dark: art(dark: true))], shadow: ("none", 0))
-	], coin: IconOutput.standardCoin)
+	])
 }
 
 // MARK: Bank notes
@@ -1398,7 +1393,7 @@ enum BankNotes {
 		]
 		return IconVariant(id: id, groups: layers.compactMap { item in
 			item.layer.map { IconGroup(layers: [$0], shadow: item.shadow > 0 ? ("neutral", item.shadow) : ("none", 0)) }
-		}, coin: (CGPoint(x: coin.x, y: coin.y), coin.size / 2))
+		})
 	}
 
 	private static func svg(_ body: String) -> String {
@@ -2130,24 +2125,6 @@ func renderAll(_ jobs: [(bundle: URL, rendition: String, out: URL)]) throws {
 	guard failures.isEmpty else { fatalError("ictool failed for \(failures.joined(separator: ", "))") }
 }
 
-func appIconArtworkSwift(_ coins: [(id: String, coin: (center: CGPoint, radius: CGFloat))]) -> String {
-	let entries = coins.map { "\t\t\"\($0.id)\": (CGPoint(x: \(number($0.coin.center.x)), y: \(number($0.coin.center.y))), \(number($0.coin.radius)))," }
-	return """
-	// Generated by tools/brand/build-brand.swift. Edit the generator, not this file.
-
-	import CoreGraphics
-
-	enum AppIconArtwork {
-		static let canvas: CGFloat = 1024
-		/// Where each rendered icon's coin sits in its 1024 px image: center and outer radius.
-		static let coins: [String: (center: CGPoint, radius: CGFloat)] = [
-	\(entries.joined(separator: "\n"))
-		]
-	}
-
-	"""
-}
-
 func buildIconVariants() throws {
 	guard fm.fileExists(atPath: ictool.path) else {
 		print("Icon Composer's ictool is missing; skipped the App icon variants")
@@ -2156,7 +2133,7 @@ func buildIconVariants() throws {
 	let scratch = fm.temporaryDirectory.appending(path: "veritas-app-icons-\(ProcessInfo.processInfo.processIdentifier)")
 	defer { try? fm.removeItem(at: scratch) }
 
-	let standard = (id: "standard", bundle: brand.appending(path: "app-icon/AppIcon.icon"), coin: IconOutput.standardCoin)
+	let standard = (id: "standard", bundle: brand.appending(path: "app-icon/AppIcon.icon"))
 	let fun = funVariants()
 	let accents = try accentPresets().map { accentVariant(id: $0.id, fill: $0.fill, inkDark: $0.inkDark) }
 	let explorations = [pixelSketch(), pixel(.handheld), pixel(.oneBit)]
@@ -2166,12 +2143,12 @@ func buildIconVariants() throws {
 	for v in fun {
 		let bundle = IconOutput.variants.appending(path: "\(v.id).icon")
 		try writeIconBundle(v, to: bundle)
-		shipped.append((v.id, bundle, v.coin))
+		shipped.append((v.id, bundle))
 	}
 	for v in accents {
 		let bundle = scratch.appending(path: "\(v.id).icon")
 		try writeIconBundle(v, to: bundle)
-		shipped.append((v.id, bundle, v.coin))
+		shipped.append((v.id, bundle))
 	}
 	var everything = shipped.map { (id: $0.id, bundle: $0.bundle) }
 	for v in explorations {
@@ -2191,8 +2168,6 @@ func buildIconVariants() throws {
 	for item in shipped {
 		for form in ["light", "dark"] { try saveHEIC(loadImage(png(item.id, form)), to: IconOutput.renders.appending(path: "\(item.id)-\(form).heic")) }
 	}
-	try fm.createDirectory(at: IconOutput.artwork.deletingLastPathComponent(), withIntermediateDirectories: true)
-	try appIconArtworkSwift(shipped.map { ($0.id, $0.coin) }).write(to: IconOutput.artwork, atomically: true, encoding: .utf8)
 
 	let sections: [(title: String, ids: [String])] = [
 		("Standard and the fun icons", ["standard", "ledger", "night-deposit", "envelope", "pixel", "receipt"]),

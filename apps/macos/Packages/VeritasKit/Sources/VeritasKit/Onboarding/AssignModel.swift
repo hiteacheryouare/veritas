@@ -22,7 +22,7 @@ public final class AssignModel {
 	public private(set) var sheet: BudgetMonth?
 	public private(set) var failure: LoadFailure?
 	public private(set) var rows: [Row] = []
-	/// Counts up each time the core reports To Budget reaching $0 here, for the confetti to key on.
+	/// Counts up the first time the core reports the month all assigned here, for the check to weave its ring.
 	public private(set) var completions = 0
 
 	@ObservationIgnored private let workspace: WorkspaceModel
@@ -74,7 +74,7 @@ public final class AssignModel {
 					)
 				}
 			}
-		if !wasAssigned, sheet.allAssigned, ToBudgetCelebration.plays(from: .init(month: month, allAssigned: false), to: .init(month: month, allAssigned: true)) {
+		if !wasAssigned, sheet.allAssigned, ToBudgetCelebration.isFirst(month, budget: workspace.overview?.document.path() ?? "") {
 			completions += 1
 		}
 	}

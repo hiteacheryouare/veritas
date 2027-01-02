@@ -135,7 +135,7 @@ extension BudgetSession {
 	func linkingQuestion(_ transactionIDs: [String]) async throws -> TransferQuestion? { nil }
 	func billPaymentPreview(_ payment: BillPayment, today: String) async throws -> BillPaymentPreview { throw FfiError.Cancelled }
 	func billForm(_ billID: String?, _ bill: BillDraft, today: String) async throws -> BillForm { throw FfiError.Cancelled }
-	func recordLoanPayment(_ payment: LoanPaymentDraft) async throws -> InterestEffect? { nil }
+	func recordLoanPayment(_ payment: LoanPaymentDraft) async throws -> CommandNews { CommandNews() }
 	func evaluateRate(_ text: String, style: NumberStyle) async throws -> Int64 { 0 }
 }
 

@@ -44,12 +44,15 @@ struct PageSummary<Details: View>: View {
 	let kind: Kind
 	/// Stands at the end of a `lead`, or under its figures when they need the room.
 	let trailing: AnyView?
+	/// Leaves `trailing` out of a page too narrow to stand it beside the figures.
+	let trailingNeedsRoom: Bool
 	let details: Details
 
-	init(_ name: String, _ kind: Kind, trailing: AnyView? = nil, @ViewBuilder details: () -> Details) {
+	init(_ name: String, _ kind: Kind, trailing: AnyView? = nil, trailingNeedsRoom: Bool = false, @ViewBuilder details: () -> Details) {
 		self.name = name
 		self.kind = kind
 		self.trailing = trailing
+		self.trailingNeedsRoom = trailingNeedsRoom
 		self.details = details()
 	}
 
@@ -100,12 +103,12 @@ struct PageSummary<Details: View>: View {
 					HStack(alignment: .top, spacing: Spacing.s5) {
 						ForEach(supporting) { SummaryFigureView(figure: $0, size: .title) }
 					}
-					trailing
+					if !trailingNeedsRoom { trailing }
 				}
 				VStack(alignment: .leading, spacing: Spacing.s3) {
 					SummaryFigureView(figure: figure, size: .display)
 					ForEach(supporting) { SummaryFigureView(figure: $0, size: .title) }
-					trailing
+					if !trailingNeedsRoom { trailing }
 				}
 			}
 			if let context {

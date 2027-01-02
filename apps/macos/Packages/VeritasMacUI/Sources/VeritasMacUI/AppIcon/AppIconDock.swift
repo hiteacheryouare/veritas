@@ -6,8 +6,8 @@ import VeritasKit
 /// Puts the chosen app icon on the Dock while Veritas runs. macOS keeps showing
 /// the bundle's icon in Finder and while Veritas is closed; there is no way for
 /// a sandboxed app to change that. It re-applies at launch, when the choice,
-/// the accent or the seasonal settings change, and when the system's
-/// appearance flips, since the Dock follows the system's, not Veritas's.
+/// or the accent changes, and when the system's appearance
+/// flips, since the Dock follows the system's, not Veritas's.
 @MainActor @Observable
 final class AppIconDock {
 	static let shared = AppIconDock()
@@ -16,7 +16,6 @@ final class AppIconDock {
 	private(set) var systemIsDark = AppIconDock.readSystemIsDark()
 	@ObservationIgnored private var applied: AppIconImage?
 	@ObservationIgnored private var observers: [NSObjectProtocol] = []
-	@ObservationIgnored private var clock: Task<Void, Never>?
 	@ObservationIgnored private var pendingAccent: Task<Void, Never>?
 	@ObservationIgnored var defaults: UserDefaults = AppPreferences.store
 
@@ -32,19 +31,12 @@ final class AppIconDock {
 			MainActor.assumeIsolated { AppIconDock.shared.applySoon() }
 		})
 		followAccent()
-		clock = Task { [weak self] in
-			while !Task.isCancelled {
-				try? await Task.sleep(for: .seconds(60))
-				self?.apply()
-			}
-		}
 		apply()
 	}
 
 	/// What the Dock should show now.
 	var current: AppIconImage {
-		let snowCap = SeasonalState.resolve(budgetAge: nil, defaults: defaults).capsAppIcon(toggle: AppIconChoice.snowCapIsOn(defaults))
-		return AppIconImage.resolve(AppIconChoice.stored(defaults), accent: AccentSelection.shared.choice, isDark: systemIsDark, snowCap: snowCap)
+		AppIconImage.resolve(AppIconChoice.stored(defaults), accent: AccentSelection.shared.choice, isDark: systemIsDark)
 	}
 
 	func apply() {
@@ -96,7 +88,7 @@ final class AppIconDock {
 	}
 }
 
-/// Turns an `AppIconImage` into pictures: the Dock tile, framed and capped the
+/// Turns an `AppIconImage` into pictures: the Dock tile, framed the
 /// way the Dock frames a bundled icon, and small tiles for Settings. Only the
 /// Dock's own art is kept at full size, one icon at a time.
 @MainActor
@@ -108,7 +100,7 @@ enum AppIconRenderer {
 
 	static func dockImage(for icon: AppIconImage) -> NSImage? {
 		guard icon != .system, let art = art(for: icon) else { return nil }
-		let renderer = ImageRenderer(content: DockIconArt(art: Image(nsImage: art), cap: icon.hasSnowCap ? icon.coin : nil, pixelCell: icon.pixelCell, isDark: icon.isDark))
+		let renderer = ImageRenderer(content: DockIconArt(art: Image(nsImage: art)))
 		renderer.scale = 1
 		guard let image = renderer.cgImage else { return nil }
 		return picture(image)
@@ -124,7 +116,7 @@ enum AppIconRenderer {
 			made = nil
 		case .bundled:
 			made = icon.resource.flatMap(bundled)
-		case .accent(let color, let isDark, _):
+		case .accent(let color, let isDark):
 			made = accent(color, isDark: isDark, pixels: AppIconArt.canvas)
 		}
 		if let made { full = (key, made) }
@@ -142,7 +134,7 @@ enum AppIconRenderer {
 			guard let image = bundled(key).flatMap(thumbnail) else { return nil }
 			tiles[key] = image
 			return image
-		case .accent(let color, let isDark, _):
+		case .accent(let color, let isDark):
 			if let cached = customTiles[isDark], cached.color == color { return cached.image }
 			guard let image = accent(color, isDark: isDark, pixels: tilePixels) else { return nil }
 			customTiles[isDark] = (color, image)
@@ -154,7 +146,7 @@ enum AppIconRenderer {
 		switch icon {
 		case .system: nil
 		case .bundled: icon.resource
-		case .accent(let color, let isDark, _): "custom-\(color.hexString)-\(isDark)"
+		case .accent(let color, let isDark): "custom-\(color.hexString)-\(isDark)"
 		}
 	}
 
