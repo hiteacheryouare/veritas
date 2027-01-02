@@ -13,7 +13,7 @@ public struct TaxDocument: Hashable, Sendable {
 	public static let conflictsTitle = "Needs a decision"
 	/// Under Needs a decision: these rows show the amount as recorded, where
 	/// a bucket's rows show what was counted (TAX-4).
-	public static let conflictsNote = "No total counts these, and each amount is shown as it was recorded."
+	public static let conflictsNote = "These aren't in any total. Amounts are shown as recorded."
 	/// TAX-8, in the order the spec lists them.
 	public static let limits = [
 		"Totals include only what was recorded, so a paycheck that isn't split into gross pay and withholding counts as the deposit.",

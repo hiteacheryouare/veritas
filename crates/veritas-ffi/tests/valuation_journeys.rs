@@ -858,7 +858,7 @@ fn a_statement_import_brings_cash_legs_and_the_value_in_one_step_vt20() {
 	assert!(again.statement_value.unwrap().unchanged);
 	assert_eq!(
 		again.already_imported.as_deref(),
-		Some("This file is already imported. Its rows and its value are in the budget.")
+		Some("You've already imported this file, including its value.")
 	);
 
 	session.undo().unwrap();
@@ -2088,7 +2088,7 @@ fn a_statement_below_zero_imports_its_legs_without_a_value_vt38() {
 	let again = block_on(session.import_preview(request.clone(), CancelToken::new())).unwrap();
 	assert_eq!(
 		again.already_imported.as_deref(),
-		Some("This file is already imported. Every row in it is in the budget.")
+		Some("You've already imported this file.")
 	);
 	session.undo().unwrap();
 	assert_eq!(balance(&session, &brk), 30_000);
@@ -2463,7 +2463,7 @@ fn a_reimported_statement_is_already_imported_until_its_value_is_changed() {
 
 	assert_eq!(
 		preview().already_imported.as_deref(),
-		Some("This file is already imported. Its rows and its value are in the budget.")
+		Some("You've already imported this file, including its value.")
 	);
 	let before = balance(&session, &brokerage);
 	let values = session.asset_values(brokerage.clone()).unwrap();

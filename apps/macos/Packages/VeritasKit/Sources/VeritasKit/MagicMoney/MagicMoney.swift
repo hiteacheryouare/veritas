@@ -25,18 +25,18 @@ public enum MagicMoneyWords {
 	}
 
 	public static let suggestionsTitle = "Suggestions"
-	public static let connectExplainer = "An AI app is a chatbot you ask questions in everyday words, and it answers the way a person would."
+	public static let connectExplainer = "An AI app is a chatbot you can ask about your money in plain words."
 	public static let connectTitle = "Connect an AI app"
-	public static let connectLine = "Connect an AI app on this Mac, and you can ask it things like where last month's grocery money went. It answers from this budget, and any change it suggests waits here until you approve or dismiss it."
+	public static let connectLine = "Ask an AI app on this Mac about your budget. Any change it suggests shows up here for you to approve or dismiss."
 	public static let accessToggle = "Let AI apps on this Mac read this budget"
 	public static let turnOffQuestion = "Turn off access for AI apps?"
 	public static let turnOffLine = "AI apps won't be able to read this budget anymore, but they may keep what they've already read."
 	public static let turnOff = "Turn Off"
 	public static let snapshotTitle = "Or copy a snapshot into any AI chat"
-	public static let snapshotLine = "A snapshot is this budget's figures written out as text, for an AI chat that can't connect. The company that runs the chat receives everything you paste. When you bring its reply back here, any change it suggests waits for you to approve or dismiss."
+	public static let snapshotLine = "For an AI chat that can't connect, copy this budget's figures as text and paste them in. The company that runs the chat gets everything you paste, and any change in its reply waits here for you to approve or dismiss."
 
 	public enum Setup {
-		public static let copyStep = "Copy the setup prompt, which tells your AI app how to find this budget."
+		public static let copyStep = "Copy the setup prompt."
 		public static let pasteStep = "Paste it into a chat with your AI app. It adds this budget to its own settings, or tells you where to add it yourself."
 		public static let askStep = "Ask it something, like how much is left for groceries this month."
 		public static let byHand = "Set It Up by Hand"
@@ -69,7 +69,7 @@ public enum MagicMoneyWords {
 			let reads = !choices.includesTransactions ? "your balances" : choices.hidePayees ? "your balances and transactions, without payee names" : "your balances, transactions and payees"
 			return "It can read \(reads), along with your envelopes, goals, bills, paychecks and scheduled transactions."
 		}
-		public static let company = "What it reads may leave this Mac for the company that runs the app, whose terms decide what happens to it, and we can't take it back. Veritas itself sends nothing over the internet."
+		public static let company = "What it reads may go to the company that runs the app, where that company's terms apply and it can't be recalled, while Veritas itself sends nothing over the internet."
 		public static let approval = "It can't change your budget, only suggest changes for you to approve or dismiss."
 		public static let everything = "Everything It Can Read"
 		public static func everythingItReads(_ choices: SnapshotChoices) -> [String] {
@@ -99,14 +99,12 @@ public enum MagicMoneyWords {
 		public static let accountsAndEnvelopes = "Accounts and envelopes"
 		public static func leftOut(_ count: Int) -> String { count == 0 ? "All shared" : "\(count) left out" }
 		public static let choose = "Choose…"
-		public static let chooseLine = "Turn off anything you don't want to share."
 		public static let accounts = "Accounts"
 		public static let envelopes = "Envelopes"
 		public static let back = "Back"
 		static func range(_ months: UInt32) -> String {
 			months == 1 ? "this month" : "the last \(months) months"
 		}
-		public static let turnedOff = "Turning access off later stops any new reading, but it can't take back what's already been read."
 		public static let allow = "Allow Access"
 	}
 
@@ -151,10 +149,10 @@ public enum MagicMoneyWords {
 	public static let dismissAll = "Dismiss All"
 	public static func dismissAllQuestion(_ count: Int) -> String { "Dismiss all \(count) suggestions?" }
 	public static let aiSays = "The AI app's reason"
-	public static let quotedLine = "The quoted line is the AI app's reason"
-	public static let quotedLines = "Each quoted line is the AI app's reason"
+	public static let quotedLine = "The AI app's reason"
+	public static let quotedLines = "The AI app's reasons"
 	public static let aiSaysHelp = "These are the AI app's own words, and we don't check them."
-	public static let columnsHelp = "The columns show what approving would change, worked out from your budget. The reason is the AI app's own words, and we don't check anything in it."
+	public static let columnsHelp = "The columns show what approving would change. The reason is in the AI app's own words and may contain errors."
 	/// A change in a group, as the arrow keys reach it. The last word is what VoiceOver says for a check box.
 	public static func spoken(_ change: String, isChecked: Bool) -> String { "\(change) \(isChecked ? "Checked." : "Unchecked.")" }
 

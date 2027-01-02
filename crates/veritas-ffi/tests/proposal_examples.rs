@@ -25,7 +25,7 @@ use veritas_ffi::{
 const TODAY: &str = "2027-02-14";
 const NO_EFFECT: &str = "To Budget stays the same.";
 const PAST_MONTH: &str = "This changes a month that's already over.";
-const LATER_MONTHS: &str = "Later months build on this one, so their figures can change too.";
+const LATER_MONTHS: &str = "Later months' figures can change with this one.";
 const LARGE_SHARE: &str =
 	"This is a large change, worth at least 5% of the income in the month's budget.";
 const LARGE_KIND: &str = "This changes how the transaction counts in your reports.";

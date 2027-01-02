@@ -49,7 +49,7 @@ struct WrappedChartView: View {
 	}
 }
 
-/// Spent against left over, one bar split by the core's tenths.
+/// Spent against net profit, one bar split by the core's tenths.
 private struct WrappedProportion: View {
 	let segments: [WrappedMoment.Segment]
 	let theme: WrappedTheme

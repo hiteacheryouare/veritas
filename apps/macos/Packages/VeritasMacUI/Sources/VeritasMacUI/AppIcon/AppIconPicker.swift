@@ -4,7 +4,6 @@ import VeritasKit
 
 enum AppIconWords {
 	static let title = "App icon"
-	static let note = "The Dock shows this icon while Veritas is open. Finder always shows the standard one, and so does the Dock once you quit."
 
 	static func name(_ choice: AppIconChoice) -> String {
 		switch choice {
@@ -103,11 +102,6 @@ struct AppIconPicker: View {
 
 	var body: some View {
 		VStack(alignment: .leading, spacing: 0) {
-			Text(AppIconWords.note)
-				.font(.text(.caption))
-				.foregroundStyle(.textSecondary)
-				.fixedSize(horizontal: false, vertical: true)
-				.padding(.bottom, Spacing.s4)
 			VStack(alignment: .leading, spacing: Spacing.s4) {
 				ForEach(AppIconCategory.allCases) { category in
 					section(category)

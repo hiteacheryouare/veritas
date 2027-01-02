@@ -1,6 +1,6 @@
 # Veritas design system
 
-The entry point. These rules are binding for every screen, sheet and string in the Mac app, and they are written so a WinUI or GTK port can follow them without the Mac code open. The detail lives in four files that must agree with this one:
+The entry point. These rules are binding for every screen, sheet and string in the app, and they are written so a WinUI or GTK port can follow them without the Mac code open. The detail lives in four files that must agree with this one:
 
 | File | Holds |
 |---|---|

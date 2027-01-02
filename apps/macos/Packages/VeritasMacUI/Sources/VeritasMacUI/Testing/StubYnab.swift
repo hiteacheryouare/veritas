@@ -69,7 +69,7 @@ enum StubYnab {
 			findingCount: 0,
 			paymentReview: [YnabPaymentReview(category: "Credit Card", months: [YnabMonthAmount(month: Month(year: 2026, month: 11), amount: 51_450)], total: 51_450)],
 			paymentTotal: 51_450,
-			paymentText: "You assigned $514.50 to card payment categories in YNAB. We don't have an envelope like that: a card purchase already comes out of its own envelope, and overspending on a card comes out of next month's To Budget.",
+			paymentText: "You assigned $514.50 to card payment categories in YNAB. We don't have those envelopes, because a card purchase already comes out of the envelope you spent from.",
 			refused: []
 		)
 	}

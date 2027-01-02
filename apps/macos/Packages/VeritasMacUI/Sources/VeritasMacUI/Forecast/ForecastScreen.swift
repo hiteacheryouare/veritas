@@ -132,7 +132,7 @@ private struct CompareSection: View {
 		VStack(alignment: .leading, spacing: Spacing.s2) {
 			HStack(alignment: .firstTextBaseline) {
 				SectionTitle("Compare at \(model.horizon) months").fixedSize()
-				WhatsThis("What-if", "A what-if changes one thing, like a purchase or a raise, and shows what it does to the line.")
+				WhatsThis("What-if", "A what-if changes one thing and shows what it does to the model.")
 				Spacer()
 				Button(ForecastWords.addWhatIf, action: addWhatIf)
 					.buttonStyle(.ghost)

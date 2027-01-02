@@ -60,7 +60,7 @@ struct JoinedSentenceWordsTests {
 		#expect(line(0) == "Yours: 2026-01-10, \(amount), Fernwood Market.")
 		#expect(line(1) == "Yours: 2026-01-10, \(amount), Fernwood Market. 1 other also fits.")
 		#expect(line(2, payee: nil, notes: "weekly shop", reconciled: true)
-			== "Yours: 2026-01-10, \(amount), weekly shop. It's reconciled, so linking changes nothing else about it. 2 others also fit.")
+			== "Yours: 2026-01-10, \(amount), weekly shop. 2 others also fit.")
 		#expect(line(1, notes: "weekly shop", imported: true, called: "CARD PURCHASE FERNWOOD")
 			== "From an earlier import: 2026-01-10, \(amount), Fernwood Market, weekly shop. The earlier file called it “CARD PURCHASE FERNWOOD”. 1 other also fits.")
 	}
@@ -157,7 +157,7 @@ struct JoinedSentenceWordsTests {
 		])
 		let unpaced = UpgradeWords.goalLines(MigrationGoalPreview(reachedMonth: nil, monthly: nil, monthsLeft: nil), format: format)
 		#expect(unpaced == [
-			"The Goals screen lists it. Once it has a pace, the screen also shows the month you'd reach it.",
+			"The Goals screen lists it.",
 			"Wrapped counts it in the year it's reached."
 		])
 		let reached = UpgradeWords.goalLines(MigrationGoalPreview(reachedMonth: Month(year: 2026, month: 3), monthly: nil, monthsLeft: nil), format: format)
@@ -166,8 +166,8 @@ struct JoinedSentenceWordsTests {
 	}
 
 	@Test func pairsAndImportSummariesJoinIntoOneSentence() {
-		#expect(CsvWords.possiblePairs(3) == "We found 3 pairs, and each one you check becomes a single move between two accounts.")
-		#expect(CsvWords.possiblePairs(1) == "We found 1 pair. If you check it, it becomes a single move between two accounts.")
+		#expect(CsvWords.possiblePairs(3) == "We found 3 pairs.")
+		#expect(CsvWords.possiblePairs(1) == "We found 1 pair.")
 		#expect(ImportWords.summary(adding: 3, linking: 1, matchedLeftOut: 2)
 			== "Adds 3 transactions and links 1 to a transaction you entered, leaving out 2 that match entries you made.")
 		#expect(ImportWords.summary(adding: 0, linking: 2, matchedLeftOut: 1)

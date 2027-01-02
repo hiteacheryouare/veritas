@@ -91,7 +91,7 @@ struct OnboardingCopyTests {
 		OnboardingWords.PaycheckSavings.title, OnboardingWords.Accounts.title, OnboardingWords.Accounts.line,
 		OnboardingWords.Envelopes.title, OnboardingWords.Envelopes.line, OnboardingWords.Backups.title, OnboardingWords.Backups.line,
 		OnboardingWords.Assign.title, OnboardingWords.Assign.line(zero: "$0.00"), OnboardingWords.Assign.overLine, OnboardingWords.Assign.nextPaycheck, OnboardingWords.BankFile.line,
-		OnboardingWords.Save.line(.actual), OnboardingWords.Save.line(.ynab), OnboardingWords.Save.line(.fresh), OnboardingWords.Nudge.line
+		OnboardingWords.Save.line(.actual) ?? "", OnboardingWords.Save.line(.ynab) ?? "", OnboardingWords.Nudge.line
 	]
 
 	@Test func whatWasFoundLeavesOutThePartsWithNone() {
@@ -138,8 +138,9 @@ struct OnboardingCopyTests {
 		#expect(!TourWords.text(.toBudget).contains("$"))
 	}
 
-	@Test func laterIncomeLineNamesToBudget() {
-		#expect(OnboardingWords.Assign.nextPaycheck == "Income you add later lands in To Budget, and you place it the same way.")
+	@Test func aNewBudgetWithNothingToSaveFromSkipsTheSaveLine() {
+		#expect(OnboardingWords.Save.line(.fresh) == nil)
+		#expect(OnboardingWords.Save.line(.actual) != nil)
 	}
 
 	@Test func theTwoLessonAnswersPromiseTheSameLessonAndTheirOwnHelp() {

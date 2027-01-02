@@ -157,10 +157,10 @@ struct WorkspaceView: View {
 	var notices: [NoticeItem] {
 		var items: [NoticeItem] = []
 		let today = WorkspaceModel.today()
-		func add(_ id: String, _ kind: Notice.Kind, _ message: String, happened: String = "", action: Notice.Action?, lasts: NoticeDismissals.Lasts) {
+		func add(_ id: String, _ kind: Notice.Kind, _ message: String, happened: String = "", action: Notice.Action?, link: Notice.Link? = nil, lasts: NoticeDismissals.Lasts) {
 			let news = "\(message)|\(happened)"
 			guard !model.dismissals.hides(id, saying: news) else { return }
-			items.append(NoticeItem(id: id, kind: kind, message: message, action: action) { model.dismissals.dismiss(id, saying: news, lasts: lasts) })
+			items.append(NoticeItem(id: id, kind: kind, message: message, action: action, link: link) { model.dismissals.dismiss(id, saying: news, lasts: lasts) })
 		}
 		if let notice = model.readOnlyNotice {
 			let action = notice.action.map { action in
@@ -170,7 +170,8 @@ struct WorkspaceView: View {
 					}
 				}
 			}
-			add(Self.readOnlyNotice, .warning, notice.message, action: action, lasts: .thisOpening)
+			let learnMore = notice.learnMore.map { Notice.Link(GuideLink.title, url: $0) }
+			add(Self.readOnlyNotice, .warning, notice.message, action: action, link: learnMore, lasts: .thisOpening)
 		}
 		if let notice = model.overview?.documentNotice, !notice.needsAnswer {
 			var happened = ""

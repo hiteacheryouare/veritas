@@ -98,7 +98,7 @@ struct BrandScreenshotTests {
 
 	/// The byline and the license line are Ryan's, word for word, and both names the byline credits hold the copyright.
 	@Test func aboutCreditsTheLicensesHolders() throws {
-		#expect(AboutView.copyright == "© 2026 Lattice & Company, and Ryan Mullin")
+		#expect(AboutView.copyright == "© 2026 Lattice & Company, Ryan Mullin, and contributors")
 		let license = try String(contentsOf: Self.output.appending(path: "../../../LICENSE").standardizedFileURL, encoding: .utf8)
 		let holders = try #require(license.split(whereSeparator: \.isNewline).first { $0.hasPrefix("Copyright ") })
 		#expect(holders == "Copyright 2026 Lattice & Company, Ryan Mullin, and contributors.")

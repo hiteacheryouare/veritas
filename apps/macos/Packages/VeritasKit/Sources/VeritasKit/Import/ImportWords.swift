@@ -15,7 +15,7 @@ public enum ImportWords {
 	public static let leaveOut = "Leave out"
 
 	public static func bankFileDetail(into account: String?) -> String {
-		guard let account else { return "An OFX, QFX, QIF or CSV file, into whichever account you have open, so open one first." }
+		guard let account else { return "Open the account the file belongs to first." }
 		return "An OFX, QFX, QIF or CSV file, into \(endWithPeriod(account))"
 	}
 
@@ -61,7 +61,6 @@ public enum ImportWords {
 		let source = existing.imported ? "From an earlier import" : "Yours"
 		var sentences = [endWithPeriod("\(source): \(details.joined(separator: ", "))")]
 		if let payee = existing.importedPayee { sentences.append("The earlier file called it “\(payee)”.") }
-		if existing.reconciled { sentences.append("It's reconciled, so linking changes nothing else about it.") }
 		if others > 0 { sentences.append(others == 1 ? "1 other also fits." : "\(others) others also fit.") }
 		return sentences.joined(separator: " ")
 	}

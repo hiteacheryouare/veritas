@@ -288,9 +288,7 @@ impl Parties {
 				Some(Party::Account(account)) => Some(account.clone()),
 				None => None,
 				Some(Party::Payee(_)) => {
-					return Err(invalid(
-						"Choose an account first, so we know where the transaction goes.",
-					));
+					return Err(invalid("Choose an account first."));
 				}
 			};
 			let kept = stored.filter(|(stored, _)| stored.other(budget) == *other);

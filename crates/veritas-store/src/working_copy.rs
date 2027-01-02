@@ -53,7 +53,7 @@ fn writable(path: &Path, flags: OpenFlags) -> Result<Connection, CoreError> {
 	let conn = open_database(path, flags | OpenFlags::SQLITE_OPEN_NO_MUTEX).map_err(storage)?;
 	if conn.is_readonly("main").map_err(storage)? {
 		return Err(CoreError::Io(format!(
-			"we can't write to {}. In Finder, choose File › Get Info and check that you can read and write it",
+			"Veritas doesn't have permission to write to {}",
 			shown_name(path)
 		)));
 	}

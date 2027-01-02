@@ -9,6 +9,7 @@ struct WidgetBody: View {
 	let format: MoneyFormat
 	/// Full size: axes and legends, as Actual's report page draws the card.
 	var expanded = false
+	@Environment(\.openURL) private var openURL
 
 	var body: some View {
 		switch card.content {
@@ -103,10 +104,17 @@ struct WidgetBody: View {
 			Text("This report was deleted.")
 				.foregroundStyle(.textSecondary)
 				.accessibilityIdentifier("card.missingReport")
-		case .problem(let message):
-			Text(message)
-				.foregroundStyle(.textSecondary)
-				.accessibilityIdentifier("card.problem")
+		case .problem(let message, let reportable):
+			VStack(alignment: .leading, spacing: Spacing.s2) {
+				Text(message)
+					.foregroundStyle(.textSecondary)
+					.accessibilityIdentifier("card.problem")
+				if reportable, let page = ProblemReport.page {
+					Button(ProblemReport.title) { openURL(page) }
+						.buttonStyle(.ghost)
+						.accessibilityIdentifier("card.report")
+				}
+			}
 		case .unknown, .moneyWent, .netProfit, .debtPaydown, .billsMonth, .goalsProgress:
 			EmptyView()
 		}

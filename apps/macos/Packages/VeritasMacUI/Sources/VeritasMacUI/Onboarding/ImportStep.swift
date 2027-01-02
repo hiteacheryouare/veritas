@@ -11,7 +11,7 @@ struct ImportStep: View {
 
 	var body: some View {
 		StepScroll {
-			StepHeading(title: isYnab ? OnboardingWords.Import.ynabTitle : OnboardingWords.Import.title, line: isYnab ? OnboardingWords.Import.ynabLine : OnboardingWords.Import.line)
+			StepHeading(title: isYnab ? OnboardingWords.Import.ynabTitle : OnboardingWords.Import.title, line: isYnab ? nil : OnboardingWords.Import.line)
 			dropZone
 		} actions: {
 			EmptyView()

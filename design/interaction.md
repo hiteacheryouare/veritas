@@ -108,7 +108,7 @@ Emoji appear in empty states and success moments, one at the end of short copy: 
 - **The experience question is asked once, however the budget arrives.** A budget opened or imported outside the conversation asks it over the window while the file is read, so it adds no waiting. Closing it counts as "A little". A window going back to the budget it had open doesn't ask.
 - The lesson is a story about one month in about six steps. Each has a choice, and the board shows what the choice did (`layouts.md` §20). The core runs it on a sample budget in a temporary folder, so it reads and writes none of the person's own. Help, Replay the budgeting lesson runs it again.
 - The first assignment uses the core for every figure. "I'll do this later" lands on the Budget screen with a banner that reopens just this step.
-- After landing, three coach marks point at To Budget, the month stepper and Move budget. Help, Show the tour again replays them, and Settings, Celebrations & nudges, Reset All Hints brings back every first-time hint.
+- After landing, two coach marks point at To Budget and Move budget. Help, Show the tour again replays them, and Settings, Celebrations & nudges, Reset All Hints brings back every first-time hint.
 - Number format and first day of the week are never asked. `LearnArticle.zeroSumBudgeting` opens in the browser from "Read More" on the lesson's last screen and from Help › Read About Zero-Sum Budgeting.
 - The same six source tiles, with a preview beside them, are what a window shows with no budget open (`layouts.md` §19).
 - "Bank file" is a source tile. Its step follows the envelopes: pick the account, choose a QIF or OFX file, review what is in it, and Continue. The review is the File, Import Transactions sheet.

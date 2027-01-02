@@ -48,7 +48,7 @@ pub(crate) const LAST_CREDIT_FACE: &str = "A credit card account always keeps on
 
 pub(crate) const CANT_BE_STORED_VALUE: &str = "A gift or transit card can only be made from an open, on-budget account at 0 or more with no loan details, value history or card already on it.";
 pub(crate) const CANT_BE_CREDIT: &str = "A credit card goes on an account you owe on, so choose an open, on-budget credit card or line of credit account with no loan details or value history.";
-pub(crate) const CANT_BE_DEBIT: &str = "A debit card goes on an account that holds your money, so choose an open one, like checking or savings, that isn't a gift or transit card and has no loan details or value history.";
+pub(crate) const CANT_BE_DEBIT: &str = "A debit card goes on an open account that holds your money, like checking or savings. It can't be a gift or transit card, or have loan details or value history.";
 
 pub(crate) const STAYS_ON_BUDGET: &str =
 	"A gift or transit card stays on budget, so what you buy with it comes out of your envelopes.";

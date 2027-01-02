@@ -417,11 +417,11 @@ fn l4_transfers_marked_in_the_file() {
 		[
 			(
 				1,
-				"1 row is marked as a transfer in the file. It's imported as an ordinary row. Select both legs and choose Make transfer to link them.",
+				"1 row is marked as a transfer in the file. It's imported without a link to its other side. To link a pair, select both and choose Mark as Move Money.",
 			),
 			(
 				2,
-				"2 rows are marked as transfers in the file. They're imported as ordinary rows. Select both legs and choose Make transfer to link them.",
+				"2 rows are marked as transfers in the file. They're imported without links to their other sides. To link a pair, select both and choose Mark as Move Money.",
 			),
 		],
 	);
