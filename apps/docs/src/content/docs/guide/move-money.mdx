@@ -19,9 +19,9 @@ Move money changes accounts. To change how money is divided between envelopes, u
 
 ## Record a move
 
-1. Choose Transactions › **Move Money…**, or press <kbd>⌘</kbd><kbd>K</kbd> and type "move money".
-2. Choose the account the money leaves in **From**, and the one it goes to in **To**. Each shows its balance **Now** and **After** the move.
-3. Type the **Amount** and set the **Date**. Notes are under More Options.
+1. Choose Transactions › **Move Money…**, press <kbd>⌘</kbd><kbd>K</kbd> and type "move money", or in any register press the More button in the toolbar and choose **Move Money**.
+2. Choose the account the money leaves in **From**, and the one it goes to in **To**. Each shows its balance **Now** and **After** the move, so you see the result before you save. Closed accounts aren't listed.
+3. Type the **Amount** and set the **Date**. **Notes** are under More Options, and `#tags` work there too.
 4. Press **Move Money**.
 
 The move shows in both registers, as "→ To Savings" where the money left and "← From Checking" where it arrived.
@@ -34,7 +34,11 @@ You can also record a move from the Add Transaction sheet by choosing an account
 
 Checking to savings, savings to checking and checking to a credit card are all moves between on-budget accounts. No envelope is involved, To Budget doesn't change, and nothing counts as income or spending. The money was budgeted already, and still is.
 
-A credit card payment works this way. Each purchase came out of an envelope when you made it, so paying the card only settles the balance. [Credit cards](../credit-cards/) goes into more detail.
+A credit card payment works this way when the card is on budget. Each purchase came out of an envelope when you made it, so paying the card only settles the balance. [Credit cards](../credit-cards/) goes into more detail.
+
+A card payment is never split into principal and interest, because we don't work out or add interest on a credit card. The interest your card company charges is a line on its statement; record it in the card's register like any other charge, in the envelope you keep for it.
+
+For example, you move $300 from Checking to Savings. Checking goes from $2,140.00 to $1,840.00, Savings from $5,000.00 to $5,300.00, and every envelope and To Budget stay as they were.
 
 ## Leaving the budget
 
@@ -46,7 +50,9 @@ Money moving from an on-budget account to an off-budget one leaves your budget, 
 | **Saving or investing** | Your Savings envelope | Savings |
 | **Something else** | Any envelope you choose | Spending, for an ordinary envelope |
 
-If you don't have a Loan Principal or Savings envelope yet, we offer to make one. If you have a hidden one, we offer to show it again instead of making a second.
+If you don't have a Loan Principal or Savings envelope yet, we offer to make one. If you have a hidden or archived one, we offer to bring it back instead of making a second.
+
+For example, you move $500 from Checking to a brokerage account kept off budget, and answer Saving or investing. The $500 comes out of your Savings envelope, Checking drops by $500, the brokerage account rises by $500, and reports count $500 as savings for the month, not spending.
 
 What a move counts as in reports is set by its envelope, so keep each kind of payment in its own envelope. The Debt paydown card on the Reports dashboard points out any payment to a loan that isn't counted as debt paydown, with **Fix…** beside it.
 
@@ -60,23 +66,48 @@ Money moving from an off-budget account into your budget gets a question too: **
 | **Savings or investments** | Money you take back out of savings, investments, or from selling a house or car | Savings, and it counts against what you saved |
 | **Something else** | Anything else. Choose an income envelope for money that really is income. | The envelope you choose |
 
-We start on the likely answer: Loan or debt for money from a loan, and Savings or investments for money from a house or vehicle account. Borrowed money is never income, so when the money comes from a loan, income envelopes aren't offered.
+We start on the likely answer: Loan or debt for money from a loan, and Savings or investments for money from a house or vehicle account, so the sale of a car doesn't arrive looking like a paycheck. Anything else starts with nothing chosen. Borrowed money is never income, so when the money comes from a loan, income envelopes aren't offered even under Something else.
 
-Money that lands in Loan Principal or Savings raises that envelope's Available, not To Budget. To spend it on something else, [move budget](../move-budget/) from that envelope to the one that needs it.
+Money that lands in Loan Principal or Savings raises that envelope's Available, not To Budget. To spend it on something else, [move budget](../move-budget/) from that envelope to the one that needs it, or back to To Budget.
+
+The same question comes up in the Add Transaction sheet when the payee is an off-budget account, and when you join two transactions with **Mark as Move Money** and the money comes into the budget. A deposit you'd already filed as income loses that envelope when the money turns out to be borrowed, or to come from a house or car, and the sheet says so, like "Borrowed money isn't income, so this deposit moves out of Paychecks." A move you recorded earlier with no envelope keeps none until you open it and answer.
+
+For example, you draw $1,000 from a home equity line into Checking and answer Loan or debt. Loan Principal's Available goes up by $1,000, To Budget doesn't move, and the month's debt paydown goes down by $1,000, because you borrowed rather than paid down. Move the $1,000 from Loan Principal to the envelope it's for, like Roof Repair.
 
 ## Pay a loan
 
 When **To** is a loan account, the sheet asks **How much is principal, and how much is interest?**
 
 - **Principal** is the part that lowers what you owe. It goes to your Loan Principal envelope and counts as debt paydown.
-- **Interest** is what the lender charges. It goes to an envelope you choose and counts as spending.
-- For a mortgage, press **Add Escrow or Fees** to split those out too. Each gets its own envelope.
+- **Interest** is what the lender charges for borrowing: for the days since your last payment on most car and student loans, and a month at a time on most mortgages. It goes to an envelope you choose and counts as spending.
+- For a mortgage, press **Add Escrow or Fees** to split those out too. Each gets its own envelope. A budget set up in Veritas with a loan already has Interest and Fees, and Mortgage Escrow for a mortgage.
 
-Principal is whatever is left after the other parts, so the lines always add up to the payment. If the loan's interest is set up in **Loan Details…**, Interest starts with our estimate, marked "about". Your lender's statement has the real figure. When it's different, type it over ours.
+Principal is whatever is left after the other parts, so the lines always add up to the payment, to the cent.
 
-We fill in the amount, the escrow and the envelopes from your last payment to the same loan. If a payment is smaller than its interest, escrow and fees together, the sheet says so before you can save.
+For example, a $1,450.00 mortgage payment with $812.40 of interest and $390.00 of escrow leaves $247.60 of principal. Checking drops by $1,450.00, the mortgage balance drops by $247.60, and reports count $247.60 as debt paydown and $1,202.40 as spending.
 
-In the register, a loan payment is a split in checking: one line is the move to the loan, and the others are interest, escrow and fees. Deleting it deletes the whole payment.
+### Where Interest starts
+
+If the loan's interest is set up in **Loan Details…**, Interest starts with our estimate, marked "about". Your lender's statement has the real figure. When it's different, type it over ours and Principal follows.
+
+A loan with a rate but no interest set up starts at your last payment's interest instead, when that payment was recorded in parts, and empty for a first payment or an imported one. Either way, a line under the parts suggests a figure, like "About $142.18 is probably interest at 6.50% a year."
+
+Interest can also start empty on a loan whose interest is set up, like one charged by the month with nothing due yet. Two cases add a line under it:
+
+- "The payment on Mar 12 may already include this interest." You're recording a payment dated before one that already has interest in it, and that later payment may have covered these days.
+- "If your lender put part of this toward interest, type that here, and it comes off interest we haven't added yet." We're adding the loan's interest to its balance, because it's marked as not being paid, or because you chose to [add the interest to the balance](../transactions/#a-loan-payment-recorded-as-one-transfer) rather than split a payment. On a loan marked as not being paid, the loan's page then asks **Are you paying this loan again?**, with **Just This Once** for a one-off and **Yes…** when your payments have started again.
+
+### Interest counted twice
+
+If you type more interest than has built up and isn't in the balance yet, the sheet says how much would be counted twice, like "We already added this loan's interest through Jun 30, so 68.72 of this 100.00 would be counted twice." When a later payment already has some of it, the warning names that too. **Use 31.28** keeps only the new interest and puts the rest toward principal. **Keep 100.00** saves what you typed.
+
+### Filled in from last time
+
+We fill in the amount, the escrow and every envelope from your last payment to the same loan. An envelope that's hidden now, like a closed goal's, isn't filled in, so that line waits for you to choose. If a payment is smaller than its interest, escrow and fees together, the sheet says by how much before you can save. If it would pay off more than you owe, it says how much credit it would leave.
+
+If you also import the loan's own file, it may already have brought in this payment's principal. The payment then joins that transaction instead of adding a second one, and when more than one could be it, the sheet asks which transaction in the loan is this payment before you can save.
+
+In the register, a loan payment is a split in checking: one line is the move to the loan, and the others are interest, escrow and fees. Deleting it, from checking or from the loan's register, deletes the whole payment at once, and Undo brings all of it back. When a payment pays more than one loan, deleting any loan's side deletes the whole payment.
 
 For a payment you make every month, a [bill that pays the loan](../loan-bills/) records the same split for you. [Loans, assets and their values](../loans-and-assets/) covers setting up the loan's interest.
 
@@ -96,4 +127,22 @@ The two have to be in different accounts, with amounts that match. If the money 
 
 ## Edit or delete a move
 
-Open either side from its register to change it. The amount, accounts and date stay the same on both sides. Deleting either side deletes both.
+Open either side from its register to change it. The amount, accounts and date stay in step on both sides, so changing the date on one changes both. Deleting either side deletes both, at once, with an **Undo** button on the message. If you're looking at one account's register, the other side disappears from the other account's register too.
+
+## When something looks wrong
+
+### A move to savings counts as spending
+
+It went to an off-budget account from an ordinary envelope. Open it and choose Saving or investing, or move it into an envelope set to count as savings. If the savings account belongs in your budget, [move it on budget](../accounts/#move-an-account-on-or-off-budget) instead, and moves to it stop needing an envelope.
+
+### Borrowed money landed in To Budget
+
+It was filed in an income envelope before we knew it came from a loan. Open the deposit and answer Loan or debt; it moves to Loan Principal.
+
+### Both sides show as separate transactions
+
+They were recorded or imported separately. Link them with **Mark as Move Money**, as [linking two transactions](#link-two-transactions-you-already-have) describes.
+
+### The Debt paydown card says a payment isn't counted
+
+The payment went to a loan from an envelope that counts as spending. Press **Fix…** beside it on the card, and choose what the envelope is for.

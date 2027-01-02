@@ -23,18 +23,22 @@ We don't add interest to credit cards, gift cards, transit cards, or accounts wh
 
 ## Set the rate
 
-1. Press **Add a Rate…**. A sheet opens, named for the account.
-2. Type the **Rate** your bank shows, and choose **APY** or **Interest rate** beside it. Most banks advertise the APY. If you choose Interest rate, say whether **Interest compounds** **Every day** or **When it's paid**.
-3. Choose what happens **On interest day**: **Ask me** shows you each month's interest to add, change or skip, and **Add it** records it without asking.
-4. Press **Turn On Interest**.
+1. Press **Add a Rate…**. A sheet opens, named for the account, like **Interest on Savings**.
+2. Type the **Rate** your bank shows, and choose **APY** or **Interest rate** beside it. Most savings accounts advertise the APY, which is what a year of interest comes to once it compounds. If your statement gives an interest rate instead, choose Interest rate, say whether **Interest compounds** **Every day** or **When it's paid**, and the sheet shows the APY under the field.
+3. Choose what happens **On interest day**: **Ask me**, where every account starts, shows you each month's interest to add, change or skip, and **Add it** records it without asking.
+4. Press **Turn On Interest**, and the rate appears beside the balance.
 
 **More Options** holds settings we fill in for you:
 
 | Setting | What it does |
 |---|---|
 | **Interest arrives** | **Every month** or **Every 3 months**. |
-| **Last arrived on** | The date of the last interest payment on your statement. Its day of the month becomes the day interest arrives. To catch up on interest you never recorded, pick an earlier date, and the months since then are added or wait for you. |
-| **Goes to** | For an on-budget account, the income envelope the interest is filed in. We start it on your Interest envelope if you have one. |
+| **Last arrived on** | The date of the last interest payment on your statement. It starts on the most recent month-end. Its day of the month becomes the day interest arrives, and a month's last day or last weekday means the last day of every month. To catch up on interest you never recorded, pick an earlier date: with Ask me the months since then wait for you, and with Add it they're added as soon as you save, in one step you can undo. |
+| **Goes to** | For an on-budget account, the income envelope the interest is filed in. We start it on your Interest envelope if you have one, and you choose one if you don't. |
+
+### An example
+
+Say Savings holds $8,000.00 at 4.00% APY, interest arrives on the last day of each month, and nothing goes in or out. We count interest a day at a time, each day earning on the balance plus the interest built so far, so a 30-day month comes to about $25.83 and a 31-day month about $26.69. The figure shows with "about" in front of it, because your bank's statement is the real one. If the bank pays $25.81, that's what ends up in the register once you import its file or type it with Edit….
 
 ## When interest day comes
 
@@ -42,7 +46,7 @@ Once interest day has passed, the month waits under **Needs you** on the account
 
 - **Add** records our figure, dated on interest day, with the payee Interest. It's uncleared, and its note says **Estimate** until you clear it, change the amount, or your bank's figure replaces it.
 - **Edit…** is for when you know the real figure. Change **Received on** or **Amount** to what your statement says, then press **Add**.
-- **Skip** records nothing, and that month isn't offered again.
+- **Skip** records nothing, and that month isn't offered again. If the bank paid something different from our figure, use Edit… instead, so the month has the right amount.
 
 Edit › Undo takes back any of these. The row's ⋯ menu has **Always Add It**, which switches the account to Add it, and **Change Rate…**.
 
@@ -52,50 +56,64 @@ Months wait oldest first, and only the oldest has buttons, because each month ea
 
 <Screenshot name="savings-interest-waiting" alt="A savings account's page with Add All 6 above Needs you, three months of interest each with its rate and dates, Skip, Edit… and Add on the first, and a row for 3 more months with Show Them." wide />
 
-### When Add it still asks
+### Add it without asking
 
-An account set to Add it records each month once interest day has passed, and tells you it did. Two kinds of month still ask first, because adding them could count the interest twice:
+With **On interest day** set to **Add it**, each month is recorded once its interest day has passed, when you open the budget or while it's open, and a message says so, like "Added November's interest", or interest for several months after a gap. Months that were already waiting when you switched stay waiting until you answer them, and the months after them follow once you do.
 
-- **A deposit that could be the interest.** If the register already has a deposit near interest day that looks like interest, the row asks whether it is. **Yes, That's It** makes that deposit the month's interest. The other button adds ours beside it.
-- **A month you've reconciled past.** The row says the interest may already be in your balance. Check your statement before you add it.
+Two kinds of month still ask first, because adding them could count the interest twice, and **Add All** stops at the first of them:
+
+- **A deposit that could be the interest.** If the register already has a deposit near interest day that looks like interest, the row asks whether it is. **Yes, That's It** makes that deposit the month's interest and moves it into your Goes to envelope. The button that starts **No, Add** adds ours beside it.
+- **A month you've reconciled past.** The row says "You've reconciled past" a date, "so this may already be in your balance." Check your statement before you add it.
+
+### When interest can't be added
+
+If interest that's due can't be added, a notice says "We couldn't add the interest that's due, so your balances may be missing some. We'll try again every few minutes.", with **Show Accounts**. When one account is the cause, the notice names it, like "We aren't adding interest to Savings because one of its amounts is too large for us to work with.", and asks you to look for a transaction typed or imported wrong, with **Show Account** to take you there. If an account's interest can't be worked out at all, its page says "We couldn't work out this account's interest." where its months would wait. **Try Again** works it out again.
 
 ## When your bank's figure arrives
 
 When you [import a bank file](../import-bank-file/#interest-from-your-bank), we look for the month's interest in it: a line dated from 3 days before to 7 days after interest day that the bank marked as interest, that says "interest" in its payee or memo, or that comes from the same payee as past interest.
 
 - If our estimate is in the register, the bank's line replaces it, with the bank's amount and date, cleared.
-- If the month is still waiting, the bank's line becomes that month's interest.
-- If the amounts differ or we aren't sure, the review asks **Is this the interest?**
+- If the month is still waiting, the bank's line becomes that month's interest, in your Goes to envelope on budget.
+- If the amounts differ or we aren't sure, the review asks **Is this the interest?** [Importing a bank file](../import-bank-file/#interest-from-your-bank) explains each choice.
 
-If a bank line isn't recognized, right-click it in the register and choose **Mark as Interest** while the month is still waiting. If our figure is already in, delete it first.
+A line with none of those signs, and more than 50 cents and more than 10% away from our figure, isn't recognized, and both stay in the register. While the month is still waiting, right-click the bank's line and choose **Mark as Interest**. It takes a single deposit dated from 3 days before to 7 days after an interest day that has no interest yet, and moves it into your Goes to envelope. If our figure is already in, delete it first, then mark the bank's.
 
-Once the bank's figure has replaced ours, **Details** under the balance says how far off our estimate was. With the right rate and interest day, it should be within a few cents. A new account's first month can come out low, because we only count the days since its starting balance. A bigger gap usually means a rate change you haven't entered, or a deposit your bank held before it started earning.
+Once the bank's figure has replaced ours, **Details** under the balance says how far off our estimate was, like **October's estimate** 0.03 lower than your bank's. With the right rate and interest day, it should be within a few cents. A new account's first month can come out low, because we only count the days since its starting balance. A bigger gap usually means a rate change you haven't entered, a deposit your bank held before it started earning, a payment on a different day, or different rates on different parts of the balance. In a currency without decimals, our figure is a whole number, and the 50 cents above becomes 50 units.
 
 ## When the rate changes
 
-Click the rate beside the balance. Type the new **Rate**, and set **From** to today or to the date your bank says the new rate started.
+Click the rate beside the balance, or choose **Change Rate…** from a waiting row's ⋯ menu. Type the new **Rate**, and set **From** to today or to **A date**, the day your bank says the new rate started. A future rate takes over on its day.
 
-Months still waiting change to the new rate right away. A month already added whose figure is still an estimate asks again: **Use** takes the new figure, and **Keep** keeps the old one. A month you've cleared, reconciled, edited or matched to your bank's figure keeps its figure.
+Months still waiting change to the new rate right away. A month already added whose figure is still an estimate asks again, like **September's interest now comes to 41.10**, and so does one where you backdate a deposit or edit a transaction. **Use** takes the new figure, and **Keep** makes the recorded one yours so that month doesn't ask again. They're listed oldest first, with five or more folded into one row. A month you've cleared, reconciled, edited or matched to your bank's figure keeps its figure.
 
-**All Rates…**, at the bottom of the rate popover, lists every rate with its dates, and lets you edit, delete or add one.
+**All Rates…**, at the bottom of the rate popover, lists every rate with the dates it covers. Each has **Edit Rate…** and **Delete Rate** in its ⋯ menu, and **Add a Rate…** adds one.
+
+Deleting a rate happens at once, and the message "Deleted the rate" has an **Undo** button. The rate before it then covers its days. If it was the account's only rate, deleting it turns interest off for the account: months waiting go away, and turning interest on again later doesn't fill the days in between.
 
 ## When you don't know the rate
 
 With APY chosen and the Rate field empty, a monthly account offers **Don't Know the Rate?**.
 
-1. Under **Find the rate**, enter today's **Balance** and set the day to ask again to the day after your bank next pays interest.
+1. Under **Find the rate**, enter today's **Balance** and the day it's **On**. **Ask again on** starts 30 days later; move it to the day after your bank next pays interest.
 2. Press **Ask Again on**. Until then, the account shows **Find It Now…** where its rate would be.
 3. On that day, Needs you asks **What's the balance now?**. Press **Enter Balance…** and type your bank's balance.
-4. **Interest your bank paid** fills in with how much the balance grew beyond your register. If your statement says otherwise, type its figure.
-5. Press **Work It Out**, then **Use** to save the rate.
+4. **Interest your bank paid** fills in with how much the balance grew beyond your register. If your statement's interest line says otherwise, type its figure, because a deposit missing from the register would look like interest.
+5. Press **Work It Out**. It gives the rate as an APY. Press **Use** to save it as the account's rate.
 
-The interest your bank just paid still needs adding, from your statement or a bank file.
+The interest your bank just paid still needs adding, from your statement or a bank file. If no interest has arrived since the first balance, the sheet says when to try again, and a rate above 15% comes with a warning to check both balances.
 
 ## Turn interest off
 
-Switch off **Keep track of interest** in **Interest Settings…**. New months stop waiting, interest already in the register stays, and the account reads **Interest is off**. Changing these settings never changes interest already recorded.
+Switch off **Keep track of interest** in **Interest Settings…**. New months stop waiting, interest already in the register stays, and the account reads **Interest is off**. Turned back on, interest starts again from the most recent interest day, and an earlier **Last arrived on** covers the gap the same way it does at setup.
 
-When you close a savings account, the Close sheet lists any months still waiting so you can answer them first, and **Final interest from the bank** records the last interest paid at closing.
+Changing these settings never changes interest already recorded. A new interest day, or a change between every month and every 3 months, applies after the last month that's added, skipped or waiting, so those keep their dates. Until you've added or skipped a month, though, a new **Last arrived on** starts its interest over from that date, and the months waiting are worked out again.
+
+### Closing or moving the account
+
+When you close a savings account, the Close sheet lists any months still waiting at the top so you can answer them first. **Final interest from the bank** records the last interest paid at closing, and it moves to the account you choose with the balance.
+
+Moving an off-budget savings account on budget asks where its interest goes, under **Interest goes to**, and the interest already recorded becomes income in the months it arrived.
 
 ## Where interest counts
 
@@ -104,3 +122,19 @@ When you close a savings account, the Close sheet lists any months still waiting
 **Off budget**, interest raises the account's balance and your net worth, but it isn't counted as income in reports, so it's left out of Net profit and the tax totals. The tax summary lists it separately as **Interest in accounts off budget, not counted above**. It can still be taxable, so give that figure to whoever does your taxes along with the totals.
 
 A month still waiting isn't in any balance or report until you add it.
+
+Interest in an on-budget account is income, so months you've already recorded are part of the income the [forecast](../forecast/) expects. It isn't projected as a figure of its own, and interest in an off-budget account isn't projected.
+
+## When something looks wrong
+
+### Our figure is far from the bank's every month
+
+Check the rate and whether it's APY or an interest rate; picking the wrong one is the most common cause. Then check **Last arrived on** in More Options, because the wrong interest day shifts the days counted. If your bank changed the rate, add the new one with the date it started.
+
+### Interest shows up twice
+
+The bank's line wasn't recognized, so it came in beside ours. Delete our figure, then right-click the bank's line and choose **Mark as Interest**. Next time, importing the file before you add the month avoids it.
+
+### A month you skipped needs adding after all
+
+Skipped months aren't offered again. Add the interest as an ordinary deposit from your statement, with the payee Interest and your interest envelope.
