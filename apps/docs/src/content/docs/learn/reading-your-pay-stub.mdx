@@ -4,7 +4,7 @@ description: "Every line of a pay stub from gross pay to take-home, worked out f
 section: learn
 group: pay
 order: 5
-updated: 2027-01-01
+updated: 2027-01-02
 usOnly: true
 sources:
   - id: irs-tc424
@@ -43,22 +43,55 @@ sources:
     url: https://www.irs.gov/taxtopics/tc751
     date: n.d.
     note: Gives the 2027 wage base. Read January 2027.
+  - id: irs-tc608
+    title: "Topic no. 608, Excess Social Security and RRTA tax withheld"
+    publisher: Internal Revenue Service
+    url: https://www.irs.gov/taxtopics/tc608
+    date: n.d.
+    note: Read January 2027.
   - id: irs-p15-2027
     title: "Publication 15 (2027), (Circular E), Employer's Tax Guide"
     publisher: Internal Revenue Service
     url: https://www.irs.gov/publications/p15
     date: "2027"
-    note: Section 7, Supplemental Wages.
+    note: "Section 7, Supplemental Wages, and section 5, Overtime compensation."
+  - id: dol-overtime
+    title: Overtime Pay
+    publisher: U.S. Department of Labor, Wage and Hour Division
+    url: https://www.dol.gov/agencies/whd/overtime
+    date: n.d.
+    note: Read January 2027.
+  - id: dol-overtime-topic
+    title: Overtime
+    publisher: U.S. Department of Labor
+    url: https://www.dol.gov/general/topic/workhours/overtime
+    date: n.d.
+    note: Covers what applies when a worker is under both state and federal overtime laws. Read January 2027.
+  - id: irs-fw4
+    title: "Form W-4 (2027), Employee's Withholding Certificate"
+    publisher: Internal Revenue Service
+    url: https://www.irs.gov/pub/irs-pdf/fw4.pdf
+    date: "2027"
+    note: Step 4(b) Deductions Worksheet, line 1b. Read January 2027.
+  - id: irs-rp-26-24
+    title: "Revenue Procedure 2026-24"
+    publisher: Internal Revenue Service
+    url: https://www.irs.gov/pub/irs-drop/rp-26-24.pdf
+    date: "2026"
+    note: Section 3.01(1), the 2027 HSA contribution limits. Read January 2027.
 related:
   - learn/tax-withholding-and-your-w-4
   - learn/tax-records-worth-keeping
   - learn/budgeting-when-pay-changes
+  - learn/retirement-accounts-in-plain-words
   - guide/bills
 ---
 
 Say your offer letter said $62,400 a year. Divide that by 26 paychecks and you get $2,400.00. Then your first deposit is $1,836.46. Nearly a quarter of the paycheck went somewhere before it reached you, and the pay stub is what tells you where.
 
 A pay stub reads top to bottom, from what you earned to what you were paid, and every step has a rule behind it. We'll go through one stub line by line for a paycheck in 2027. The rules here are federal. State and local income taxes, where they apply, go in the same section as the federal tax. We leave them out of the example so the math sticks to the lines everyone has.
+
+After the walkthrough we cover what a raise in your 401(k) does to take-home pay, why a bonus check looks heavily taxed, an hourly paycheck with overtime, the benefit lines that don't appear on this example, starting a job partway through the year, and how to budget from a stub.
 
 <Figure id="stub" caption="The third biweekly paycheck of 2027 for someone paid $62,400 a year, filing as single, with a 5 percent 401(k) contribution and medical insurance through work.">
   <PayStub />
@@ -69,6 +102,19 @@ A pay stub reads top to bottom, from what you earned to what you were paid, and 
 Gross pay is what you earned before anything comes out. For a salary paid every other week, it's the yearly amount divided by 26, and $62,400.00 divided by 26 is $2,400.00. If you're paid by the hour, you'll see hours times your rate instead, often with overtime on its own line.
 
 If you budget by the month, biweekly pay has a quirk. Twenty-six paychecks don't divide evenly into 12 months, so most months get two paychecks and, in most years, two months get three. If your budget counts on two paychecks a month, you get an extra one in those months.
+
+Which months depend on your first payday. In 2027, someone paid every other Friday starting January 8 gets three paychecks in April and October. Someone whose first payday is January 1 gets three in January, July and December, and 27 paychecks in the year instead of 26, because the 27th lands on December 31. How an employer handles a 27-paycheck year for salaried staff varies, so it's worth asking payroll if your calendar looks like that.
+
+### Other pay schedules
+
+| Schedule | Paychecks a year | Gross per check on $62,400 |
+| --- | ---: | ---: |
+| Weekly | 52 | $1,200.00 |
+| Every two weeks | 26 | $2,400.00 |
+| Twice a month | 24 | $2,600.00 |
+| Monthly | 12 | $5,200.00 |
+
+Twice a month and every two weeks sound alike, but the twice-a-month check is bigger and there are never three in a month. The year comes out the same.
 
 ## What comes out before tax
 
@@ -99,6 +145,15 @@ That $48,470.00 falls in the row of the 2027 table that runs from $20,800 to $60
 
 Last, the year is turned back into a paycheck. $4,600.40 divided by 26 is $176.938…, which becomes $176.94.
 
+Here are those four steps in one place, so you can follow them with your own stub.
+
+| Step | What happens | This paycheck |
+| --- | --- | ---: |
+| 1 | Taxable wages times pay periods in a year | $57,070.00 |
+| 2 | Minus the amount for the standard deduction | $48,470.00 |
+| 3 | Look up the table row and work out the year's withholding | $4,600.40 |
+| 4 | Divide by pay periods | $176.94 |
+
 If you never gave your employer a W-4, the employer treats you as single with no other entries.<Cite id="irs-p505-2026" /> That's the same setting as this example, so for a single person a missing W-4 and a blank one withhold the same amount. [Tax withholding and your W-4](../tax-withholding-and-your-w-4/) covers what the other steps of the form change.
 
 ## Social Security and Medicare
@@ -108,6 +163,8 @@ These two are flat percentages of their own taxable wages. In 2027, the employee
 On $2,315.00, Social Security is 6.2 percent, or $143.53, and Medicare is 1.45 percent, or $33.57. Together they're often called FICA, after the law that sets them.
 
 Social Security has a cap and Medicare doesn't. For 2027, Social Security tax applies to the first $192,300 of wages, and Medicare applies to all of them.<Cite id="irs-tc751" /> Someone paid $9,000.00 every two weeks hits the cap partway through their 22nd paycheck, when their year-to-date wages pass $192,300. Only $3,300.00 of that paycheck is taxed for Social Security, $204.60, and the line reads $0.00 for the rest of the year. Their take-home pay jumps in the fall and drops back in January.
+
+The cap is per employer. Someone with two jobs whose combined wages pass $192,300 can have Social Security withheld by both employers on more than the cap, and can claim the extra as a credit on their income tax return.<Cite id="irs-tc608" />
 
 Very high earners see one more change. Once wages from one employer pass $200,000 in a calendar year, the employer withholds an extra 0.9 percent for Medicare on everything above that, whatever your filing status, with no employer match.<Cite id="irs-tc751" />
 
@@ -134,6 +191,12 @@ This is the running total since January 1. For the third paycheck of the year it
 
 It's also a preview of your W-2. At the end of the year, your W-2 doesn't show your salary. Box 1 shows wages for income tax, which here is $2,195.00 times 26, or $57,070.00. Boxes 3 and 5 show wages for Social Security and Medicare, $2,315.00 times 26, or $60,190.00. The $62,400.00 salary doesn't appear anywhere, and that's correct. If your last stub of the year and your W-2 don't match, ask payroll before you file.
 
+## Lines that don't come out of your pay
+
+Many stubs also list amounts the employer pays, for information. An employer's 401(k) match, its share of the health insurance premium, or the employer's half of Social Security and Medicare can all appear in a separate section. They don't reduce your net pay, and they don't add to it either. They're part of what the job is worth, which is useful to know when you compare two offers.
+
+An employer's 401(k) match goes into your account on top of your own contribution. Whether you keep all of it if you leave depends on the plan's vesting schedule, which [Retirement accounts in plain words](../retirement-accounts-in-plain-words/) explains.
+
 ## Raising the 401(k) to 6 percent
 
 Another 1 percent of $2,400.00 is $24.00 more into the 401(k) every paycheck. Your take-home pay doesn't drop by $24.00, though, because the contribution also lowers the income tax withheld.
@@ -141,6 +204,10 @@ Another 1 percent of $2,400.00 is $24.00 more into the 401(k) every paycheck. Yo
 Taxable wages become $2,171.00. Times 26 is $56,446.00, minus $8,600.00 is $47,846.00. That's $1,280.00 plus 12 percent of $27,046.00, or $4,525.52 for the year, which is $174.06 a paycheck instead of $176.94. Social Security and Medicare don't change, since the 401(k) never lowered them.
 
 Net pay goes from $1,836.46 to $1,815.34, a drop of $21.12. The other $2.88 of the $24.00 is income tax that isn't withheld. Whether the tax on your return works out the same way depends on your whole year, but for someone in the 12 percent bracket this is what the paycheck math looks like.
+
+### Traditional or Roth on the same stub
+
+If the plan offers a Roth 401(k), the same 6 percent can go in after tax instead. Then the $144.00 contribution sits in the after-tax section, taxable wages stay at $2,400.00 minus the $85.00 premium, and income tax withholding is worked out on $2,315.00 instead of $2,171.00. Take-home pay is lower today, and qualified withdrawals come out tax-free later.<Cite id="irs-tc424" /> [Retirement accounts in plain words](../retirement-accounts-in-plain-words/) covers what each choice costs and when.
 
 ## Why a bonus check looks so heavily taxed
 
@@ -150,10 +217,79 @@ Say our employee gets a $1,000.00 bonus on its own check, with no 401(k) contrib
 
 The 22 percent is just for withholding, and your tax return settles the real tax. For someone in the 12 percent bracket, like this employee, the flat rate withholds 10 percentage points more than their top rate, $100.00 on this bonus. If nothing else about their year changes, that comes back as a bigger refund or a smaller bill when they file.
 
+## An hourly paycheck with overtime
+
+For hourly workers, the gross pay section does more work. Under federal law, covered workers who aren't exempt get overtime for hours over 40 in a workweek, at no less than one and a half times their regular rate, and hours can't be averaged across two weeks.<Cite id="dol-overtime" /> Some states have their own overtime rules, and the more generous standard applies.<Cite id="dol-overtime-topic" />
+
+Say someone earns $22.00 an hour and works 44 hours in the first week of a two-week pay period and 42 in the second. Each week counts on its own.
+
+| | Week 1 | Week 2 | Pay period |
+| --- | ---: | ---: | ---: |
+| Regular hours at $22.00 | 40 | 40 | $1,760.00 |
+| Overtime hours at $33.00 | 4 | 2 | $198.00 |
+| **Gross pay** | | | **$1,958.00** |
+
+If the same 86 hours had been split 46 and 40, there would still be 6 overtime hours. If they'd been split 43 and 43, there would also be 6. What matters is each week's total over 40, never the two-week average. A stub that shows 80 regular hours and 6 overtime hours for a fortnight like this is doing it right.
+
+From gross pay down, an hourly stub works exactly like the salaried one. The withholding worksheet treats $1,958.00 as if it repeats every pay period, so a week of heavy overtime is withheld as if you earned that much all year, which can make the income tax line jump more than you'd expect.
+
+Overtime can lower your income tax in another way, too. For 2025 through 2028, you can deduct up to $12,500 a year of qualified overtime pay on your tax return, or $25,000 if you're married filing jointly. Qualified overtime is the part above your regular rate that federal law requires, so in the example above it's $11.00 of each $33.00 overtime hour, or $66.00 of the $198.00. The deduction is for income tax only, and Social Security and Medicare still come out of all of it.<Cite id="irs-p15-2027" /> If you'd rather see it in each paycheck than wait for a refund, the 2027 W-4 has a line for it on the Step 4(b) Deductions Worksheet, for people whose total income will be under $150,000, or $300,000 if married filing jointly.<Cite id="irs-fw4" />
+
+## Benefit lines you might see
+
+The example has two pre-tax benefits, but stubs can carry many more. Each is taxed its own way, and the IRS's guide to fringe benefits sets out how each kind is treated.<Cite id="irs-p15b-2026" /> The plan documents and the stub's labels say which section yours is in.
+
+| Line | Usually taken | What it is |
+| --- | --- | --- |
+| Health, dental and vision premiums | Before tax, through a cafeteria plan | Your share of the insurance |
+| Health savings account (HSA) | Before tax | Savings for medical costs, if you have a high-deductible health plan |
+| Health care flexible spending account (FSA) | Before tax | Money for medical costs during the plan year |
+| Dependent care FSA | Before tax | Money for childcare while you work |
+| Transit or parking | Before tax, up to a monthly limit | Commuting costs |
+| Roth 401(k) | After tax | Retirement savings taxed now, not later |
+| Supplemental life or disability insurance | Often after tax | Coverage beyond what the employer provides |
+| Union dues, charity | After tax | Payments you've asked payroll to make |
+| Garnishment or child support | After tax | Payments a court or agency has ordered |
+
+An HSA has a yearly limit of its own, like a 401(k). For 2027 it's $4,500 if your high-deductible plan covers only you, and $9,000 if it covers your family.<Cite id="irs-rp-26-24" />
+
+When a line is new or the amount changes without a reason you know of, payroll or HR can say what it is.
+
+## Starting a job partway through the year
+
+The withholding worksheet assumes each paycheck repeats for a full year. If you start a job in September, the first paycheck is still treated as one twenty-sixth of a full year's pay, even though you'll only get about eight paychecks in the year.
+
+Say our employee starts on September 1. Their actual wages for the year are about a third of $57,070.00, but each paycheck is withheld as if the whole year paid that much. Because a full year's income would reach higher into the tax table than a third of a year does, more is withheld than the year's tax will turn out to be, and the difference usually comes back as a refund. Someone who had a gap between jobs sees the same effect. [Tax withholding and your W-4](../tax-withholding-and-your-w-4/) covers the IRS estimator, which can account for a partial year.
+
+Two jobs at once work the other way. Each employer's worksheet takes off the standard deduction and starts from the bottom of the table, as if that job were your only income, so the two together usually withhold too little. The W-4 has a step for this, covered in the same article.
+
+## Budgeting from a stub
+
+Net pay is the number your budget runs on, because it's what reaches your account. On this example, that's $1,836.46 every two weeks.
+
+A budget done by the month has two simple choices with biweekly pay:
+
+1. **Plan on two paychecks a month.** $1,836.46 × 2 is $3,672.92. The two months with a third paycheck bring $1,836.46 extra, which can go to savings or a bill that doesn't come every month.
+2. **Plan on the yearly average.** $1,836.46 × 26 ÷ 12 is $3,979.00 a month. This needs a buffer in the months with only two paychecks, since they bring $306.08 less than the plan.
+
+The first is simpler and never counts on money that hasn't arrived. [What is zero-sum budgeting?](../zero-sum-budgeting/#when-to-assign-a-paycheck) shows how to assign each paycheck when it lands.
+
+Many employers also let you split a deposit across accounts, such as a fixed amount to savings and the rest to checking. That's a way to save before the money reaches the budget at all, and it shows on the stub as two deposit lines adding up to net pay.
+
 ## Checking your own stub
 
 Payroll software makes the stub from the information your employer has, and that information can be wrong or out of date. A W-4 you filed years ago at another address, a benefit you dropped that's still being deducted, or a raise that hasn't reached payroll all show up here first. The filing status printed near the top is the quickest thing to check, because it decides the federal withholding.
 
+A short checklist for each new stub:
+
+1. **Hours or salary.** Does gross pay match your rate and the hours you worked?
+2. **Filing status and W-4 settings.** Are they what you last filed?
+3. **Pre-tax deductions.** Are the 401(k) percentage and the benefits what you chose at enrollment?
+4. **Taxes.** Social Security should be 6.2 percent and Medicare 1.45 percent of their taxable wages, until the caps and thresholds above.
+5. **Year-to-date totals.** Do they keep adding up from the last stub?
+
 The withholding on the stub is also just an estimate of your tax. The worksheet above assumes this paycheck repeats all year and that you have no other income, deductions or credits. If that's not you, the amount withheld and the tax you owe will be different, and the difference shows up as a refund or a bill in the spring.
 
 The amounts in this example are federal only. Where a state or city taxes wages, its lines follow its own rules, and they change your take-home pay without changing anything above them.
+
+In Veritas, a paycheck is income you expect on a repeat, with its amount and its next date, so you can see when you're paid next. [Bills and paychecks](../../guide/bills/) covers setting one up. Keeping your last stub of each year with your tax papers is also worth doing, and [Tax records worth keeping](../tax-records-worth-keeping/) says how long.

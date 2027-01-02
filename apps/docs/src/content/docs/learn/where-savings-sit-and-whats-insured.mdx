@@ -19,11 +19,23 @@ sources:
     url: https://www.ecfr.gov/current/title-12/chapter-III/subchapter-B/part-330
     date: current as of December 30, 2026
     note: Sections 330.1(o) on the $250,000 limit, 330.9 on joint accounts, 330.10 on trust accounts and 330.14 on retirement accounts.
+  - id: fdic-faq
+    title: Deposit Insurance FAQs
+    publisher: Federal Deposit Insurance Corporation
+    url: https://www.fdic.gov/resources/deposit-insurance/faq
+    date: April 1, 2024
+    note: 'The question "What happens when a bank fails?" Read January 2027.'
   - id: reg-dd
     title: "12 CFR Part 1030, Appendix A, Annual Percentage Yield Calculation (Regulation DD)"
     publisher: Electronic Code of Federal Regulations
     url: https://www.ecfr.gov/current/title-12/chapter-X/part-1030/appendix-Appendix%20A%20to%20Part%201030
     date: current as of December 30, 2026
+  - id: frb-savings-faq
+    title: Savings Deposits Frequently Asked Questions
+    publisher: Board of Governors of the Federal Reserve System
+    url: https://www.federalreserve.gov/supervisionreg/savings-deposits-frequently-asked-questions.htm
+    date: n.d.
+    note: About the April 2020 interim final rule amending Regulation D. Read January 2027.
   - id: investor-cds
     title: Certificates of Deposit (CDs)
     publisher: U.S. Securities and Exchange Commission, Investor.gov
@@ -48,22 +60,40 @@ sources:
     url: https://www.treasurydirect.gov/marketable-securities/treasury-bills/
     date: n.d.
     note: Read January 2027.
+  - id: irs-tc403
+    title: "Topic no. 403, Interest received"
+    publisher: Internal Revenue Service
+    url: https://www.irs.gov/taxtopics/tc403
+    date: n.d.
+    note: Read January 2027.
+  - id: reg-dd-1030-5
+    title: "12 CFR 1030.5, Subsequent disclosures (Regulation DD)"
+    publisher: Electronic Code of Federal Regulations
+    url: https://www.ecfr.gov/current/title-12/chapter-X/part-1030/section-1030.5
+    date: Current as of January 2027
+    note: Paragraph (b) covers time accounts that renew automatically.
   - id: fdic-deposit-insurance
     title: Deposit Insurance
     publisher: Federal Deposit Insurance Corporation
     url: https://www.fdic.gov/resources/deposit-insurance
     date: n.d.
     note: Read January 2027.
-
+related:
+  - learn/emergency-fund
+  - learn/compound-interest-with-real-numbers
+  - learn/sharing-money-with-someone
+  - guide/savings-interest
 ---
 
 For most balances, you don't need to think about what happens if your bank fails, because the government insures them. It starts to matter when a large amount lands in one place. Say Morgan sells a house and puts the $400,000 from the sale into their savings account while they look for the next place. Not all of it is insured.
+
+Insurance is only one part of choosing where savings sit. The others are how quickly you can get the money, what it earns, and what it costs to take it out early. This page covers how deposit insurance works and how far it reaches, the usual places to keep savings and what protects each one, a family's accounts counted category by category, what interest is worth after tax, CDs and how to stagger them, and the things insurance was never meant to cover.
 
 ## What deposit insurance covers
 
 In the United States, the Federal Deposit Insurance Corporation (FDIC) insures deposits at banks that are members. The main rule is one sentence: "FDIC deposit insurance covers $250,000 per depositor, per FDIC-insured bank, for each account ownership category."<Cite id="fdic-understanding" /> The regulation calls the $250,000 the **standard maximum deposit insurance amount**.<Cite id="cfr-330" />
 
-Deposits are accounts such as checking, savings, money market deposit accounts and certificates of deposit. If an insured bank fails, the FDIC pays back insured deposits up to the limit. The FDIC doesn't insure these, even if you buy them at a bank: stocks, bonds, mutual funds, annuities, life insurance policies, the contents of a safe deposit box, U.S. Treasury bills, bonds and notes, municipal securities and crypto assets.<Cite id="fdic-understanding" />
+Deposits are accounts such as checking, savings, money market deposit accounts and certificates of deposit. If an insured bank fails, the FDIC pays back insured deposits up to the limit. It says it has historically paid within a few days of a bank closing, usually the next business day, either with a new account at another insured bank or with a check for the insured balance.<Cite id="fdic-faq" /> The FDIC doesn't insure these, even if you buy them at a bank: stocks, bonds, mutual funds, annuities, life insurance policies, the contents of a safe deposit box, U.S. Treasury bills, bonds and notes, municipal securities and crypto assets.<Cite id="fdic-understanding" />
 
 Each part of the main rule matters:
 
@@ -88,7 +118,30 @@ The joint account works because each co-owner's share of all their joint account
 
 The last row uses the trust category. An account that goes to named beneficiaries when the owner dies, often called a payable-on-death account, is insured up to $250,000 for each beneficiary the owner names, up to five beneficiaries. With two beneficiaries, Morgan's coverage in that category is $500,000 at that bank.<Cite id="cfr-330" /> With the limit of five, one owner can have at most $1,250,000 of trust deposits insured at one bank.
 
-Each option changes more than the insurance. A joint account gives Casey a right to the money too, and naming beneficiaries changes who gets the money if Morgan dies. Decide those things first, and the insurance follows.
+Each option changes more than the insurance. A joint account gives Casey a right to the money too, and naming beneficiaries changes who gets the money if Morgan dies. Decide those things first, and the insurance follows. [Sharing money with someone](../sharing-money-with-someone/) covers what a joint account means beyond the insurance.
+
+## A family's accounts, counted
+
+Most households have several accounts at the same bank, and the count is done one category at a time. Ana and Ben bank at one place, and here's what they have there.
+
+| Account | Owner | Balance | Ownership category |
+| --- | --- | ---: | --- |
+| Savings | Ana | $40,000 | Ana's single accounts |
+| Savings | Ben | $15,000 | Ben's single accounts |
+| Checking | Ana and Ben | $12,000 | Joint accounts |
+| Savings | Ana and Ben | $80,000 | Joint accounts |
+| CD inside Ana's IRA | Ana | $70,000 | Certain retirement accounts |
+| **Total** | | **$217,000** | |
+
+Ana's single accounts total $40,000 and Ben's total $15,000, both under $250,000. Their joint accounts total $92,000, and each co-owner's share of all their joint accounts at the bank is counted separately, so each has $46,000 there.<Cite id="cfr-330" /> The IRA is in its own category.<Cite id="cfr-330" /> Everything is insured, and the $217,000 total doesn't matter, because the limit never applies to a bank-wide total.
+
+Then Ana inherits $300,000 and puts it in her savings account. Her single accounts now total $340,000, which is $90,000 over the limit. The other categories haven't changed, so the fix is only about that $90,000. Ana could move it to another bank, or use a category that fits how she wants the money owned, like an account naming beneficiaries.
+
+### Two details that catch people
+
+A business you run as a sole proprietor doesn't get its own limit. Its accounts are treated as the owner's own, so they're added to the owner's single accounts at the same bank.<Cite id="cfr-330" /> Someone with a personal savings account and a business account in their own name at one bank shares a single $250,000 between them.
+
+When two banks merge, accounts you had at each stay separately insured for six months after the merger. A CD from the bank that was taken over stays separately insured until it matures, if that's later.<Cite id="cfr-330" /> After that, everything at the combined bank is counted together, and that's a good time to redo the count.
 
 ## Where savings can be, and what protects each
 
@@ -107,13 +160,72 @@ A few of these need more explanation.
 
 **Savings and money market deposit accounts** are regular bank deposits that pay interest. Banks quote the interest as an **annual percentage yield**, or APY, which is the yearly rate with compounding included. A federal rule sets how the APY is calculated, so you can compare one account's APY with another's even when they add interest on different schedules.<Cite id="reg-dd" />
 
-**A CD** holds a fixed amount for a fixed period, such as six months or five years, and pays interest in return. The disclosure should state the rate, when interest is paid, the maturity date and any penalty for taking money out early. CDs at a federally insured bank are insured, and the insurance covers all your accounts in the same ownership category at that bank together, not each CD separately. The main risk Investor.gov points to is inflation growing faster than the CD's interest.<Cite id="investor-cds" /> CDs you buy through a broker, called brokered CDs, also come from a bank, so find out which one, since that decides which limit they count against.<Cite id="investor-cds" />
+Savings accounts used to be limited to six transfers or withdrawals a month by a federal rule. In 2020 the Federal Reserve changed its regulation so banks no longer have to enforce that limit, but it didn't require them to drop it, and a bank can still set a limit or charge a fee for going over.<Cite id="frb-savings-faq" /> Your account agreement says which applies.
+
+**A CD** holds a fixed amount for a fixed period, such as six months or five years, and pays interest in return. The disclosure should state the rate, when interest is paid, the maturity date and any penalty for taking money out early. CDs at a federally insured bank are insured, and the insurance covers all your accounts in the same ownership category at that bank together, not each CD separately. The main risk Investor.gov points to is inflation growing faster than the CD's interest.<Cite id="investor-cds" /> CDs you buy through a broker, called brokered CDs, also come from a bank, so find out which one, since that decides which limit they count against.<Cite id="investor-cds" /> The sections below on [early withdrawal](#taking-money-out-of-a-cd-early) and [staggering CDs](#staggering-cds-so-some-money-is-always-close) run through both with numbers.
 
 **Credit unions** have their own insurance. The National Credit Union Share Insurance Fund, run by the NCUA, gives each member at least $250,000 of coverage at a federally insured credit union, and it's backed by the full faith and credit of the United States government.<Cite id="ncua-share-insurance" /> Some state-chartered credit unions are insured privately instead, and that coverage doesn't have the government's backing. A federally insured credit union has to display the official NCUA sign where it takes deposits, and on its website if it takes deposits or opens accounts there. The NCUA changed its rules for trust accounts from December 1, 2026, combining revocable and irrevocable trusts into one category, and it expects coverage to stay the same for most members with less than $1,250,000 in trust deposits.<Cite id="ncua-share-insurance" />
 
 **Cash and money market funds at a broker** are protected differently. The Securities Investor Protection Corporation (SIPC) steps in when a member brokerage firm fails and customers' cash or securities are missing. Its limit is $500,000 per customer, of which up to $250,000 can be cash. It doesn't protect against an investment losing value. People often think of a money market mutual fund as cash, but SIPC treats it as a security.<Cite id="sipc" /> That's the main difference from a money market deposit account at a bank, which is a deposit with a similar name.
 
 **Treasury bills** are short-term loans to the U.S. government, sold for terms from four weeks to 52 weeks.<Cite id="treasury-bills" /> They aren't deposits, so deposit insurance doesn't apply.<Cite id="fdic-understanding" /> You're counting on the Treasury to pay them back.
+
+A bill is sold at a discount and pays its full face value when it matures, and the difference is the interest. The minimum is $100, in steps of $100. The interest is subject to federal income tax but not to state or local income tax.<Cite id="treasury-bills" /> For someone in a state with an income tax, that can make a bill's yield worth a little more than the same yield from a bank.
+
+## Matching the place to what the money is for
+
+The right place for savings depends on when you'll need the money. These are common pairings, and none of them is the only choice.
+
+| What the money is for | What matters most | Places people often use |
+| --- | --- | --- |
+| This month's bills | Getting it today | Checking |
+| An emergency fund | Getting it within a day or two, without a penalty | Savings or money market deposit account |
+| A goal one to three years away | A known amount on a known date | CDs, Treasury bills, or savings |
+| A house sale waiting for the next purchase | Insurance and a fixed date | Savings or CDs spread across banks, or Treasury bills |
+| Something ten or more years away | Growth over time | Usually investments, which carry risk and aren't insured |
+
+The last row is outside what this page covers. [Compound interest with real numbers](../compound-interest-with-real-numbers/) shows how time changes what money earns, and [retirement accounts in plain words](../retirement-accounts-in-plain-words/) covers the accounts people often use for long-term money. [Sizing an emergency fund](../emergency-fund/#where-to-keep-it) covers where people keep that fund in more detail.
+
+## What the interest is worth
+
+The APY tells you what a balance would earn over a year if it stayed put. With a $15,000 emergency fund, the difference between accounts can be large.
+
+| Account | APY | Interest in a year on $15,000 |
+| --- | ---: | ---: |
+| Savings at 0.40% | 0.40% | $60 |
+| Savings at 4.00% | 4.00% | $600 |
+
+The rates are made up for this example, and real ones change often. Interest from a bank, credit union or Treasury bill is taxable, and you should report all of it, though a payer only has to send a Form 1099-INT once your interest from it reaches $10.<Cite id="irs-tc403" /> For someone in the 12 percent bracket, $72 of the $600 goes to federal income tax, leaving $528.
+
+Moving a fund from one insured account to another doesn't change its protection, so the things to compare are the rate, how quickly you can get the money out, and whether the new place is an insured bank or credit union, not an app holding the money itself.
+
+## Taking money out of a CD early
+
+A CD pays more in return for leaving the money alone, and the early withdrawal penalty is the cost of changing your mind. Say you put $10,000 in a 12-month CD at 4.50%, and the terms say the penalty for an early withdrawal is 90 days of simple interest. The figures are made up for this example, since each bank sets its own.
+
+Ninety days of interest on $10,000 at 4.50% is $110.96. If you break the CD after 61 days, it has earned $75.21, less than the penalty. Depending on the terms, the difference can come out of the money you put in, and you'd get back $9,964.25. Broken later in the term, the interest earned covers the penalty and you come out ahead, just by less than you expected.
+
+That's why CDs fit money you're fairly sure you won't need before the date, and why an emergency fund usually sits somewhere without a penalty.
+
+### When a CD matures
+
+Many CDs renew automatically into a new CD of the same term. For a CD longer than a month that renews automatically, Regulation DD requires the bank to send you a notice before it matures.<Cite id="reg-dd-1030-5" /> The notice tells you the date and any grace period after maturity when you can take the money out without a penalty. If you want the money, or a different term, that grace period is when to act.
+
+## Staggering CDs so some money is always close
+
+A CD ladder splits the money across CDs that mature at different times, so part of it comes free every few months. Say you have $12,000 for a goal and want most of it earning a CD rate without locking all of it away.
+
+1. Put $3,000 each into CDs of 3, 6, 9 and 12 months.
+2. When the 3-month CD matures, either use the money or put it in a new 12-month CD.
+3. Do the same with each CD as it matures.
+
+After the first year, every CD is a 12-month CD, and one matures every three months. At any point, you're at most three months from $3,000 you can reach without a penalty, and the rest earns the 12-month rate. The cost is keeping track of four dates instead of one, and in a year when short-term rates are higher than 12-month rates, the ladder earns less than keeping it all short.
+
+## Keeping savings in a budget
+
+In an envelope budget, the money in a savings account still has a job. An envelope for the emergency fund and one for each goal say what the savings are for, even when it all sits in one account. When you spend from savings, you move it into checking and take it from the envelope it was saved in.
+
+In Veritas, you can give a savings account its rate, and each month's interest is added for you, or Veritas asks first if you'd rather, and [interest on a savings account](../../guide/savings-interest/#set-the-rate) covers setting it up. A goal is an envelope with a target, and [goals](../../guide/goals/#make-a-goal) covers making one.
 
 ## Money you keep in an app
 
@@ -126,6 +238,17 @@ So when an app says your money is "FDIC insured," it's talking about what happen
 Deposit insurance covers one thing: if an insured bank or credit union fails, you get your deposits back. It doesn't cover the other ways money can go missing.
 
 It doesn't cover an investment losing value, even one sold in a bank branch.<Cite id="fdic-understanding" /> It doesn't cover money you send to someone yourself, including a scammer, because the bank didn't fail. And forgotten accounts still count: every individual account you have at the same bank, at any branch, counts toward the same $250,000.<Cite id="cfr-330" />
+
+It also doesn't cover what inflation does to a balance. Money that earns less than prices rise can buy less each year, even when every dollar of it is insured. [Compound interest with real numbers](../compound-interest-with-real-numbers/) shows that effect over time.
+
+## Mistakes that come up often
+
+- **Leaving a windfall in one account.** A house sale, an inheritance or a legal settlement is the most common way a household goes over the limit, often for months.
+- **Assuming an app is a bank.** An app that says "FDIC insured" may mean its partner bank is insured, which doesn't protect you if the app itself fails.
+- **Confusing a money market fund with a money market account.** One is an investment and the other is a deposit, and only the deposit has deposit insurance.
+- **Forgetting the business account.** A sole proprietor's business account at the same bank adds to their own single accounts.
+- **Letting a CD roll over unnoticed.** An automatic renewal locks the money for another term, and the grace period to take it out is usually short.
+- **Chasing a higher rate into a lock-up.** A high CD rate isn't worth much if the money is needed before the date and the penalty takes the interest.
 
 ## Checking what you have
 

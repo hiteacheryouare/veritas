@@ -4,7 +4,7 @@ description: "One billing cycle worked out day by day: the daily rate, the avera
 section: learn
 group: credit
 order: 9
-updated: 2027-01-01
+updated: 2027-01-02
 usOnly: true
 sources:
   - id: shed-2025-credit
@@ -28,7 +28,7 @@ sources:
   - id: reg-z-1026-5
     title: "12 CFR 1026.5, General disclosure requirements"
     publisher: Electronic Code of Federal Regulations
-    url: https://www.ecfr.gov/current/title-12/chapter-X/part-1026/subpart-A/section-1026.5
+    url: https://www.ecfr.gov/current/title-12/chapter-X/part-1026/subpart-B/section-1026.5
     date: Current as of January 2027
     note: Regulation Z. Paragraph (b)(2)(ii) sets the 21-day rule.
   - id: cfpb-how-interest
@@ -49,16 +49,29 @@ sources:
     url: https://www.ecfr.gov/current/title-12/chapter-X/part-1026/subpart-G/section-1026.54
     date: Current as of January 2027
     note: Regulation Z.
+  - id: cfpb-promo-financing
+    title: How to understand special promotional financing offers on credit cards
+    publisher: Consumer Financial Protection Bureau
+    url: https://www.consumerfinance.gov/archive/blog/how-understand-special-promotional-financing-offers-credit-cards/
+    date: n.d.
+    note: Archived blog post. Read January 2027.
+  - id: reg-z-1026-55
+    title: "12 CFR 1026.55, Limitations on increasing annual percentage rates, fees, and charges"
+    publisher: Electronic Code of Federal Regulations
+    url: https://www.ecfr.gov/current/title-12/chapter-X/part-1026/subpart-G/section-1026.55
+    date: Current as of January 2027
+    note: Regulation Z. Paragraph (b)(4) covers delinquency of more than 60 days.
 related:
   - learn/two-ways-to-pay-off-several-debts
   - learn/credit-scores-and-what-moves-them
+  - learn/compound-interest-with-real-numbers
   - learn/zero-sum-budgeting
   - guide/accounts
 ---
 
 A credit card statement shows interest as one dollar amount, with nothing about where it came from. It built up a little every day on whatever you owed that day, and the statement adds it up once a month.
 
-In a Federal Reserve survey of US adults in 2025, 45 percent of credit card owners said they'd carried a balance at least once in the previous 12 months.<Cite id="shed-2025-credit" /> Here's one card through one month, with the interest worked out by hand.
+In a Federal Reserve survey of US adults in 2025, 45 percent of credit card owners said they'd carried a balance at least once in the previous 12 months.<Cite id="shed-2025-credit" /> Here's one card through one month, with the interest worked out by hand. After that we look at what the minimum payment really costs, promotional offers that charge interest later, balance transfers, what happens to the rate when a payment is very late, and how to keep a card's cost visible in a budget.
 
 ## The yearly rate and the daily rate
 
@@ -77,6 +90,12 @@ If you pay the full statement balance by the due date every month, a card with a
 Federal rules give you at least three weeks. Card issuers must have procedures to mail or deliver statements at least 21 days before the payment is due.<Cite id="reg-z-1026-5" /> <Cite id="cfpb-grace-period" />
 
 So as long as you pay the whole statement balance each month, there's no interest. The rest of this article is about what happens when you don't.
+
+### The statement balance and the current balance
+
+A card shows two balances, and the difference matters for the grace period. The statement balance is what you owed on the day the billing cycle closed. The current balance is what you owe right now, including anything you've bought since.
+
+To keep the grace period, you pay the statement balance by the due date. Paying the current balance works too, but it isn't required. Paying less than the statement balance, even by a few dollars, is what loses it.
 
 ## Carrying a balance into March
 
@@ -119,6 +138,15 @@ You get the same answer straight from the total: $32,374.00 × 24% ÷ 365 is $21
 
 Federal rules require the statement to show the balance the rate was applied to, labeled "Balance Subject to Interest Rate," along with how that balance was worked out.<Cite id="reg-z-1026-7" /> On this statement, that line would read $1,044.32, the average daily balance, so you can check it yourself.
 
+### Checking your own statement
+
+You can run the same check on any month.
+
+1. **Find the APR and the balance subject to interest rate** on the statement, in the interest charge section.
+2. **Divide the APR by 365** to get the daily rate. Some cards use 360, and the agreement says which.
+3. **Multiply the balance by the daily rate and by the days in the cycle.** The statement lists the cycle's dates.
+4. **Compare with the interest charged.** A match within a few cents means the card works the way this article describes. A bigger gap usually means daily compounding, a different rate on part of the balance, or a cash advance.
+
 ## A few cents more when interest compounds
 
 If a card adds each day's interest to the balance, the next day's interest is charged on it too. That's daily compounding. Worked out that way, the same month comes to $21.51 instead of $21.29, a difference of 22 cents. The card agreement says which method the card uses, including whether new purchases count and whether interest compounds.
@@ -127,7 +155,7 @@ If a card adds each day's interest to the balance, the next day's interest is ch
 
 An APR is a yearly rate, but with daily compounding a balance left alone for a year costs a little more than the APR. Each day's interest earns interest the next day, so a full year at 0.065753… percent a day grows a balance by (1 + 0.24 ÷ 365)<sup>365</sup> − 1, which is 27.11… percent.
 
-On a $1,000.00 balance with no payments and no new purchases, that's $271.15 of interest over the year, compared with the $240.00 a simple 24 percent would suggest. In real life you'd be making minimum payments every month, but it shows what the daily math adds up to.
+On a $1,000.00 balance with no payments and no new purchases, that's $271.15 of interest over the year, compared with the $240.00 a simple 24 percent would suggest. In real life you'd be making minimum payments every month, but it shows what the daily math adds up to. [Compound interest with real numbers](../compound-interest-with-real-numbers/) shows the same rule working for you in a savings account.
 
 ## Why paying earlier costs less
 
@@ -139,6 +167,8 @@ Move the $500.00 payment around the month and see how the interest changes.
 
 Paid on March 2, the same $500.00 brings the month's interest down to $18.00. Paid on March 25, it's $25.56, and on March 31, $27.53. The purchases and the payment are the same every time. Only the date changed, and that's worth $9.53 over the month.
 
+Splitting a payment works too. If you're paid twice a month, sending part of the card payment with each paycheck lowers the balance sooner than one payment at the end. It doesn't change what you pay in total, only when, and that's enough to lower the interest.
+
 ## Getting the grace period back
 
 Paying the whole statement balance by the due date brings the grace period back, but not always right away. The CFPB says that if you pay in full some months and not others, you may lose the grace period for the month you don't pay in full and for the month after.<Cite id="cfpb-grace-period" />
@@ -149,20 +179,87 @@ For a sense of scale, the three purchases in March, on their own, add $3.40 of i
 
 There's a limit on how far back that can go. Card issuers can't charge interest, because of a lost grace period, on balances from days in billing cycles before the most recent one, or on any part of a balance that was repaid within the grace period.<Cite id="reg-z-1026-54" /> This rule ended a practice called double-cycle billing.
 
-## Other kinds of balances
+That leftover interest is sometimes called trailing or residual interest, and it's the reason a card you thought was paid off can show a small charge the next month. If you're closing out a balance for good, calling the issuer for a payoff amount as of the day you'll pay avoids it.
 
-Purchases are usually the only transactions a grace period covers. The CFPB says that for a cash advance, or a check from your card issuer, you generally start paying interest on the day of the transaction.<Cite id="cfpb-grace-period" /> Card companies often charge a different rate for cash advances than for purchases.<Cite id="cfpb-how-interest" />
-
-When a card has balances at different rates, the statement has to show each rate and the balance it applies to. When you pay more than the minimum, the issuer generally has to put the amount above the minimum toward the balance with the highest rate first, then the next highest. How the minimum itself is applied is generally up to the issuer.<Cite id="cfpb-how-interest" />
-
-## The minimum payment
+## What the minimum payment really costs
 
 Every statement has a box about it. Federal rules require a "Minimum Payment Warning" stating that paying only the minimum means paying more in interest and taking longer to pay off the balance, along with estimates of how long paying only the minimum would take and what it would cost in total.<Cite id="reg-z-1026-7" /> The same box generally shows the monthly payment that would pay off the balance in 36 months.
 
 For our card, interest alone was $21.29 this month. Any payment smaller than that would leave next month's balance higher than this month's even with no new purchases, and if paying only the minimum would never pay off the balance, the statement has to say so.<Cite id="reg-z-1026-7" />
 
+Cards work out the minimum in different ways, and the agreement says how. To see why the warning exists, say this card's minimum is the month's interest plus 1 percent of the balance, with a $25.00 floor. Here's the $1,081.29 balance paid off three ways, with no new purchases, and interest worked out as one-twelfth of 24 percent each month to keep the math simple.
+
+| Each month you pay | Months to pay it off | Total interest |
+| --- | ---: | ---: |
+| The minimum | 82 | $1,049.64 |
+| A fixed $100.00 | 13 | $149.45 |
+| A fixed $200.00 | 6 | $74.80 |
+
+Paying only the minimum takes almost seven years and costs nearly as much in interest as the balance itself. The minimum shrinks as the balance does, so the payoff slows down the further you get. A fixed payment doesn't shrink, so more of each payment goes to the balance as the interest falls.
+
+## Balances at different rates
+
+Purchases are usually the only transactions a grace period covers. The CFPB says that for a cash advance, or a check from your card issuer, you generally start paying interest on the day of the transaction.<Cite id="cfpb-grace-period" /> Card companies often charge a different rate for cash advances than for purchases.<Cite id="cfpb-how-interest" />
+
+When a card has balances at different rates, the statement has to show each rate and the balance it applies to. When you pay more than the minimum, the issuer generally has to put the amount above the minimum toward the balance with the highest rate first, then the next highest. How the minimum itself is applied is generally up to the issuer.<Cite id="cfpb-how-interest" />
+
+## Promotional offers that charge interest later
+
+Store cards and some bank cards offer promotions for large purchases, and two kinds look alike but work very differently. The CFPB points to the word "if". A deferred interest offer says something like "no interest if paid in full within 12 months." Interest builds up from the day of the purchase during the promotion, and if any of the balance is left when it ends, you owe all of that interest. A true zero-interest offer doesn't charge interest back to the start. Interest begins on whatever is left only after the promotion ends. The CFPB also notes that minimum payments typically aren't enough to pay off the balance before the promotion ends.<Cite id="cfpb-promo-financing" />
+
+Here's the difference on a $1,200.00 furniture purchase with a 12-month promotion and a regular rate of 26.99 percent. You pay $90.00 a month for 12 months, so $120.00 is left when the promotion ends.
+
+| | Deferred interest | True zero interest |
+| --- | ---: | ---: |
+| Paid during the promotion | $1,080.00 | $1,080.00 |
+| Left at the end | $120.00 | $120.00 |
+| Interest added when it ends | $190.28 | $0.00 |
+| Owed the day after | $310.28 | $120.00 |
+
+The $190.28 is interest at 26.99 percent on the whole declining balance for all 12 months, worked out monthly. Paying $100.00 a month instead of $90.00 would have cleared the balance in time, and the deferred offer would have cost nothing. Everything turns on the date the promotion ends, so it's worth finding it in the offer and checking it on each statement.
+
+## Balance transfers
+
+A balance transfer moves a balance from one card to another, usually to a lower promotional rate. It often carries a fee, charged as a share of the amount moved, and the promotional rate lasts a set number of months.
+
+Say you have $3,000.00 on a card at 24 percent and move it to a card offering 0 percent for 15 months with a 3 percent fee. The fee is $90.00, so the new card starts at $3,090.00. Paying $206.00 a month clears it in exactly 15 months.
+
+| | Keep it at 24% | Move it |
+| --- | ---: | ---: |
+| Monthly payment | $206.00 | $206.00 |
+| Still owed after 15 months | $475.16 | $0.00 |
+| Cost over the whole payoff | $581.79 of interest, over 18 months | $90.00 fee |
+
+On these numbers, the transfer saves $491.79. Three things can undo it: new purchases on the transfer card, payments too small to clear the balance before the rate goes up, and a late payment. New purchases are the subtle one. Payments above the minimum generally go to the highest-rate balance first,<Cite id="cfpb-how-interest" /> which helps, but purchases at the regular rate can still build up interest while they wait. Keeping the transfer card for the transfer alone avoids the tangle.
+
+## When a payment is very late
+
+A late payment usually brings a late fee right away. A higher rate is a separate question. Federal rules generally don't let a card raise the rate on a balance you already have. One exception is when the issuer hasn't received the minimum payment within 60 days after its due date. Even then, if the issuer then receives six minimum payments in a row on time, starting with the first one due after the increase, the higher rate has to stop applying to that balance.<Cite id="reg-z-1026-55" />
+
+So a payment a few days late costs a fee and can be reported to the credit bureaus once it's far enough behind, which [Credit scores and what moves them](../credit-scores-and-what-moves-them/) covers. A payment more than 60 days late can also cost you a higher rate for at least six months.
+
 ## Your card may work it out differently
 
 The math here follows one common method. Your card's agreement decides which one applies to you: whether new purchases count from the day they post, whether interest compounds daily, and how the days in the cycle are counted. Two cards with the same APR can charge slightly different amounts for the same month.
 
-The grace period is also easy to lose without noticing. One month paid short is enough, and interest can keep showing up for a month after you've paid in full. If you're carrying a balance on a card, the two things you control are how much you pay and when the payment arrives. [Two ways to pay off several debts](../two-ways-to-pay-off-several-debts/) looks at what order to pay them in when you have more than one.
+The grace period is also easy to lose without noticing. One month paid short is enough, and interest can keep showing up for a month after you've paid in full. If you're carrying a balance on a card, the two things you control are how much you pay and when the payment arrives.
+
+## Keeping a card's cost visible in a budget
+
+In an envelope budget, every card purchase comes out of an envelope on the day you buy it, so the money to pay the statement in full is already set aside when the bill comes. That makes paying in full the default, which keeps the grace period. [What is zero-sum budgeting?](../zero-sum-budgeting/#credit-cards-inside-an-envelope-budget) works through a month of it.
+
+If you're carrying a balance from before, interest is a cost of that old balance. Giving it its own envelope, or paying it from the envelope that pays down the old balance, keeps it from quietly eating the grocery money. In Veritas, a card's interest goes in from the statement as a transaction, like any other charge.
+
+## Mistakes that come up often
+
+**Paying the minimum because it's the number in the box.** The minimum keeps the account in good standing. It isn't a plan for paying the balance off, as the table above shows.
+
+**Paying a few dollars short of the statement balance.** It loses the grace period for that month and possibly the next.
+
+**Assuming a promotion is zero interest.** The word "if" in the offer means deferred interest.
+
+**Using the balance transfer card for new purchases.** New purchases can carry interest while the transfer sits at 0 percent.
+
+**Taking a cash advance for a small emergency.** Interest starts that day, often at a higher rate.
+
+When you have more than one balance, [Two ways to pay off several debts](../two-ways-to-pay-off-several-debts/) looks at what order to pay them in.
