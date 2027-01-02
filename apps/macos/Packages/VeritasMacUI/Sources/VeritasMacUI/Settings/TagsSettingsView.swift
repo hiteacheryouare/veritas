@@ -103,6 +103,13 @@ struct TagsSettingsView: View {
 				.frame(maxWidth: .infinity)
 				.padding(.top, Spacing.s6)
 				.accessibilityIdentifier("tags.noMatch")
+		} else if model.hidesEveryTag {
+			EmptyState(TagWords.allHiddenMessage, symbol: "number") {
+				Button(TagWords.showHidden) { model.showsHidden = true }
+					.buttonStyle(.secondary)
+					.accessibilityIdentifier("tags.empty.showHidden")
+			}
+			.frame(maxWidth: .infinity)
 		} else {
 			EmptyState(titles: DelightWords.Empty.tagsTitles, symbol: "number", message: DelightWords.Empty.tagsMessage) {
 				Button(TagWords.discover, action: discover)
@@ -209,7 +216,7 @@ private struct TagRow: View {
 				Text(tag.count.formatted())
 					.monospacedDigit()
 					.foregroundStyle(.textSecondary)
-					.accessibilityLabel(tag.count == 1 ? "1 transaction" : "\(tag.count) transactions")
+					.accessibilityLabel(TagWords.transactions(tag.count))
 				MoreMenu(TagWords.moreFor(tag.name), identifier: "tag.more.\(tag.name)") { menu }
 					.frame(width: TagColumns.more)
 			}

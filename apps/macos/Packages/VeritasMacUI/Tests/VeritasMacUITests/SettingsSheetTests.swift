@@ -73,6 +73,11 @@ struct SettingsSheetScreenshotTests {
 			model.search = "zzz"
 			await model.load()
 		}
+		#expect(await workspace.perform(.setTagsHidden(tags: workspace.tagDirectory.tags.map(\.name), hidden: true)))
+		try await draw("all-hidden") { model in
+			model.showsHidden = false
+			await model.load()
+		}
 		#expect(await workspace.perform(.deleteTags(tags: workspace.tagDirectory.tags.map(\.name))))
 		try await draw("empty") { _ in }
 	}

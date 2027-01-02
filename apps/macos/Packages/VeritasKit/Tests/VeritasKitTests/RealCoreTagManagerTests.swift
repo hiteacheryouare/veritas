@@ -133,6 +133,21 @@ struct RealCoreTagManagerTests {
 		}
 	}
 
+	@Test func anEmptyListSaysWhetherTagsAreHiddenOrThereAreNone() async throws {
+		try await withTags(["zorb"]) { _, model in
+			#expect(!model.hidesEveryTag)
+			await model.setHidden(["zorb"], true)
+			#expect(model.tags.isEmpty && model.hidesEveryTag)
+			model.showsHidden = true
+			await model.load()
+			#expect(model.tags.count == 1 && !model.hidesEveryTag)
+			await model.delete(["zorb"]) { _ in }
+			model.showsHidden = false
+			await model.load()
+			#expect(model.tags.isEmpty && !model.hidesEveryTag)
+		}
+	}
+
 	@Test func searchLooksAtNamesOnly() async throws {
 		try await withTags((1...11).map { "trip\($0)" } + ["Café"]) { workspace, model in
 			#expect(await workspace.perform(.setTagDescription(tag: "trip1", description: "cafe")))

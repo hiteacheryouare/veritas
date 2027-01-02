@@ -32,6 +32,8 @@ public final class TagManagerModel {
 	public private(set) var tags: [ListedTag] = []
 	public private(set) var unfiltered = 0
 	public private(set) var hasLoaded = false
+	/// Nothing is listed because every tag is hidden.
+	public private(set) var hidesEveryTag = false
 	public private(set) var selection: Set<String> = []
 	public var search = ""
 	public var showsHidden: Bool {
@@ -62,9 +64,10 @@ public final class TagManagerModel {
 
 	public func load() async {
 		let (search, showsHidden) = (search, showsHidden)
-		guard let list = await workspace.report({ try await $0.tagList(search: search, withHidden: showsHidden) }),
-			search == self.search, showsHidden == self.showsHidden
-		else { return }
+		guard let list = await workspace.report({ try await $0.tagList(search: search, withHidden: showsHidden) }) else { return }
+		let hidesEveryTag = if list.unfiltered == 0, !showsHidden { await count() ?? 0 > 0 } else { false }
+		guard search == self.search, showsHidden == self.showsHidden else { return }
+		self.hidesEveryTag = hidesEveryTag
 		tags = list.tags
 		unfiltered = Int(list.unfiltered)
 		selection.formIntersection(list.tags.map(\.name))

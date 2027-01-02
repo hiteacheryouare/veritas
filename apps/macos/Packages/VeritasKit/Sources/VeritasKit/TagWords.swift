@@ -29,6 +29,8 @@ public enum TagWords {
 
 	public static func selected(_ count: Int) -> String { count == 1 ? "1 Tag" : "\(count) Tags" }
 
+	public static func transactions(_ count: UInt64) -> String { count == 1 ? "1 transaction" : "\(count) transactions" }
+
 	public static func select(_ tag: String) -> String { "Select #\(tag)" }
 
 	public static func moreFor(_ tag: String) -> String { "More for #\(tag)" }
