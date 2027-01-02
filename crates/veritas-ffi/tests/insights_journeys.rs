@@ -3131,6 +3131,51 @@ fn with_unknown_bucket(scratch: &Scratch, session: Arc<Session>, category: &str)
 }
 
 #[test]
+fn a_goal_keeps_an_icon_this_version_does_not_know() {
+	let (scratch, session) = fresh("goal-icon-newer", "USD");
+	session
+		.perform(Command::CreateGoal {
+			name: "New laptop".to_owned(),
+			target: 50_000,
+			target_date: None,
+			icon: Some("laptop".to_owned()),
+			color: None,
+		})
+		.unwrap();
+	session.close().unwrap();
+	rusqlite::Connection::open(Path::new(&scratch.budget()).join(veritas_session::DB_FILE))
+		.unwrap()
+		.execute("UPDATE goals SET icon = 'hologram'", [])
+		.unwrap();
+	let session = children::while_no_child_starts(|| {
+		block_on(Session::open(
+			scratch.budget(),
+			TODAY.to_owned(),
+			CancelToken::new(),
+		))
+		.unwrap()
+	});
+	let goal = || session.goals(TODAY.to_owned()).unwrap().goals.remove(0);
+	let set = |icon: &str| {
+		session.perform(Command::SetGoalIcon {
+			goal_id: goal().id,
+			icon: Some(icon.to_owned()),
+		})
+	};
+	set("hologram").unwrap();
+	assert!(matches!(set("spaceship"), Err(FfiError::Invalid { .. })));
+	session
+		.perform(Command::RetargetGoal {
+			goal_id: goal().id,
+			target: 60_000,
+			target_date: None,
+		})
+		.unwrap();
+	assert_eq!(goal().target, 60_000);
+	assert_eq!(goal().icon.as_deref(), Some("hologram"));
+}
+
+#[test]
 fn a_category_named_twice_in_one_batch_takes_its_last_entry() {
 	// contracts/ffi.md v68: "A category or tag named twice takes its last entry."
 	let scratch = Scratch::new("tax-batch-twice");

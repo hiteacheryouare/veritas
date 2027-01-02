@@ -247,17 +247,18 @@ fn bill_rows(
 				&& Some(name) != super::bill::current_name(inputs.data, &schedule).as_ref()
 		})
 		.or_else(|| before.display_name.clone());
-	let icon = edits
+	let chosen = edits
 		.icon
 		.clone()
 		.or_else(|| suggestion.proposed.icon.clone())
-		.filter(|icon| !icon.is_empty())
-		.or_else(|| before.icon.clone());
-	if let Some(icon) = &icon
+		.filter(|icon| !icon.is_empty());
+	if let Some(icon) = &chosen
+		&& chosen != before.icon
 		&& !is_goal_icon(icon)
 	{
 		return Err(refuse("Choose a symbol or one emoji."));
 	}
+	let icon = chosen.or_else(|| before.icon.clone());
 	if display_name == before.display_name && icon == before.icon {
 		return Ok(Vec::new());
 	}

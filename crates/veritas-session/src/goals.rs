@@ -367,10 +367,10 @@ pub fn set_goal_icon(
 	icon: Option<&str>,
 ) -> Result<Vec<Row>, CoreError> {
 	let goal = live_goal(data, id)?;
-	let icon = checked_icon(icon)?;
-	if goal.icon == icon {
+	if goal.icon.as_deref() == icon.filter(|icon| !icon.is_empty()) {
 		return Ok(Vec::new());
 	}
+	let icon = checked_icon(icon)?;
 	Ok(vec![Row::Goal(Goal {
 		icon,
 		..goal.clone()
