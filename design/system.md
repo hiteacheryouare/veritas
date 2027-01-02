@@ -299,6 +299,20 @@ A job that takes more than 400 ms (an export, a PDF, undo, redo, deleting a budg
 
 One kind, for undo (Ryan, 2026-12-20): after a delete, an archive, approving Suggestions, closing an account or a goal or ending a bill (2026-12-21), or posting a bill, paycheck or scheduled transaction, marking one paid or received, or moving one with File As (2026-12-26), or adding interest, by the person or by us (2026-12-27), a toast on solid `surface-raised` (`radius-section`, `edge-grouped` hairline, `shadow-dialog`; never glass, since it sits over rows) rises at the bottom center of the content area with what happened and an Undo button ("Deleted 3 transactions" · Undo). A long message wraps at `size-dialog-small` (440, about 70 characters) however wide the window is, or sooner where there's less room, and is never cut off. A short one is only as wide as its text. Undo stays at the trailing end, centered on the lines. It stays 6 s, longer while the pointer is over it or a dialog covers it, and never covers a figure: it sits in the bottom safe area and pushes nothing. One toast at a time; a new one replaces the old. VoiceOver announces it, and ⌘Z does the same as its button. The one toast with no Undo says a card's number or PIN was copied, because copying shows nothing else (`components.md`, Private details). No other use.
 
+Each toast starts with one icon for what happened (`ToastIcon`, required, so a new toast can't ship without one; in color, Ryan, 2027-01-02). It is an outline symbol at `text-body` in a `size-symbol` column, `space-2` before the message and on its first line, and VoiceOver skips it. A toast that says two things takes the icon of the first.
+
+| What happened | Icon | Color |
+|---|---|---|
+| Deleted | `trash` | `danger.ink` |
+| Posted, marked paid or received, approved, saved | `checkmark.circle` | `success.ink` |
+| Moved to another page or date | `arrow.right` | `accent.ink` |
+| Budget moved between envelopes | `arrow.left.arrow.right` | `accent.ink` |
+| Added, or brought back | `plus.circle` | `accent.ink`, not green, since added interest can be money owed |
+| Changed | `pencil` | `accent.ink` |
+| Archived, closed, ended, put away | `archivebox` | `text-secondary` |
+| Removed from a page, dismissed | `minus.circle` | `text-secondary` |
+| Copied | `doc.on.doc` | `text-secondary` |
+
 ## 6. Motion
 
 Every motion is a named token (`motion.md`). Screens never write a duration, curve or spring; `MotionEnforcementTests` fails the build if they do. Springs never bounce. Exits are faster than entrances. Reduce Motion turns movement into a fade of at most `fast` and turns loops off.

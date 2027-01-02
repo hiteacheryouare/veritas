@@ -73,7 +73,7 @@ struct CardFormSheet: View {
 	private func save() {
 		$press.save(model.saveTitle, lines: { model.linesToRead }, why: { model.problem ?? (model.isSwitching && !model.linesToRead.asksForMissing ? "" : nil) }) { read in
 			guard let name = await model.save(having: read) else { return false }
-			toasts?.offerUndo(model.isEditing ? WalletFormWords.saved(name) : WalletFormWords.added(name), in: model.workspace)
+			toasts?.offerUndo(model.isEditing ? WalletFormWords.saved(name) : WalletFormWords.added(name), icon: model.isEditing ? .done : .added, in: model.workspace)
 			return true
 		} then: { _ in dismiss() }
 	}

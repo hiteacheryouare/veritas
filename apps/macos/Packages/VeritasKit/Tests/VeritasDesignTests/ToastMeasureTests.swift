@@ -30,4 +30,28 @@ struct ToastMeasureTests {
 		#expect(narrow.width <= 300)
 		#expect(narrow.height > size(of: Self.long, offered: 2_000).height)
 	}
+
+	/// Undo once took half the room and wrapped short messages. The toast keeps its size either way, so only the drawn lines show it.
+	@Test(arguments: ["Saved Visa", "Archived Vacation", "Marked Rent paid", "Covered Dining out", "Changed the goal"]) func aShortMessageStaysOnOneLineBesideUndo(message: String) throws {
+		let center = ToastCenter()
+		center.show(message, icon: .done) {}
+		let host = NSHostingView(rootView: ToastRow(toast: try #require(center.current)) {})
+		host.frame.size = host.fittingSize
+		host.layoutSubtreeIfNeeded()
+		let bitmap = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+		host.cacheDisplay(in: host.bounds, to: bitmap)
+		let inked = (0..<bitmap.pixelsHigh).filter { y in
+			(0..<bitmap.pixelsWide).contains { (bitmap.colorAt(x: $0, y: y)?.alphaComponent ?? 0) > 0.3 }
+		}
+		let (top, bottom) = (try #require(inked.first), try #require(inked.last))
+		let drawn = CGFloat(bottom - top + 1) * host.bounds.width / CGFloat(bitmap.pixelsWide)
+		#expect(drawn <= size(of: message, offered: 2_000).height, "\(drawn) pt of text")
+	}
+
+	@Test func everyToastIconDraws() {
+		for icon in ToastIcon.allCases {
+			#expect(NSImage(systemSymbolName: icon.symbol, accessibilityDescription: nil) != nil, "\(icon)")
+		}
+		#expect(Set(ToastIcon.allCases.map(\.symbol)).count == ToastIcon.allCases.count, "no two mean the same picture")
+	}
 }

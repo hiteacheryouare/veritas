@@ -76,14 +76,14 @@ struct DashboardScreen: View {
 
 	private func remove(_ card: DashboardCard) {
 		Task {
-			if await model.remove(card) { toasts?.offerUndo(ReportCardWords.removed(card.title), in: workspace) }
+			if await model.remove(card) { toasts?.offerUndo(ReportCardWords.removed(card.title), icon: .removed, in: workspace) }
 		}
 	}
 
 	private func deletePage() {
 		guard let name = model.sheet?.name else { return }
 		Task {
-			if await model.deleteDashboard() { toasts?.offerUndo(ReportCardWords.deletedPage(name), in: workspace) }
+			if await model.deleteDashboard() { toasts?.offerUndo(ReportCardWords.deletedPage(name), icon: .deleted, in: workspace) }
 		}
 	}
 

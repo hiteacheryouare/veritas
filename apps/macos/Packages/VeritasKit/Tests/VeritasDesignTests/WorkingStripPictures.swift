@@ -89,7 +89,7 @@ struct WorkingStripPictures {
 		]
 		for (name, message) in messages {
 			let center = ToastCenter()
-			center.show(message) {}
+			center.show(message, icon: .deleted) {}
 			try save("toast-\(name)", ToastOverlay(center: center).frame(width: 560, height: 150).background(.surfaceWindow))
 		}
 	}

@@ -51,6 +51,6 @@ extension WorkspaceModel {
 			return
 		}
 		PrivateClipboard.shared.copy(text)
-		toasts?.show(WalletFormWords.copied(pin: field == .pin))
+		toasts?.show(WalletFormWords.copied(pin: field == .pin), icon: .copied)
 	}
 }

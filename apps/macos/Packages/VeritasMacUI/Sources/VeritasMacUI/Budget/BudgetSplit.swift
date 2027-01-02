@@ -198,7 +198,11 @@ struct BudgetSplit: View {
 	private func finish(sayingToo rest: String? = nil) {
 		dismiss()
 		let done = SplitWords.done(model.job, name: model.name)
-		toasts?.offerUndo(done, in: model.workspace, spoken: rest.map { "\(done). \($0)" })
+		let icon: ToastIcon = switch model.job {
+		case .close, .closeGoal: .archived
+		case .cover: .budgetMoved
+		}
+		toasts?.offerUndo(done, icon: icon, in: model.workspace, spoken: rest.map { "\(done). \($0)" })
 	}
 }
 

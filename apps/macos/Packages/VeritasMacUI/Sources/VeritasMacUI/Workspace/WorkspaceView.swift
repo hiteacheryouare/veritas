@@ -106,10 +106,10 @@ struct WorkspaceView: View {
 				toasts?.clear(unlessTagged: step)
 			}
 			.onChange(of: model.cardNews) { _, news in
-				if let news { toasts?.offerUndo(news.message, in: model, step: news.step) }
+				if let news { toasts?.offerUndo(news.message, icon: news.icon, in: model, step: news.step) }
 			}
 			.onChange(of: model.interestNews) { _, news in
-				if let news { toasts?.offerUndo(news.message, in: model, step: news.step) }
+				if let news { toasts?.offerUndo(news.message, icon: news.icon, in: model, step: news.step) }
 			}
 			.holdsWorkingStrip()
 			.navigationTitle(model.title(of: model.destination))

@@ -866,7 +866,7 @@ struct BillEditor: View {
 		let before = saving.id.flatMap(model.bill)
 		guard await model.save(saving, principal: asksPrincipal ? principal : nil) else { return false }
 		if let before, before.filing.page != saving.filing.page {
-			toasts?.offerUndo(BillWords.moved(before.nameInSentence, to: saving.filing), in: model.workspace)
+			toasts?.offerUndo(BillWords.moved(before.nameInSentence, to: saving.filing), icon: .moved, in: model.workspace)
 		}
 		return true
 	}

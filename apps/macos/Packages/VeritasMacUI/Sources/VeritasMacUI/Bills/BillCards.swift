@@ -229,7 +229,7 @@ struct BillFilingMenu: View {
 		Task {
 			var step: Int?
 			if await model.file(billId, as: chosen, saved: { step = $0 }) {
-				toasts?.offerUndo(BillWords.moved(name, to: chosen), in: model.workspace, step: step)
+				toasts?.offerUndo(BillWords.moved(name, to: chosen), icon: .moved, in: model.workspace, step: step)
 			}
 		}
 	}

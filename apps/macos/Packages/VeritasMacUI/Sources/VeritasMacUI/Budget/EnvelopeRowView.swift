@@ -408,7 +408,7 @@ struct EnvelopeRowView: View {
 					let found = await screen.removal(for: envelope.id)
 					switch found {
 					case .delete:
-						if await screen.delete(envelope.id) { toasts?.offerUndo("Deleted \(envelope.name)", in: workspace) }
+						if await screen.delete(envelope.id) { toasts?.offerUndo("Deleted \(envelope.name)", icon: .deleted, in: workspace) }
 					case .archive:
 						removal = found
 						archivedHistory = found
@@ -448,7 +448,7 @@ struct EnvelopeRowView: View {
 	private func archive() {
 		Task {
 			switch await screen.archiveOrClose(envelope.id, name: envelope.name) {
-			case .done: toasts?.offerUndo("Archived \(envelope.name)", in: workspace)
+			case .done: toasts?.offerUndo("Archived \(envelope.name)", icon: .archived, in: workspace)
 			case .needsClosing(let closer): splitting = closer
 			case .failed: break
 			}

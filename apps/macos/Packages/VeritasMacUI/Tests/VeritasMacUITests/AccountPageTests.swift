@@ -202,7 +202,7 @@ struct AccountPageTests {
 	@Test func aToastLeavesTheTableWhereItIs() async throws {
 		let state = Tall()
 		let toasts = ToastCenter.held()
-		toasts.show("Deleted the transaction") {}
+		toasts.show("Deleted the transaction", icon: .deleted) {}
 		let window = UnshownWindow(size: CGSize(width: 674, height: 748)) {
 			TallPage(state: state, rows: 2).modifier(ToastClearance()).environment(toasts)
 		}

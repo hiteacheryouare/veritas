@@ -193,7 +193,7 @@ struct WalletScreen: View {
 			edit: { form = .edit($0) },
 			copy: { card, field in Task { await workspace.copyCardDetail(field, of: card.id, toasts: toasts, fromMenu: true) } },
 			putAway: { if wallet.asksToPutAway($0) { putAway = $0 } else { putAway($0) } },
-			bringBack: { card in Task { if await wallet.bringBack(card) { toasts?.offerUndo(WalletWords.broughtBack(card.name), in: workspace) } } },
+			bringBack: { card in Task { if await wallet.bringBack(card) { toasts?.offerUndo(WalletWords.broughtBack(card.name), icon: .added, in: workspace) } } },
 			remove: { remove($0) }
 		)
 	}
@@ -209,12 +209,12 @@ struct WalletScreen: View {
 	}
 
 	private func remove(_ card: WalletCard) {
-		Task { if await wallet.remove(card) { toasts?.offerUndo(WalletWords.removed(card.name), in: workspace) } }
+		Task { if await wallet.remove(card) { toasts?.offerUndo(WalletWords.removed(card.name), icon: .removed, in: workspace) } }
 	}
 
 	private func putAway(_ card: WalletCard) {
 		Task {
-			if await wallet.putAway(card) { toasts?.offerUndo(WalletWords.didPutAway(card.name, deletes: card.isDeletedWhenPutAway), in: workspace) }
+			if await wallet.putAway(card) { toasts?.offerUndo(puttingAway: card, in: workspace) }
 		}
 	}
 

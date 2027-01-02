@@ -445,7 +445,7 @@ struct WalletScreenshotTests {
 				ConfirmButton(WalletFormWords.forgotButton, role: .destructive)
 			}, width: Size.dialogConfirm, named: "password-forgot")
 			let toasts = ToastCenter()
-			toasts.show(WalletFormWords.copied(pin: false))
+			toasts.show(WalletFormWords.copied(pin: false), icon: .copied)
 			try drawAlone(ToastOverlay(center: toasts).frame(width: 674, height: 120).background(.surfaceWindow), named: "toast-copied")
 		}
 	}

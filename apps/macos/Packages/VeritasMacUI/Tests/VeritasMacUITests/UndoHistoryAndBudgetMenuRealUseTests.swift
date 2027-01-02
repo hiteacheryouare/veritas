@@ -38,7 +38,7 @@ struct CloseUndoToastMoneyTests {
 			await closer.refresh()
 			#expect(closer.laterPlace == BudgetPlace(categoryId: J.groceries), "later months follow the one row")
 			try #require(await closer.save())
-			toasts.offerUndo("Closed \(funded.name)", in: workspace)
+			toasts.offerUndo("Closed \(funded.name)", icon: .archived, in: workspace)
 			let laterClosed = try #require(await workspace.budgetMonth(later))
 			#expect(laterClosed != laterBefore, "the close moved next month's budget too")
 
@@ -64,7 +64,7 @@ struct CloseUndoToastMoneyTests {
 			let toasts = ToastCenter.held()
 
 			try #require(await accounts.close(wallet.id, transferTo: Self.brokerage, category: J.groceries))
-			toasts.offerUndo("Closed \(wallet.name)", in: workspace)
+			toasts.offerUndo("Closed \(wallet.name)", icon: .archived, in: workspace)
 			try #require(await workspace.budgetMonth(month) != budgetBefore, "the money left the budget through Groceries")
 
 			await toasts.undoCurrent()
@@ -84,7 +84,7 @@ struct CloseUndoToastMoneyTests {
 			let toasts = ToastCenter.held()
 
 			try #require(await bills.end(bill.id))
-			toasts.offerUndo("Ended \(bill.name ?? "")", in: workspace)
+			toasts.offerUndo("Ended \(bill.name ?? "")", icon: .archived, in: workspace)
 			#expect(bills.card(bill.id) == nil, "an ended bill has nothing coming")
 
 			await toasts.undoCurrent()

@@ -48,7 +48,7 @@ private struct CardForms: ViewModifier {
 			case .edit(let card): CardFormSheet(workspace: wallet.workspace, purpose: .edit(card))
 			case .design(let card):
 				CardDesignPicker(kind: card.kind, words: wallet.words(card).strip, look: wallet.look(of: card)) { look in
-					Task { if await wallet.changeDesign(of: card, to: look) { toasts?.offerUndo(WalletFormWords.saved(card.name), in: wallet.workspace) } }
+					Task { if await wallet.changeDesign(of: card, to: look) { toasts?.offerUndo(WalletFormWords.saved(card.name), icon: .done, in: wallet.workspace) } }
 				}
 			case .money(let card, let action):
 				CardMoneySheet(model: CardMoneyModel(workspace: wallet.workspace, card: card, action: action)) { form = .money(card, .load) }

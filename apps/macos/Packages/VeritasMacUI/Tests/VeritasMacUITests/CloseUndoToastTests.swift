@@ -59,6 +59,7 @@ struct CloseUndoToastTests {
 			await bills.endOfferingUndo(bill.id, toasts: toasts)
 			#expect(bills.bills.first { $0.id == bill.id }?.state != .active)
 			#expect(toasts.current?.message == "Ended \(name)")
+			#expect(toasts.current?.icon == .archived, "its history stays")
 
 			await toasts.undoCurrent()
 			await bills.load()
@@ -116,7 +117,8 @@ struct CloseUndoToastTests {
 			await RegisterDeletion.delete([transfer], from: register, in: workspace, toasts: toasts).value
 			let said = try #require(toasts.current?.message)
 			#expect(said.hasPrefix("Deleted the transaction and "))
-			toasts.offerUndo("Brought back Corner Coffee", in: workspace, step: workspace.stepCount)
+			#expect(toasts.current?.icon == .deleted)
+			toasts.offerUndo("Brought back Corner Coffee", icon: .added, in: workspace, step: workspace.stepCount)
 			#expect(toasts.current?.message == said)
 
 			await RegisterDeletion.delete([plain], from: register, in: workspace, toasts: toasts).value

@@ -184,7 +184,7 @@ private struct RuleRow: View {
 
 	private func delete() {
 		Task {
-			if await model.delete(rule.id) { toasts?.offerUndo("Deleted the rule", in: workspace) }
+			if await model.delete(rule.id) { toasts?.offerUndo("Deleted the rule", icon: .deleted, in: workspace) }
 		}
 	}
 

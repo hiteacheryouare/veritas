@@ -531,7 +531,7 @@ struct CloseAccountSheet: View {
 
 	private func closed() {
 		dismiss()
-		toasts?.offerUndo("Closed \(account.name)", in: model.workspace)
+		toasts?.offerUndo("Closed \(account.name)", icon: .archived, in: model.workspace)
 	}
 
 	var body: some View {

@@ -1978,8 +1978,8 @@ public final class WorkspaceModel {
 
 	/// A card that came back or left with a change to something else says so, on the change's own toast.
 	private func noteCards(_ effects: (step: Int, CardEffects)?) {
-		guard let (step, effects) = effects, step == stepCount, let message = cards.news(of: effects, accounts: overview?.accounts ?? []) else { return }
-		cardNews = CardNews(step: step, message: message)
+		guard let (step, effects) = effects, step == stepCount, let news = cards.news(of: effects, accounts: overview?.accounts ?? [], step: step) else { return }
+		cardNews = news
 	}
 
 	private func askAboutValuesBelowZero(after command: Command) async {

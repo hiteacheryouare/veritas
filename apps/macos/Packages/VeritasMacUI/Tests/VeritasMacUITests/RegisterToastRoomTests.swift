@@ -64,7 +64,7 @@ struct RegisterToastRoomTests {
 		#expect(page.underLastRow < Spacing.s3, "no toast has shown, so the rows end the page")
 		let before = page.underLastRow
 
-		toasts.show("Deleted the transaction") {}
+		toasts.show("Deleted the transaction", icon: .deleted) {}
 		try await settle(page.window, "the table takes the room") { page.scroll.contentInsets.bottom > 0 }
 		#expect(page.underLastRow == before, "the toast leaves the rows where they are")
 		#expect(page.scroll.convert(page.scroll.bounds, to: page.window.host) == frame, "and the table")
@@ -81,7 +81,7 @@ struct RegisterToastRoomTests {
 
 	@Test func theLeastTableStillEndsOnARow() async throws {
 		let workspace = await workspace(), toasts = ToastCenter.held()
-		toasts.show("Deleted the transaction") {}
+		toasts.show("Deleted the transaction", icon: .deleted) {}
 		let model = RegisterModel(workspace: workspace, scope: .account(accountId: "checking"))
 		await model.load()
 		let page = try await open(RegisterTable(model: model, open: { _ in }, delete: { _ in }), size: CGSize(width: 674, height: 104), toasts: toasts, rows: model.total)
@@ -96,7 +96,7 @@ struct RegisterToastRoomTests {
 
 	@Test func rowsWithRoomToSpareStillDontScroll() async throws {
 		let workspace = await workspace(), toasts = ToastCenter.held()
-		toasts.show("Deleted the transaction") {}
+		toasts.show("Deleted the transaction", icon: .deleted) {}
 		let model = RegisterModel(workspace: workspace, scope: .account(accountId: "brokerage"))
 		await model.load()
 		let content = CGFloat(model.total) * RegisterTable.rowHeight

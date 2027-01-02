@@ -127,15 +127,15 @@ public final class CardShelf {
 		for id in holding { spentFrom[id] = spends }
 	}
 
-	func news(of effects: CardEffects, accounts: [SidebarAccount]) -> String? {
+	func news(of effects: CardEffects, accounts: [SidebarAccount], step: Int) -> CardNews? {
 		if let face = effects.removedFaces.first {
 			let name = face.name ?? accounts.first { $0.id == face.accountId }?.name
-			guard effects.removedFaces.count == 1, let name else { return WalletWords.leftTheWallet(count: effects.removedFaces.count) }
-			return WalletWords.leftTheWallet(name)
+			guard effects.removedFaces.count == 1, let name else { return CardNews(step: step, kind: .leftTheWallet, message: WalletWords.leftTheWallet(count: effects.removedFaces.count)) }
+			return CardNews(step: step, kind: .leftTheWallet, message: WalletWords.leftTheWallet(name))
 		}
 		guard let back = effects.broughtBack.first else { return nil }
-		guard effects.broughtBack.count == 1, let card = card(forAccount: back) else { return WalletWords.broughtBack(count: effects.broughtBack.count) }
-		return WalletWords.broughtBack(card.name)
+		guard effects.broughtBack.count == 1, let card = card(forAccount: back) else { return CardNews(step: step, kind: .broughtBack, message: WalletWords.broughtBack(count: effects.broughtBack.count)) }
+		return CardNews(step: step, kind: .broughtBack, message: WalletWords.broughtBack(card.name))
 	}
 
 	public func closeUsedUpNotice(_ id: String) {

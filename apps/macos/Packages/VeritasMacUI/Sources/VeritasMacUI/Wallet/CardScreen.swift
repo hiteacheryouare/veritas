@@ -179,14 +179,14 @@ struct CardScreen: View {
 			edit: { form = .edit($0) },
 			copy: { card, field in Task { await workspace.copyCardDetail(field, of: card.id, toasts: toasts, fromMenu: true) } },
 			putAway: { if wallet.asksToPutAway($0) { putAway = $0 } else { putAway($0) } },
-			bringBack: { card in Task { if await wallet.bringBack(card) { toasts?.offerUndo(WalletWords.broughtBack(card.name), in: workspace) } } }
+			bringBack: { card in Task { if await wallet.bringBack(card) { toasts?.offerUndo(WalletWords.broughtBack(card.name), icon: .added, in: workspace) } } }
 		)
 	}
 
 	private func putAway(_ card: WalletCard) {
 		workspace.go(to: .screen(.wallet))
 		Task {
-			if await wallet.putAway(card) { toasts?.offerUndo(WalletWords.didPutAway(card.name, deletes: card.isDeletedWhenPutAway), in: workspace) }
+			if await wallet.putAway(card) { toasts?.offerUndo(puttingAway: card, in: workspace) }
 		}
 	}
 

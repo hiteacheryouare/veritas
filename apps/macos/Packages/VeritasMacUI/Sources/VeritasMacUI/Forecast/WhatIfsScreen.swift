@@ -78,7 +78,7 @@ struct WhatIfsScreen: View {
 
 	private func delete(_ scenario: ScenarioSummary) {
 		Task {
-			if await model.delete(scenario.id) { toasts?.offerUndo("Deleted \(scenario.name)", in: workspace) }
+			if await model.delete(scenario.id) { toasts?.offerUndo("Deleted \(scenario.name)", icon: .deleted, in: workspace) }
 		}
 	}
 }

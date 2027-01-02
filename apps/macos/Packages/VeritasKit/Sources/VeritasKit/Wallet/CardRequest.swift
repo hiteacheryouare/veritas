@@ -1,7 +1,12 @@
 import VeritasCore
 
 public struct CardNews: Equatable, Sendable {
+	public enum Kind: Equatable, Sendable {
+		case broughtBack, leftTheWallet
+	}
+
 	public let step: Int
+	public let kind: Kind
 	public let message: String
 }
 

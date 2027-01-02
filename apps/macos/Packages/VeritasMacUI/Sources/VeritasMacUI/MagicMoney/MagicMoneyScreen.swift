@@ -259,7 +259,7 @@ struct MagicMoneyScreen: View {
 		stops[item.id] = nil
 		Task {
 			if await model.approve(group.id, having: read, decided: { count, step in
-				offerUndo(count == 1 ? ProposalWords.approved(op) : ProposalWords.approvedAll(count), step: step, for: document)
+				offerUndo(count == 1 ? ProposalWords.approved(op) : ProposalWords.approvedAll(count), icon: count == 1 ? .approved(op) : .done, step: step, for: document)
 			}) { return }
 			guard let now = model.group(group.id) else { return }
 			let lines = model.linesToRead(on: now)
@@ -272,7 +272,7 @@ struct MagicMoneyScreen: View {
 		let document = workspace.overview?.document
 		Task {
 			let isDone = await model.dismiss(group.id) { count, step in
-				offerUndo(count == 1 ? ProposalWords.dismissed : ProposalWords.dismissedAll(count), step: step, for: document)
+				offerUndo(count == 1 ? ProposalWords.dismissed : ProposalWords.dismissedAll(count), icon: .removed, step: step, for: document)
 			}
 			if !isDone, let problem = model.groupProblems[group.id] { AccessibilityNotification.Announcement(problem).post() }
 		}
@@ -283,7 +283,7 @@ struct MagicMoneyScreen: View {
 		let document = workspace.overview?.document, id = suggestion.id, item = SuggestionItem.ID.single(id), title = model.approveTitle(suggestion)
 		stops[item] = nil
 		Task {
-			if await model.approve(suggestion, having: read, decided: { offerUndo(ProposalWords.approved(suggestion.card.op), step: $0, for: document) }) { return }
+			if await model.approve(suggestion, having: read, decided: { offerUndo(ProposalWords.approved(suggestion.card.op), icon: .approved(suggestion.card.op), step: $0, for: document) }) { return }
 			let now = model.linesToRead(on: [id])
 			// Approve can be called something else by now.
 			stops[item] = press.held(by: now, since: read, on: model.approveTitle(suggestion) == title ? title : nil, why: model.cardProblems[id] ?? model.changedNotices[id]).map { ($0, now) }
@@ -294,7 +294,7 @@ struct MagicMoneyScreen: View {
 		guard !NSEvent.isRepeatClick(), model.canDismiss(suggestion) else { return }
 		let document = workspace.overview?.document
 		Task {
-			let isDone = await model.dismiss(suggestion) { offerUndo(ProposalWords.dismissed, step: $0, for: document) }
+			let isDone = await model.dismiss(suggestion) { offerUndo(ProposalWords.dismissed, icon: .removed, step: $0, for: document) }
 			if !isDone, let problem = model.cardProblems[suggestion.id] { AccessibilityNotification.Announcement(problem).post() }
 		}
 	}
@@ -303,7 +303,7 @@ struct MagicMoneyScreen: View {
 		guard !NSEvent.isRepeatClick(), model.canDismissAll(batch) else { return }
 		let document = workspace.overview?.document
 		Task {
-			let count = await model.dismissAll(in: batch) { offerUndo($0 == 1 ? ProposalWords.dismissed : ProposalWords.dismissedAll($0), step: $1, for: document) }
+			let count = await model.dismissAll(in: batch) { offerUndo($0 == 1 ? ProposalWords.dismissed : ProposalWords.dismissedAll($0), icon: .removed, step: $1, for: document) }
 			if count == 0, model.problem != nil { showProblem() }
 		}
 	}
@@ -312,15 +312,15 @@ struct MagicMoneyScreen: View {
 		guard !NSEvent.isRepeatClick() else { return }
 		let document = workspace.overview?.document
 		Task {
-			let isDone = await model.remove(summary) { offerUndo(ProposalWords.removed, step: $0, for: document) }
+			let isDone = await model.remove(summary) { offerUndo(ProposalWords.removed, icon: .removed, step: $0, for: document) }
 			if !isDone, model.problem != nil { showProblem() }
 		}
 	}
 
 	/// Another budget may have opened while the change was saved, and Undo would act on that one.
-	private func offerUndo(_ message: String, step: Int, for document: URL?) {
+	private func offerUndo(_ message: String, icon: ToastIcon, step: Int, for document: URL?) {
 		guard workspace.overview?.document == document else { return }
-		toasts?.offerUndo(message, in: workspace, step: step)
+		toasts?.offerUndo(message, icon: icon, in: workspace, step: step)
 	}
 
 	/// What comes back, or why it couldn't be read, is at the top of the page.

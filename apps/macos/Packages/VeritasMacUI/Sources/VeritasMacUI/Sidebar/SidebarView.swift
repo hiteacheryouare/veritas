@@ -199,7 +199,7 @@ struct SidebarView: View {
 
 	private func putAway(_ card: WalletCard) {
 		Task {
-			if await wallet.putAway(card) { toasts?.offerUndo(WalletWords.didPutAway(card.name, deletes: card.isDeletedWhenPutAway), in: model) }
+			if await wallet.putAway(card) { toasts?.offerUndo(puttingAway: card, in: model) }
 		}
 	}
 
@@ -210,7 +210,7 @@ struct SidebarView: View {
 			edit: { cardForm = .edit($0) },
 			copy: { card, field in Task { await model.copyCardDetail(field, of: card.id, toasts: toasts, fromMenu: true) } },
 			putAway: { if wallet.asksToPutAway($0) { puttingAway = $0 } else { putAway($0) } },
-			bringBack: { card in Task { if await wallet.bringBack(card) { toasts?.offerUndo(WalletWords.broughtBack(card.name), in: model) } } }
+			bringBack: { card in Task { if await wallet.bringBack(card) { toasts?.offerUndo(WalletWords.broughtBack(card.name), icon: .added, in: model) } } }
 		)
 	}
 

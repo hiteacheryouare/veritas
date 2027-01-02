@@ -10,7 +10,7 @@ import Testing
 struct ToastSurfaceTests {
 	private func render(over background: Color, after wait: TimeInterval) throws -> NSBitmapImageRep {
 		let center = ToastCenter()
-		center.show("Deleted the transaction") {}
+		center.show("Deleted the transaction", icon: .deleted) {}
 		let size = CGSize(width: 600, height: 200)
 		let host = NSHostingView(rootView: ToastOverlay(center: center).background(background).frame(width: size.width, height: size.height))
 		host.frame.size = size
@@ -51,7 +51,7 @@ struct ToastSurfaceTests {
 
 	private func height(of message: String, in width: CGFloat = 420) -> CGFloat {
 		let center = ToastCenter()
-		center.show(message) {}
+		center.show(message, icon: .deleted) {}
 		let host = NSHostingView(rootView: ToastOverlay(center: center).frame(width: width, height: 300))
 		host.frame.size = CGSize(width: width, height: 300)
 		let window = NSWindow(contentRect: host.frame, styleMask: [.borderless], backing: .buffered, defer: false)
