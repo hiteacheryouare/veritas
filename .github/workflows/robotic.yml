@@ -1,0 +1,27 @@
+name: Robotic
+
+on:
+  pull_request_target:
+    types: [opened, edited, reopened]
+  issues:
+    types: [opened, edited]
+
+permissions: {}
+
+jobs:
+  label:
+    name: label
+    if: >-
+      contains(github.event.pull_request.body || github.event.issue.body || '', 'This content was created by an AI agent')
+      || contains(github.event.pull_request.body || github.event.issue.body || '', '[x] Made with an AI agent')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+      pull-requests: write
+    steps:
+      - name: Add the robotic label
+        run: gh api --method POST "repos/$GITHUB_REPOSITORY/issues/$NUMBER/labels" -f 'labels[]=robotic' --silent
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NUMBER: ${{ github.event.pull_request.number || github.event.issue.number }}

@@ -1,0 +1,90 @@
+name: Import or export problem
+description: A file won't come into Veritas, or comes in or goes out wrong
+labels: [bug, "area: import and export"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Never attach your real export, bank file, statement or budget.** They hold your account names, payees and amounts, issues are public, and anything posted here stays on the internet. Use made-up figures in every example.
+
+        Start with a sample instead. [`fixtures/synthetic/`](https://github.com/hiteacheryouare/veritas/tree/mega/fixtures/synthetic) has Actual Budget exports (`small.zip` and `all-features.zip`, which open with **File › Import › From Actual…**), and `providers/` has made-up bank and app files in CSV, OFX, QFX, QIF and YNAB formats. If a sample shows the problem, say which one and what you did.
+
+        If only your own file shows it, make a copy and change every name, payee, memo and amount in it to made-up values. Check that the copy still shows the problem, then attach only the copy. For a bank file, the few lines around the one that fails are usually enough.
+  - type: dropdown
+    id: direction
+    attributes:
+      label: Direction
+      options:
+        - Import into Veritas
+        - Export from Veritas
+        - Round trip (export, then import again)
+    validations:
+      required: true
+  - type: dropdown
+    id: format
+    attributes:
+      label: Format
+      multiple: true
+      options:
+        - Actual Budget export (.zip)
+        - YNAB
+        - OFX or QFX
+        - QIF
+        - Bank CSV
+        - Mint, Monarch or Copilot CSV
+        - JSON
+        - Veritas budget (.veritas)
+        - PDF report or statement
+    validations:
+      required: true
+  - type: input
+    id: source
+    attributes:
+      label: Where the file came from
+      description: The app or bank and its version, if you know it. Leave out account numbers.
+      placeholder: Actual 26.12.0, or "my bank's QFX download"
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      value: |
+        1. Open fixtures/synthetic/…
+        2.
+        3.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+      description: Which accounts, transactions, envelopes or figures should have come across, and how.
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: What happened instead
+      description: The message Veritas showed, word for word, or what came across wrong.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Veritas version
+      description: Shown in Veritas › About Veritas.
+      placeholder: 1.0.0-alpha-5 (5)
+    validations:
+      required: true
+  - type: textarea
+    id: sample
+    attributes:
+      label: A sample file
+      description: A sample from fixtures/synthetic/, or a copy of your file with every name, payee, memo and amount made up. Never the real one.
+  - type: checkboxes
+    id: confirm
+    attributes:
+      label: Before you submit
+      options:
+        - label: Nothing in this issue, including any attached file, comes from my real budget, accounts or statements.
+          required: true
+        - label: Made with an AI agent

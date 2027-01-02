@@ -1,0 +1,101 @@
+name: Bug report
+description: Something in Veritas doesn't work the way it should
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Never paste or attach a real budget, export, bank file, statement or screenshot of your real accounts.** Issues are public, and anything posted here stays on the internet. Use made-up figures in every example.
+
+        The easiest way to show a problem is with a sample budget. Download [`small.zip`](https://github.com/hiteacheryouare/veritas/raw/mega/fixtures/synthetic/small.zip) or [`all-features.zip`](https://github.com/hiteacheryouare/veritas/raw/mega/fixtures/synthetic/all-features.zip) and open it with **File › Import › From Actual…**. If the problem only shows up in your own budget, describe its shape (how many accounts, which kinds, roughly how many transactions) and leave out every name and amount.
+
+        A security problem goes through a [private report](https://github.com/hiteacheryouare/veritas/security/advisories/new), not here. An import or export problem has [its own form](https://github.com/hiteacheryouare/veritas/issues/new?template=importExport.yml).
+  - type: textarea
+    id: summary
+    attributes:
+      label: Summary
+      description: What went wrong, in a sentence or two.
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      description: Where in Veritas did it happen?
+      multiple: true
+      options:
+        - Budget
+        - Accounts
+        - Wallet
+        - Bills and paychecks
+        - Automations
+        - Goals
+        - Reports
+        - Statements and tax
+        - Forecast and What-ifs
+        - Wrapped
+        - Magic Money
+        - Saving, backups and snapshots
+        - Setup, the tour and the budgeting lesson
+        - Settings, menus and windows
+        - Website, guide or Learn
+        - Building from source
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Start from opening a sample budget, if you can.
+      value: |
+        1. Open small.zip with File › Import › From Actual…
+        2.
+        3.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: What happened instead
+      description: If a figure looks wrong, give the figure you saw and the one you expected, from the sample budget or from made-up numbers.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Veritas version
+      description: Shown in Veritas › About Veritas.
+      placeholder: 1.0.0-alpha-5 (5)
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: Operating system
+      placeholder: macOS 27.1
+    validations:
+      required: true
+  - type: textarea
+    id: screenshots
+    attributes:
+      label: Screenshots or recordings
+      description: From a sample budget or made-up figures only.
+  - type: textarea
+    id: context
+    attributes:
+      label: Anything else
+      description: Anything that would help reproduce the problem or narrow it down.
+  - type: checkboxes
+    id: confirm
+    attributes:
+      label: Before you submit
+      options:
+        - label: Nothing in this issue comes from my real budget, accounts or statements.
+          required: true
+        - label: Made with an AI agent

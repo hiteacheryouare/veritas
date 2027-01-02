@@ -1,0 +1,168 @@
+# from_name: the label's current name on GitHub, for a label that is being renamed.
+
+# Type
+- name: bug
+  color: D73A4A
+  description: Something doesn't work the way it should
+- name: enhancement
+  color: 1D76DB
+  description: A new feature, or an improvement to one
+- name: documentation
+  color: 1D76DB
+  description: Written docs in the repo, such as the README, CONTRIBUTING, PLAN.md, decisions and specs
+- name: copy
+  color: 1D76DB
+  description: Words a person reads in the app, on the website, in the guide or in Learn
+- name: refactor
+  color: 1D76DB
+  description: Better code, same behavior
+- name: tests
+  color: 1D76DB
+  description: Rust, Swift, UI and oracle tests, fixtures and test tooling
+- name: accessibility
+  from_name: "area: accessibility"
+  color: 1D76DB
+  description: VoiceOver, keyboard use, contrast, hit targets and larger text
+- name: performance
+  from_name: "area: performance"
+  color: 1D76DB
+  description: Speed and memory, especially on large budgets
+- name: portability
+  color: 1D76DB
+  description: Keeps the core and the budget file working the same on every platform
+- name: dependencies
+  color: 1D76DB
+  description: Dependency updates and security advisories
+- name: release
+  color: 1D76DB
+  description: A release that merges dev into mega, and its notes
+
+# Needs a closer look
+- name: finance
+  color: D93F0B
+  description: Changes what money counts as; cites or changes a rule in docs/finance/
+- name: file-format
+  color: D93F0B
+  description: Touches the Veritas or Actual file format; check it against Actual's engine
+- name: contract
+  color: D93F0B
+  description: Changes the interface between the core and the apps; check every app that uses it
+- name: needs agreement
+  color: D93F0B
+  description: Waits on agreement for a new dependency, network access or a new kind of interface element
+
+# Workflow
+- name: robotic
+  color: 0E8A16
+  description: Written with an AI agent 🤖 (added automatically)
+- name: done in dev
+  color: 0E8A16
+  description: Finished on dev; closes when the next release merges into mega
+- name: epic
+  color: 0E8A16
+  description: An umbrella issue that tracks a group of smaller ones
+- name: good first issue
+  color: 0E8A16
+  description: Small and self-contained, good for a first contribution
+- name: help wanted
+  color: 0E8A16
+  description: Outside help is welcome
+
+# Area
+- name: "area: budget"
+  color: 006B75
+  description: Envelopes, To Budget, months, Move budget and covering overspending
+- name: "area: accounts"
+  color: 006B75
+  description: Accounts, registers, transactions, payees, Move money, reconciling, interest and loans
+- name: "area: Wallet"
+  color: 006B75
+  description: The Wallet, gift cards, transit cards, set aside and put away
+- name: "area: bills and paychecks"
+  from_name: "area: bills"
+  color: 006B75
+  description: Bills, paychecks, what's coming up and what was missed, and the calendar
+- name: "area: automations"
+  color: 006B75
+  description: Rules and scheduled transactions on the Automations page
+- name: "area: goals"
+  color: 006B75
+  description: Goals, their progress and pace, closing them and the archive
+- name: "area: reports"
+  color: 006B75
+  description: Dashboards, custom reports, Net profit, Money flow and Monte Carlo analysis
+- name: "area: statements and tax"
+  from_name: "area: statements-tax"
+  color: 006B75
+  description: Statements, tax setup and the Tax summary
+- name: "area: forecast"
+  color: 006B75
+  description: The Forecast and What-ifs
+- name: "area: Wrapped"
+  from_name: "area: wrapped"
+  color: 006B75
+  description: Wrapped, its story, share cards and archive
+- name: "area: Magic Money"
+  from_name: "area: magic-money"
+  color: 006B75
+  description: Connecting an AI app, the Magic Money helper and Suggestions
+- name: "area: import and export"
+  from_name: "area: import-export"
+  color: 006B75
+  description: Importing and exporting Actual, YNAB, CSV, OFX, QFX, QIF and JSON files
+- name: "area: Actual interop"
+  color: 006B75
+  description: Matching Actual Budget's file format and budget math, the oracle and the differential tests
+- name: "area: core"
+  color: 006B75
+  description: Shared parts of the Rust core, such as storage, undo and the bindings; add a feature area too
+- name: "area: onboarding"
+  color: 006B75
+  description: First launch, new budgets, the tour and the budgeting lesson
+- name: "area: app shell"
+  from_name: "area: shell"
+  color: 006B75
+  description: Windows, the sidebar, toolbar, menus, the command palette, Settings and About
+- name: "area: files and backups"
+  from_name: "area: documents"
+  color: 006B75
+  description: Saving, opening, renaming, locks, conflicts, backups and snapshots
+- name: "area: reliability"
+  color: 006B75
+  description: Crash safety, data integrity, undo and concurrency
+- name: "area: design system"
+  from_name: "area: design"
+  color: 006B75
+  description: VeritasDesign components, tokens, the brand, motion, and light and dark appearance
+- name: "area: website"
+  color: 006B75
+  description: The website's pages, apart from the guide and Learn
+- name: "area: guide and Learn"
+  color: 006B75
+  description: The guide's articles and the Learn articles
+- name: "area: CI"
+  from_name: "area: tooling"
+  color: 006B75
+  description: GitHub workflows, xtask, build scripts and agent setup
+
+# Size
+- name: "size: XS"
+  from_name: "size: xs"
+  color: 94D3A2
+  description: PR up to 50 changed lines; an issue that is a tiny fix or a change to words
+- name: "size: S"
+  from_name: "size: s"
+  color: 5EBD8A
+  description: PR 51 to 250 changed lines; an issue that is a small, focused change
+- name: "size: M"
+  from_name: "size: m"
+  color: F5B700
+  description: PR 251 to 1,000 changed lines; an issue that is a moderate feature or fix
+- name: "size: L"
+  from_name: "size: l"
+  color: E87D3E
+  description: PR 1,001 to 5,000 changed lines; an issue that is a large feature or a whole page
+- name: "size: XL"
+  from_name: "size: xl"
+  color: B60205
+  description: PR over 5,000 changed lines; an issue that is an epic or an overhaul
