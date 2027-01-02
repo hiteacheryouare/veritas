@@ -2,7 +2,7 @@ import Testing
 @testable import VeritasKit
 
 /// The pools in design/system.md §9: forty-odd loading lines and three to
-/// five titles for each empty screen, in the voice of .agents/VOICE.md.
+/// five titles for each empty screen but Tags, which has one, in the voice of .agents/VOICE.md.
 struct DelightWordsTests {
 	private static let titlePools: [String: [String]] = [
 		"bills": DelightWords.Empty.billsTitles,
@@ -14,7 +14,6 @@ struct DelightWordsTests {
 		"register": DelightWords.Empty.registerTitles,
 		"combined register": DelightWords.Empty.combinedRegisterTitles,
 		"rules": DelightWords.Empty.rulesTitles,
-		"tags": [DelightWords.Empty.tagsTitle],
 		"dashboards": DelightWords.Empty.dashboardsTitles,
 		"dashboard": DelightWords.Empty.dashboardTitles("Monthly"),
 		"Wrapped archive": DelightWords.Empty.wrappedArchiveTitles,
@@ -38,7 +37,7 @@ struct DelightWordsTests {
 	}
 
 	@Test func noLineSaysIOrUsesAnEmDashOrStacksEmoji() {
-		for line in DelightWords.loadingLines + Self.titlePools.values.flatMap(\.self) {
+		for line in DelightWords.loadingLines + Self.titlePools.values.flatMap(\.self) + [DelightWords.Empty.tagsTitle] {
 			let words = line.split(whereSeparator: { !$0.isLetter && $0 != "'" })
 			#expect(!words.contains("I") && !words.contains("I'm") && !words.contains("I'll") && !words.contains("my"), "\(line)")
 			#expect(!line.contains("—") && !line.contains("–"), "\(line)")
