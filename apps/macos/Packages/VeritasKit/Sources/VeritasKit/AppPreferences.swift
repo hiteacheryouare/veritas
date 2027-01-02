@@ -46,6 +46,7 @@ public final class InMemoryDefaults: UserDefaults, @unchecked Sendable {
 	override public func bool(forKey key: String) -> Bool { values[key] as? Bool ?? false }
 	override public func integer(forKey key: String) -> Int { values[key] as? Int ?? 0 }
 	override public func string(forKey key: String) -> String? { values[key] as? String }
+	override public func dictionaryRepresentation() -> [String: Any] { values }
 }
 #endif
 
@@ -471,7 +472,7 @@ public enum DatePreferences {
 	}
 }
 
-/// Celebrations & nudges beyond the To Budget confetti (`ToBudgetCelebration`).
+/// Celebrations & nudges beyond All assigned (`ToBudgetCelebration`).
 /// Valuation update reminders join this list with ws/native-model's asset valuations.
 public enum NudgePreferences {
 	public static let billRemindersKey = "nudges.billReminders"

@@ -8,8 +8,6 @@ struct ScreenState: View {
 	enum Kind {
 		case loading
 		case empty(title: String, message: String? = nil, emoji: String? = nil, symbol: String = "tray")
-		/// An empty screen whose title rotates per visit (design/system.md §9).
-		case rotating(titles: [String], message: String, symbol: String)
 	}
 
 	let kind: Kind
@@ -31,8 +29,6 @@ struct ScreenState: View {
 				WaitView(line: line, isFullPage: isFullPage, progress: progress, delay: delay)
 			case .empty(let title, let message, let emoji, let symbol):
 				EmptyState(title, emoji: emoji, symbol: symbol, message: message) { actionButton }
-			case .rotating(let titles, let message, let symbol):
-				EmptyState(titles: titles, symbol: symbol, message: message) { actionButton }
 			}
 		}
 		.padding(Spacing.s6)
@@ -50,7 +46,7 @@ struct ScreenState: View {
 	}
 }
 
-/// A spinner, then one line under it once the wait runs long. With the whole page to itself, a long wait draws a rosette
+/// A spinner, then the line about the wait, if it has one, once it runs long. With the whole page to itself, a long wait draws a rosette
 /// in the spinner's place.
 struct WaitView: View {
 	static let label = "Loading"
@@ -64,6 +60,7 @@ struct WaitView: View {
 	@Environment(\.accessibilityReduceMotion) private var reduceMotion
 
 	private var drawsRosette: Bool { isFullPage && isLong }
+	private var spinsBesideRosette: Bool { drawsRosette && reduceMotion && progress == nil }
 
 	var body: some View {
 		VStack(spacing: Spacing.s3) {
@@ -77,15 +74,15 @@ struct WaitView: View {
 				}
 			}
 			.frame(minHeight: isFullPage ? WaitRosette.size : nil)
-			HStack(spacing: Spacing.s2) {
-				if drawsRosette, reduceMotion, progress == nil { WorkingMark() }
-				if let line {
-					Text(line)
-						.font(.text(.caption))
-						.foregroundStyle(.textSecondary)
-						.shown(isLong)
-				} else {
-					LoadingLine(pool: DelightWords.loadingLines)
+			if line != nil || spinsBesideRosette {
+				HStack(spacing: Spacing.s2) {
+					if spinsBesideRosette { WorkingMark() }
+					if let line {
+						Text(line)
+							.font(.text(.caption))
+							.foregroundStyle(.textSecondary)
+							.shown(isLong)
+					}
 				}
 			}
 		}

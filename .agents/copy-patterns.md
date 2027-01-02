@@ -149,7 +149,7 @@ Seen in:
 
 ## 12. A pinch of personality, never in place of the fact
 
-Personality belongs at the loose end: loading lines, empty-state titles, Wrapped. It comes from the household's material (rent day, the shoebox, the fridge), not from adjectives or from telling the reader how to feel. When the moment is serious, keep a straight face.
+Personality belongs at the loose end: empty-state titles, Wrapped. It comes from the household's material (rent day, the shoebox, the fridge), not from adjectives or from telling the reader how to feel. When the moment is serious, keep a straight face.
 
 Seen in:
 - Monzo: "Add a pinch of humour, not a dollop" ([Monzo](https://monzo.com/tone-of-voice/))

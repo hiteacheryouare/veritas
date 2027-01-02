@@ -175,7 +175,7 @@ struct DashboardScreen: View {
 	@ViewBuilder private var cards: some View {
 		if let sheet = model.sheet {
 			if sheet.cards.isEmpty {
-				EmptyState(titles: DelightWords.Empty.dashboardTitles(sheet.name), symbol: "square.grid.2x2", message: DelightWords.Empty.dashboardMessage) {
+				EmptyState(DelightWords.Empty.dashboardTitle(sheet.name), message: DelightWords.Empty.dashboardMessage) {
 					if model.canEdit { addButton }
 				}
 				.frame(maxWidth: .infinity, minHeight: 240)
@@ -188,7 +188,7 @@ struct DashboardScreen: View {
 				.dimsWhileReloading(model.isLoading)
 			}
 		} else if model.hasLoaded {
-			EmptyState(titles: DelightWords.Empty.dashboardsTitles, symbol: "rectangle.3.group", message: DelightWords.Empty.dashboardsMessage) {
+			EmptyState(DelightWords.Empty.dashboardsTitle, message: DelightWords.Empty.dashboardsMessage) {
 				if model.canEdit {
 					Button(ReportCardWords.newPage) { isNaming = true }.buttonStyle(.primary)
 				}

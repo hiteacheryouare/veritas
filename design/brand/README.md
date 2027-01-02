@@ -84,7 +84,7 @@ From the repository root, with nothing to install:
 ```sh
 swift tools/brand/trace-wordmark.swift    # brand/Veritas.png → source/wordmark-traced.svg
 swift tools/brand/build-brand.swift       # everything else, plus the app's AppIcon.icon and BrandArtwork.swift
-swift tools/brand/build-brand.swift icons # only the App icon variants: their bundles, VeritasMacUI's AppIcons renders and AppIconArtwork.swift
+swift tools/brand/build-brand.swift icons # only the App icon variants: their bundles and VeritasMacUI's AppIcons renders
 swift tools/brand/trace-wordmark.swift --lattice # brand/latticeco-black.png → lattice/lattice-and-company-*.svg and LatticeArtwork.swift
 python3 tools/brand/palette.py            # prints the text-safe shades for design/tokens.css
 ```

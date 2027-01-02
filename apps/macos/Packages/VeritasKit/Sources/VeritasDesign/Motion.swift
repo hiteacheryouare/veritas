@@ -117,26 +117,19 @@ public extension Motion {
 		public static let rapidRepeat = 0.15
 		/// How long a control a search just opened stays highlighted.
 		public static let highlight = 1.4
-		/// The confetti when To Budget reaches $0, from burst to gone.
-		public static let confetti = 1.5
+		public static let assigned = 1.1
 		/// A takeover dialog's backdrop and card, matching Bootstrap 6's Dialog.
 		public static let overlay = 0.30
-		/// The New Year layer's one burst behind the lockup.
-		public static let fireworks = 2.4
-		/// Thanksgiving week's leaves, from letting go to resting on the header's edge.
-		public static let leaves = 9.0
-		/// One snowflake's fall through 100 pt, by depth: far flakes drift, near ones fall about twice as fast.
-		public static let snowfallFar = 20.0
-		public static let snowfallMid = 13.0
-		public static let snowfallNear = 8.7
-		/// The settling snow's time constant: the cap and drift reach 1 − e^(−t / this).
-		public static let snowSettle = 45.0
-		/// A goal's closing run: the bright point, the swell, the ripple and the drawn check.
-		public static let goalReached = 1.0
-		/// When a loading line appears under the spinner.
+		public static let coinTurn = 0.5
+		public static let postmark = 0.28
+		public static let billArrives = 0.4
+		public static let frost = 6.0
+		/// The year's last digit rolling over, and how long it waits first.
+		public static let yearRoll = 0.6
+		public static let yearRollDelay = 0.25
+		public static let goalReached = 0.9
+		/// When the line about a wait appears under its spinner.
 		public static let loadingLineDelay = 1.2
-		/// How long each loading line stays.
-		public static let loadingLinePeriod = 3.5
 		/// The seal coming down on a saved statement.
 		public static let seal = 0.4
 		/// One trip round the rosette while a wait's size isn't known.

@@ -40,7 +40,15 @@ struct SiblingSwitcher: View {
 			get: { current },
 			set: { model.go(to: .screen($0)) }
 		)
-		ToolbarSegments("Page", selection: page, options: current.siblings.map { ($0, $0.siblingTitle) })
+		if current.siblings.contains(.wrapped) {
+			SeasonalReader(model: model) { switcher(page, ribboned: $0.wrappedYear == nil ? nil : .wrapped) }
+		} else {
+			switcher(page)
+		}
+	}
+
+	private func switcher(_ page: Binding<Screen>, ribboned: Screen? = nil) -> some View {
+		ToolbarSegments("Page", selection: page, options: current.siblings.map { ($0, $0.siblingTitle) }, ribboned: ribboned)
 			.accessibilityIdentifier("toolbar.pages")
 	}
 }

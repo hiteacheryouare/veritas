@@ -250,7 +250,7 @@ extension Path {
 }
 
 extension Path {
-	/// Reads the absolute M, L, C and Z commands that tools/brand/build-brand.swift writes.
+	/// Reads the absolute M, L, H, V, C and Z commands that tools/brand/build-brand.swift and the decorations write.
 	init(svg: String) {
 		self.init()
 		let scanner = Scanner(string: svg)
@@ -260,6 +260,8 @@ extension Path {
 			switch command {
 			case "M": move(to: point())
 			case "L": addLine(to: point())
+			case "H": addLine(to: CGPoint(x: scanner.scanDouble() ?? 0, y: currentPoint?.y ?? 0))
+			case "V": addLine(to: CGPoint(x: currentPoint?.x ?? 0, y: scanner.scanDouble() ?? 0))
 			case "C":
 				let control1 = point(), control2 = point(), end = point()
 				addCurve(to: end, control1: control1, control2: control2)

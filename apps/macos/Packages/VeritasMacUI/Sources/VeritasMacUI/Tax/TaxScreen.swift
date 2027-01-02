@@ -30,7 +30,7 @@ struct TaxScreen: View {
 		.loads(!model.hasLoaded, failure: model.failure, in: workspace) { await model.load() }
 		.overlay {
 			if model.hasLoaded, model.failure == nil, !hasRows {
-				EmptyState("Nothing in a tax bucket in \(String(model.year))", symbol: "doc.text.magnifyingglass", message: TaxSetupWords.emptyMessage) {
+				EmptyState("Nothing in a tax bucket in \(String(model.year))", message: TaxSetupWords.emptyMessage) {
 					chooseButton
 						.buttonStyle(.primary)
 						.accessibilityIdentifier("tax.empty.chooseEnvelopes")

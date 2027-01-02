@@ -315,11 +315,14 @@ public struct ToolbarSegments<Value: Hashable>: View {
 	let title: String
 	@Binding var selection: Value
 	let options: [(value: Value, title: String)]
+	let ribboned: Value?
 
-	public init(_ title: String, selection: Binding<Value>, options: [(value: Value, title: String)]) {
+	/// `ribboned` is the page with a bow tied on its title.
+	public init(_ title: String, selection: Binding<Value>, options: [(value: Value, title: String)], ribboned: Value? = nil) {
 		self.title = title
 		_selection = selection
 		self.options = options
+		self.ribboned = ribboned
 	}
 
 	public var body: some View {
@@ -377,6 +380,9 @@ public struct ToolbarSegments<Value: Hashable>: View {
 			Text(title)
 				.font(.text(.body, weight: .medium))
 				.foregroundStyle(isSelected ? Color.textOnAccent : Color.textPrimary)
+				.overlay(alignment: .topTrailing) {
+					if value == ribboned, !isSelected { RibbonBow().offset(x: Spacing.s3, y: -3) }
+				}
 				.padding(.horizontal, Spacing.s3)
 				.frame(height: Size.controlSmall)
 				.background(isSelected ? Color.accentFill : Color.clear, in: .capsule)
@@ -390,43 +396,38 @@ public struct ToolbarSegments<Value: Hashable>: View {
 
 // MARK: Empty state
 
-/// What a screen shows when it has nothing yet: a symbol in a soft accent
-/// circle, a short title, a line saying what fills it, and up to two actions.
-/// `titles` is a pool: one is picked per visit, and the message and actions never change.
+/// What a screen shows when it has nothing yet: a blank coin waiting to be struck, a short title, a line saying what fills it, and up to two actions.
+/// A search that found nothing isn't an empty page, so it keeps a symbol.
 public struct EmptyState<Actions: View>: View {
-	let symbol: String
-	let titles: [String]
+	let symbol: String?
+	let title: String
 	let message: String?
 	let isFullWindow: Bool
 	let actions: Actions
-	@State private var pick = 0
 	@State private var hasAppeared = false
 
-	public init(titles: [String], symbol: String, message: String? = nil, fullWindow: Bool = false, @ViewBuilder actions: () -> Actions) {
-		self.titles = titles.isEmpty ? [""] : titles
+	/// `emoji` is drawn after the title and never spoken (design/interaction.md, Emoji).
+	public init(_ title: String, emoji: String? = nil, symbol: String? = nil, message: String? = nil, fullWindow: Bool = false, @ViewBuilder actions: () -> Actions) {
+		self.title = emoji.map { "\(title) \($0)" } ?? title
 		self.symbol = symbol
 		self.message = message
 		isFullWindow = fullWindow
 		self.actions = actions()
-		_pick = State(initialValue: Int.random(in: 0..<max(titles.count, 1)))
 	}
-
-	/// `emoji` is drawn after the title and never spoken (design/interaction.md, Emoji).
-	public init(_ title: String, emoji: String? = nil, symbol: String, message: String? = nil, @ViewBuilder actions: () -> Actions) {
-		self.init(titles: [emoji.map { "\(title) \($0)" } ?? title], symbol: symbol, message: message, actions: actions)
-	}
-
-	private var title: String { titles[min(pick, titles.count - 1)] }
 
 	public var body: some View {
 		VStack(spacing: Spacing.s3) {
-			Image(systemName: symbol)
-				.font(.text(isFullWindow ? .headline : .title, weight: .medium))
-				.foregroundStyle(.accent)
-				.frame(width: Spacing.s8, height: Spacing.s8)
-				.background(Color.accentSoft, in: .circle)
-				.scaleEffect(hasAppeared ? 1 : 0.85)
-				.accessibilityHidden(true)
+			if let symbol {
+				Image(systemName: symbol)
+					.font(.text(isFullWindow ? .headline : .title, weight: .medium))
+					.foregroundStyle(.accent)
+					.frame(width: Spacing.s8, height: Spacing.s8)
+					.background(Color.accentSoft, in: .circle)
+					.scaleEffect(hasAppeared ? 1 : 0.85)
+					.accessibilityHidden(true)
+			} else {
+				BlankCoin(size: isFullWindow ? Size.blankCoinLarge : Size.blankCoin)
+			}
 			Text(title)
 				.font(.text(isFullWindow ? .headline : .heading, weight: .semibold))
 				.foregroundStyle(.textPrimary)
@@ -456,12 +457,8 @@ public struct EmptyState<Actions: View>: View {
 }
 
 public extension EmptyState where Actions == EmptyView {
-	init(_ title: String, symbol: String, message: String? = nil) {
-		self.init(title, symbol: symbol, message: message) { EmptyView() }
-	}
-
-	init(titles: [String], symbol: String, message: String? = nil, fullWindow: Bool = false) {
-		self.init(titles: titles, symbol: symbol, message: message, fullWindow: fullWindow) { EmptyView() }
+	init(_ title: String, symbol: String? = nil, message: String? = nil, fullWindow: Bool = false) {
+		self.init(title, symbol: symbol, message: message, fullWindow: fullWindow) { EmptyView() }
 	}
 }
 
@@ -471,42 +468,6 @@ public enum EmojiText {
 		String(text.filter { character in
 			!character.unicodeScalars.contains { $0.properties.isEmojiPresentation || ($0.properties.isEmoji && $0.value > 0x238c) }
 		}).trimmingCharacters(in: .whitespaces)
-	}
-}
-
-// MARK: Loading line
-
-/// The line under a spinner once loading runs long: it fades in after
-/// `delay-loading-line` and changes every `period-loading-line`. With Reduce
-/// Motion the line swaps at once. It pauses while the window is inactive.
-public struct LoadingLine: View {
-	let pool: [String]
-	@State private var line: String?
-	@Environment(\.controlActiveState) private var activeState
-
-	public init(pool: [String]) {
-		self.pool = pool
-	}
-
-	public var body: some View {
-		Text(line ?? " ")
-			.font(.text(.caption))
-			.foregroundStyle(.textSecondary)
-			.id(line)
-			.motionTransition(.fade)
-			.shown(line != nil)
-			.accessibilityHidden(true)
-			.task(id: activeState == .inactive) {
-				guard activeState != .inactive, !pool.isEmpty else { return }
-				if line == nil {
-					try? await Task.sleep(for: .seconds(Motion.Duration.loadingLineDelay))
-				}
-				while !Task.isCancelled {
-					guard !Task.isCancelled else { return }
-					Motion.perform(.fast) { line = pool.filter { $0 != line }.randomElement() ?? pool[0] }
-					try? await Task.sleep(for: .seconds(Motion.Duration.loadingLinePeriod))
-				}
-			}
 	}
 }
 

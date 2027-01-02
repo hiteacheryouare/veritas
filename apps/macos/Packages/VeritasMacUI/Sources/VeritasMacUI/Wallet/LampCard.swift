@@ -9,6 +9,7 @@ struct LampCard: View {
 	let art: CardArt
 	var strip = CardFace.Strip.art
 	var isPutAway = false
+	var punch: CardPunch?
 	/// What's on the strip, for VoiceOver.
 	var spoken: String?
 	let lamp: CardLamp
@@ -22,9 +23,7 @@ struct LampCard: View {
 	private static var ring: CGFloat { 2 }
 
 	var body: some View {
-		CardFace(art, strip: strip, isPutAway: isPutAway, isRaised: lamp.isRaised, lamp: lamp)
-			.offset(y: lamp.isRaised ? -2 : 0)
-			.motion(.settle, value: lamp.isRaised)
+		CardFace(art, strip: strip, isPutAway: isPutAway, lamp: lamp, punch: punch)
 			.overlay {
 				if isFocused {
 					CardOutline()

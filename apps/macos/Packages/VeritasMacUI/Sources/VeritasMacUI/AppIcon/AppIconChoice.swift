@@ -33,17 +33,11 @@ enum AppIconChoice: String, CaseIterable, Identifiable, Sendable {
 	case australian50 = "note-dollar-au-50"
 
 	static let storageKey = "appIcon"
-	/// Appearance › Seasonal touches: the snow cap on the Dock icon in December.
-	static let snowCapKey = "seasonal.iconSnowCap"
 
 	var id: String { rawValue }
 
 	static func stored(_ defaults: UserDefaults) -> AppIconChoice {
 		defaults.string(forKey: storageKey).flatMap(AppIconChoice.init(rawValue:)) ?? .standard
-	}
-
-	static func snowCapIsOn(_ defaults: UserDefaults) -> Bool {
-		defaults.object(forKey: snowCapKey) as? Bool ?? true
 	}
 }
 
@@ -93,75 +87,47 @@ enum AppIconCategory: String, CaseIterable, Identifiable, Sendable {
 	}
 }
 
-/// What the Dock should show for a choice. Only Standard with no snow cap
+/// What the Dock should show for a choice. Only Standard
 /// hands the tile back to macOS, which keeps its glass, dark, clear and tinted forms.
 enum AppIconImage: Equatable, Sendable {
 	case system
-	/// A bundled render, `AppIcons/<name>.heic`, keyed in `AppIconArtwork.coins` without its appearance.
-	case bundled(art: String, isDark: Bool, snowCap: Bool)
+	/// A bundled render, `AppIcons/<name>.heic`.
+	case bundled(art: String, isDark: Bool)
 	/// A custom accent's icon, drawn at runtime from the same art.
-	case accent(RGBA, isDark: Bool, snowCap: Bool)
+	case accent(RGBA, isDark: Bool)
 
-	static func resolve(_ choice: AppIconChoice, accent: AccentChoice, isDark: Bool, snowCap: Bool) -> AppIconImage {
+	static func resolve(_ choice: AppIconChoice, accent: AccentChoice, isDark: Bool) -> AppIconImage {
 		switch choice {
 		case .standard:
-			return snowCap ? .bundled(art: "standard", isDark: isDark, snowCap: true) : .system
+			return .system
 		case .matchAccent:
 			switch accent {
-			case .preset(.amethyst): return resolve(.standard, accent: accent, isDark: isDark, snowCap: snowCap)
-			case .preset(let preset): return .bundled(art: "accent-\(preset.rawValue)", isDark: isDark, snowCap: snowCap)
-			case .custom(let color): return .accent(color, isDark: isDark, snowCap: snowCap)
+			case .preset(.amethyst): return resolve(.standard, accent: accent, isDark: isDark)
+			case .preset(let preset): return .bundled(art: "accent-\(preset.rawValue)", isDark: isDark)
+			case .custom(let color): return .accent(color, isDark: isDark)
 			}
 		default:
-			return .bundled(art: choice.rawValue, isDark: isDark, snowCap: snowCap)
+			return .bundled(art: choice.rawValue, isDark: isDark)
 		}
 	}
 
-	/// What a choice's tile in Settings shows: its art without the snow cap,
-	/// and for Standard its bundled render rather than the Dock's own icon.
+	/// What a choice's tile in Settings shows: its art, and for
+	/// Standard its bundled render rather than the Dock's own icon.
 	static func tile(_ choice: AppIconChoice, accent: AccentChoice, isDark: Bool) -> AppIconImage {
-		let icon = resolve(choice, accent: accent, isDark: isDark, snowCap: false)
-		return icon == .system ? .bundled(art: "standard", isDark: isDark, snowCap: false) : icon
+		let icon = resolve(choice, accent: accent, isDark: isDark)
+		return icon == .system ? .bundled(art: "standard", isDark: isDark) : icon
 	}
 
 	/// The bundled file's name, such as `ledger-dark`.
 	var resource: String? {
-		guard case .bundled(let art, let isDark, _) = self else { return nil }
+		guard case .bundled(let art, let isDark) = self else { return nil }
 		return "\(art)-\(isDark ? "dark" : "light")"
-	}
-
-	var hasSnowCap: Bool {
-		switch self {
-		case .system: false
-		case .bundled(_, _, let cap), .accent(_, _, let cap): cap
-		}
 	}
 
 	var isDark: Bool {
 		switch self {
 		case .system: false
-		case .bundled(_, let isDark, _), .accent(_, let isDark, _): isDark
+		case .bundled(_, let isDark), .accent(_, let isDark): isDark
 		}
-	}
-
-	/// Pixel is a 32-cell sprite, so its cap is stepped in 32 px cells.
-	var pixelCell: CGFloat? {
-		if case .bundled(AppIconChoice.pixel.rawValue, _, _) = self { AppIconArt.canvas / 32 } else { nil }
-	}
-
-	/// Where the coin sits in the edge-to-edge render, for the cap to rest on.
-	var coin: (center: CGPoint, radius: CGFloat)? {
-		switch self {
-		case .system: nil
-		case .bundled(let art, _, _): AppIconArtwork.coins[art] ?? AppIconArt.standardCoin
-		case .accent: AppIconArt.standardCoin
-		}
-	}
-}
-
-/// The December snow cap is on when snow is falling in the sidebar and its own toggle is on.
-extension SeasonalState {
-	func capsAppIcon(toggle: Bool) -> Bool {
-		toggle && layers.contains(.snow)
 	}
 }

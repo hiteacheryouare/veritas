@@ -285,6 +285,8 @@ struct NudgesSettingsView: View {
 	@AppStorage(ToBudgetCelebration.storageKey) private var celebrates = true
 	@AppStorage(Celebrations.monthCoveredKey, store: AppPreferences.store) private var glowsWhenCovered = true
 	@AppStorage(Celebrations.goalReachedKey, store: AppPreferences.store) private var celebratesGoals = true
+	@AppStorage(Celebrations.loanPaidOffKey, store: AppPreferences.store) private var postmarksLoans = true
+	@AppStorage(Celebrations.giftCardSpentKey, store: AppPreferences.store) private var punchesGiftCards = true
 	@AppStorage(NudgePreferences.billRemindersKey, store: AppPreferences.store) private var remindsAboutBills = true
 	@AppStorage(NudgePreferences.billReminderDaysKey, store: AppPreferences.store) private var billReminderDays = 3
 	@AppStorage(ExperienceLevel.storageKey, store: AppPreferences.store) private var experience = ExperienceLevel.default
@@ -298,7 +300,7 @@ struct NudgesSettingsView: View {
 					Toggle(celebrateTitle, isOn: $celebrates)
 						.toggleStyle(.switch).veritasToggle()
 						.labelsHidden()
-						.help("Confetti bursts over the To Budget card.")
+						.help("Fine lines weave a ring around the check the first time it happens each month.")
 						.accessibilityIdentifier("settings.celebrate")
 				}
 				.settingsTarget("budget.celebrate")
@@ -316,10 +318,28 @@ struct NudgesSettingsView: View {
 					Toggle(Celebrations.goalReachedTitle, isOn: $celebratesGoals)
 						.toggleStyle(.switch).veritasToggle()
 						.labelsHidden()
-						.help("When a goal reaches its target, its ring closes with a check and a small burst.")
+						.help("The goal's ring closes and turns over to show its medal.")
 						.accessibilityIdentifier("settings.goalReached")
 				}
 				.settingsTarget("nudges.goalReached")
+				Divider().padding(.leading, Spacing.s4)
+				LabeledRow(Celebrations.loanPaidOffTitle) {
+					Toggle(Celebrations.loanPaidOffTitle, isOn: $postmarksLoans)
+						.toggleStyle(.switch).veritasToggle()
+						.labelsHidden()
+						.help(Celebrations.loanPaidOffHelp)
+						.accessibilityIdentifier("settings.loanPaidOff")
+				}
+				.settingsTarget("nudges.loanPaidOff")
+				Divider().padding(.leading, Spacing.s4)
+				LabeledRow(Celebrations.giftCardSpentTitle) {
+					Toggle(Celebrations.giftCardSpentTitle, isOn: $punchesGiftCards)
+						.toggleStyle(.switch).veritasToggle()
+						.labelsHidden()
+						.help(Celebrations.giftCardSpentHelp)
+						.accessibilityIdentifier("settings.giftCardSpent")
+				}
+				.settingsTarget("nudges.giftCardSpent")
 				Divider().padding(.leading, Spacing.s4)
 				LabeledRow("Bill reminders") {
 					HStack(spacing: Spacing.s2) {
@@ -477,8 +497,12 @@ struct ImportExportSettingsView: View {
 /// never a budget date.
 struct SeasonalSettingsRows: View {
 	@AppStorage(SeasonalSettings.enabledKey, store: AppPreferences.store) private var enabled = true
-	@AppStorage(SeasonalLayer.snow.storageKey, store: AppPreferences.store) private var snow = SeasonalSettings.defaultIsOn(.snow, region: Locale.current.region?.identifier)
 	@AppStorage(PretendDay.storageKey, store: AppPreferences.store) private var pretend = PretendDay.real.rawValue
+	@State private var stored = SeasonalSettings.stored()
+
+	private var days: [PretendDay] {
+		PretendDay.allCases.filter { day in day.rawValue == pretend || (day.layer.map { SeasonalSettings.isOn($0) } ?? true) }
+	}
 
 	var body: some View {
 		GroupedRows {
@@ -486,7 +510,7 @@ struct SeasonalSettingsRows: View {
 				Toggle(SeasonalWords.masterTitle, isOn: $enabled)
 					.toggleStyle(.switch).veritasToggle()
 					.labelsHidden()
-					.help("Small drawings for a few days of the year, behind the sidebar's logo and, in December, in Wrapped.")
+					.help(SeasonalWords.masterHelp)
 					.accessibilityIdentifier("settings.seasonal")
 			}
 			.settingsTarget("appearance.seasonal")
@@ -495,25 +519,21 @@ struct SeasonalSettingsRows: View {
 				SeasonalLayerRow(layer: layer)
 					.padding(.leading, Spacing.s4)
 					.disabled(!enabled)
-				if layer == .snow {
-					Divider().padding(.leading, Spacing.s4)
-					AppIconSnowCapRow()
-						.padding(.leading, Spacing.s4 + Spacing.s4)
-						.disabled(!enabled || !snow)
-				}
 			}
 			Divider().padding(.leading, Spacing.s4)
 			LabeledRow(SeasonalWords.pretendTitle) {
 				Picker(SeasonalWords.pretendTitle, selection: $pretend) {
-					ForEach(PretendDay.allCases) { Text($0.title).tag($0.rawValue) }
+					ForEach(days) { Text($0.title).tag($0.rawValue) }
 				}
 				.labelsHidden()
 				.fixedSize()
-				.help("Shows the seasonal touches as they'd look on that day.")
+				.help(SeasonalWords.pretendHelp)
 				.accessibilityIdentifier("settings.pretend")
 			}
 			.settingsTarget("appearance.pretend")
 			.disabled(!enabled)
+			.onChange(of: pretend) { SeasonalPlays().forgetPreviews() }
+			.onReceive(NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification).receive(on: RunLoop.main)) { _ in stored = SeasonalSettings.stored() }
 		}
 	}
 }

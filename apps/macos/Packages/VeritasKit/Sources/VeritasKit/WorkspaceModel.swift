@@ -210,6 +210,9 @@ public final class WorkspaceModel {
 	public private(set) var interestFailed = false
 	/// Interest the daily run or a change added, changed or took out by itself, for the toast that can take it back.
 	public private(set) var interestNews: InterestNews?
+	/// Loans the person just finished paying whose pages haven't shown it yet (CEL-1). Kept only
+	/// in memory. Undo, redo and a new balance drop them.
+	private var unseenPayoffs: Set<String> = []
 	/// Rows that look like interest we added to a loan, which a file from Actual came back without (INT-13).
 	public private(set) var lostLoanInterest: UInt32 = 0
 	/// The part of Magic Money a menu or ⌘K asked for, until its page scrolls there.
@@ -257,6 +260,24 @@ public final class WorkspaceModel {
 	/// reach a goal (CEL-3). Undo and redo move the step, and sync or another
 	/// window moves the change, so either one ends it.
 	@ObservationIgnored private var ownEdit: (step: Int, change: Int)?
+
+	/// The day a loan was paid off, while it still owes nothing.
+	public func paidOffOn(_ accountID: String) -> String? {
+		overview?.accounts.first { $0.id == accountID }?.paidOffOn
+	}
+
+	/// Whether the person just finished paying this loan and its page hasn't shown it yet.
+	public func hasUnseenPayoff(of accountID: String) -> Bool {
+		unseenPayoffs.contains(accountID) && paidOffOn(accountID) != nil
+	}
+
+	public func payoffSeen(of accountID: String) {
+		unseenPayoffs.remove(accountID)
+	}
+
+	func notePayoffs(_ loans: [String]) {
+		if !loans.isEmpty { unseenPayoffs.formUnion(loans) }
+	}
 
 	public var isRightAfterOwnEdit: Bool {
 		ownEdit.map { $0.step == stepCount && $0.change == changeCount } ?? false
@@ -2092,7 +2113,7 @@ public final class WorkspaceModel {
 				throw failure
 			}
 			#endif
-			let effect = try await performed(command, in: session)
+			let effect = try await performed(command, in: session).interest
 			cards.spent(from: holding)
 			showOwnCommit(since: before)
 			stepCount += 1
@@ -2223,6 +2244,7 @@ public final class WorkspaceModel {
 				try await step(model, session)
 				model.showOwnCommit(since: before)
 				model.stepCount += 1
+				if !model.unseenPayoffs.isEmpty { model.unseenPayoffs = [] }
 				model.invalidateCardTitles()
 				done.set(true)
 			} catch {
@@ -2318,6 +2340,7 @@ public final class WorkspaceModel {
 		interest = nil
 		interestFailed = false
 		interestNews = nil
+		unseenPayoffs = []
 		lostLoanInterest = 0
 		maintenance?.cancel()
 		maintenance = nil
@@ -2389,11 +2412,13 @@ public final class WorkspaceModel {
 	}
 
 	@discardableResult
-	private func performed(_ command: Command, in session: any BudgetSession) async throws -> InterestEffect? {
+	private func performed(_ command: Command, in session: any BudgetSession) async throws -> CommandNews {
 		let isSafe = !CardShelf.mayChangePicture(command)
 		if isSafe { pictureSafeCommands += 1 }
 		defer { if isSafe { pictureSafeCommands -= 1 } }
-		return try await session.performAddingInterest(command)
+		let news = try await session.performNoting(command)
+		notePayoffs(news.paidOff)
+		return news
 	}
 
 	/// After a write this window made. A session that announces commits has

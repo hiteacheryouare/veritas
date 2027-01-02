@@ -44,7 +44,7 @@ struct ForecastScreen: View {
 		.loads(model.forecast == nil, failure: model.failure, in: workspace) { await model.load() }
 		.overlay {
 			if model.failure == nil, model.forecast != nil, !hasHistory {
-				EmptyState(ForecastWords.noHistory, symbol: "chart.line.uptrend.xyaxis", message: ForecastWords.noHistoryMessage) {}
+				EmptyState(ForecastWords.noHistory, message: ForecastWords.noHistoryMessage) {}
 					.containerIdentifier("forecast.noHistory")
 			}
 		}

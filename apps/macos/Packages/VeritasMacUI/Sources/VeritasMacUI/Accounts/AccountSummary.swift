@@ -15,6 +15,11 @@ struct AccountSummary: View {
 	let isLoan: Bool
 	let interest: AccountInterestModel
 	var cards: AccountCards?
+	/// The day the loan was paid off, while nothing is owed on it (CEL-1).
+	var paidOffOn: String?
+	/// When its last bill was postmarked, for the visit that saw it.
+	var postmarked: Date?
+	var name = ""
 	let open: (InterestDestination) -> Void
 	let showRates: () -> Void
 	let addRate: () -> Void
@@ -38,7 +43,10 @@ struct AccountSummary: View {
 	}
 
 	private func summary(_ lead: SummaryFigure, supporting: [SummaryFigure?]) -> some View {
-		PageSummary(lead.label, .lead(lead, supporting: supporting.compactMap(\.self)), trailing: cards.map { AnyView($0) }) {
+		PageSummary(
+			lead.label, .lead(lead, supporting: supporting.compactMap(\.self), context: paidOffOn == nil ? nil : LoanPayoffWords.paidOff),
+			trailing: bill ?? cards.map { AnyView($0) }, trailingNeedsRoom: bill != nil
+		) {
 			if let context = interest.context {
 				HStack(alignment: .firstTextBaseline, spacing: Spacing.s2) {
 					Text(context)
@@ -69,6 +77,15 @@ struct AccountSummary: View {
 				}
 			}
 		}
+	}
+
+	private var bill: AnyView? {
+		guard let paidOffOn, let postmarked else { return nil }
+		return AnyView(PlayedOnce(from: postmarked, length: PaidOffBill.length) {
+			PaidOffBill(name: name, words: LoanPayoffWords.postmark, date: LoanPayoffWords.day(paidOffOn), time: $0)
+		}
+		// Hangs over the lines under the figures, which are short and lead.
+		.padding(.bottom, -Spacing.s8))
 	}
 
 	// MARK: Figures

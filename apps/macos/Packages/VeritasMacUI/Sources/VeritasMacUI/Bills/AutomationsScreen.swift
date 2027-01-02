@@ -33,7 +33,7 @@ struct AutomationsScreen: View {
 		.loads(!model.hasLoaded, failure: model.failure, in: workspace) { await model.load() }
 		.overlay {
 			if isEmpty {
-				EmptyState(titles: DelightWords.Empty.scheduledTitles, symbol: Screen.automations.symbol, message: DelightWords.Empty.scheduledMessage) {
+				EmptyState(DelightWords.Empty.scheduledTitle, message: DelightWords.Empty.scheduledMessage) {
 					Button(BillWords.new(.scheduled), action: start)
 						.buttonStyle(.primary)
 						.disabled(model.isReadOnly)

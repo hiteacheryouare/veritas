@@ -53,6 +53,11 @@ pub struct Change {
 	/// is about moved.
 	#[uniffi(default = None)]
 	pub unpaid_moved_to: Option<String>,
+	/// v95, docs/finance/celebrations.md CEL-1. The loans a payment the person
+	/// recorded brought to exactly 0. Never set by an import, a delete, an
+	/// undo, a redo or `maintain`.
+	#[uniffi(default = [])]
+	pub paid_off: Vec<String>,
 }
 
 /// The step an undo or a redo took, named in the same call that took it.
@@ -214,6 +219,7 @@ impl From<&ChangeSet> for Change {
 			interest_added: None,
 			interest_changed: None,
 			unpaid_moved_to: None,
+			paid_off: Vec::new(),
 		}
 	}
 }
@@ -358,6 +364,10 @@ pub struct AccountSummary {
 	pub deleted: bool,
 	/// Only a negative balance put it here, so offer "Set account type".
 	pub placed_by_balance: bool,
+	/// v95, CEL-1. The day a loan was paid off, while it owes exactly
+	/// nothing. `nil` for anything else.
+	#[uniffi(default = None)]
+	pub paid_off_on: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
@@ -581,6 +591,7 @@ impl From<&OverviewGroup> for AccountGroupSummary {
 					closed: account.closed,
 					deleted: account.deleted,
 					placed_by_balance: account.placed_by_balance,
+					paid_off_on: account.paid_off_on.map(|date| date.to_string()),
 				})
 				.collect(),
 			total: group.total.minor(),

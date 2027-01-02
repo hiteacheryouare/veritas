@@ -1868,3 +1868,136 @@ fn a_principal_only_payment_made_in_actual_prefills_its_principal() {
 		opened.close().unwrap();
 	}
 }
+
+fn paid_off_on(session: &Session, account: &str) -> Option<String> {
+	session
+		.overview(TODAY.to_owned())
+		.unwrap()
+		.groups
+		.into_iter()
+		.flat_map(|group| group.accounts)
+		.find(|found| found.id == account)
+		.unwrap()
+		.paid_off_on
+}
+
+/// CEL-1, examples 1, 3, 4 and 7, and rule 2's undo and redo.
+#[test]
+fn the_payment_that_clears_a_loan_says_so_once() {
+	let scratch = Scratch::new("payoff");
+	let session = import(&scratch);
+	let checking = new_account(
+		&session,
+		"Joint checking",
+		NewAccountKind::Checking,
+		500_000,
+	);
+	let loan = new_account(&session, "Car loan", NewAccountKind::Loan, 40_000);
+	assert_eq!(paid_off_on(&session, &loan), None);
+
+	let pay = |id: &str, date: &str, amount: i64| {
+		let mut payment = entry(id, &checking, date, -amount);
+		payment.payee_id = Some(transfer_payee(&session, &loan));
+		perform(
+			&session,
+			Command::AddTransaction {
+				transaction: payment,
+			},
+		)
+		.paid_off
+	};
+	assert!(pay("first", TODAY, 25_000).is_empty());
+	assert_eq!(pay("last", TODAY, 15_000), std::slice::from_ref(&loan));
+	assert_eq!(paid_off_on(&session, &loan).as_deref(), Some(TODAY));
+
+	assert!(session.undo().unwrap().change.paid_off.is_empty());
+	assert_eq!(paid_off_on(&session, &loan), None);
+	assert!(
+		session.redo().unwrap().change.paid_off.is_empty(),
+		"redo isn't paying it again"
+	);
+
+	let removed = perform(
+		&session,
+		Command::DeleteTransaction {
+			transaction_id: "last".to_owned(),
+		},
+	);
+	assert!(removed.paid_off.is_empty());
+	assert_eq!(
+		pay("again", TODAY, 15_000),
+		std::slice::from_ref(&loan),
+		"owing and then paying is a second event"
+	);
+	let unrelated = entry("coffee", &checking, "2026-11-12", -500);
+	let change = perform(
+		&session,
+		Command::AddTransaction {
+			transaction: unrelated,
+		},
+	);
+	assert!(change.paid_off.is_empty());
+}
+
+/// CEL-1, examples 2, 5 and 6, and rule 2's later date.
+#[test]
+fn an_import_a_credit_a_later_date_and_a_credit_card_pay_off_nothing() {
+	let scratch = Scratch::new("no-payoff");
+	let session = import(&scratch);
+	let owes = |name: &str, kind: NewAccountKind| new_account(&session, name, kind, 40_000);
+	let pay = |account: &str, date: &str, amount: i64| {
+		let id = format!("pay-{account}");
+		perform(
+			&session,
+			Command::AddTransaction {
+				transaction: entry(&id, account, date, amount),
+			},
+		)
+		.paid_off
+	};
+
+	let overpaid = owes("Boat loan", NewAccountKind::Loan);
+	assert!(pay(&overpaid, TODAY, 40_100).is_empty());
+	assert_eq!(paid_off_on(&session, &overpaid), None);
+
+	let later = owes("Student loan", NewAccountKind::Loan);
+	assert!(pay(&later, "2026-11-20", 40_000).is_empty());
+	assert_eq!(paid_off_on(&session, &later), None);
+
+	let card = owes("Visa", NewAccountKind::CreditCard);
+	assert!(pay(&card, TODAY, 40_000).is_empty());
+	assert_eq!(paid_off_on(&session, &card), None);
+
+	let imported = owes("Car loan", NewAccountKind::Loan);
+	let request = veritas_ffi::ImportRequest {
+		file: b"!Type:Bank\nD11/15/2026\nT400.00\nPPayment\n^\n".to_vec(),
+		file_name: "loan.qif".to_owned(),
+		account_id: imported.clone(),
+		statement: 0,
+		date_order: None,
+		today: TODAY.to_owned(),
+	};
+	let found = block_on(session.import_preview(request.clone(), CancelToken::new())).unwrap();
+	let choices = found.rows.iter().map(|row| veritas_ffi::ImportChoice {
+		row: row.index,
+		action: row.default_action,
+		existing: None,
+		toward: None,
+	});
+	let change = perform(
+		&session,
+		Command::ImportTransactions {
+			request,
+			choices: choices.collect(),
+			mark_cleared: false,
+			confirm_currency: false,
+			value: None,
+		},
+	);
+	assert!(change.paid_off.is_empty());
+	assert_eq!(
+		paid_off_on(&session, &imported).as_deref(),
+		Some(TODAY),
+		"the page still says it's paid off"
+	);
+}

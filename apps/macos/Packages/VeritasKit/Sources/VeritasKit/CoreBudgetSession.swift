@@ -257,7 +257,7 @@ final class CoreBudgetSession: BudgetSession, DocumentWorkingCopy {
 			isChecking: state.checking,
 			accountGroups: overview.groups.filter { !$0.accounts.isEmpty }.map { group in
 				SidebarGroup(name: group.group.title, accounts: group.accounts.map { account in
-					SidebarAccount(id: account.id, name: account.name, balance: account.balance, isInactive: account.closed || account.deleted)
+					SidebarAccount(id: account.id, name: account.name, balance: account.balance, isInactive: account.closed || account.deleted, paidOffOn: account.paidOffOn)
 				}, isLiability: group.group == .credit || group.group == .loans, isLoans: group.group == .loans)
 			},
 			format: overview.numberFormat.map { MoneyFormat($0, currency: currency) },
@@ -960,8 +960,8 @@ final class CoreBudgetSession: BudgetSession, DocumentWorkingCopy {
 		return try await gated { try session.billPaymentPreview(payment: payment, today: today) }
 	}
 
-	func recordLoanPayment(_ payment: LoanPaymentDraft) async throws -> InterestEffect? {
-		try await performAddingInterest(.recordLoanPayment(payment: payment))
+	func recordLoanPayment(_ payment: LoanPaymentDraft) async throws -> CommandNews {
+		try await performNoting(.recordLoanPayment(payment: payment))
 	}
 
 	func evaluateRate(_ text: String, style: NumberStyle) async throws -> Int64 {
@@ -1218,15 +1218,18 @@ final class CoreBudgetSession: BudgetSession, DocumentWorkingCopy {
 		return id
 	}
 
-	func perform(_ command: Command) async throws { _ = try await performAddingInterest(command) }
+	func perform(_ command: Command) async throws { _ = try await performNoting(command) }
 
-	func performAddingInterest(_ command: Command) async throws -> InterestEffect? {
+	func performNoting(_ command: Command) async throws -> CommandNews {
 		let session = session
 		let change = switch command {
 		case .importTransactions, .importCsv: try await importing(command)
 		default: try await gated { try session.perform(command: command) }
 		}
-		return change.interestAdded.map(InterestEffect.added) ?? change.unpaidMovedTo.map(InterestEffect.movedUnpaid) ?? change.interestChanged.map(InterestEffect.changed)
+		return CommandNews(
+			interest: change.interestAdded.map(InterestEffect.added) ?? change.unpaidMovedTo.map(InterestEffect.movedUnpaid) ?? change.interestChanged.map(InterestEffect.changed),
+			paidOff: change.paidOff
+		)
 	}
 
 	private func importing(_ command: Command) async throws -> Change {

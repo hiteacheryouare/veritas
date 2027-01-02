@@ -18,8 +18,6 @@ struct BudgetScreen: View {
 	@State private var isAddingGroup = false
 	@State private var newFromMenu: NewFromMenuSheet.Kind?
 	@State private var showsBar = true
-	@State private var celebrations = 0
-	@AppStorage(ToBudgetCelebration.storageKey) private var celebratesZero = true
 	@AppStorage(BudgetPreferences.showsSpentKey, store: AppPreferences.store) private var showsSpent = true
 	@AppStorage(BudgetPreferences.showsBarsKey, store: AppPreferences.store) private var showsBars = true
 	@FocusState private var hasKeyFocus: Bool
@@ -67,7 +65,6 @@ struct BudgetScreen: View {
 			if screen.setFittingMonthCount(count) { Task { await screen.load() } }
 		}
 		.loads(screen.sheet == nil, failure: screen.failure, in: workspace) { await screen.load() }
-		.overlay { ConfettiBurstView(trigger: celebrations) }
 		.overlay(alignment: .topTrailing) {
 			// Stands in for Move budget, the toolbar's last button.
 			Color.clear
@@ -163,9 +160,6 @@ struct BudgetScreen: View {
 		.onChange(of: screen.sheet?.allAssigned == true) { _, assigned in
 			if assigned { workspace.setupFinished() }
 		}
-		.onChange(of: isMultiMonth ? celebrationReading : nil) { old, new in
-			if let old, let new, celebratesZero, ToBudgetCelebration.plays(from: old, to: new) { celebrations += 1 }
-		}
 		// Closing the amount field would leave keyboard focus with the sidebar.
 		// The field takes first responder through AppKit, so SwiftUI may still
 		// think the screen has focus: clear it, then set it on the next turn.
@@ -175,11 +169,6 @@ struct BudgetScreen: View {
 			Task { @MainActor in hasKeyFocus = true }
 		}
 		.containerIdentifier("screen.budget")
-	}
-
-	/// The single-month card plays its own burst. With several months, the focused month's To Budget does.
-	private var celebrationReading: ToBudgetCelebration.Reading? {
-		screen.sheet.map { ToBudgetCelebration.Reading(month: $0.month, allAssigned: $0.allAssigned) }
 	}
 
 	private var monthsPage: some View {
@@ -301,8 +290,6 @@ struct BudgetScreen: View {
 								ToBudgetCard(sheet: sheet, dense: workspace.isDense, screen: screen, moveToCategory: {
 									movesFromToBudget = true
 									isMovingBudget = true
-								}, celebrate: {
-									if celebratesZero { celebrations += 1 }
 								})
 								Explainer("To Budget is money that isn't in an envelope yet. Give it out until the card reads All assigned.")
 							}
@@ -406,27 +393,41 @@ struct MonthStepper: View {
 
 	var body: some View {
 		HStack(spacing: Spacing.s2) {
-			ArrowStepper(
-				title,
-				previousTitle: "Previous Month", nextTitle: "Next Month",
-				previousID: "budget.previousMonth", nextID: "budget.nextMonth",
-				canGoBack: screen.canGoBack && !isEditing, canGoForward: screen.canGoForward && !isEditing, labelID: "budget.monthLabel", widest: screen.sheets.count > 1 ? BudgetScreen.widestRange : BudgetScreen.widestMonth,
-				marker: isCurrent ? MonthMarker.spoken(title, isCurrent: true) : nil,
-				previous: { Task { await screen.previousMonth() } },
-				next: { Task { await screen.nextMonth() } }
-			)
-			.overlay {
-				SeasonalReader(model: screen.workspace) { seasonal in
-					let showsStartingJanuary = screen.sheets.count == 1 && screen.sheet.map { seasonal.sparkles(year: $0.month.year, month: $0.month.month) } == true
-					NewYearSparkle(marker: showsStartingJanuary ? seasonal.marker(for: .newYear) : nil, isPreview: seasonal.isPretend)
-				}
-			}
+			SeasonalReader(model: screen.workspace) { stepper($0) }
 			if screen.isAwayFromThisMonth() {
 				today
 					.motionTransition(.reveal)
 			}
 		}
 		.motion(.instant, value: screen.isAwayFromThisMonth())
+	}
+
+	private var month: Month? { screen.sheets.count == 1 ? screen.sheet?.month : nil }
+
+	private func stepper(_ seasonal: SeasonalState) -> some View {
+		let rolling = month.flatMap { seasonal.rollsYear($0) ? $0 : nil }
+		let budget = screen.workspace.overview?.document.path() ?? ""
+		return OncePerEvent(
+			effect: .yearRoll, name: "yearRoll.\(budget)", marker: rolling == nil ? nil : seasonal.marker(for: .newYear), isPreview: seasonal.isPretend
+		) { phase in
+			stepper(roll: rolling.map { (year: Int($0.year), start: phase.start) }, turnsCorner: month.map { seasonal.turnsCorner($0) } ?? false)
+		}
+	}
+
+	private func stepper(roll: (year: Int, start: Date?)?, turnsCorner: Bool) -> some View {
+		ArrowStepper(
+			previousTitle: "Previous Month", nextTitle: "Next Month",
+			previousID: "budget.previousMonth", nextID: "budget.nextMonth",
+			canGoBack: screen.canGoBack && !isEditing, canGoForward: screen.canGoForward && !isEditing,
+			previous: { Task { await screen.previousMonth() } },
+			next: { Task { await screen.nextMonth() } }
+		) {
+			StepperLabel(
+				text: title, id: "budget.monthLabel", widest: screen.sheets.count > 1 ? BudgetScreen.widestRange : BudgetScreen.widestMonth,
+				marker: isCurrent ? MonthMarker.spoken(title, isCurrent: true) : nil,
+				roll: roll, turnsCorner: turnsCorner
+			)
+		}
 	}
 
 	private var today: some View {

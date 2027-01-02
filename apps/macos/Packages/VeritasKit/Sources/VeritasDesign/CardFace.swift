@@ -60,11 +60,13 @@ public struct CardFace: View {
 	let isPutAway: Bool
 	let isRaised: Bool
 	let lamp: CardLamp?
+	let punch: CardPunch?
 	@Environment(\.colorScheme) private var scheme
 	@Environment(\.colorSchemeContrast) private var contrast
 
-	public init(_ art: CardArt, strip: Strip, stripOpacity: Double = 1, isPutAway: Bool = false, isRaised: Bool = false, lamp: CardLamp? = nil) {
+	public init(_ art: CardArt, strip: Strip, stripOpacity: Double = 1, isPutAway: Bool = false, isRaised: Bool = false, lamp: CardLamp? = nil, punch: CardPunch? = nil) {
 		self.art = art
+		self.punch = punch
 		self.lamp = lamp
 		self.strip = strip
 		self.stripOpacity = stripOpacity
@@ -84,10 +86,17 @@ public struct CardFace: View {
 				// The art stops where the strip starts, so none of it shows at the strip's rounded corners.
 				CardArtView(art: art)
 					.overlay { if let lamp { LampLight(art: art, lamp: lamp) } }
+					.modifier(DrainedArt(punch: punch, ground: tints?.ground))
 					.saturation(isPutAway ? 0.35 : 1)
 					.mask(alignment: .top) {
 						Rectangle().padding(.bottom, strip == .art || stripOpacity < 1 ? 0 : Size.cardStrip)
 					}
+			}
+			.overlay {
+				if let punch {
+					PunchedArt(punch: punch)
+						.padding(.bottom, strip == .art ? 0 : Size.cardStrip)
+				}
 			}
 			.overlay(alignment: .bottom) { stripView.compositingGroup().opacity(stripOpacity) }
 			.clipShape(outline)

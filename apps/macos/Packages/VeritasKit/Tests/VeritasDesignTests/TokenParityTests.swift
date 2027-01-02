@@ -45,8 +45,8 @@ struct TokenParityTests {
 	]
 
 	static let otherMirrored: Set<String> = Set(motions.keys).union([
-		"delay-page", "duration-stage", "duration-highlight", "duration-confetti", "easing-standard", "easing-exit", "easing-overlay", "line-tight", "line-body",
-		"duration-fireworks", "duration-leaves", "period-snowfall-far", "period-snowfall-mid", "period-snowfall-near", "duration-snow-settle", "duration-goal-reached", "delay-loading-line", "period-loading-line", "duration-seal", "period-wait-rosette", "shadow-card", "shadow-card-raised", "shadow-dialog"
+		"delay-page", "duration-stage", "duration-highlight", "easing-standard", "easing-exit", "easing-overlay", "line-tight", "line-body",
+		"duration-assigned", "duration-goal-reached", "duration-coin-turn", "duration-postmark", "duration-bill-arrives", "duration-frost", "duration-year-roll", "delay-year-roll", "delay-loading-line", "duration-seal", "period-wait-rosette", "shadow-card", "shadow-card-raised", "shadow-dialog"
 	])
 
 	let css: String
@@ -104,16 +104,14 @@ struct TokenParityTests {
 		#expect(value("duration-stage") == milliseconds(Motion.Duration.stage))
 		#expect(value("duration-story") == milliseconds(Motion.Duration.story))
 		#expect(value("duration-highlight") == milliseconds(Motion.Duration.highlight))
-		#expect(value("duration-confetti") == milliseconds(Motion.Duration.confetti))
-		#expect(value("duration-fireworks") == milliseconds(Motion.Duration.fireworks))
-		for (name, seconds) in [("duration-leaves", Motion.Duration.leaves), ("period-snowfall-far", Motion.Duration.snowfallFar), ("period-snowfall-mid", Motion.Duration.snowfallMid),
-			("period-snowfall-near", Motion.Duration.snowfallNear), ("duration-snow-settle", Motion.Duration.snowSettle), ("duration-goal-reached", Motion.Duration.goalReached),
+		for (name, seconds) in [("duration-assigned", Motion.Duration.assigned), ("duration-goal-reached", Motion.Duration.goalReached), ("duration-coin-turn", Motion.Duration.coinTurn),
+			("duration-postmark", Motion.Duration.postmark), ("duration-bill-arrives", Motion.Duration.billArrives), ("duration-frost", Motion.Duration.frost),
+			("duration-year-roll", Motion.Duration.yearRoll), ("delay-year-roll", Motion.Duration.yearRollDelay),
 			("duration-seal", Motion.Duration.seal), ("period-wait-rosette", Motion.Duration.waitRosette)] {
 			#expect(value(name) == milliseconds(seconds), "--\(name)")
 			#expect(value(name, in: reduced) == "0ms", "--\(name) draws nothing that moves with Reduce Motion")
 		}
 		#expect(value("delay-loading-line") == milliseconds(Motion.Duration.loadingLineDelay))
-		#expect(value("period-loading-line") == milliseconds(Motion.Duration.loadingLinePeriod))
 		#expect(value("easing-standard") == bezier(.standard))
 		#expect(value("easing-exit") == bezier(.exit))
 		#expect(value("easing-overlay") == bezier(.overlay))

@@ -7,12 +7,15 @@ public struct SidebarAccount: Hashable, Identifiable, Sendable {
 	public let balance: Int64
 	/// Closed, or deleted but kept for its history (ST-9.4).
 	public let isInactive: Bool
+	/// The day a loan's balance last reached 0, while it stays there (CEL-1).
+	public let paidOffOn: String?
 
-	public init(id: String, name: String, balance: Int64, isInactive: Bool = false) {
+	public init(id: String, name: String, balance: Int64, isInactive: Bool = false, paidOffOn: String? = nil) {
 		self.id = id
 		self.name = name
 		self.balance = balance
 		self.isInactive = isInactive
+		self.paidOffOn = paidOffOn
 	}
 }
 
@@ -304,8 +307,8 @@ public protocol BudgetSession: AnyObject, Sendable {
 	func withholdingOffer(transactionID: String, today: String) async throws -> WithholdingOffer?
 	/// One user action: one transaction and one undo step.
 	func perform(_ command: Command) async throws
-	/// `perform(_:)`, saying what the change did to an account's interest in the same step, for the toast.
-	func performAddingInterest(_ command: Command) async throws -> InterestEffect?
+	/// `perform(_:)`, saying what else the change did in the same step.
+	func performNoting(_ command: Command) async throws -> CommandNews
 	/// Every card in the Wallet and what its figures are today (docs/finance/wallet.md, WAL-2).
 	func wallet(today: String) async throws -> WalletPage
 	/// A card's own picture, apart so the page never carries them.
@@ -411,7 +414,7 @@ public protocol BudgetSession: AnyObject, Sendable {
 	/// LN-5.4: what Mark Paid would do. Writes nothing.
 	func billPaymentPreview(_ payment: BillPayment, today: String) async throws -> BillPaymentPreview
 	@discardableResult
-	func recordLoanPayment(_ payment: LoanPaymentDraft) async throws -> InterestEffect?
+	func recordLoanPayment(_ payment: LoanPaymentDraft) async throws -> CommandNews
 	/// Basis points: "9.80%" is 980.
 	func evaluateRate(_ text: String, style: NumberStyle) async throws -> Int64
 	/// End-of-day balances for the register's chart, and the change over the range.
@@ -750,9 +753,9 @@ public extension BudgetSession {
 		return nil
 	}
 
-	func performAddingInterest(_ command: Command) async throws -> InterestEffect? {
+	func performNoting(_ command: Command) async throws -> CommandNews {
 		try await perform(command)
-		return nil
+		return CommandNews()
 	}
 
 	/// Test sessions keep no interest.

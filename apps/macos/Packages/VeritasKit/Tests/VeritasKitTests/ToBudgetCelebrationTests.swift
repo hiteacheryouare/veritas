@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 import VeritasCore
 @testable import VeritasKit
@@ -18,12 +19,22 @@ struct ToBudgetCelebrationTests {
 		#expect(ToBudgetCelebration.plays(from: reading(november, false), to: reading(november, true)))
 	}
 
-	@Test func itPlaysEveryTimeZeroIsReached() {
-		let positive = reading(november, false)
-		let zero = reading(november, true)
-		#expect(ToBudgetCelebration.plays(from: positive, to: zero))
-		#expect(!ToBudgetCelebration.plays(from: zero, to: positive))
-		#expect(ToBudgetCelebration.plays(from: positive, to: zero), "the second time too")
+	@Test func theRingWeavesOncePerMonthAndBudget() {
+		let defaults = InMemoryDefaults()
+		#expect(ToBudgetCelebration.isFirst(november, budget: "/home", in: defaults))
+		#expect(!ToBudgetCelebration.isFirst(november, budget: "/home", in: defaults), "the second time in a month is quiet")
+		#expect(ToBudgetCelebration.isFirst(december, budget: "/home", in: defaults))
+		#expect(ToBudgetCelebration.isFirst(november, budget: "/cabin", in: defaults), "another budget keeps its own months")
+		#expect(!ToBudgetCelebration.isFirst(november, budget: "/home", in: defaults))
+	}
+
+	@Test func onlyTheLatestMonthsAreKept() {
+		let defaults = InMemoryDefaults()
+		for index in 0..<(ToBudgetCelebration.keptMonths + 5) {
+			#expect(ToBudgetCelebration.isFirst(Month(year: Int32(2020 + index / 12), month: UInt32(index % 12 + 1)), budget: "/home", in: defaults))
+		}
+		let kept = defaults.dictionary(forKey: ToBudgetCelebration.playedKey) as? [String: [String]]
+		#expect(kept?["/home"]?.count == ToBudgetCelebration.keptMonths)
 	}
 
 	@Test func stayingAtZeroDoesNotPlay() {

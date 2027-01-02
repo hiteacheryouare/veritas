@@ -345,18 +345,19 @@ The system keeps open and save panels, the quit-time prompt and permission promp
 
 ## Empty states
 
-`EmptyState(titles: ["No bills yet 🧾", "Quiet month for bills."], symbol: "calendar", message: "Bills you add show here with their next due date.") { Button(…).buttonStyle(.primary) }`
+`EmptyState("No bills or paychecks yet.", message: "…") { Button(…).buttonStyle(.primary) }`
 
-- The symbol in a soft accent circle that settles from 85% as the words fade in (`sheet`), a `text-heading` title (`text-headline` in full-window layouts), one sentence that says what fills the screen, at most two actions.
-- `titles` is the rotating pool (`system.md` §9). One is picked per visit; the message and actions never rotate.
+- A blank coin (`BlankCoin`, 64, or 88 in a full window) that fades in with the words (`sheet`), a `text-heading` title (`text-headline` in full-window layouts), one sentence that says what fills the screen, at most two actions.
+- A search that found nothing isn't an empty page, so it passes a `symbol`, which takes the coin's place in a soft accent circle.
+- Each screen has one title. It never changes between visits (`system.md` §9).
 - One emoji may end a title. It is drawn and not spoken (`interaction.md`, Emoji).
 - Every page-level empty view uses this component, including Magic Money's and Reports'.
 
 ## Loading
 
-`ScreenState(kind: .loading)`: nothing for 250 ms, then a spinner that fades in over `fast`. After `delay-loading-line` a loading line fades in under it and changes every `period-loading-line`. Every sheet and dialog that loads uses this, never a bare `ProgressView`.
+`ScreenState(kind: .loading)`: nothing for 250 ms, then a spinner that fades in over `fast`. When we know what the wait is for, `line` says so in plain words: it fades in under the spinner after `delay-loading-line` and stays. Otherwise the spinner is alone. Every sheet and dialog that loads uses this, never a bare `ProgressView`.
 
-With `isFullPage`, the wait drawing takes the spinner's place after `delay-loading-line`: `WaitRosette`, 72 pt, one closed line of seven turns and eighteen petals. The whole line is there at 18%, and the accent draws it as far as the work has gone. When the size isn't known, a short stretch of it travels round instead, so it never reads as an amount. With Reduce Motion that stretch isn't drawn, the rosette is still, and the plain spinner sits beside the line of text. Pages use it through `.waits(_:)`, which also keeps a spinner up for its 400 ms with what loaded dim under it.
+With `isFullPage`, the wait drawing takes the spinner's place after `delay-loading-line`: `WaitRosette`, 72 pt, one closed line of seven turns and eighteen petals. The whole line is there at 18%, and the accent draws it as far as the work has gone. When the size isn't known, a short stretch of it travels round instead, so it never reads as an amount. With Reduce Motion that stretch isn't drawn, the rosette is still, and the plain spinner sits under it, beside the line when there is one. Pages use it through `.waits(_:)`, which also keeps a spinner up for its 400 ms with what loaded dim under it.
 
 Every other wait goes through `busyGate`: nothing for 250 ms, then shown for at least 400 ms.
 
@@ -463,7 +464,7 @@ Settings › Appearance, under the accent picker. Icons sit in named categories,
 - **The grid** is adaptive: 44 pt cells (the tile and room for its ring) with gaps of `space-3`, leading aligned, as many as fit. At the pane's 468 that is eight across. A row is never stretched to fill and tiles never shrink.
 - **Selected:** a 2 pt `focus-ring` ring 2 pt outside the squircle, as today. One choice across all categories.
 - **The name line** shows the hovered or focused icon, otherwise the chosen one. Bank notes get a second caption line that says what the icon is based on, and for the next euro series that it isn't a note yet. The line keeps its height when it is empty, so nothing below moves.
-- **Tiles** show the form the Dock would, light or dark, following the system's appearance and not Veritas's. Hovering previews nothing on the Dock. The December snow cap keeps its own checkbox under Seasonal touches.
+- **Tiles** show the form the Dock would, light or dark, following the system's appearance and not Veritas's. Hovering previews nothing on the Dock.
 - **Keyboard:** the whole picker is one Tab stop and opens on the chosen icon. ← and → move through every icon in order and cross from one category to the next. ↑ and ↓ go to the nearest tile in the row above or below, across headings. Home and End go to the first and last icon. Moving only moves focus; Space or Return chooses, because choosing changes the Dock. The focus ring is the system's, outside the selection ring.
 - **VoiceOver:** the picker is a group named "App icon". Each category is a group named by its heading, so the rotor's headings jump between them. A tile reads its name, "selected" when it is, and its place in its category ("3 of 13"). A note's description follows as its hint.
 - **Search:** Settings' search finds each category by its name and by the words for what is in it (swan, kingfisher, yen, coin). A result scrolls to the category and not only to the picker.
@@ -550,7 +551,15 @@ What goes in the four places (WAL-2.1). Words are placeholders.
 | Focused, or its menu is open | 2 pt `accent.ring`, 2 pt outside. The ring sits on the page and never on the art, so it reads with any design and any accent |
 | Dragged | Rises as on hover; its slot stays open |
 | Put away | The art at 35% saturation. The strip stays as it is, so contrast doesn't drop |
+| Used up (`CardPunch`) | The picture drained to one ink, with SPENT punched through it. Below |
 | Loading | The strip in its color with no words, `ground` above it |
+
+**Used up:** a gift card with nothing left on it. Ryan chose both parts (2027-01-02), and they belong to this state alone.
+
+- **Drained picture:** one ink in the card's own hue, chroma 0.05 at most. The picture's own light and dark are kept in a narrow range: OKLCH lightness 0.38 to 0.53 in light mode, 0.635 to 0.83 in dark. An added picture has no hue of its own, so it drains to a cool gray.
+- **Punched word:** round holes across 72% of the card's width, centered on the art and clear of the strip. The holes show `surface-window`, with a shaded upper lip and a lit lower one. The word needs each of its letters in `PunchedWord.strokes`.
+- **Contrast:** the holes are at least 4.5:1 against every part of the picture, for every design, colorway and added picture (`CardPunchTests`).
+- A card that is used up and put away has both looks. VoiceOver skips the word, since the figure already says 0.00 left.
 
 **Without the strip:** `CardFace(.art)` is the whole card with nothing on it: the register's header, the design picker's tiles, the empty page. Use it where the name and figure are right beside it.
 

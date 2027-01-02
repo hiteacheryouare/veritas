@@ -13,16 +13,17 @@ final class CardFlight {
 		let art: CardArt
 		let strip: CardStrip
 		var isPutAway = false
+		var punch: CardPunch?
 
-		init(id: String, art: CardArt, strip: CardStrip, isPutAway: Bool = false) {
-			(self.id, self.art, self.strip, self.isPutAway) = (id, art, strip, isPutAway)
+		init(id: String, art: CardArt, strip: CardStrip, isPutAway: Bool = false, punch: CardPunch? = nil) {
+			(self.id, self.art, self.strip, self.isPutAway, self.punch) = (id, art, strip, isPutAway, punch)
 		}
 
 		/// As the card is now, so nothing flies with an old balance or design.
 		@MainActor
 		init(_ card: WalletCard, in workspace: WorkspaceModel) {
 			let words = WalletCardWords(card, sharingWith: [], format: workspace.format)
-			self.init(id: card.id, art: CardArt(card, in: workspace.cards), strip: words.strip, isPutAway: card.putAway != nil)
+			self.init(id: card.id, art: CardArt(card, in: workspace.cards), strip: words.strip, isPutAway: card.putAway != nil, punch: Celebrations.punchesGiftCards ? card.punch() : nil)
 		}
 	}
 
@@ -217,7 +218,7 @@ struct FlyingCard: View, Animatable {
 	var body: some View {
 		let slot = isGoingBack ? to : from
 		let now = CardFlight.between(from, to, progress)
-		CardFace(card.art, strip: .shown(card.strip), stripOpacity: stripShare, isPutAway: card.isPutAway)
+		CardFace(card.art, strip: .shown(card.strip), stripOpacity: stripShare, isPutAway: card.isPutAway, punch: card.punch)
 			.frame(width: max(slot.width, 1))
 			.scaleEffect(now.width / max(slot.width, 1))
 			.position(x: now.midX, y: now.midY)

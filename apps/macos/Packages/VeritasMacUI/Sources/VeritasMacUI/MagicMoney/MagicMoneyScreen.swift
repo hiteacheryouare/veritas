@@ -156,7 +156,7 @@ struct MagicMoneyScreen: View {
 					.accessibilityIdentifier("suggestions.problem")
 			}
 			if model.waiting.isEmpty {
-				EmptyState(titles: DelightWords.Empty.suggestionsTitles, symbol: "tray", message: MagicMoneyWords.emptyLine) {}
+				EmptyState(DelightWords.Empty.suggestionsTitle, message: MagicMoneyWords.emptyLine) {}
 					.cardSurface()
 					.accessibilityIdentifier("suggestions.empty")
 					.reportsFrame("suggestions.empty")

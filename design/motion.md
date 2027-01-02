@@ -19,7 +19,7 @@ ArenaSwap (`packages/ui/src/motion.ts`, `_motion.scss`) gets these things right:
 
 What Veritas takes: the named scale, the faster exit, the staged fold, layout continuity, the "full the first time, quick after" budget, reduced motion as a fade rather than a cut, and test enforcement.
 
-What Veritas leaves: ArenaSwap is a sports app and its curve launches hard. Veritas keeps its own gentler `standard` curve, drops the long `deliberate` and `epic` durations outside Wrapped, has no ambient loops, and adds two things ArenaSwap didn't need: springs that can be interrupted (keyboard users repeat commands fast) and a rule that money never animates through values that didn't exist.
+What Veritas leaves: ArenaSwap is a sports app and its curve launches hard. Veritas keeps its own gentler `standard` curve, drops the long `deliberate` and `epic` durations outside Wrapped, has one ambient loop (the autumn leaves), and adds two things ArenaSwap didn't need: springs that can be interrupted (keyboard users repeat commands fast) and a rule that money never animates through values that didn't exist.
 
 ## What's choppy today
 
@@ -143,7 +143,7 @@ Settings: sections sit in a list down the left and switching one cross-fades the
 
 ### To Budget reaches $0
 
-When the core reports To Budget at $0 after a change in a month on screen, the card changes from the accent to the secondary teal (#007ea7) and shows a check with "All assigned" (`sheet`, a short cross-fade; with Reduce Motion the same fade and nothing else). Every time it happens, about 70 pieces of paper fly up from the card over `duration-confetti` in the brand's colors (the accent, good, warning, `color-confetti-sky` so it shows on the teal card, and the light on the accent). Physics runs in 60 Hz steps: each piece rises under drag, then slows to a flutter, swaying and capped at its own falling speed. Each flips as it turns (its height scales by the cosine of its flip, 78% as bright while its back shows) and fades on its own between 0.75 s and 1.5 s. Opening a month that is already at $0, or switching months, does not play it. Reduce Motion draws no pieces. Settings, Budget behavior can turn the burst off, and the card still changes.
+When the core reports To Budget at $0 after a change in a month on screen, the card changes from the accent to the secondary teal (#007ea7) and shows a check with "All assigned" (`sheet`, a short cross-fade; with Reduce Motion the same fade and nothing else). The first time each month in each budget, `WovenCheck` draws itself over `duration-assigned`: four strands start at the top 0.08 s apart and cross each other around the ring, the inner circle follows at 0.35 s, and the check is drawn last, from 0.75 s. After that the ring is there finished. Opening a month that is already at $0, switching months, or a change with several months on screen does not play it. What has played is kept in the app's preferences, never in the budget. Settings, Celebrations & nudges can turn it off, and the card still changes.
 
 ### Micro-moments from the mockup
 
@@ -151,7 +151,10 @@ A Budgeted amount takes the field surface and an edge while the pointer is over 
 
 ### Celebrations
 
-Goal reached, the closing run over `duration-goal-reached` (`GoalClosingRun`): a bright point with a fading tail runs the ring from where it was to the top in 0.32 s (ease-out), the ring swells by 3 pt (scaled to the ring) and back over 0.3 s, one ripple in the tone's ink spreads 16 pt and fades over 0.65 s, and the check draws itself as one stroke over 0.3 s. Everything happens on the ring; there is no confetti. Paid off: the burst from the register header and a check beside the sidebar row that fades out after 3 s over `sheet`. Each plays once per event, never when a screen opens already in that state. Reduce Motion: no pieces, no run; the ring is closed and the check and words simply appear.
+- **Goal reached** (`GoalStrike`, `duration-goal-reached`): the ring closes, then turns over like a coin to its medal. The turn is drawn by narrowing and widening the coin, so a port needs no 3D.
+- **Loan paid off** (`PaidOffBill`): the bill slides in over `duration-bill-arrives`, then the postmark comes down over `duration-postmark`. It is the same paper in light and dark.
+
+Each plays once per event, never when a screen opens already in that state. Reduce Motion: the finished drawing is simply there.
 
 ### Wallet
 
@@ -159,20 +162,21 @@ Goal reached, the closing run over `duration-goal-reached` (`GoalClosingRun`): a
 - **Hover** rises 2 pt with `settle`; pressing returns it with `press`. The ⋯ fades in over `instant`. Moving along a row of cards never queues: each one starts from where it is.
 - **Reorder, Put Away and Bring Back** move faces with `settle`. A card on its way to a closed Used up lane shrinks to nothing at the lane's title.
 - **Changing a design** cross-fades the preview over `fast`, art and strip together. The strip's words don't move.
-- **Reaching zero, the lamp:** the card's other form is drawn over it behind a mask, a soft band about a quarter of the card wide, leaning 10°, that crosses from left to right once over `duration-goal-reached` with an ease in and out. Both pictures come from the cache before it starts, and if the other form isn't ready within 500 ms the pass is skipped and the notice comes on its own. It crosses the art and not the strip. It is gone when the second is up. The notice folds in as the band leaves the card.
+- **Reaching zero:** the picture drains to one ink over the first half of `duration-postmark`, and SPENT is punched from its first letter to its last over the final 70% of it. Nothing scales or moves. The notice folds in once the last hole is in.
 - **Holding the lamp:** the same two pictures and a round soft mask, 0.32 of the card's width in radius with the last third of that fading out. It opens from nothing over `settle` once the press has lasted 300 ms, follows the pointer with no lag, and closes over `fast` on release. From Space or the menu it opens from the card's middle until it covers the card, over `sheet`. The other form is asked for the moment the press starts, so it is there by 300 ms; if it isn't, the pool opens when it is. Nothing pulses or drifts while it is held. These two masks are the only soft edges in the Wallet's motion.
 
 ### Seasonal layers
 
-The layers in `system.md` §9 are the only ambient motion in the app.
+The layers are listed in `system.md` §9. The leaves are the only ambient motion in the app; everything else plays once and rests.
 
-- **Snow:** 30 flakes in three depths fall through the sidebar header at 30 fps in a `TimelineView` (`Snow.flakes(at:in:)` is a pure function of time). Far flakes (16) are 0.6–0.95 pt, soft and faint and fall 100 pt per `period-snowfall-far`; middle flakes (10) per `period-snowfall-mid`; the four near flakes are six-armed crystals that turn and tip, falling per `period-snowfall-near`, about twice as fast as the far ones. Each flake's speed varies ±20%. One wind, a sum of sines plus a slow drift, moves the field sideways, more for nearer flakes; each flake meets a gust up to 3 s apart from its neighbors and sways on its own rhythm. Flakes fall in from above the header, fade across its lower half, and pass behind text at 15% instead of vanishing. They are `color-seasonal-snow`, with a faint `color-seasonal-snow-edge` in light mode. Wrapped's surface gets the same snow, with more far flakes for its larger area, up to 60.
-- **Settling:** from the first time snow runs that day, a cap builds on the lockup's coin and a lumpy drift (at most 3 pt, bare in places) along the header's bottom edge, at a depth of 1 − e^(−t / `duration-snow-settle`): most of the way in two minutes, then it holds.
-- **Fireworks:** three shells of 18 to 26 sparks over `duration-fireworks`, in the accent, the brand secondary and `color-seasonal-spark` gold, in the empty right part of the header level with the lockup, so no spark crosses the wordmark or reaches the header's clipped edges; a spark over text, such as a long budget name, dims to 15% as snow does. A small flash marks each burst; each spark flies at its own speed with a short trail, falls a little under gravity and twinkles as it fades. The budget's birthday gets one shell of 28 sparks cycling the same three colors.
-- **Leaves:** six leaves in the `color-seasonal-leaf-*` colors drift down over `duration-leaves` and come to rest on the header's bottom edge, where they stay for the day.
-- Reduce Motion: nothing moves. Snow shows only its settled cap and drift, leaves rest where they would land, fireworks draw nothing.
-- **Arriving:** a layer fades in where it already is with `sheet`, and goes the same way. During a launch the header's layers come in with the window behind the logo, the lockup's cap waits until the logo has landed, and fireworks and leaves start then, so nothing appears in one frame or plays unseen. Reduce Motion shows and hides them at once.
-- The layers pause when the window is inactive and after 60 s without input, and resume on the next input.
+- **The coin** turns over once to its seasonal side over `duration-coin-turn`, the first time its window is active that day, and turns back the same way.
+- **Leaves** (`FallingLeaves`): seven leaves in the `color-seasonal-leaf-*` colors fall through the sidebar header all through October and November, rocking as they fall, past nine that have landed. Each is a layer with one repeating animation that the system runs at 30 fps, so the app itself does nothing per frame. They start spread out, so the header never begins empty.
+- **Frost** (`Frost`): needles branch in from the header's bottom corners over `duration-frost`, once each December, then hold still.
+- **The year** (`YearRoll`): only the digits that change move, up by one line over `duration-year-roll` after `delay-year-roll`.
+- **The birthday stamp** comes down the way a postmark does.
+- Reduce Motion: nothing moves and the finished drawing is there. Nothing is marked as played, so it can still play if Reduce Motion is turned off.
+- **Arriving:** the leaves and the frost fade in with `sheet`, and go the same way. Nothing plays behind the launch logo or in an inactive window: it waits until someone can see it. Reduce Motion shows and hides them at once.
+- The leaves pause while their window is inactive, covered or hidden, and pick up where they stopped.
 - `-MotionTimeScale` slows these too. "Pretend it's" (Settings › Appearance) shows any layer on any date.
 
 ### Popovers
@@ -337,9 +341,8 @@ The register (`NSTableView`) is separate. A single row the user adds or deletes 
 
 | Loop | Where | Reduce Motion |
 |---|---|---|
-| Loading line | Under a spinner after `delay-loading-line` | The line swaps at once instead of cross-fading |
-| Rosette | A full-page wait past `delay-loading-line` whose size isn't known; one trip over `period-wait-rosette` | The rosette is still, with the plain spinner beside its line |
-| Snow, leaves | Sidebar header, Wrapped (seasonal) | None; a still layer |
+| Autumn leaves | Sidebar header, October and November | None fall; the landed ones stay |
+| Rosette | A full-page wait past `delay-loading-line` whose size isn't known; one trip over `period-wait-rosette` | The rosette is still, with the plain spinner under it |
 
 Every loop pauses while its window is inactive.
 
@@ -380,11 +383,12 @@ Per item, under B:
 | Takeover dialog | Scrim, blur and 8 pt rise over `overlay` | 150 ms fade, no rise |
 | Notice | Fold with `settle` | Fade over `fast`, height in one frame |
 | Interest row answered | Fold with `exit`, rows move up with `settle` | Fade over `fast`, height in one frame |
-| Celebration burst | `duration-confetti` | Nothing drawn |
+| Celebrations | Plays once over its own duration | The finished drawing |
 | Card hover | Rises 2 pt, shadow deepens | Shadow only, at once |
-| The lamp over a used-up card | One pass over `duration-goal-reached` | Nothing drawn; the notice fades in |
+| A used-up card | Drains, then is punched, over `duration-postmark` | Drained and punched already |
+| Postmark on a last bill | Comes down over `duration-postmark` | The postmark is there |
 | Holding the lamp | A pool of light that follows the pointer | The whole card cross-fades over `fast`, and back on release |
-| Seasonal layers | Snow, leaves, fireworks | Still layer or nothing |
+| Seasonal layers | The coin turns, the frost grows, the year rolls, leaves fall | The finished drawing; only landed leaves |
 | Sidebar drag reorder | `settle` | Instant |
 
 Under option A every row of the right-hand column is "Instant".
@@ -446,7 +450,7 @@ Screens never write a duration, a curve or a spring. They name a preset.
 - **No hand-rolled timing.** A test in `VeritasDesignTests` scans `VeritasMacUI/Sources`, `VeritasKit` and the app target, and fails on `withAnimation`, `withTransaction`, `Transaction(animation:)`, a transaction's `.animation` set by hand, the `.animation(` modifier, phase and keyframe animators, Core Animation, `.spring(`, `.timingCurve(`, the ease curves, a linear animation, a system spring, `NSAnimationContext`, `.animator()`, `.transition(` (use `.motionTransition`) or a digit roll outside `VeritasDesign`. Only a `TimelineView`'s schedule argument is exempt: it sets a redraw rate, not a timing, and the rest of the line is still scanned. The test fails if a source folder doesn't resolve or holds no Swift files.
 - **Parity.** `TokenParityTests` checks every duration, curve and spring against `tokens.css`, as it does for `duration-fast` and `duration-sheet` today.
 - **Reduce Motion.** For every preset, the reduced form has no offset, scale or spring, and no duration above `fast`.
-- **Loops.** A test lists every looping view (the loading line, the seasonal layers) and proves each holds still under Reduce Motion and pauses when its window is inactive, the way ArenaSwap's Cypress test does.
+- **Loops.** A test lists every looping view (the autumn leaves) and proves each holds still under Reduce Motion and pauses when its window is inactive.
 - **Debug time scale.** In debug builds, a launch argument `-MotionTimeScale 5` slows every motion five times, so timings can be judged by eye. macOS has no system-wide slow-animation switch like the iOS Simulator's.
 
 ### Docs that mirror this one

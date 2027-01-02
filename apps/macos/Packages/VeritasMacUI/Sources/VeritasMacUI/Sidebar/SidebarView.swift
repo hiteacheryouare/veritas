@@ -27,6 +27,8 @@ struct SidebarView: View {
 	/// which of the two rows holds the selection.
 	@State private var pinSelection: Pin?
 	@State private var pinned: [PinnedItem] = []
+	/// This year, while December has its Wrapped open.
+	@State private var wrappedYear: Int?
 	@AppStorage(SidebarLayout.orderKey, store: AppPreferences.store) private var order = ""
 	@AppStorage(SidebarLayout.hiddenKey, store: AppPreferences.store) private var hidden = ""
 
@@ -101,7 +103,7 @@ struct SidebarView: View {
 			ForEach(lines) { line in
 				switch line {
 				case .section(let screen):
-					SectionRow(screen: screen, current: listCurrent, badge: waiting(on: screen), layout: layout, arrange: arrange)
+					SectionRow(screen: screen, current: listCurrent, badge: waiting(on: screen), wrappedYear: screen == .reports ? wrappedYear : nil, layout: layout, arrange: arrange)
 				case .combined(let register):
 					CombinedRegisterRow(register: register, isCurrent: listCurrent == .combined(register))
 						.tag(SidebarRow.destination(.combined(register)))
@@ -157,36 +159,43 @@ struct SidebarView: View {
 		.safeAreaBar(edge: .top, spacing: 0) {
 			SeasonalReader(model: model) { seasonal in
 				SeasonalHeader(state: seasonal) {
-					VStack(alignment: .leading, spacing: Spacing.s2) {
-						SidebarLockup(seasonal: seasonal)
-							.keepsSnowClear("lockup")
-						VStack(alignment: .leading, spacing: Spacing.s0) {
-							BudgetSwitcher(model: model)
-							if model.readOnly != nil {
-								Button(EnvelopeWords.readOnlyLine) { model.dismissals.restore(WorkspaceView.readOnlyNotice) }
-									.buttonStyle(.plain)
-									.font(.text(.caption))
-									.foregroundStyle(.textSecondary)
-									.help(model.readOnlyNotice?.message ?? "")
-									.keepsSnowClear("readOnly")
-									.accessibilityIdentifier("sidebar.readOnly")
+					HStack(alignment: .center, spacing: Spacing.s2) {
+						VStack(alignment: .leading, spacing: Spacing.s2) {
+							SidebarLockup(seasonal: seasonal)
+								.keepsClear("lockup")
+							VStack(alignment: .leading, spacing: Spacing.s0) {
+								BudgetSwitcher(model: model)
+								if model.readOnly != nil {
+									Button(EnvelopeWords.readOnlyLine) { model.dismissals.restore(WorkspaceView.readOnlyNotice) }
+										.buttonStyle(.plain)
+										.font(.text(.caption))
+										.foregroundStyle(.textSecondary)
+										.help(model.readOnlyNotice?.message ?? "")
+										.keepsClear("readOnly")
+										.accessibilityIdentifier("sidebar.readOnly")
+								}
+								if let age = seasonal.budgetAge {
+									Text(SeasonalWords.birthday(age))
+										.font(.text(.caption))
+										.foregroundStyle(.textSecondary)
+										.keepsClear("birthday")
+										.accessibilityIdentifier("sidebar.birthday")
+										.motionTransition(.fade)
+								}
 							}
-							if let age = seasonal.budgetAge {
-								Text(SeasonalWords.birthday(age))
-									.font(.text(.caption))
-									.foregroundStyle(.textSecondary)
-									.keepsSnowClear("birthday")
-									.accessibilityIdentifier("sidebar.birthday")
-									.motionTransition(.fade)
-							}
+							.motion(.fast, value: seasonal.budgetAge)
 						}
-						.motion(.fast, value: seasonal.budgetAge)
+						if let age = seasonal.budgetAge {
+							BirthdayStamp(age: age, seasonal: seasonal)
+								.keepsClear("stamp")
+						}
 					}
 					.padding(.horizontal, Spacing.s4)
 					.padding(.vertical, Spacing.s2)
 					.frame(maxWidth: .infinity, alignment: .leading)
 				}
 				.clipped()
+				.onChange(of: seasonal.wrappedYear, initial: true) { _, year in wrappedYear = year }
 			}
 		}
 		.safeAreaBar(edge: .bottom, spacing: 0) {
@@ -269,6 +278,8 @@ private struct SectionRow: View {
 	let screen: Screen
 	let current: Destination?
 	var badge = 0
+	/// Ties a ribbon on the icon of the section Wrapped is in, with the year's coin at the end of the row.
+	var wrappedYear: Int?
 	let layout: SidebarLayout
 	let arrange: ((inout SidebarLayout) -> Void) -> Void
 
@@ -282,9 +293,14 @@ private struct SectionRow: View {
 	var body: some View {
 		HStack(spacing: 0) {
 			Label(screen.title, systemImage: screen.symbol)
-				.labelStyle(SidebarIconLabelStyle())
+				.labelStyle(SidebarIconLabelStyle(hasRibbon: wrappedYear != nil))
 				.foregroundStyle(Color.textPrimary)
 				.fontWeight(isCurrent ? .medium : .regular)
+			if let wrappedYear {
+				Spacer(minLength: Spacing.s2)
+				CoinBackMark(.year(wrappedYear), size: Size.sidebarCoin)
+					.foregroundStyle(Color.accent)
+			}
 			if badge > 0 {
 				Spacer(minLength: Spacing.s2)
 				Text(badge, format: .number)
@@ -315,11 +331,14 @@ private struct SectionRow: View {
 /// the window's key state, and while Mission Control scales the window it
 /// resolved to nothing on alternate frames, so the icons flickered (grievance 10).
 struct SidebarIconLabelStyle: LabelStyle {
+	var hasRibbon = false
+
 	func makeBody(configuration: Configuration) -> some View {
 		HStack(spacing: Spacing.s2) {
 			configuration.icon
 				.symbolRenderingMode(.monochrome)
 				.foregroundStyle(Color.textSecondary)
+				.ribboned(hasRibbon)
 				.frame(width: 18)
 				.accessibilityHidden(true)
 			configuration.title

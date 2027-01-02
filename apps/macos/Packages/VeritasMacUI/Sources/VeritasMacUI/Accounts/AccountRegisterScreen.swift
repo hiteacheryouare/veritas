@@ -40,6 +40,9 @@ struct AccountRegisterScreen: View {
 	@State private var deletingValue: (value: AssetValue, words: AssetValueDelete)?
 	@State private var interest: AccountInterestModel
 	@State private var interestSheet: InterestSheet?
+	@AppStorage(Celebrations.loanPaidOffKey, store: AppPreferences.store) private var postmarksLoans = true
+	@State private var postmarked: Date?
+	@Environment(\.effectStarted) private var effectStarted
 
 	init(workspace: WorkspaceModel, accountID: String, register: RegisterModel? = nil, accounts: AccountsModel? = nil, reconcile: ReconcileModel? = nil) {
 		self.workspace = workspace
@@ -225,7 +228,7 @@ struct AccountRegisterScreen: View {
 				// Its height is held from the first frame, so the table doesn't drop when the account loads.
 				AccountSummary(
 					balance: balance, cleared: account?.cleared, uncleared: account?.uncleared, filtered: register.totals?.filtered, format: register.format,
-					isLoan: account?.offBudget != false && workspace.overview?.isLoan(accountID) == true, interest: interest, cards: cards, open: open,
+					isLoan: account?.offBudget != false && workspace.overview?.isLoan(accountID) == true, interest: interest, cards: cards, paidOffOn: workspace.paidOffOn(accountID), postmarked: postmarked, name: name ?? "", open: open,
 					showRates: { interestSheet = .rates(interest.rates(named: name ?? "")) }, addRate: openInterestSettings, moveOffBudget: moveOffBudget
 				)
 				.revealsWhenFocused("register.summary")
@@ -269,7 +272,7 @@ struct AccountRegisterScreen: View {
 				if !register.hasLoaded {
 					EmptyView()
 				} else if isEmpty {
-					EmptyState(titles: DelightWords.Empty.registerTitles, symbol: "tray", message: DelightWords.Empty.registerMessage) {
+					EmptyState(DelightWords.Empty.registerTitle, message: DelightWords.Empty.registerMessage) {
 						Button("Add Transaction") { editing = TransactionEditorModel(workspace: workspace, accountID: accountID) }
 							.buttonStyle(.primary)
 							.disabled(register.isReadOnly)
@@ -287,6 +290,13 @@ struct AccountRegisterScreen: View {
 		.loads(false, failure: register.failure ?? accounts.failure, in: workspace) {
 			await accounts.load()
 			await register.load()
+		}
+		.onChange(of: workspace.hasUnseenPayoff(of: accountID), initial: true) { _, isUnseen in
+			guard isUnseen else { return }
+			workspace.payoffSeen(of: accountID)
+			guard postmarksLoans else { return }
+			Motion.perform(.settle) { postmarked = .now }
+			effectStarted?(.loanPaidOff)
 		}
 		.background(.surfaceWindow)
 		.navigationTitle(name ?? workspace.title(of: .account(id: accountID)))

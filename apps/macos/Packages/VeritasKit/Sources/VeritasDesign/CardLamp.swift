@@ -2,8 +2,7 @@ import AppKit
 import SwiftUI
 
 /// The lamp over one card (design/layouts.md §22), which brings up the design's other form: in a
-/// soft pool where someone holds the card, over all of it from a menu, or in one band that passes
-/// when a gift card is used up.
+/// soft pool where someone holds the card, or over all of it from a menu.
 @MainActor
 @Observable
 public final class CardLamp {
@@ -13,8 +12,6 @@ public final class CardLamp {
 	static let pool = 0.32
 	/// Past every corner from the middle, soft edge included.
 	static let whole = 0.9
-	/// A pass whose picture takes longer than this is skipped.
-	static let patience = 0.5
 
 	private enum Press {
 		case none, waiting, lit, spent
@@ -22,12 +19,8 @@ public final class CardLamp {
 
 	/// Turned on from a menu, until it's turned off or the card's page goes.
 	public private(set) var isOn = false
-	public private(set) var isPassing = false
-	/// A picture has no other form, so it rises for a moment instead.
-	public private(set) var isRaised = false
 	private(set) var center = UnitPoint.center
 	private(set) var radius = 0.0
-	private(set) var passStart: Date?
 	/// Whether the other form is on the card at all.
 	private(set) var isDrawn = false
 
@@ -85,7 +78,7 @@ public final class CardLamp {
 		if let keys { NSEvent.removeMonitor(keys) }
 		keys = nil
 		guard !isOn else { return }
-		if wasLit { putOut() } else if !isPassing { isDrawn = false }
+		if wasLit { putOut() } else { isDrawn = false }
 	}
 
 	/// Esc puts it out while the button is still down, and letting go then does nothing.
@@ -123,48 +116,8 @@ public final class CardLamp {
 
 	private func putOut() {
 		move(.fast) { radius = 0 } completion: { [self] in
-			if radius == 0, !isOn, !isPassing, press == .none || press == .spent { isDrawn = false }
+			if radius == 0, !isOn, press == .none || press == .spent { isDrawn = false }
 		}
-	}
-
-	// MARK: Passing over a card that was used up
-
-	/// Returns as the band leaves the card.
-	public func pass() async {
-		guard !isPassing, !isOn else { return }
-		isPassing = true
-		defer { isPassing = false }
-		// The dialog that used the card up leaves first.
-		await wait(Motion.Duration.overlay)
-		guard !reducesMotion() else { return }
-		guard let form else {
-			isRaised = true
-			await wait(Motion.settle.duration)
-			isRaised = false
-			return
-		}
-		isDrawn = true
-		defer { if !isOn { isDrawn = false } }
-		guard await Self.draws(form) else { return }
-		passStart = .now
-		await wait(Motion.Duration.goalReached)
-		passStart = nil
-	}
-
-	private static func draws(_ form: CardArtCache.Key) async -> Bool {
-		await withTaskGroup(of: Bool.self) { group in
-			group.addTask { await CardArtCache.shared.picture(form) != nil }
-			group.addTask {
-				try? await Task.sleep(for: .seconds(patience))
-				return false
-			}
-			defer { group.cancelAll() }
-			return await group.next() ?? false
-		}
-	}
-
-	private func wait(_ seconds: Double) async {
-		try? await Task.sleep(for: .seconds(seconds * Motion.timeScale))
 	}
 
 	/// With Reduce Motion the whole card fades, so both ways take the one motion that has a fade.
@@ -203,11 +156,7 @@ struct LampLight: View {
 	}
 
 	@ViewBuilder private var light: some View {
-		if let start = lamp.passStart {
-			TimelineView(.animation) { timeline in
-				LampBand(progress: timeline.date.timeIntervalSince(start) / (Motion.Duration.goalReached * Motion.timeScale))
-			}
-		} else if reduceMotion {
+		if reduceMotion {
 			Rectangle().opacity(lamp.radius > 0 ? 1 : 0)
 		} else {
 			LampPool(center: lamp.center, radius: lamp.radius)
@@ -230,30 +179,6 @@ private struct LampPool: View, Animatable {
 			let reach = max(radius, 0) * card.size.width
 			RadialGradient(colors: [.black, .clear], center: center, startRadius: reach * 2 / 3, endRadius: max(reach, 0.01))
 				.opacity(radius > 0 ? 1 : 0)
-		}
-	}
-}
-
-/// A soft band a quarter of the card wide, leaning 10°, on its way from left to right.
-struct LampBand: View {
-	let progress: Double
-	private static let width = 0.25
-	private static let lean = Angle.degrees(10)
-
-	/// Where its middle is, in card widths. It starts and ends just outside the card.
-	static func middle(at progress: Double) -> Double {
-		let share = min(max(progress, 0), 1)
-		let eased = share * share * (3 - 2 * share)
-		let outside = width / 2 + 1 / CardFace.shape / 2 * tan(lean.radians) + 0.02
-		return -outside + eased * (1 + 2 * outside)
-	}
-
-	var body: some View {
-		GeometryReader { card in
-			LinearGradient(colors: [.clear, .black, .black, .clear], startPoint: .leading, endPoint: .trailing)
-				.frame(width: card.size.width * Self.width, height: card.size.height * 1.3)
-				.rotationEffect(Self.lean)
-				.position(x: card.size.width * Self.middle(at: progress), y: card.size.height / 2)
 		}
 	}
 }

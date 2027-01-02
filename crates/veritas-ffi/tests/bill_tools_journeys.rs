@@ -816,3 +816,28 @@ fn what_happens_saves_a_scheduled_transaction_the_other_way() {
 	});
 	assert_eq!(saved(), sides(50_000));
 }
+
+/// CEL-1 rule 2: marking the bill that pays a loan Paid counts as paying it off.
+#[test]
+fn paying_the_last_bill_of_a_loan_pays_it_off() {
+	let book = Book::new();
+	let loan = book.account("Car loan", NewAccountKind::Loan, 15_000);
+	let made = book.act(Command::SaveBillWithEnvelope {
+		envelope: EnvelopeChange::CreateKind {
+			kind: CategoryKind::DebtPrincipal,
+			name: "Loan Principal".to_owned(),
+			unhide_group: false,
+		},
+		bill_id: None,
+		bill: BillDraft {
+			payee_id: Some(book.transfer_payee(&loan)),
+			..book.draft("Car loan", -15_000)
+		},
+	});
+	let bill = created(&made, EntityKind::Schedule);
+	let card = book.card(&bill, TODAY);
+	let change = book.act(Command::PayBill {
+		payment: paying(&card, -15_000),
+	});
+	assert_eq!(change.paid_off, [loan]);
+}

@@ -968,12 +968,12 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 	func loanPaymentPreview(_ payment: LoanPaymentDraft) async throws -> LoanPaymentPreview {
 		interestStore.due(accountStore.loanPreview(payment.loanAccountId, total: payment.total, interest: payment.interest, escrow: payment.escrow, fees: payment.fees), interest: payment.interest)
 	}
-	func recordLoanPayment(_ payment: LoanPaymentDraft) async throws -> InterestEffect? {
+	func recordLoanPayment(_ payment: LoanPaymentDraft) async throws -> CommandNews {
 		try writable()
 		if let refusal = interestStore.refusal { throw FfiError.Invalid(message: refusal) }
 		try accountStore.recordLoanPayment(payment)
 		try record(.recordLoanPayment(payment: payment), before: stepAsNow(named: ""))
-		return nil
+		return CommandNews()
 	}
 	func evaluateRate(_ text: String, style: NumberStyle) async throws -> Int64 {
 		let digits = text.replacingOccurrences(of: "%", with: "").trimmingCharacters(in: .whitespaces)

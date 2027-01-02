@@ -4,13 +4,18 @@
 
 ## Changelog
 
-<!-- v96 begin (progress and cancel, ws/working-strip). Built on v94; v95 is ws/decorations. -->
+<!-- v96 begin (progress and cancel, ws/working-strip). Built on v95. -->
 - **v96:** Imports and exports say how far they have got, and a cancel stops them part way. Additive.
   - New callback interface `ProgressListener { moved(done:total:) }` and `CancelToken.reportTo(listener:)`. Counts are rows, and a row counts once for each time the work goes over it. `total` never changes, `done` only grows, and the last call has `done == total`. Work that hasn't counted its rows yet says nothing, so the shell shows a spinner until the first call. At most about 200 calls, on the thread doing the work.
   - Counted: `importActualZip`, `createYnabBudget`, `exportActualZip`, `exportJson`, `exportCsv`, `exportYnabCsv`, `exportOfx` and `performImport`.
   - New `Session.performImport(command:cancel:) async throws -> Change`: `perform` for `importTransactions` and `importCsv`, off the main thread. A cancel before the commit leaves the budget, and its undo steps, as they were. Any other command runs to its end.
   - `exportJson`, `exportCsv`, `exportYnabCsv` and `exportOfx` now look at the token as they go, where they only looked at the start.
 <!-- v96 end -->
+<!-- v95 begin (a loan paid off, ws/decorations). Built on v94. -->
+- **v95:** A payment says when it paid a loan off (docs/finance/celebrations.md CEL-1). Additive.
+  - `Change.paidOff: [String]` (default empty) is the loans a command brought from owing to exactly 0 as of today. Only `addTransaction`, `editTransaction`, `saveTransactionWithEnvelope`, `duplicateTransaction`, `recordLoanPayment`, `payBill` and `postBillNow` set it, so an import, a delete, an undo, a redo and `maintain` never do. Credit cards never count.
+  - `AccountSummary.paidOffOn: String?` (default `nil`) is the day a loan was paid off, while it owes exactly nothing.
+<!-- v95 end -->
 <!-- v94 begin (register change figure, ws/money-faults). Built on v93. -->
 - **v94:** The core finishes the register's change figure (docs/finance/statements.md ST-9.7, ST-9.10). Breaking.
   - `BalanceHistory.change` is `BalanceChange?` and no longer a fraction. `BalanceChange { tenths, debt: DebtChange? }`: `tenths` is the signed change in tenths of a percent.

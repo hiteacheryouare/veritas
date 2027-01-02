@@ -13,7 +13,6 @@ struct WrappedStoryView: View {
 	@State private var isGoingBack = false
 	/// Moments already seen this session show complete; a first view arrives in order.
 	@State private var seen: Set<String> = []
-	@State private var seasonal = SeasonalState.none
 	@FocusState private var hasKeyFocus: Bool
 
 	init(workspace: WorkspaceModel, year: Int32) {
@@ -54,10 +53,8 @@ struct WrappedStoryView: View {
 				ScreenState(kind: .loading, isFullPage: true)
 			}
 		}
-		.environment(\.wrappedSnow, seasonal.layers.contains(.snow))
 		.overlay(alignment: .top) { topBar }
 		.overlay(alignment: .bottom) { footer }
-		.background { SeasonalReader(model: workspace) { state in Color.clear.onChange(of: state, initial: true) { _, new in seasonal = new } } }
 		.focusable()
 		.focusEffectDisabled()
 		.focused($hasKeyFocus)

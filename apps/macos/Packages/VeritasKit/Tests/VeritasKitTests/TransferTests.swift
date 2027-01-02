@@ -185,9 +185,9 @@ final class TransferFakeSession: BudgetSession, @unchecked Sendable {
 		}
 		return BillPaymentPreview(pays: [BillPaidDate(date: "2026-12-24", amount: payment.amount)], short: nil, lines: [], restLine: nil, funding: [], asks: [], problem: nil)
 	}
-	func recordLoanPayment(_ payment: LoanPaymentDraft) async throws -> InterestEffect? {
+	func recordLoanPayment(_ payment: LoanPaymentDraft) async throws -> CommandNews {
 		payments.append(payment)
-		return nil
+		return CommandNews()
 	}
 	@Guarded var loans: [String: LoanTerms] = ["carloan": LoanTerms(rateE8: 9_800_000, payment: 41_200, paymentDay: 12, lender: "Lakeshore Credit Union")]
 	@Guarded var created: [(NewAccount, LoanTerms?)] = []
