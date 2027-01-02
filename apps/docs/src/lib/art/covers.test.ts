@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readdirSync } from 'node:fs';
 import { test } from 'node:test';
 import { coverFor, covers } from './covers.ts';
+import { still } from './shapes.ts';
 
 const articles = readdirSync(new URL('../../content/docs/learn/', import.meta.url))
 	.filter((file) => file.endsWith('.mdx'))
@@ -43,6 +44,14 @@ test('every shape in a cover belongs to a layer that draws itself in', () => {
 				if (name !== 'use') assert.match(tag, /pathLength="|class="dotted"/, slug);
 			}
 		}
+	}
+});
+
+test('a still cover keeps its shapes and drops what only the drawing in needs', () => {
+	for (const slug of articles) {
+		const { markup } = coverFor(slug);
+		assert.doesNotMatch(still(markup), /class="(ink|dotted)"|--at|pathLength/, slug);
+		assert.deepEqual(still(markup).match(/<\/?\w+| d="[^"]+"/g), markup.match(/<\/?\w+| d="[^"]+"/g));
 	}
 });
 

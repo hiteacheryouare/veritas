@@ -23,7 +23,7 @@ const groups = await learnByGroup();
 						<li class="card">
 							{doc.data.hero
 								? <Image class="card-img-top" src={doc.data.hero.src} alt="" widths={[480, 960]} sizes="(min-width: 64rem) 27rem, 100vw" />
-								: <Cover class="card-img-top" slug={slugOf(doc)} />}
+								: <Cover class="card-img-top" slug={slugOf(doc)} still />}
 							<div class="card-body">
 								<h3><a class="stretched-link" href={hrefOf(doc)}>{doc.data.title}</a></h3>
 								<p>{doc.data.description}</p>

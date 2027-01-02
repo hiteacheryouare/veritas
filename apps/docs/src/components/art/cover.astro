@@ -1,18 +1,20 @@
 ---
 import { coverFor, coverHeight, coverWidth } from '../../lib/art/covers.ts';
+import { still as held } from '../../lib/art/shapes.ts';
 import Drawing from './drawing.astro';
 
 interface Props {
 	slug: string;
+	still?: boolean;
 	class?: string;
 }
 
-const { slug, class: className } = Astro.props;
+const { slug, still = false, class: className } = Astro.props;
 const { tone, markup } = coverFor(slug);
 ---
 
 <div class:list={['cover', tone, className]}>
-	<Drawing markup={markup} viewBox={`0 0 ${coverWidth} ${coverHeight}`} fit="slice" />
+	<Drawing markup={still ? held(markup) : markup} viewBox={`0 0 ${coverWidth} ${coverHeight}`} fit="slice" draws={still ? 'still' : 'lines'} />
 </div>
 
 <style>

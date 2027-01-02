@@ -25,6 +25,9 @@ export const at = (x: number, y: number, body: string) => group(`transform="tran
 export const layers = (parts: string[]) =>
 	parts.map((part, i) => group(`class="ink" style="--at:${Math.round((i / Math.max(1, parts.length - 1)) * 100) / 100}"`, part)).join('');
 
+export const still = (markup: string) =>
+	markup.replace(/<g class="ink"[^>]*>/g, '<g>').replace(/ class="dotted"| pathLength="[^"]*"/g, '');
+
 const penned = (attrs: string, length = 1) => (attrs.includes('stroke-dasharray') ? `class="dotted" ${attrs}` : `pathLength="${length}" ${attrs}`);
 
 export const path = (d: string, attrs = '') => `<path d="${d}" ${penned(attrs)}/>`;
