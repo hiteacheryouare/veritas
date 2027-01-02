@@ -1,6 +1,7 @@
 import AppKit
 import SwiftUI
 import Testing
+import VeritasTestSupport
 @testable import VeritasDesign
 @testable import VeritasKit
 @testable import VeritasMacUI
@@ -11,7 +12,7 @@ import Testing
 struct SavePressTests {
 	@MainActor
 	private final class Dialog {
-		var press = SavePress()
+		var press: SavePress
 		var lines = LinesToRead(warnings: ["old": "An old warning."])
 		var writes = 0
 		var saved: [String?] = []
@@ -21,8 +22,9 @@ struct SavePressTests {
 		/// What the check finds.
 		var found: LinesToRead?
 
-		init() {
+		init(clock: any Clock<Duration>) {
 			_ = NSApplication.shared
+			press = SavePress(clock: clock)
 			press.drew(lines)
 		}
 
@@ -42,8 +44,8 @@ struct SavePressTests {
 		func open() { gate?.resume(); gate = nil }
 	}
 
-	private func listening(_ run: (Dialog) async throws -> Void) async throws {
-		let dialog = Dialog(), post = SelectionSpeech.post
+	private func listening(on clock: any Clock<Duration> = ContinuousClock(), _ run: (Dialog) async throws -> Void) async throws {
+		let dialog = Dialog(clock: clock), post = SelectionSpeech.post
 		SelectionSpeech.post = { dialog.said.append($0) }
 		defer { SelectionSpeech.post = post }
 		try await run(dialog)
@@ -110,15 +112,43 @@ struct SavePressTests {
 	}
 
 	@Test func aSpinnerInTheButtonStaysLongEnoughToSee() async throws {
-		try await listening { dialog in
-			dialog.pressSave(waits: true)
-			try await until { dialog.press.isWaiting(on: "Save") }
-			let shown = ContinuousClock.now
+		let clock = ManualClock()
+		try await listening(on: clock) { dialog in
+			try await spin(dialog, on: clock)
 			dialog.open()
-			try await until { !dialog.saved.isEmpty }
-			#expect(.now - shown >= .milliseconds(350))
+			try await until { dialog.writes == 1 }
+			clock.advance(by: .seconds(Motion.Duration.busyMinimum) - .milliseconds(1))
+			try await Task.sleep(for: .milliseconds(50))
+			#expect(dialog.saved.isEmpty && dialog.press.isWaiting(on: "Save"))
+			clock.advance(by: .milliseconds(1))
+			try await until { dialog.saved.count == 1 }
 			#expect(dialog.writes == 1)
 		}
+	}
+
+	/// The line it stopped for can be on screen already, and the press after that one is theirs.
+	@Test func aStopIsSaidWithoutWaitingForTheSpinner() async throws {
+		let clock = ManualClock()
+		try await listening(on: clock) { dialog in
+			dialog.found = Self.news
+			try await spin(dialog, on: clock)
+			dialog.open()
+			try await until { !dialog.press.isBusy }
+			#expect(dialog.press.stopLine == SaveWords.stopped(.unread, on: "Save") && dialog.said.count == 1)
+			#expect(dialog.press.isWaiting(on: "Save"), "the spinner still stays long enough to see")
+			clock.advance(by: .seconds(Motion.Duration.busyMinimum))
+			try await until { !dialog.press.isWaiting }
+			#expect(dialog.writes == 0 && dialog.saved.isEmpty && dialog.said.count == 1)
+		}
+	}
+
+	/// Presses Save and leaves it waiting, with its spinner just shown.
+	private func spin(_ dialog: Dialog, on clock: ManualClock) async throws {
+		dialog.pressSave(waits: true)
+		try #require(await clock.untilSleeping(1))
+		clock.advance(by: .seconds(Motion.Duration.readyGate))
+		try await until { dialog.press.isWaiting(on: "Save") }
+		try #require(await clock.untilSleeping(1))
 	}
 
 	@Test func somethingMissingIsSaidUntilItIsThereAndOnlyOnceOnScreen() async throws {
