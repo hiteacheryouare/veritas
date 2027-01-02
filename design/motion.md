@@ -342,6 +342,7 @@ The register (`NSTableView`) is separate. A single row the user adds or deletes 
 | Loop | Where | Reduce Motion |
 |---|---|---|
 | Autumn leaves | Sidebar header, October and November | None fall; the landed ones stay |
+| Rosette | A full-page wait past `delay-loading-line` whose size isn't known; one trip over `period-wait-rosette` | The rosette is still, with the plain spinner under it |
 
 Every loop pauses while its window is inactive.
 

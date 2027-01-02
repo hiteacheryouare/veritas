@@ -4,8 +4,9 @@ private struct BusyGate: ViewModifier {
 	let isBusy: Bool
 	let delay: Double
 	let says: String?
+	let clock: any Clock<Duration>
 	@Binding var isShown: Bool
-	@State private var shownAt: ContinuousClock.Instant?
+	@State private var minimum: Task<Void, Never>?
 	@State private var hasSpoken = false
 
 	func body(content: Content) -> some View {
@@ -13,30 +14,32 @@ private struct BusyGate: ViewModifier {
 			if isBusy {
 				if !isShown {
 					guard await wait(delay) else { return }
-					shownAt = .now
+					minimum = Task { _ = await wait(Motion.Duration.busyMinimum) }
 					Motion.perform(.fast) { isShown = true }
 				}
 				guard let says, !hasSpoken, await wait(Motion.Duration.loadingLineDelay - delay) else { return }
 				hasSpoken = true
 				AccessibilityNotification.Announcement(says).post()
 			} else if isShown {
-				if let shownAt {
-					let left = .seconds(Motion.Duration.busyMinimum) - (.now - shownAt)
-					if left > .zero, (try? await Task.sleep(for: left)) == nil { return }
-				}
+				await minimum?.value
+				guard !Task.isCancelled else { return }
 				Motion.perform(.fast) { isShown = false }
 			}
 		}
 	}
 
 	private func wait(_ seconds: Double) async -> Bool {
-		(try? await Task.sleep(for: .seconds(max(seconds, 0)))) != nil
+		(try? await clock.sleep(for: .seconds(max(seconds, 0)))) != nil && !Task.isCancelled
 	}
 }
 
 extension View {
 	public func busyGate(_ isBusy: Bool, after delay: Double = Motion.Duration.readyGate, says: String? = nil, shows isShown: Binding<Bool>) -> some View {
-		modifier(BusyGate(isBusy: isBusy, delay: delay, says: says, isShown: isShown))
+		busyGate(isBusy, after: delay, says: says, clock: ContinuousClock(), shows: isShown)
+	}
+
+	func busyGate(_ isBusy: Bool, after delay: Double = Motion.Duration.readyGate, says: String? = nil, clock: any Clock<Duration>, shows isShown: Binding<Bool>) -> some View {
+		modifier(BusyGate(isBusy: isBusy, delay: delay, says: says, clock: clock, isShown: isShown))
 	}
 }
 

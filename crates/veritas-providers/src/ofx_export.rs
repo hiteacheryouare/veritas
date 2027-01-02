@@ -3,7 +3,7 @@
 
 use std::io::Write;
 
-use veritas_domain::{BudgetData, CivilDate, CoreError, sha256_hex};
+use veritas_domain::{BudgetData, CancelToken, CivilDate, CoreError, sha256_hex};
 use zip::write::SimpleFileOptions;
 
 use crate::contents::{interest_left_out, left_out_of_ofx};
@@ -113,6 +113,7 @@ fn statement(
 	scope: &ExportScope,
 	OfxExport { now, today }: OfxExport,
 	tally: &mut Tally,
+	cancel: &CancelToken,
 ) -> Result<String, CoreError> {
 	let end = match scope.to {
 		Some(to) => to,
@@ -162,6 +163,7 @@ fn statement(
 			date_text(start)?
 		));
 		for row in &account.rows {
+			cancel.advance(1)?;
 			let kind = match row.amount.minor() {
 				_ if row.interest => "INT",
 				..0 => "DEBIT",
@@ -233,11 +235,12 @@ impl ExportProvider for OfxExport {
 		ProviderId::OFX
 	}
 
-	fn export(
+	fn export_until(
 		&self,
 		data: &BudgetData,
 		scope: &ExportScope,
 		options: &ExportOptions,
+		cancel: &CancelToken,
 	) -> Result<ExportArtifact, CoreError> {
 		let currency = valid_currency(data.format.currency_code.as_deref()).ok_or_else(|| {
 			CoreError::Invalid(
@@ -254,10 +257,13 @@ impl ExportProvider for OfxExport {
 		let stems = file_stems(&names);
 		let mut tally = Tally::default();
 		let mut files = Vec::new();
+		let packed = accounts.len() > 1;
+		let rows: usize = accounts.iter().map(|account| account.rows.len()).sum();
+		cancel.expect(rows as u64 * if packed { 2 } else { 1 });
 		for (account, stem) in accounts.iter().zip(&stems) {
 			files.push((
 				format!("{stem}.ofx"),
-				statement(account, &currency, scope, *self, &mut tally)?.into_bytes(),
+				statement(account, &currency, scope, *self, &mut tally, cancel)?.into_bytes(),
 			));
 		}
 
@@ -288,7 +294,7 @@ impl ExportProvider for OfxExport {
 		losses.extend(xl10);
 		losses.extend(xl11);
 
-		if files.len() == 1 {
+		if !packed {
 			let (file_name, bytes) = files.remove(0);
 			return Ok(ExportArtifact {
 				file_name,
@@ -301,9 +307,10 @@ impl ExportProvider for OfxExport {
 		let options = SimpleFileOptions::default()
 			.compression_method(zip::CompressionMethod::Deflated)
 			.last_modified_time(zip::DateTime::default());
-		for (name, bytes) in &files {
+		for ((name, bytes), account) in files.iter().zip(&accounts) {
 			archive.start_file(name, options).map_err(zip_error)?;
 			archive.write_all(bytes).map_err(zip_error)?;
+			cancel.advance(account.rows.len() as u64)?;
 		}
 		Ok(ExportArtifact {
 			file_name: "veritas-ofx.zip".to_owned(),

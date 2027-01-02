@@ -1041,7 +1041,10 @@ enum Core {
 	/// Long core work gets its own token; cancelling the Swift task cancels it,
 	/// and the core then answers `Cancelled`.
 	static func cancellable<T>(token: CancelToken = CancelToken(), _ work: (CancelToken) async throws -> T) async throws -> T {
-		try await withTaskCancellationHandler {
+		let progress = CoreProgress.current
+		progress?.follow(token)
+		defer { progress?.leave(token) }
+		return try await withTaskCancellationHandler {
 			try await call { try await work(token) }
 		} onCancel: {
 			token.cancel()

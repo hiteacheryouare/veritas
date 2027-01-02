@@ -58,7 +58,7 @@ struct MagicMoneyScreen: View {
 				Motion.perform(.settle) { scroller.scrollTo(part, anchor: .top) }
 			}
 		}
-		.overlay { if !model.hasLoaded { ScreenState(kind: .loading) } }
+		.waits(!model.hasLoaded)
 		.background(.surfaceWindow)
 		.focusable(!waiting.isEmpty)
 		.focusEffectDisabled()

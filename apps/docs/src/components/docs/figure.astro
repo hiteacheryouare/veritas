@@ -1,0 +1,30 @@
+---
+import Cite from './cite.astro';
+
+interface Props {
+	caption: string;
+	id?: string;
+	cites?: string[];
+}
+
+const { caption, id, cites = [] } = Astro.props;
+---
+
+<figure class="figure" id={id}>
+	<slot />
+	<figcaption>{caption}{cites.map((cite) => <Cite id={cite} />)}</figcaption>
+</figure>
+
+<style>
+	.figure { margin: 1rem 0; }
+
+	.figure :global(svg) { display: block; width: 100%; height: auto; overflow: visible; }
+
+	figcaption {
+		max-width: 40rem;
+		margin-top: 0.75rem;
+		color: var(--bs-fg-3);
+		font-size: 0.925rem;
+		line-height: 1.5;
+	}
+</style>

@@ -770,51 +770,59 @@ fn bills_run_60_days_inclusive_and_missed_ones_are_one_line_each() {
 }
 
 #[test]
-fn a_move_scheduled_on_the_receiving_account_reads_as_money_in() {
+fn a_move_scheduled_on_the_receiving_account_goes_the_way_the_bills_page_says() {
 	let scratch = Scratch::new("move-in");
 	let session = import(&scratch, "all-features");
 	let ids = ids(&session);
 	let savings = new_account(&session, "Rainy day", NewAccountKind::Savings, 0);
-	let from_checking = session
-		.payees()
-		.unwrap()
-		.into_iter()
-		.find(|payee| payee.transfer_account_id.as_deref() == Some(ids.account.as_str()))
-		.unwrap()
-		.id;
-	session
-		.perform(Command::CreateBill {
-			bill_id: None,
-			bill: BillDraft {
-				name: Some("Into savings".to_owned()),
-				payee_id: Some(from_checking),
-				account_id: Some(savings),
-				amount: BillAmount::Exact { amount: 50_000 },
-				date: BillDate::Once {
-					date: "2026-12-01".to_owned(),
+	let car = new_account(&session, "Boat loan", NewAccountKind::PersonalLoan, 900_000);
+	let brokerage = new_account(&session, "Index funds", NewAccountKind::Investment, 900_000);
+	let transfer_from = |account: &str| {
+		session
+			.payees()
+			.unwrap()
+			.into_iter()
+			.find(|payee| payee.transfer_account_id.as_deref() == Some(account))
+			.unwrap()
+			.id
+	};
+	let scheduled = |name: &str, on: &str, from: &str| {
+		session
+			.perform(Command::CreateBill {
+				bill_id: None,
+				bill: BillDraft {
+					name: Some(name.to_owned()),
+					payee_id: Some(transfer_from(from)),
+					account_id: Some(on.to_owned()),
+					amount: BillAmount::Exact { amount: 50_000 },
+					date: BillDate::Once {
+						date: "2026-12-01".to_owned(),
+					},
+					category_id: None,
+					auto_post: false,
+					extras: None,
+					filed_as: None,
+					icon: None,
+					lines: None,
+					parties: None,
 				},
-				category_id: None,
-				auto_post: false,
-				extras: None,
-				filed_as: None,
-				icon: None,
-				lines: None,
-				parties: None,
-			},
-		})
-		.unwrap();
+			})
+			.unwrap();
+	};
+	scheduled("Into savings", &savings, &ids.account);
+	scheduled("Boat payment", &car, &ids.account);
+	scheduled("Back from index funds", &ids.account, &brokerage);
 	let document = json(&snapshot(&session, ai_snapshot_defaults()));
-	let bill = document["bills"]["upcoming"]
-		.as_array()
-		.unwrap()
-		.iter()
-		.find(|bill| bill["name"] == "Into savings")
-		.unwrap();
-	assert_eq!(bill["amount"], "500.00");
-	assert_eq!(
-		bill["direction"], "in",
-		"SNAP-4.3: direction follows the amount's sign, though the household's money doesn't leave"
-	);
+	let upcoming = document["bills"]["upcoming"].as_array().unwrap();
+	for (name, direction) in [
+		("Into savings", "out"),
+		("Boat payment", "out"),
+		("Back from index funds", "move"),
+	] {
+		let bill = upcoming.iter().find(|bill| bill["name"] == name).unwrap();
+		assert_eq!(bill["amount"], "500.00", "{name}");
+		assert_eq!(bill["direction"], direction, "{name}");
+	}
 }
 
 #[test]

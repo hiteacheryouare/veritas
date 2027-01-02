@@ -1222,11 +1222,22 @@ final class CoreBudgetSession: BudgetSession, DocumentWorkingCopy {
 
 	func performNoting(_ command: Command) async throws -> CommandNews {
 		let session = session
-		let change = try await gated { try session.perform(command: command) }
+		let change = switch command {
+		case .importTransactions, .importCsv: try await importing(command)
+		default: try await gated { try session.perform(command: command) }
+		}
 		return CommandNews(
 			interest: change.interestAdded.map(InterestEffect.added) ?? change.unpaidMovedTo.map(InterestEffect.movedUnpaid) ?? change.interestChanged.map(InterestEffect.changed),
 			paidOff: change.paidOff
 		)
+	}
+
+	private func importing(_ command: Command) async throws -> Change {
+		let session = session
+		try await gated {}
+		let change = try await gatedCancellable(waitsOnClose: true) { try await session.performImport(command: command, cancel: $0) }
+		CoreProgress.current?.finish()
+		return change
 	}
 
 	func migrationAccounts(today: String, pending: [PendingAccountType]) async throws -> [MigrationAccount] {

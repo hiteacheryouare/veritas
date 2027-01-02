@@ -575,6 +575,7 @@ impl Book {
 			now_ms: self.clock,
 			batch: "batch".to_owned(),
 			value: None,
+			cancel: veritas_session::CancelToken::default(),
 		}
 	}
 
@@ -607,6 +608,7 @@ impl Book {
 			now_ms: self.clock,
 			batch: "all".to_owned(),
 			value: None,
+			cancel: veritas_session::CancelToken::default(),
 		};
 		let shown = csv_import::prepare(
 			self.data(),

@@ -6,7 +6,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::io::Write;
 
 use veritas_domain::{
-	BudgetData, Category, CategoryGroupId, CategoryId, CoreError, Money, YearMonth,
+	BudgetData, CancelToken, Category, CategoryGroupId, CategoryId, CoreError, Money, Pass,
+	YearMonth,
 };
 use zip::write::SimpleFileOptions;
 
@@ -46,17 +47,24 @@ fn csv_error(error: impl std::fmt::Display) -> CoreError {
 
 fn write_csv(
 	header: &[&str],
-	rows: impl IntoIterator<Item = Vec<String>>,
+	rows: impl ExactSizeIterator<Item = Vec<String>>,
+	mut pass: Pass<'_>,
 ) -> Result<Vec<u8>, CoreError> {
 	let mut writer = csv::Writer::from_writer(Vec::new());
 	writer.write_record(header).map_err(csv_error)?;
 	for row in rows {
+		pass.step()?;
 		writer.write_record(&row).map_err(csv_error)?;
 	}
+	pass.finish()?;
 	writer.into_inner().map_err(csv_error)
 }
 
-fn account_file(account: &AccountRows, guarded: &mut usize) -> Result<Vec<u8>, CoreError> {
+fn account_file(
+	account: &AccountRows,
+	guarded: &mut usize,
+	cancel: &CancelToken,
+) -> Result<Vec<u8>, CoreError> {
 	let mut text = |text: &str| {
 		let (text, changed) = guard(text);
 		*guarded += usize::from(changed);
@@ -78,6 +86,7 @@ fn account_file(account: &AccountRows, guarded: &mut usize) -> Result<Vec<u8>, C
 				inflow,
 			]
 		}),
+		cancel.pass(account.rows.len() as u64, account.rows.len()),
 	)
 }
 
@@ -93,6 +102,7 @@ fn plan_file(
 	data: &BudgetData,
 	figures: &[PlanFigure],
 	guarded: &mut usize,
+	cancel: &CancelToken,
 ) -> Result<Vec<u8>, CoreError> {
 	let by_cell: BTreeMap<(YearMonth, &CategoryId), &PlanFigure> = figures
 		.iter()
@@ -167,6 +177,7 @@ fn plan_file(
 		}
 	}
 	*guarded += guarded_groups.len() + guarded_categories.len();
+	let pass = cancel.pass(figures.len() as u64, records.len());
 	write_csv(
 		&[
 			"Month",
@@ -179,7 +190,8 @@ fn plan_file(
 			"Hidden",
 			"Archived",
 		],
-		records,
+		records.into_iter(),
+		pass,
 	)
 }
 
@@ -250,7 +262,7 @@ impl YnabCsvExport {
 	pub fn plan_csv(&self, data: &BudgetData) -> Result<Option<Vec<u8>>, CoreError> {
 		self.plan
 			.as_ref()
-			.map(|figures| plan_file(data, figures, &mut 0))
+			.map(|figures| plan_file(data, figures, &mut 0, &CancelToken::default()))
 			.transpose()
 	}
 }
@@ -260,27 +272,33 @@ impl ExportProvider for YnabCsvExport {
 		ProviderId::YNAB_CSV
 	}
 
-	fn export(
+	fn export_until(
 		&self,
 		data: &BudgetData,
 		scope: &ExportScope,
 		options: &ExportOptions,
+		cancel: &CancelToken,
 	) -> Result<ExportArtifact, CoreError> {
 		let Collected { accounts, counts } = collect(data, scope)?;
 		let names: Vec<&str> = accounts.iter().map(|a| a.name.as_str()).collect();
 		let stems = file_stems(&names);
 		let mut guarded = 0usize;
-		let mut files: Vec<(String, Vec<u8>)> = Vec::new();
+		let mut files: Vec<(String, Vec<u8>, usize)> = Vec::new();
+		let account_rows: usize = accounts.iter().map(|account| account.rows.len()).sum();
+		let figures = self.plan.as_ref().map_or(0, Vec::len);
+		cancel.expect((account_rows + figures) as u64 * 2);
 		for (account, stem) in accounts.iter().zip(&stems) {
 			files.push((
 				format!("Accounts/{stem}.csv"),
-				account_file(account, &mut guarded)?,
+				account_file(account, &mut guarded, cancel)?,
+				account.rows.len(),
 			));
 		}
 		if let Some(figures) = &self.plan {
 			files.push((
 				"Veritas Plan.csv".to_owned(),
-				plan_file(data, figures, &mut guarded)?,
+				plan_file(data, figures, &mut guarded, cancel)?,
+				figures.len(),
 			));
 		}
 
@@ -345,10 +363,11 @@ impl ExportProvider for YnabCsvExport {
 		let options = SimpleFileOptions::default()
 			.compression_method(zip::CompressionMethod::Deflated)
 			.last_modified_time(zip::DateTime::default());
-		files.push(("README.txt".to_owned(), readme.into_bytes()));
-		for (name, bytes) in &files {
+		files.push(("README.txt".to_owned(), readme.into_bytes(), 0));
+		for (name, bytes, rows) in &files {
 			archive.start_file(name, options).map_err(csv_error)?;
 			archive.write_all(bytes).map_err(csv_error)?;
+			cancel.advance(*rows as u64)?;
 		}
 		let bytes = archive.finish().map_err(csv_error)?.into_inner();
 		Ok(ExportArtifact {

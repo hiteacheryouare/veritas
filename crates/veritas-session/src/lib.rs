@@ -10,7 +10,6 @@ pub mod bill_offers;
 pub mod bills;
 pub mod budget_age;
 mod bus;
-mod cancel;
 pub mod categories;
 mod classification;
 pub mod closing;
@@ -67,7 +66,6 @@ pub use bus::{
 	ChangeListener, ChangeSet, Command, CommandBus, Listeners, Permit, PlannedRows, Subscription,
 	Undo, VALUE_UPDATE_IS_DERIVED, derived_value_update,
 };
-pub use cancel::CancelToken;
 pub use classification::ClassificationWhenAsked;
 pub use from_actual::{ActualEdit, FromActual};
 pub use lock::{Access, LOCK_FILE, WriterLock, acquire};
@@ -84,3 +82,4 @@ pub use snapshot::{
 	take_snapshot,
 };
 pub use undo_name::UndoName;
+pub use veritas_domain::CancelToken;

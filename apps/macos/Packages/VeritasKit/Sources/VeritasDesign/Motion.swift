@@ -130,7 +130,11 @@ public extension Motion {
 		public static let goalReached = 0.9
 		/// When the line about a wait appears under its spinner.
 		public static let loadingLineDelay = 1.2
-		/// How long the undo toast stays when the pointer isn't over it.
+		/// The seal coming down on a saved statement.
+		public static let seal = 0.4
+		/// One trip round the rosette while a wait's size isn't known.
+		public static let waitRosette = 6.0
+		/// How long the undo toast, or a saved file on the working strip, stays when the pointer isn't over it.
 		public static let toast = 6.0
 	}
 

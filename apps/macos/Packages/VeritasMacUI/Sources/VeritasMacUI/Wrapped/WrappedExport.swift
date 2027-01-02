@@ -51,20 +51,19 @@ enum WrappedExport {
 
 	/// One portrait page per moment, drawn as vectors so the text stays selectable.
 	static func pdf(_ moments: [WrappedMoment], credit: String) -> Data? {
-		let data = NSMutableData()
-		var box = CGRect(origin: .zero, size: WrappedCanvas.card)
-		guard let consumer = CGDataConsumer(data: data as CFMutableData),
-			let context = CGContext(consumer: consumer, mediaBox: &box, nil)
-		else { return nil }
-		for moment in moments {
-			ImageRenderer(content: card(moment, credit: credit)).render { _, draw in
-				context.beginPDFPage(nil)
-				draw(context)
-				context.endPDFPage()
+		pages(moments, credit: credit).data()
+	}
+
+	static func pages(_ moments: [WrappedMoment], credit: String) -> PagedPDF {
+		PagedPDF(size: WrappedCanvas.card, pages: moments.map { moment in
+			{ context in
+				ImageRenderer(content: card(moment, credit: credit)).render { _, draw in
+					context.beginPDFPage(nil)
+					draw(context)
+					context.endPDFPage()
+				}
 			}
-		}
-		context.closePDF()
-		return data as Data
+		})
 	}
 
 	static func savePNG(card: WrappedShareCard, workspace: WorkspaceModel) async {
@@ -92,10 +91,8 @@ enum WrappedExport {
 		panel.isExtensionHidden = false
 		panel.prompt = "Save"
 		guard await panel.beginOnKeyWindow() == .OK, let url = panel.url else { return }
-		do {
-			try write(pdf(story.moments, credit: story.credit), to: url)
-		} catch {
-			workspace.alert = ErrorAlert(title: "Couldn't save Wrapped", message: "\(error.localizedDescription) Try again, or choose another folder.")
+		await PDFSaving.save(to: url, sealed: .init(budget: workspace.overview?.name ?? "", year: String(model.year)), workspace: workspace, failure: "Couldn't save Wrapped") {
+			pages(story.moments, credit: story.credit)
 		}
 	}
 

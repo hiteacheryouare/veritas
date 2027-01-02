@@ -1,0 +1,46 @@
+{
+	"$schema": "./node_modules/oxlint/configuration_schema.json",
+	"plugins": ["typescript", "jsx-a11y", "unicorn"],
+	"jsPlugins": ["./scripts/oxlint/veritas.mjs"],
+	"categories": {
+		"correctness": "error",
+		"suspicious": "error"
+	},
+	"rules": {
+		"no-console": "warn",
+		"no-debugger": "error",
+		"no-var": "error",
+		"prefer-const": "error",
+		"typescript/no-explicit-any": "off",
+		"typescript/consistent-type-definitions": ["error", "interface"],
+		"no-new": "off",
+		"func-style": ["error", "expression"],
+		"prefer-arrow-callback": "error",
+		"unicorn/filename-case": ["error", { "case": "camelCase" }],
+		"veritas/no-comments": "error",
+		"veritas/no-function-keyword": "error",
+		"veritas/quotes": "error",
+		"veritas/semi": "error"
+	},
+	"overrides": [
+		{
+			"files": ["src/pages/**"],
+			"rules": { "unicorn/filename-case": "off" }
+		},
+		{
+			"files": ["**/*.test.ts"],
+			"rules": { "unicorn/consistent-function-scoping": "off" }
+		},
+		{
+			"files": ["src/data/screenshots.ts"],
+			"rules": {
+				"eslint/func-style": "off",
+				"veritas/no-function-keyword": "off",
+				"typescript/consistent-type-definitions": "off",
+				"veritas/no-comments": "off",
+				"veritas/quotes": "off"
+			}
+		}
+	],
+	"ignorePatterns": ["node_modules", "dist", ".astro", "**/*.d.ts"]
+}

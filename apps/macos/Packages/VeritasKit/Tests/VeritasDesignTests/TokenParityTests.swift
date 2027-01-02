@@ -46,7 +46,7 @@ struct TokenParityTests {
 
 	static let otherMirrored: Set<String> = Set(motions.keys).union([
 		"delay-page", "duration-stage", "duration-highlight", "easing-standard", "easing-exit", "easing-overlay", "line-tight", "line-body",
-		"duration-assigned", "duration-goal-reached", "duration-coin-turn", "duration-postmark", "duration-bill-arrives", "duration-frost", "duration-year-roll", "delay-year-roll", "delay-loading-line", "shadow-card", "shadow-card-raised", "shadow-dialog"
+		"duration-assigned", "duration-goal-reached", "duration-coin-turn", "duration-postmark", "duration-bill-arrives", "duration-frost", "duration-year-roll", "delay-year-roll", "delay-loading-line", "duration-seal", "period-wait-rosette", "shadow-card", "shadow-card-raised", "shadow-dialog"
 	])
 
 	let css: String
@@ -106,7 +106,8 @@ struct TokenParityTests {
 		#expect(value("duration-highlight") == milliseconds(Motion.Duration.highlight))
 		for (name, seconds) in [("duration-assigned", Motion.Duration.assigned), ("duration-goal-reached", Motion.Duration.goalReached), ("duration-coin-turn", Motion.Duration.coinTurn),
 			("duration-postmark", Motion.Duration.postmark), ("duration-bill-arrives", Motion.Duration.billArrives), ("duration-frost", Motion.Duration.frost),
-			("duration-year-roll", Motion.Duration.yearRoll), ("delay-year-roll", Motion.Duration.yearRollDelay)] {
+			("duration-year-roll", Motion.Duration.yearRoll), ("delay-year-roll", Motion.Duration.yearRollDelay),
+			("duration-seal", Motion.Duration.seal), ("period-wait-rosette", Motion.Duration.waitRosette)] {
 			#expect(value(name) == milliseconds(seconds), "--\(name)")
 			#expect(value(name, in: reduced) == "0ms", "--\(name) draws nothing that moves with Reduce Motion")
 		}
@@ -180,10 +181,9 @@ struct TokenParityTests {
 	}
 }
 
-/// The app's AccentColor asset drives system selection and focus rings, so it
-/// has to match `color-accent` in both appearances.
-struct AccentAssetParityTests {
-	@Test func theAppsAccentColorIsTheAccentToken() throws {
+/// macOS draws with the AccentColor asset before the chosen accent applies, so it's a gray that goes with all of them.
+struct AccentAssetTests {
+	@Test func theAppsAccentColorIsANeutralGray() throws {
 		let asset = URL(filePath: #filePath)
 			.deletingLastPathComponent()
 			.appending(path: "../../../../Veritas/Assets.xcassets/AccentColor.colorset/Contents.json")
@@ -199,7 +199,21 @@ struct AccentAssetParityTests {
 			}
 			byAppearance[isDark ? "dark" : "light"] = RGBA(channel("red") << 16 | channel("green") << 8 | channel("blue"))
 		}
-		#expect(byAppearance["light"] == AccentPalette.amethyst.ink.light)
-		#expect(byAppearance["dark"] == AccentPalette.amethyst.ink.dark)
+		for appearance in ["light", "dark"] {
+			let gray = try #require(byAppearance[appearance])
+			#expect(gray.red == gray.green && gray.green == gray.blue, "\(appearance) has no color of its own")
+		}
+		let (light, dark) = try (#require(byAppearance["light"]), #require(byAppearance["dark"]))
+		#expect(contrast(light, RGBA(0xffffff)) >= 4.5)
+		#expect(contrast(dark, ColorToken.surfaceWindow.dark) >= 4.5)
+	}
+
+	private func contrast(_ one: RGBA, _ other: RGBA) -> Double {
+		let levels = [one, other].map { color in
+			zip([0.2126, 0.7152, 0.0722], [color.red, color.green, color.blue]).reduce(0) { sum, part in
+				sum + part.0 * (part.1 <= 0.03928 ? part.1 / 12.92 : pow((part.1 + 0.055) / 1.055, 2.4))
+			}
+		}
+		return (levels.max()! + 0.05) / (levels.min()! + 0.05)
 	}
 }

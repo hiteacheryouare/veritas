@@ -264,6 +264,17 @@ impl LoanFacts {
 		day_after(covered)
 	}
 
+	/// The same looking no further than the payment's own day and bill dates.
+	pub fn uncovered_by_own_dates(
+		&self,
+		paid: CivilDate,
+		due_day: u8,
+	) -> Result<CivilDate, CoreError> {
+		let dates = self.dates_of(paid, due_day)?;
+		let last = dates.iter().map(|of| of.date).fold(paid, CivilDate::max);
+		day_after(interest_day_until(last, due_day)?)
+	}
+
 	fn dates_of(&self, paid: CivilDate, due_day: u8) -> Result<Vec<BillDate>, CoreError> {
 		let made = self.book.payments.iter().rfind(|made| made.on == paid);
 		if let Some(made) = made {

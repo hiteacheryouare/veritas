@@ -21,9 +21,9 @@ use veritas_domain::{
 };
 
 use veritas_domain::{
-	AccountId, AccountInterest, AccountRate, AddedInterest, CivilDate, HeldDays, InterestKind,
-	InterestPeriod, InterestSpan, LoanMethod, LocalTime, MAX_LOAN_RATE_E8, PaidEvery, PeriodStatus,
-	Posting, RateBasis, SavingsCompounding, SpanReason, UnpaidFigure,
+	AccountId, AccountInterest, AccountRate, AddedInterest, CancelToken, CivilDate, HeldDays,
+	InterestKind, InterestPeriod, InterestSpan, LoanMethod, LocalTime, MAX_LOAN_RATE_E8, PaidEvery,
+	Pass, PeriodStatus, Posting, RateBasis, SavingsCompounding, SpanReason, UnpaidFigure,
 };
 
 use crate::plan::{ImportPlan, Loss, LossKind, PlanContent};
@@ -1196,9 +1196,15 @@ impl Wire for ScenarioChange {
 }
 
 /// `(key, value)` rows for the maps whose values don't carry their own key.
-fn pairs_put<K: Wire, V: Wire>(map: &BTreeMap<K, V>, key: &str, value: &str) -> Put {
+fn pairs_put<K: Wire, V: Wire>(
+	map: &BTreeMap<K, V>,
+	key: &str,
+	value: &str,
+	cancel: &CancelToken,
+) -> Put {
 	let mut rows = Vec::with_capacity(map.len());
 	for (k, v) in map {
+		cancel.advance(1)?;
 		rows.push(object_of([(key, k.put()?), (value, v.put()?)]));
 	}
 	Ok(Value::Array(rows))
@@ -1280,7 +1286,7 @@ fn without_old_rates(account_meta: &Value, path: &str) -> Get<(Value, Vec<(Accou
 
 /// Every field of `BudgetData`, written out so a new one can't be left out of
 /// the export without this function failing to compile.
-fn budget_put(data: &BudgetData) -> Put {
+fn budget_put(data: &BudgetData, cancel: &CancelToken) -> Result<Map<String, Value>, CoreError> {
 	let BudgetData {
 		budget_type,
 		accounts,
@@ -1342,91 +1348,146 @@ fn budget_put(data: &BudgetData) -> Put {
 		out.insert(key.to_owned(), value);
 	};
 	add("budget_type", budget_type.put()?);
-	add("accounts", values_put(accounts.values())?);
-	add("account_groups", values_put(account_groups.values())?);
-	add("category_groups", values_put(category_groups.values())?);
-	add("categories", values_put(categories.values())?);
-	add("payees", values_put(payees.values())?);
+	add("accounts", values_put(accounts.values(), cancel)?);
+	add(
+		"account_groups",
+		values_put(account_groups.values(), cancel)?,
+	);
+	add(
+		"category_groups",
+		values_put(category_groups.values(), cancel)?,
+	);
+	add("categories", values_put(categories.values(), cancel)?);
+	add("payees", values_put(payees.values(), cancel)?);
 	add(
 		"transactions",
 		values_put(
 			transactions
 				.values()
 				.filter(|row| !value_updates.contains_key(&row.id)),
+			cancel,
 		)?,
 	);
-	add("budget_cells", values_put(budget_cells.values())?);
-	add("holds", pairs_put(holds, "month", "amount")?);
-	add("rules", values_put(rules.values())?);
-	add("schedules", values_put(schedules.values())?);
-	add("tags", values_put(tags.values())?);
-	add("notes", pairs_put(notes, "id", "text")?);
+	cancel.advance(
+		transactions
+			.keys()
+			.filter(|id| value_updates.contains_key(*id))
+			.count() as u64,
+	)?;
+	add("budget_cells", values_put(budget_cells.values(), cancel)?);
+	add("holds", pairs_put(holds, "month", "amount", cancel)?);
+	add("rules", values_put(rules.values(), cancel)?);
+	add("schedules", values_put(schedules.values(), cancel)?);
+	add("tags", values_put(tags.values(), cancel)?);
+	add("notes", pairs_put(notes, "id", "text", cancel)?);
 	add(
 		"category_mapping",
-		pairs_put(category_mapping, "from", "to")?,
+		pairs_put(category_mapping, "from", "to", cancel)?,
 	);
-	add("payee_mapping", pairs_put(payee_mapping, "from", "to")?);
-	add("category_meta", keyed_put(category_meta, "category")?);
-	add("account_meta", keyed_put(account_meta, "account")?);
+	add(
+		"payee_mapping",
+		pairs_put(payee_mapping, "from", "to", cancel)?,
+	);
+	add(
+		"category_meta",
+		keyed_put(category_meta, "category", cancel)?,
+	);
+	add("account_meta", keyed_put(account_meta, "account", cancel)?);
 	add(
 		"transaction_meta",
-		keyed_put(transaction_meta, "transaction")?,
+		keyed_put(transaction_meta, "transaction", cancel)?,
 	);
 	add(
 		"loan_payment_parts",
-		values_put(loan_payment_parts.values())?,
+		values_put(loan_payment_parts.values(), cancel)?,
 	);
-	add("tax_tags", pairs_put(tax_tags, "tag", "bucket")?);
-	add("settings", pairs_put(settings, "key", "value")?);
+	add("tax_tags", pairs_put(tax_tags, "tag", "bucket", cancel)?);
+	add("settings", pairs_put(settings, "key", "value", cancel)?);
 	add(
 		"schedule_json_paths",
-		keyed_put(schedule_json_paths, "schedule")?,
+		keyed_put(schedule_json_paths, "schedule", cancel)?,
 	);
-	add("schedule_meta", keyed_put(schedule_meta, "schedule")?);
+	add(
+		"schedule_meta",
+		keyed_put(schedule_meta, "schedule", cancel)?,
+	);
 	add("format", format.put()?);
-	add("goals", values_put(goals.values())?);
-	add("custom_reports", values_put(custom_reports.values())?);
-	add("dashboard_pages", values_put(dashboard_pages.values())?);
-	add("widgets", values_put(widgets.values())?);
-	add("scenarios", values_put(scenarios.values())?);
-	add("widget_overrides", values_put(widget_overrides.values())?);
-	add("migration_applied", values_put(migration_applied.values())?);
+	add("goals", values_put(goals.values(), cancel)?);
+	add(
+		"custom_reports",
+		values_put(custom_reports.values(), cancel)?,
+	);
+	add(
+		"dashboard_pages",
+		values_put(dashboard_pages.values(), cancel)?,
+	);
+	add("widgets", values_put(widgets.values(), cancel)?);
+	add("scenarios", values_put(scenarios.values(), cancel)?);
+	add(
+		"widget_overrides",
+		values_put(widget_overrides.values(), cancel)?,
+	);
+	add(
+		"migration_applied",
+		values_put(migration_applied.values(), cancel)?,
+	);
 	add(
 		"account_types",
-		pairs_put(account_types, "account", "type")?,
+		pairs_put(account_types, "account", "type", cancel)?,
 	);
 	add(
 		"category_templates",
-		keyed_put(category_templates, "category")?,
+		keyed_put(category_templates, "category", cancel)?,
 	);
 	add(
 		"account_identities",
-		keyed_put(account_identities, "account")?,
+		keyed_put(account_identities, "account", cancel)?,
 	);
-	add("category_emoji", keyed_put(category_emoji, "category")?);
-	add("import_sources", keyed_put(import_sources, "transaction")?);
-	add("asset_valuations", values_put(asset_valuations.values())?);
-	add("report_cards", values_put(report_cards.values())?);
+	add(
+		"category_emoji",
+		keyed_put(category_emoji, "category", cancel)?,
+	);
+	add(
+		"import_sources",
+		keyed_put(import_sources, "transaction", cancel)?,
+	);
+	add(
+		"asset_valuations",
+		values_put(asset_valuations.values(), cancel)?,
+	);
+	add("report_cards", values_put(report_cards.values(), cancel)?);
 	add(
 		"statement_packets",
-		pairs_put(statement_packets, "year", "content")?,
+		pairs_put(statement_packets, "year", "content", cancel)?,
 	);
-	add("pins", pairs_put(pins, "pin", "position")?);
-	add("ai_proposals", values_put(ai_proposals.values())?);
-	add("ai_decisions", values_put(ai_decisions.values())?);
-	add("bill_occurrences", values_put(bill_occurrences.values())?);
-	add("bill_payments", values_put(bill_payments.values())?);
-	add("account_interest", values_put(account_interest.values())?);
-	add("account_rates", values_put(account_rates.values())?);
-	add("interest_spans", values_put(interest_spans.values())?);
-	add("interest_periods", values_put(interest_periods.values())?);
+	add("pins", pairs_put(pins, "pin", "position", cancel)?);
+	add("ai_proposals", values_put(ai_proposals.values(), cancel)?);
+	add("ai_decisions", values_put(ai_decisions.values(), cancel)?);
+	add(
+		"bill_occurrences",
+		values_put(bill_occurrences.values(), cancel)?,
+	);
+	add("bill_payments", values_put(bill_payments.values(), cancel)?);
+	add(
+		"account_interest",
+		values_put(account_interest.values(), cancel)?,
+	);
+	add("account_rates", values_put(account_rates.values(), cancel)?);
+	add(
+		"interest_spans",
+		values_put(interest_spans.values(), cancel)?,
+	);
+	add(
+		"interest_periods",
+		values_put(interest_periods.values(), cancel)?,
+	);
 	add(
 		"account_unpaid_figures",
-		values_put(unpaid_figures.values())?,
+		values_put(unpaid_figures.values(), cancel)?,
 	);
-	add("cards", values_put(cards.values())?);
-	add("card_moves", values_put(card_moves.values())?);
-	Ok(Value::Object(out))
+	add("cards", values_put(cards.values(), cancel)?);
+	add("card_moves", values_put(card_moves.values(), cancel)?);
+	Ok(out)
 }
 
 const BUDGET_KEYS: &[&str] = &[
@@ -1735,16 +1796,86 @@ fn budget_get(value: &Value, path: &str) -> Get<BudgetData> {
 	Ok(data)
 }
 
+/// How deep a table's list sits in the document: `budget`, then its name.
+const TABLE_DEPTH: usize = 2;
+
+/// What `serde_json::to_vec_pretty` writes, a row at a time.
+fn pretty(document: &Value, cancel: &CancelToken) -> Result<Vec<u8>, CoreError> {
+	let mut pass = cancel.last_pass(rows_within(document, 0));
+	let mut out = Vec::new();
+	push_pretty(&mut out, document, 0, &mut pass)?;
+	pass.finish()?;
+	Ok(out)
+}
+
+fn rows_within(value: &Value, depth: usize) -> usize {
+	match value {
+		Value::Object(fields) if depth < TABLE_DEPTH => fields
+			.values()
+			.map(|field| rows_within(field, depth + 1))
+			.sum(),
+		Value::Array(rows) if depth == TABLE_DEPTH => rows.len(),
+		_ => 0,
+	}
+}
+
+fn push_pretty(
+	out: &mut Vec<u8>,
+	value: &Value,
+	depth: usize,
+	pass: &mut Pass<'_>,
+) -> Result<(), CoreError> {
+	let failed =
+		|error: serde_json::Error| CoreError::Internal(format!("JSON export failed: {error}"));
+	let indent = |out: &mut Vec<u8>, depth: usize| out.resize(out.len() + depth * 2, b' ');
+	match value {
+		Value::Object(fields) if depth < TABLE_DEPTH && !fields.is_empty() => {
+			for (at, (name, field)) in fields.iter().enumerate() {
+				out.extend(if at == 0 { &b"{\n"[..] } else { b",\n" });
+				indent(out, depth + 1);
+				serde_json::to_writer(&mut *out, name).map_err(failed)?;
+				out.extend(b": ");
+				push_pretty(out, field, depth + 1, pass)?;
+			}
+			out.push(b'\n');
+			indent(out, depth);
+			out.push(b'}');
+		}
+		Value::Array(rows) if depth == TABLE_DEPTH && !rows.is_empty() => {
+			for (at, row) in rows.iter().enumerate() {
+				pass.step()?;
+				out.extend(if at == 0 { &b"[\n"[..] } else { b",\n" });
+				indent(out, depth + 1);
+				push_pretty(out, row, depth + 1, pass)?;
+			}
+			out.push(b'\n');
+			indent(out, depth);
+			out.push(b']');
+		}
+		other => {
+			let text = serde_json::to_vec_pretty(other).map_err(failed)?;
+			for line in text.split_inclusive(|byte| *byte == b'\n') {
+				out.extend(line);
+				if line.ends_with(b"\n") {
+					indent(out, depth);
+				}
+			}
+		}
+	}
+	Ok(())
+}
+
 impl ExportProvider for JsonExport {
 	fn id(&self) -> ProviderId {
 		ProviderId::VERITAS_JSON
 	}
 
-	fn export(
+	fn export_until(
 		&self,
 		data: &BudgetData,
 		scope: &ExportScope,
 		options: &ExportOptions,
+		cancel: &CancelToken,
 	) -> Result<ExportArtifact, CoreError> {
 		if !scope.is_whole() {
 			return Err(CoreError::Invalid(
@@ -1755,19 +1886,20 @@ impl ExportProvider for JsonExport {
 			.include_actual_origin
 			.then_some(options.actual_origin.as_deref())
 			.flatten();
+		let rows = data.row_count();
+		cancel.expect(rows * 2);
 		let document = object_of([
 			(
 				"schema",
 				Value::String(format!("{SCHEMA_NAME}/{EXPORT_VERSION}")),
 			),
-			("budget", budget_put(data)?),
+			("budget", Value::Object(budget_put(data, cancel)?)),
 			(
 				"actual_origin",
 				origin.map_or(Value::Null, |bytes| Value::String(base64_encode(bytes))),
 			),
 		]);
-		let bytes = serde_json::to_vec_pretty(&document)
-			.map_err(|error| CoreError::Internal(format!("JSON export failed: {error}")))?;
+		let bytes = pretty(&document, cancel)?;
 		let mut losses = vec![Loss::new(
 			LossKind::CannotComeBack,
 			1,

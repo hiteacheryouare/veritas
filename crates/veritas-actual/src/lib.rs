@@ -44,8 +44,9 @@ pub use manifest::Manifest;
 pub use metadata::{last_schedule_run, set_budget_name, set_last_schedule_run};
 pub use native::{
 	DocumentExport, DocumentImport, ImportedDocument, create_budget_document, declined_note_lines,
-	export_document_to_actual_zip, export_document_to_actual_zip_with,
-	import_actual_zip_as_document,
+	export_document_to_actual_zip, export_document_to_actual_zip_until,
+	export_document_to_actual_zip_with, import_actual_zip_as_document,
+	import_actual_zip_as_document_until,
 };
 pub use new_budget::create_budget;
 pub use schema::VERITAS_SCHEMA_VERSION;

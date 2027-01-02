@@ -35,6 +35,8 @@ public final class ImportTransactionsModel: Identifiable {
 	public private(set) var problem: String?
 	public private(set) var isLoading = false
 	public private(set) var isApplying = false
+	/// How far writing the import has got.
+	public let meter = WorkMeter()
 	/// How many rows the import wrote, once it has been applied.
 	public private(set) var appliedCount: Int?
 	/// What the user picked per row index. A row not here takes its default.
@@ -203,9 +205,20 @@ public final class ImportTransactionsModel: Identifiable {
 		bills.choices(preview?.rows ?? [], picked: picked).sorted { $0.row < $1.row }
 	}
 
+	/// Stops the import being written, and the budget stays as it was.
+	public func stopApplying() {
+		if isApplying { meter.stop() }
+	}
+
 	/// True when the import was written and the sheet can close.
 	public func apply() async -> Bool {
 		guard canApply else { return false }
+		let applied = await meter.measure(write)
+		if meter.isStopped { problem = nil }
+		return applied
+	}
+
+	private func write() async -> Bool {
 		isApplying = true
 		problem = nil
 		defer { isApplying = false }

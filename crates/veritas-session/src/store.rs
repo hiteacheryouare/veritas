@@ -5,6 +5,7 @@ use veritas_domain::{CivilDate, CoreError, ReadOnlyReason};
 
 use veritas_domain::NewBudget;
 
+use crate::CancelToken;
 use crate::from_actual::FromActual;
 use crate::native::ActualExportChoices;
 use crate::session::Backend;
@@ -60,6 +61,7 @@ impl Backend for Store {
 		to: &Path,
 		_choices: &ActualExportChoices,
 		_today: CivilDate,
+		_cancel: &CancelToken,
 	) -> Result<ExportOutcome, CoreError> {
 		match snapshot {
 			Some(snapshot) => {
@@ -77,6 +79,7 @@ impl Backend for Store {
 		zip: &Path,
 		dir: &Path,
 		_today: CivilDate,
+		_cancel: &CancelToken,
 	) -> Result<FromActual, CoreError> {
 		match veritas_actual::import_actual_zip(zip, dir)? {
 			ImportOutcome::Imported(_) => Ok(FromActual::default()),

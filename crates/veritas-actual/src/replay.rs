@@ -6,8 +6,8 @@ use std::collections::BTreeSet;
 use std::path::Path;
 
 use veritas_domain::{
-	BudgetData, Change, CoreError, Delta, NextDateReset, Record, ScheduleId, StoreTransaction,
-	file_error,
+	BudgetData, CancelToken, Change, CoreError, Delta, NextDateReset, Record, ScheduleId,
+	StoreTransaction, file_error,
 };
 use veritas_store::Access;
 
@@ -267,15 +267,19 @@ pub(crate) fn replay_onto(
 	replayed: &Path,
 	native: &BudgetData,
 	log: &[Change],
+	cancel: &CancelToken,
 ) -> Result<(), CoreError> {
 	let mut store = Store::open(replayed, Access::ReadWrite)?;
 	store.adopt()?;
 	let origin = store.load()?.data;
 	let changes = diff(&origin, native, log)?;
 	let mut writer = store.writer()?;
+	let mut pass = cancel.pass(native.row_count(), changes.len());
 	for change in &changes {
+		pass.step()?;
 		writer.apply(change)?;
 	}
+	pass.finish()?;
 	writer.commit()
 }
 
@@ -295,7 +299,7 @@ pub fn export_actual_zip_by_replay(
 	let scratch = ScratchDir::new("replay")?;
 	let replayed = scratch.path().join("origin.sqlite");
 	std::fs::copy(origin_db, &replayed).map_err(|error| file_error("copy", &replayed, &error))?;
-	replay_onto(&replayed, native, log)?;
+	replay_onto(&replayed, native, log, &CancelToken::default())?;
 
 	let metadata = export_metadata(metadata_path)?;
 	let db_copy = scratch.path().join("db.sqlite");

@@ -333,6 +333,7 @@ public struct ToolbarSegments<Value: Hashable>: View {
 		}
 		.padding(Spacing.s0)
 		.fixedSize()
+		.background { overflowMenu }
 		.motion(.fast, value: selection)
 		.focusable(interactions: .activate)
 		.onMoveCommand { direction in
@@ -353,6 +354,22 @@ public struct ToolbarSegments<Value: Hashable>: View {
 		}
 		guard offset != 0, let index = values.firstIndex(of: selection), values.indices.contains(index + offset) else { return nil }
 		return values[index + offset]
+	}
+
+	/// What the toolbar's » menu lists when the window is too narrow for the segments. The system reads the item's first
+	/// control for it, which would be the first segment alone. Nothing draws, speaks or takes a click or a key here.
+	private var overflowMenu: some View {
+		Menu(title) {
+			ForEach(options, id: \.value) { option in
+				Toggle(option.title, isOn: Binding(get: { option.value == selection }, set: { _ in selection = option.value }))
+			}
+		}
+		.focusable(false)
+		.allowsHitTesting(false)
+		.accessibilityHidden(true)
+		.opacity(0)
+		.frame(width: 0, height: 0)
+		.clipped()
 	}
 
 	private func segment(_ value: Value, _ title: String) -> some View {

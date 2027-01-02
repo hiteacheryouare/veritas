@@ -1,0 +1,94 @@
+---
+import { guideByGroup, hrefOf } from '../../lib/docs.ts';
+import { withBase } from '../../lib/url.ts';
+
+interface Props {
+	currentHref: string;
+}
+
+const { currentHref } = Astro.props;
+const groups = await guideByGroup();
+const home = withBase('/guide/');
+const currentFor = (href: string) => (href === currentHref ? 'page' : undefined);
+---
+
+<div class="opener no-print">
+	<button type="button" class="btn-outline theme-primary" aria-controls="guide-menu" data-bs-toggle="drawer" data-bs-target="#guide-menu">All guide articles</button>
+</div>
+
+<dialog class="lg:drawer drawer-start guide-menu no-print" id="guide-menu" aria-labelledby="guide-menu-title">
+	<div class="drawer-header">
+		<h2 class="drawer-title" id="guide-menu-title">Guide</h2>
+		<button type="button" class="btn-close" data-bs-dismiss="drawer" aria-label="Close"></button>
+	</div>
+	<div class="drawer-body">
+		<nav class="sidebar" aria-label="Guide">
+			<a class="all" href={home} aria-current={currentFor(home)}>All guide articles</a>
+			{groups.map((group) => (
+				<Fragment>
+					<h2>{group.title}</h2>
+				<ul>
+					{group.docs.map((doc) => <li><a href={hrefOf(doc)} aria-current={currentFor(hrefOf(doc))}>{doc.data.title}</a></li>)}
+				</ul>
+				</Fragment>
+			))}
+		</nav>
+	</div>
+</dialog>
+
+<script>
+	import 'bootstrap/js/dist/drawer.js';
+
+	const menu = document.querySelector<HTMLElement>('.guide-menu');
+	const body = menu?.querySelector<HTMLElement>('.drawer-body');
+	const current = menu?.querySelector<HTMLElement>('li a[aria-current]');
+
+	const centerCurrent = (scroller: HTMLElement) => {
+		if (!current) return;
+		const offset = current.getBoundingClientRect().top - scroller.getBoundingClientRect().top;
+		scroller.scrollTop += offset - scroller.clientHeight / 2;
+	};
+
+	if (menu && body) {
+		centerCurrent(menu);
+		menu.addEventListener('shown.bs.drawer', () => centerCurrent(body));
+	}
+</script>
+
+<style lang="scss">
+	@use 'bootstrap/scss/layout/breakpoints' as *;
+	@use '../../styles/sideNav' as *;
+
+	.opener { @include media-breakpoint-up(lg) { display: none; } }
+
+	.guide-menu {
+		--bs-drawer-width: 22rem;
+
+		@include media-breakpoint-up(lg) {
+			position: sticky !important;
+			top: calc(var(--vt-bar-height) + 2rem);
+			align-self: start;
+			max-height: calc(100vh - var(--vt-bar-height) - 4rem);
+			overflow-y: auto;
+			color: inherit;
+		}
+	}
+
+	.sidebar {
+		@include side-nav;
+
+		width: 100%;
+
+		ul + h2 { margin-top: 1.4rem; }
+	}
+
+	.all {
+		display: block;
+		margin-bottom: 1.25rem;
+		color: var(--bs-fg-body);
+		font-weight: 700;
+		text-decoration: none;
+
+		&:is(:hover, [aria-current]) { color: var(--bs-primary-fg); }
+	}
+</style>

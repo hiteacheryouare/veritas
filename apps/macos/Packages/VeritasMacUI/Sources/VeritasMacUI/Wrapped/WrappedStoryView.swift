@@ -50,7 +50,7 @@ struct WrappedStoryView: View {
 				.id(moment.id)
 				.motionTransition(isGoingBack ? .turnBack : .turnForward)
 			} else {
-				ScreenState(kind: .loading)
+				ScreenState(kind: .loading, isFullPage: true)
 			}
 		}
 		.overlay(alignment: .top) { topBar }

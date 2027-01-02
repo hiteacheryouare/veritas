@@ -127,6 +127,8 @@ public final class OnboardingFlow: Identifiable {
 	public private(set) var found: ImportedBudget?
 	/// The file is being read. Back and Close still work, and stop it.
 	public private(set) var isReading = false
+	/// How far the read has got.
+	public let meter = WorkMeter()
 	/// A file just read is filling the preview. It fills once for each file, and going on cuts it short.
 	public private(set) var isArriving = false
 	/// Why the file couldn't be read, shown where it was dropped.
@@ -479,7 +481,7 @@ public final class OnboardingFlow: Identifiable {
 		guard !isBusy, !isReading else { return nil }
 		readFailure = nil
 		isReading = true
-		let task = Task { try await reading() }
+		let task = Task { try await meter.measure(reading) }
 		self.reading = task
 		let result = await task.result
 		let imported: ImportedBudget

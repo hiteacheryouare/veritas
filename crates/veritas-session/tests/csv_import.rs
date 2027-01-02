@@ -15,7 +15,7 @@ use veritas_actual::Store;
 use veritas_domain::{
 	AccountId, AccountMeta, AccountMetaRow, BudgetData, CategoryGroupId, CategoryId, CategoryKind,
 	CivilDate, CoreError, ImportSource, Money, NewAccount, NewAccountKind, NewBudget, NumberFormat,
-	NumberStyle, Row, Transaction, TransactionId, YearMonth,
+	NumberStyle, Row, Transaction, TransactionId, ValuationSource, YearMonth,
 };
 use veritas_providers::csv_import::{
 	self, DateFormat, Delimiter, MapperInput, Mapping, Options, Preset, Role, SavedMapping,
@@ -28,9 +28,10 @@ use veritas_session::csv_import::{
 	readable_saved_mappings, save_mapping, saved_mappings, saved_mappings_unreadable, summary,
 	transfer_pairs,
 };
-use veritas_session::import::{Choice, Source, TransactionImport};
+use veritas_session::import::{Choice, Source, TransactionImport, VALUED_WARNING};
 use veritas_session::kinds::set_kind;
 use veritas_session::make_transfer::{make_transfer, make_transfers};
+use veritas_session::valuations::{ValueEntry, set_value};
 use veritas_session::{PlannedRows, Session, SessionOptions, UndoName};
 
 type Live = Session<Store>;
@@ -213,6 +214,7 @@ impl World {
 			now_ms: NOW_MS,
 			batch: batch.to_owned(),
 			value: None,
+			cancel: veritas_session::CancelToken::default(),
 		}
 	}
 
@@ -828,6 +830,7 @@ fn ofx_command(world: &World, file: &str, choices: Vec<Choice>, batch: &str) -> 
 		now_ms: NOW_MS,
 		batch: batch.to_owned(),
 		value: None,
+		cancel: veritas_session::CancelToken::default(),
 	}
 }
 
@@ -3061,6 +3064,27 @@ impl World {
 			meta: AccountMeta::default(),
 		})]);
 	}
+}
+
+#[test]
+fn imp_8_4_a_valued_account_says_what_new_rows_do_to_its_balance() {
+	let mut world = open_world(&[("House", NewAccountKind::Vehicle)]);
+	let file = balance_file(&[("1.00", "1.00")]);
+	let warned = |world: &World| {
+		let prepared = world.prepared(&file, &balance_spec(world.account("House")));
+		prepared.warnings.contains(&VALUED_WARNING.to_owned())
+	};
+	assert!(!warned(&world), "no value yet");
+	let entry = ValueEntry {
+		account: world.account("House"),
+		date: date("2026-01-03"),
+		value: Money::from_minor(500_000),
+		note: None,
+		source: ValuationSource::Manual,
+	};
+	let rows = set_value(world.data(), &entry, date("2026-02-01"), 0).unwrap();
+	world.write(rows);
+	assert!(warned(&world));
 }
 
 const D7_FILE: [(&str, &str); 3] = [("45.99", "45.99"), ("12.00", "57.99"), ("-50.00", "7.99")];

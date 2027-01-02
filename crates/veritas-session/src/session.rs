@@ -16,6 +16,7 @@ use veritas_engine::{EnvelopeSheet, MAX_SAFE_MINOR};
 use veritas_reports::Classification;
 use veritas_store::DocumentHeader;
 
+use crate::CancelToken;
 use crate::background::{OpenCheck, Pending};
 use crate::backup::{
 	BACKUP_FOLDER_ID_FILE, BackupPlan, BackupProbe, BackupResult, Cadence, FolderRecord, VolumeIds,
@@ -25,7 +26,6 @@ use crate::bus::{
 	ChangeListener, ChangeSet, Command, CommandBus, Listeners, Permit, PlannedRows, Subscription,
 	Undo,
 };
-use crate::cancel::CancelToken;
 use crate::classification::{self, ClassificationCache, ClassificationWhenAsked};
 use crate::from_actual::{ActualEdit, FromActual};
 use crate::fsio::{
@@ -88,6 +88,7 @@ pub trait Backend: Store + Sized {
 		to: &Path,
 		choices: &ActualExportChoices,
 		today: CivilDate,
+		cancel: &CancelToken,
 	) -> Result<ExportOutcome, CoreError>;
 	/// The Actual file the budget came from, as a zip, for a JSON export.
 	fn actual_origin(&self) -> Result<Option<Vec<u8>>, CoreError> {
@@ -105,8 +106,12 @@ pub trait Backend: Store + Sized {
 	/// Builds a budget from an Actual export in `dir`, which doesn't exist
 	/// yet, the same way. The zip is only read. A copy SQLite finds damaged
 	/// is `AuditFailed`.
-	fn import_actual_zip(zip: &Path, dir: &Path, today: CivilDate)
-	-> Result<FromActual, CoreError>;
+	fn import_actual_zip(
+		zip: &Path,
+		dir: &Path,
+		today: CivilDate,
+		cancel: &CancelToken,
+	) -> Result<FromActual, CoreError>;
 	/// Replays what a killed writer left in the journal, without switching the
 	/// file's journal mode. Only called while holding the writer lock.
 	fn recover_after_crash(db: &Path) -> Result<(), CoreError>;
@@ -412,7 +417,7 @@ impl<B: Backend> Session<B> {
 		let today = options.today();
 		let mut from_actual = FromActual::default();
 		build_aside(budget_dir, "importing", cancel, |inner| {
-			from_actual = B::import_actual_zip(zip, inner, today)?;
+			from_actual = B::import_actual_zip(zip, inner, today, cancel)?;
 			Ok(())
 		})?;
 		let mut session = Session::open_unchecked(budget_dir, options)?;
@@ -642,7 +647,9 @@ impl<B: Backend> Session<B> {
 		let sheet = &mut self.sheet;
 		bus.set_today(today);
 		let mut refreshed = false;
-		let performed = bus.perform_with_secrets(undo, rows, secrets, |data, changed| {
+		let quiet = CancelToken::default();
+		let cancel = command.cancel().unwrap_or(&quiet);
+		let performed = bus.perform_with_secrets(undo, rows, secrets, cancel, |data, changed| {
 			if !crate::goals::has_active_goals(data) {
 				return Ok(Vec::new());
 			}
@@ -1242,6 +1249,7 @@ impl<B: Backend> Session<B> {
 					&aside,
 					choices,
 					today,
+					cancel,
 				)
 			})
 			.and_then(|outcome| match outcome {

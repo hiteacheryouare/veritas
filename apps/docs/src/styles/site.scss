@@ -1,0 +1,7 @@
+@use 'framework';
+@use 'palette';
+@use 'base';
+@use 'prose';
+@use 'print';
+
+:root { @include palette.veritas-tokens; }

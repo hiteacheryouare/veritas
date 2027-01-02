@@ -63,6 +63,7 @@ struct CardScreen: View {
 				}
 			}
 			.overlay { tableState }
+			.waits(!register.hasLoaded)
 		}
 		.loads(card.card == nil, failure: register.failure ?? wallet.failure, in: workspace) {
 			await wallet.reload()
@@ -124,7 +125,7 @@ struct CardScreen: View {
 
 	@ViewBuilder private var tableState: some View {
 		if !register.hasLoaded {
-			ScreenState(kind: .loading)
+			EmptyView()
 		} else if isEmpty {
 			EmptyState(WalletWords.emptyRegisterTitle, message: WalletWords.emptyRegisterMessage(card.card?.kind ?? .gift)) { EmptyView() }
 				.frame(maxWidth: .infinity, maxHeight: .infinity)

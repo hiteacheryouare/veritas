@@ -12,7 +12,7 @@ struct ImportTransactionsSheet: View {
 	@Environment(\.dismissTakeover) private var dismiss
 
 	var body: some View {
-		TakeoverDialog(ImportWords.title) {
+		TakeoverDialog(ImportWords.title, onClose: leave) {
 			VStack(alignment: .leading, spacing: Spacing.s4) {
 				Text(ImportWords.intoAccount(file: model.fileName, account: model.accountName))
 					.foregroundStyle(.textSecondary)
@@ -116,9 +116,15 @@ struct ImportTransactionsSheet: View {
 		return balance.asOf.map { "The file's balance is \(amount) on \($0)." } ?? "The file's balance is \(amount)."
 	}
 
+	/// Cancel stops an import on its way, and the sheet stays.
+	private func leave() {
+		if model.isApplying { model.stopApplying() } else { dismiss() }
+	}
+
 	@ViewBuilder private var footer: some View {
+		ImportProgress(isApplying: model.isApplying, meter: model.meter)
 		Spacer()
-		Button("Cancel") { dismiss() }
+		Button("Cancel", action: leave)
 			.buttonStyle(.secondary)
 			.accessibilityIdentifier("import.cancel")
 		Button(ImportWords.importButton(adding: model.addCount, linking: model.linkCount)) {
