@@ -275,6 +275,26 @@ struct InterestTypingTests {
 		}
 	}
 
+	/// Add Account shows its spinner for a moment once it has one, and Loan details waits for that too.
+	@Test func loanDetailsNeverOpensOverNewAccountWhenAddingIsSlow() async throws {
+		try await InterestScreens.on {
+			let (window, model, _) = try await addingALoan(rate: "6.5")
+			defer { window.close() }
+			let (finish, finishes) = AsyncStream.makeStream(of: Void.self)
+			_ = await model.workspace.report { ($0 as? StubSession)?.beforeAccountAdded = { for await _ in finish { break } } }
+			_ = try await Press.enabled("newAccount.add", in: window)
+			try #require(window.keyDown(.return))
+			try #require(await window.until { Press.element("newAccount.add", in: window.host).map(Press.isEnabled) == false }, "the spinner is there")
+			finishes.yield()
+			var most = 0
+			#expect(await window.until {
+				most = max(most, window.center.entries.count)
+				return Press.element("loan.save", in: window.host) != nil
+			})
+			#expect(most == 1 && window.center.entries.count == 1, "Loan details took New Account's place")
+		}
+	}
+
 	@Test func aLoanAddedWithoutARateOpensNothing() async throws {
 		try await InterestScreens.on {
 			let (window, model, before) = try await addingALoan(rate: nil)

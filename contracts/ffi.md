@@ -12,7 +12,7 @@
   - `AlsoDeleted` is `split(accountName:)` for one row whose other side is a line of a split, since the whole split goes, `rows(accountName:rows:)` for one transaction's other side in a single account, or `several(splits:)`, where `splits` says whether whole splits went too. What kind of account it is plays no part.
   - `AssetValueDelete.prompt` is replaced by `startingBalance: Int64?` (VAL-3.4), the amount that stays as the account's starting balance.
 <!-- v97 end -->
-<!-- v96 begin (progress and cancel, ws/working-strip). Built on v93; v94 is ws/money-faults and v95 is ws/decorations. -->
+<!-- v96 begin (progress and cancel, ws/working-strip). Built on v94; v95 is ws/decorations. -->
 - **v96:** Imports and exports say how far they have got, and a cancel stops them part way. Additive.
   - New callback interface `ProgressListener { moved(done:total:) }` and `CancelToken.reportTo(listener:)`. Counts are rows, and a row counts once for each time the work goes over it. `total` never changes, `done` only grows, and the last call has `done == total`. Work that hasn't counted its rows yet says nothing, so the shell shows a spinner until the first call. At most about 200 calls, on the thread doing the work.
   - Counted: `importActualZip`, `createYnabBudget`, `exportActualZip`, `exportJson`, `exportCsv`, `exportYnabCsv`, `exportOfx` and `performImport`.
