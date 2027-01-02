@@ -59,6 +59,7 @@ struct WorkspaceWindow: View {
 		.overlay { WorkingStripHost(jobs: model.working, room: stripRoom) }
 		.onChange(of: takeovers.isActive, initial: true) { _, active in
 			model.isTakeoverShown = active
+			toasts.isCovered = active
 		}
 		.keepsNoWindowPicture()
 		.environment(toasts)

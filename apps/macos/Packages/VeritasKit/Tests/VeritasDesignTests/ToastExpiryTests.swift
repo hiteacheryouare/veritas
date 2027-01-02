@@ -38,6 +38,25 @@ struct ToastExpiryTests {
 		#expect(undone == 0, "leaving on its own undoes nothing")
 	}
 
+	@Test func aToastBehindADialogWaitsForItToClose() async throws {
+		let clock = ManualClock()
+		let toasts = ToastCenter(clock: clock)
+		toasts.isCovered = true
+		toasts.show("Deleted the rate") {}
+		try #require(await clock.untilSleeping(1))
+		clock.advance(by: time)
+		await toasts.expiry?.value
+		#expect(toasts.current != nil, "nobody could reach its Undo")
+
+		toasts.isCovered = false
+		try #require(await clock.untilSleeping(1))
+		clock.advance(by: time - tick)
+		#expect(toasts.current != nil, "its time starts when the dialog closes")
+		clock.advance(by: tick)
+		await toasts.expiry?.value
+		#expect(toasts.current == nil)
+	}
+
 	@Test func aNewToastStartsItsOwnTime() async throws {
 		let clock = ManualClock()
 		let toasts = ToastCenter(clock: clock)

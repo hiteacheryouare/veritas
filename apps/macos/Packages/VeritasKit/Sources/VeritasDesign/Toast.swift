@@ -17,6 +17,9 @@ public final class ToastCenter {
 	var isHovered = false {
 		didSet { if !isHovered { schedule() } }
 	}
+	public var isCovered = false {
+		didSet { if oldValue, !isCovered { schedule() } }
+	}
 	private(set) var expiry: Task<Void, Never>?
 	private let clock: any Clock<Duration>
 
@@ -59,7 +62,7 @@ public final class ToastCenter {
 		let clock = clock
 		expiry = Task { [weak self] in
 			try? await clock.sleep(for: .seconds(Motion.Duration.toast))
-			guard let self, !Task.isCancelled, !self.isHovered, self.current?.id == id else { return }
+			guard let self, !Task.isCancelled, !self.isHovered, !self.isCovered, self.current?.id == id else { return }
 			self.current = nil
 		}
 	}
