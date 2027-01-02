@@ -16,6 +16,7 @@ struct LoadFailureView: View {
 	@State private var isRetrying = false
 	@State private var hasCopied = false
 	@FocusState private var isRetryFocused: Bool
+	@Environment(\.openURL) private var openURL
 
 	var body: some View {
 		Group {
@@ -57,6 +58,11 @@ struct LoadFailureView: View {
 				Button(hasCopied ? LoadWords.copied : LoadWords.copyDetails, action: copy)
 					.buttonStyle(.ghost)
 					.accessibilityIdentifier("\(identifier).copy")
+				if failure.offersReport, let page = ProblemReport.page {
+					Button(ProblemReport.title) { openURL(page) }
+						.buttonStyle(.ghost)
+						.accessibilityIdentifier("\(identifier).report")
+				}
 			}
 		}
 		.padding(Spacing.s6)

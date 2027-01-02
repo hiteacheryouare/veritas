@@ -92,7 +92,12 @@ struct BillsPageWordsTests {
 			let byHand = notice(filing, autoPost: false)
 			#expect(byHand.contains("Mark Received") && !byHand.localizedCaseInsensitiveContains("auto-post"), "BL-5 rule 7")
 			let adds = notice(filing, autoPost: true)
-			#expect(adds.contains("We add") && !adds.contains("Mark Received"))
+			#expect(adds.contains("auto-added") && !adds.contains("Mark Received"))
+			#expect(byHand.contains("unless we can match it to"))
+			#expect(BillWords.howWeMatch(BillSummary(
+				id: "pay", name: "Pay", payeeId: nil, payeeName: nil, accountId: nil, accountName: nil, categoryId: nil, scheduledAmount: 1_000, isIncome: true, flow: .in,
+				autoPost: false, accountProblem: nil, nextDate: nil, state: .active, status: .scheduled, draft: nil, customRule: false, filing: filing, allowedFilings: [filing]
+			))?.contains("within 2 days") == true, "BL-5 rule 13")
 			#expect(byHand != adds)
 
 			let unchosen = notice(filing, autoPost: true, .notChosen)
@@ -139,6 +144,8 @@ struct BillsPageWordsTests {
 			#expect(notice(once, problem, newTo)?.contains("\u{201C}You mark it paid\u{201D} and waits, unpaid,") == true)
 			#expect(notice(once, problem, flow: .in, newTo)?.contains("\u{201C}You mark it received\u{201D} and waits until") == true)
 			#expect(notice(monthly, problem, newTo)?.contains("come off Left to pay") == true)
+			#expect(notice(monthly, problem, newTo)?.hasSuffix("moves to the last one, and if that's unpaid, it waits until you mark it paid.") == true)
+			#expect(notice(monthly, problem, flow: .in, newTo)?.hasSuffix("if that money hasn't come in, it waits until you mark it received.") == true)
 			#expect(notice(monthly, problem, flow: .move, newTo)?.contains("Left to pay") == false, "a move was never in it")
 			#expect(notice(monthly, problem, parties) == nil, "nothing replaced yet")
 			#expect(notice(monthly, problem, newFrom) == nil, "the shut account is still there")

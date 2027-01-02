@@ -539,10 +539,10 @@ fn csv_e8_a_category_step_assigns_by_click_and_warns_about_refunds() {
 	let prepared = world.prepared(DINING, &spec);
 	let texts = loss_texts(&prepared);
 	assert!(texts.contains(
-		&"1 row enters the account and will reduce spending in Dining. Choose an income category if this is income."
+		&"1 row enters the account and will reduce spending in Dining. If it's income, choose an income envelope."
 			.to_owned()
 	));
-	assert!(texts.contains(&"1 category will be created.".to_owned()));
+	assert!(texts.contains(&"We'll add 1 envelope.".to_owned()));
 	assert!(
 		!texts
 			.iter()
@@ -699,7 +699,7 @@ fn d4_a_new_group_named_imported_holds_every_created_category_and_is_reused_next
 	};
 	spec.categories = vec![imported("Tea"), imported("Cake")];
 	let prepared = world.prepared(file, &spec);
-	assert!(loss_texts(&prepared).contains(&"2 categories will be created.".to_owned()));
+	assert!(loss_texts(&prepared).contains(&"We'll add 2 envelopes.".to_owned()));
 	world.import(file, &spec, "one").unwrap();
 	let groups = |world: &World| {
 		world
@@ -751,7 +751,7 @@ fn csv_e12_a_created_account_has_no_starting_balance_and_the_import_is_undone_wh
 	}];
 	let prepared = world.prepared(MINT_JOINT, &spec);
 	assert!(loss_texts(&prepared).contains(
-		&"1 account will be created. Its balance is the sum of the imported rows until you reconcile it."
+		&"We'll add 1 account. Until you reconcile it, its balance is the total of the imported transactions."
 			.to_owned()
 	));
 	world.import(MINT_JOINT, &spec, "mint").unwrap();
@@ -1382,7 +1382,7 @@ fn csv_e15_excluded_and_recurring_rows_are_counted_and_still_imported() {
 	assert!(texts.contains(&"2 rows were marked as recurring. The marker wasn't kept.".to_owned()));
 	assert!(texts.contains(&"1 pending transaction was left out.".to_owned()));
 	assert!(texts.contains(
-		&"2 rows are marked as transfers in the file. They're imported as ordinary rows. After the import you can link obvious pairs with Make transfer."
+		&"2 rows are marked as transfers in the file. They're imported without links to their other sides. After the import, you can link each pair with Mark as Move Money."
 			.to_owned()
 	));
 }
@@ -1439,14 +1439,14 @@ fn csv_9_7_a_ynab_register_counts_its_starting_balance_and_transfer_rows_and_cha
 	let texts = loss_texts(&prepared);
 	assert!(
 		texts.contains(
-			&"1 row has the payee Starting Balance. It's imported as an ordinary row, not as a starting balance, so it counts in Spending, or in Income under an income category."
+			&"1 row has the payee Starting Balance. It won't become the account's starting balance, so money in lowers your spending, or counts as income in an income envelope."
 				.to_owned()
 		),
 		"CL18: {texts:#?}"
 	);
 	assert!(
 		texts.contains(
-			&"2 rows are marked as transfers in the file. They're imported as ordinary rows. After the import you can link obvious pairs with Make transfer."
+			&"2 rows are marked as transfers in the file. They're imported without links to their other sides. After the import, you can link each pair with Mark as Move Money."
 				.to_owned()
 		),
 		"CL11: {texts:#?}"
@@ -1516,7 +1516,7 @@ fn csv_e16_the_figures_of_the_example_recompute() {
 	)];
 	let texts = loss_texts(&misc.prepared(&file, &under_misc));
 	assert!(texts.contains(
-		&"2 rows enter the account and will reduce spending in Misc. Choose an income category if this is income."
+		&"2 rows enter the account and will reduce spending in Misc. If it's income, choose an income envelope."
 			.to_owned()
 	));
 	misc.import(&file, &under_misc, "misc").unwrap();
@@ -1608,7 +1608,7 @@ fn csv_9_7_ready_to_assign_is_only_source_text_and_cl16_warns_when_it_is_filed_a
 	let texts = loss_texts(&world.prepared(&file, &spec));
 	assert!(
 		texts.contains(
-			&"2 rows enter the account and will reduce spending in Misc. Choose an income category if this is income."
+			&"2 rows enter the account and will reduce spending in Misc. If it's income, choose an income envelope."
 				.to_owned()
 		),
 		"the inflows filed under an expense category are a refund: {texts:#?}"
@@ -2016,7 +2016,7 @@ fn cl17_counts_the_rows_whose_category_was_left_off() {
 		"Dining".to_owned(),
 		CategoryChoice::Existing(dining.clone()),
 	)];
-	let one = "1 row goes into SAV, which is off budget and doesn't use categories. Its category was left off.";
+	let one = "1 row goes into SAV, which is off budget, so its envelope was left off.";
 	assert!(loss_texts(&world.prepared(&file, &spec)).contains(&one.to_owned()));
 
 	let (file, _) = categorized_two_accounts(
@@ -2028,8 +2028,7 @@ fn cl17_counts_the_rows_whose_category_was_left_off() {
 		],
 	);
 	assert!(loss_texts(&world.prepared(&file, &spec)).contains(
-		&"2 rows go into SAV, which is off budget and doesn't use categories. Their categories were left off."
-			.to_owned()
+		&"2 rows go into SAV, which is off budget, so their envelopes were left off.".to_owned()
 	));
 
 	spec.categories = Vec::new();
@@ -2076,7 +2075,7 @@ fn cl16_counts_only_the_rows_that_keep_their_category() {
 	spec.categories = vec![("Dining".to_owned(), CategoryChoice::Existing(dining))];
 	let texts = loss_texts(&world.prepared(&file, &spec));
 	assert!(texts.contains(
-		&"1 row enters the account and will reduce spending in Dining. Choose an income category if this is income."
+		&"1 row enters the account and will reduce spending in Dining. If it's income, choose an income envelope."
 			.to_owned()
 	));
 }
@@ -2108,8 +2107,7 @@ fn the_account_step_counts_what_the_plan_and_the_report_count() {
 	let left_off: usize = prepared.account_categories.iter().map(|c| c.left_off).sum();
 	assert_eq!(left_off, 2);
 	assert!(loss_texts(&prepared).contains(
-		&"2 rows go into SAV, which is off budget and doesn't use categories. Their categories were left off."
-			.to_owned()
+		&"2 rows go into SAV, which is off budget, so their envelopes were left off.".to_owned()
 	));
 }
 
@@ -2151,7 +2149,7 @@ fn the_category_step_splits_its_rows_and_creates_only_categories_an_on_budget_ro
 	);
 	let texts = loss_texts(&prepared);
 	assert!(
-		texts.contains(&"1 category will be created.".to_owned()),
+		texts.contains(&"We'll add 1 envelope.".to_owned()),
 		"{texts:#?}"
 	);
 	world.import(&file, &spec, "tea").unwrap();
@@ -2189,7 +2187,7 @@ fn a_created_line_no_on_budget_row_uses_counts_in_cl17_never_in_l3_and_makes_no_
 	let texts = loss_texts(&prepared);
 	assert!(
 		texts.contains(
-			&"2 rows go into SAV, which is off budget and doesn't use categories. Their categories were left off."
+			&"2 rows go into SAV, which is off budget, so their envelopes were left off."
 				.to_owned()
 		),
 		"{texts:#?}"
@@ -2198,7 +2196,7 @@ fn a_created_line_no_on_budget_row_uses_counts_in_cl17_never_in_l3_and_makes_no_
 		!texts.iter().any(|text| text.contains("wasn't imported")),
 		"a row is never in both L3 and CL17: {texts:#?}"
 	);
-	assert!(!texts.iter().any(|text| text.contains("will be created")));
+	assert!(!texts.iter().any(|text| text.contains("We'll add")));
 	let counts: Vec<(usize, usize)> = prepared
 		.account_categories
 		.iter()
@@ -2235,8 +2233,7 @@ fn csv_14_an_off_budget_row_stores_no_category_cl17_counts_it_and_a_left_uncateg
 	let texts = loss_texts(&world.prepared(&file, &spec));
 	assert!(
 		texts.contains(
-			&"1 row goes into SAV, which is off budget and doesn't use categories. Its category was left off."
-				.to_owned()
+			&"1 row goes into SAV, which is off budget, so its envelope was left off.".to_owned()
 		),
 		"{texts:#?}"
 	);
@@ -2269,8 +2266,7 @@ fn cl17_names_the_account_only_when_every_row_goes_into_one() {
 	let texts = loss_texts(&world.prepared(&file, &spec));
 	assert!(
 		texts.contains(
-			&"2 rows go into off-budget accounts, which don't use categories. Their categories were left off."
-				.to_owned()
+			&"2 rows go into off-budget accounts, so their envelopes were left off.".to_owned()
 		),
 		"{texts:#?}"
 	);
@@ -2704,7 +2700,7 @@ fn a_second_create_all_into_imported_reuses_the_group_and_the_categories() {
 	assert!(
 		!loss_texts(&prepared)
 			.iter()
-			.any(|text| text.contains("will be created")),
+			.any(|text| text.contains("We'll add")),
 		"nothing new is created"
 	);
 	world.import(again, &spec, "two").unwrap();
@@ -2797,8 +2793,9 @@ fn dining_file(world: &World, rows: &[DiningRow], dining: &CategoryId) -> (Strin
 	(file, spec)
 }
 
-const CL17_ONE_SAV: &str = "1 row goes into SAV, which is off budget and doesn't use categories. Its category was left off.";
-const CL16_ONE: &str = "1 row enters the account and will reduce spending in Dining. Choose an income category if this is income.";
+const CL17_ONE_SAV: &str =
+	"1 row goes into SAV, which is off budget, so its envelope was left off.";
+const CL16_ONE: &str = "1 row enters the account and will reduce spending in Dining. If it's income, choose an income envelope.";
 
 fn counts(prepared: &Prepared) -> Vec<(usize, usize)> {
 	prepared
@@ -3141,7 +3138,7 @@ fn csv_d7_the_off_budget_loan_warning_follows_the_balance_as_of_today() {
 		prepared
 			.warnings
 			.iter()
-			.any(|line| line.starts_with("Rows imported into an off-budget account")),
+			.any(|line| line.starts_with("Transactions imported into an off-budget account")),
 		"{:#?}",
 		prepared.warnings
 	);

@@ -493,7 +493,7 @@ struct InterestSentenceTests {
 		#expect(words.spoken(hidden([4_150_000])) == "2 more months of interest, about 64.10, at 4.15 percent APY")
 		let changed = InterestHiddenRevisions(ends: [], count: 3, recorded: 9_236, now: 8_825)
 		#expect(InterestWords.title(changed) == "3 more months of interest now come to different amounts")
-		#expect(words.line(changed) == "92.36 in your books, now about 88.25")
+		#expect(words.line(changed) == "92.36 recorded, now about 88.25")
 	}
 
 	@Test func aWaitingEntrySaysWhatLaterPaymentsMayHavePaid() {
@@ -530,7 +530,7 @@ struct InterestSentenceTests {
 			let payment = LoanWholePayment(transactionId: "p", date: "2026-10-16", amount: 41_200, interest: 6_150)
 			return InterestAnswers.KeepingWhole(accountID: "carloan", payment: payment, method: method, adds: adds, hasChanged: hasChanged)
 		}
-		let always = "We'll add this loan's interest to the balance each month. This doesn't put back any escrow or fees, which only splitting a payment into principal, escrow and fees does."
+		let always = "We'll add this loan's interest to the balance each month. To put back escrow or fees too, split the payment instead."
 		#expect(words.asksToKeepWhole(asked(nil)) == "Add interest to the balance from Oct 16?")
 		#expect(words.keepingWhole(asked(nil)) == always)
 		#expect(words.keepingWhole(asked(LoanInterestToAdd(first: "2026-10-16", last: "2026-10-16", total: 6_150))) == "This adds an interest entry of 61.50 on Oct 16. " + always)

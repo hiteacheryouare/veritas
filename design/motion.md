@@ -1,6 +1,6 @@
 # Motion
 
-One motion system across the Mac app. Where a real choice existed, the options stay listed with the one Ryan chose, and the "Decisions" section at the end collects them.
+One motion system across the app. Where a real choice existed, the options stay listed with the one Ryan chose, and the "Decisions" section at the end collects them.
 
 Motion in Veritas has one job: keep the user oriented while money changes on screen. It shows where something came from, where it went, and that a commit landed. It never decorates, and it never shows an amount that isn't real, even for a frame.
 

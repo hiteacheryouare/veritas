@@ -12,7 +12,7 @@ final class ReadOnlyAndErrorTests: XCTestCase {
 			"newerActualVersion": "A newer version of Actual saved this budget",
 			"trackingBudget": "This is a tracking budget",
 			"openElsewhere": "This budget is open in another window",
-			"auditFailed": "The integrity check found problems",
+			"auditFailed": "We found problems in this budget",
 			"newerVeritasSchema": "A newer version of Veritas changed this budget"
 		]
 		for (kind, opening) in expected {

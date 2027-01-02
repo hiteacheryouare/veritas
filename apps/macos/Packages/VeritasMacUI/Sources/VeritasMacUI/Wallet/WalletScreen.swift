@@ -112,11 +112,10 @@ struct WalletScreen: View {
 
 	@ViewBuilder private var page: some View {
 		let figures = wallet.figures.map { SummaryFigure(id: $0.id, label: $0.label, value: .figure(wallet.format.amount($0.amount))) }
-		let explainer = wallet.explainsSetAsides ? WalletWords.explainer : nil
 		if figures.isEmpty {
-			PageScaffold(explainer: explainer, isUnderNotice: !notices.isEmpty) { EmptyView() } sections: { sections }
+			PageScaffold(isUnderNotice: !notices.isEmpty) { EmptyView() } sections: { sections }
 		} else {
-			PageScaffold(explainer: explainer, isUnderNotice: !notices.isEmpty) {
+			PageScaffold(isUnderNotice: !notices.isEmpty) {
 				PageSummary(WalletWords.title, .even(figures))
 			} sections: { sections }
 		}

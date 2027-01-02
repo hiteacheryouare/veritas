@@ -108,9 +108,9 @@ final class CsvImportJourneyTests: XCTestCase {
 		XCTAssertTrue(app.staticTexts["This file has 5 rows, and we'll add all 5."].exists)
 		XCTAssertTrue(element(app, "csv.losses").waitForExistence(timeout: 5))
 		XCTAssertTrue(
-			app.staticTexts["1 row goes into Joint Savings, which is off budget and doesn't use categories. Its category was left off."].exists
+			app.staticTexts["1 row goes into Joint Savings, which is off budget, so its envelope was left off."].exists
 		)
-		XCTAssertFalse(app.staticTexts["1 category will be created."].exists, "Interest has no row in an on-budget account")
+		XCTAssertFalse(app.staticTexts["We'll add 1 envelope."].exists, "Interest has no row in an on-budget account")
 		XCTAssertTrue(app.staticTexts["Adds 5 transactions."].exists)
 		attachScreenshot(of: app, named: "csv-review")
 	}
@@ -128,7 +128,7 @@ final class CsvImportJourneyTests: XCTestCase {
 		app.buttons["csv.apply"].click()
 
 		XCTAssertTrue(element(app, "csv.pair.0").waitForExistence(timeout: 5))
-		XCTAssertEqual(text(of: element(app, "csv.pairs.found")), "We found 1 pair. If you check it, it becomes a single move between two accounts.")
+		XCTAssertEqual(text(of: element(app, "csv.pairs.found")), "We found 1 pair.")
 		XCTAssertFalse(app.buttons["csv.pairs.make"].isEnabled, "nothing is ticked for the user")
 		attachScreenshot(of: app, named: "csv-pairs")
 		app.buttons["csv.pair.0.make"].click()

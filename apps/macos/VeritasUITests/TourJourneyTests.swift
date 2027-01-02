@@ -1,7 +1,7 @@
 import XCTest
 
-/// The coach marks after onboarding (D79): To Budget, the month stepper and
-/// Move budget, all on the Budget screen. Skip or Done ends them for good.
+/// The coach marks after onboarding (D79): To Budget and Move budget, both on
+/// the Budget screen. Skip or Done ends them for good.
 /// Help › Show the Tour Again replays them.
 final class TourJourneyTests: XCTestCase {
 	override func setUp() {
@@ -16,27 +16,27 @@ final class TourJourneyTests: XCTestCase {
 
 		let card = app.groups["tour.card"]
 		XCTAssertTrue(card.waitForExistence(timeout: 10), "the tour starts once the budget is open")
-		let bodies = ["To Budget is the money", "Switch months here", "Move budget shifts money"]
+		let bodies = ["To Budget is money", "Move budget shifts money"]
 		for (index, body) in bodies.enumerated() {
-			let position = "\(index + 1) of 3"
+			let position = "\(index + 1) of 2"
 			XCTAssertTrue(waitForPosition(position, in: app), "step \(index + 1)")
 			XCTAssertTrue(app.screen("budget").exists, "every step is on the Budget screen")
 			XCTAssertEqual(app.buttons["tour.back"].isEnabled, index > 0)
-			let spoken = app.groups.matching(NSPredicate(format: "label BEGINSWITH %@", "Tour, step \(index + 1) of 3. "))
+			let spoken = app.groups.matching(NSPredicate(format: "label BEGINSWITH %@", "Tour, step \(index + 1) of 2. "))
 			XCTAssertEqual(spoken.count, 1, "VoiceOver finds the step once")
-			let spokenAgain = card.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Tour, step \(index + 1) of 3."))
+			let spokenAgain = card.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Tour, step \(index + 1) of 2."))
 			XCTAssertEqual(spokenAgain.count, 0, "no text inside the card repeats the step's label")
 			XCTAssertEqual(card.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", body)).count, 0, "the card's body isn't read a second time")
 			attachScreenshot(of: app, named: "tour-\(index + 1)")
 			if index == 1 {
 				app.buttons["tour.back"].click()
-				XCTAssertTrue(waitForPosition("1 of 3", in: app), "Back returns a step")
+				XCTAssertTrue(waitForPosition("1 of 2", in: app), "Back returns a step")
 				card.typeKey(.return, modifierFlags: [])
-				XCTAssertTrue(waitForPosition("2 of 3", in: app), "Return is Next")
+				XCTAssertTrue(waitForPosition("2 of 2", in: app), "Return is Next")
 				card.typeKey("[", modifierFlags: .command)
-				XCTAssertTrue(waitForPosition("1 of 3", in: app), "⌘[ is Back while the card has focus")
+				XCTAssertTrue(waitForPosition("1 of 2", in: app), "⌘[ is Back while the card has focus")
 				card.typeKey(.return, modifierFlags: [])
-				XCTAssertTrue(waitForPosition("2 of 3", in: app))
+				XCTAssertTrue(waitForPosition("2 of 2", in: app))
 			}
 			let next = app.buttons["tour.next"]
 			XCTAssertTrue([next.title, next.label].contains(index == bodies.count - 1 ? "Done" : "Next"))
@@ -46,7 +46,7 @@ final class TourJourneyTests: XCTestCase {
 
 		app.menuBars.menuBarItems["Help"].click()
 		app.menuItems["Show the Tour Again"].click()
-		XCTAssertTrue(waitForPosition("1 of 3", in: app), "Show the tour again replays it from the start")
+		XCTAssertTrue(waitForPosition("1 of 2", in: app), "Show the tour again replays it from the start")
 		XCTAssertTrue(app.screen("budget").waitForExistence(timeout: 5))
 		card.typeKey(.escape, modifierFlags: [])
 		XCTAssertTrue(card.waitForDisappearance(), "Esc is Skip")
@@ -58,7 +58,7 @@ final class TourJourneyTests: XCTestCase {
 		let card = app.groups["tour.card"]
 		XCTAssertTrue(card.waitForExistence(timeout: 10))
 		app.buttons["tour.next"].click()
-		XCTAssertTrue(waitForPosition("2 of 3", in: app))
+		XCTAssertTrue(waitForPosition("2 of 2", in: app))
 		app.buttons["tour.skip"].click()
 		XCTAssertTrue(card.waitForDisappearance())
 

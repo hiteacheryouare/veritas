@@ -18,7 +18,7 @@ struct RulesScreen: View {
 	}
 
 	var body: some View {
-		PageScaffold(explainer: model.rules.isEmpty ? nil : "A rule fills in an envelope, payee or note on each transaction that matches it as it comes in.") {
+		PageScaffold(explainer: model.rules.isEmpty ? nil : "A rule fills in details on transactions that match it as they come in.") {
 		} sections: {
 			if model.isSearchable {
 				SearchField(RuleWords.search, text: $model.query, identifier: "rules.search")

@@ -1005,7 +1005,7 @@ fn every_new_card_matches_actual_in_a_yen_budget_with_transfers_and_months_past_
 		.iter()
 		.flat_map(|page| &page.widgets)
 		.filter_map(|widget| match &widget.view {
-			WidgetView::Problem { message } => Some(format!("{}: {message}", widget.id)),
+			WidgetView::Problem { message, .. } => Some(format!("{}: {message}", widget.id)),
 			_ => None,
 		})
 		.collect();

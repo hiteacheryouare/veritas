@@ -91,8 +91,8 @@ private func stated(date: String? = "2027-03-31", value: Int64? = 1_100_000, unc
 	)
 }
 
-private let rowsImported = "This file is already imported. Every row in it is in the budget."
-private let rowsAndValueImported = "This file is already imported. Its rows and its value are in the budget."
+private let rowsImported = "You've already imported this file."
+private let rowsAndValueImported = "You've already imported this file, including its value."
 private let belowZero = "This statement's value is -200.00, which is below 0, so we won't record it. You can still import its deposits and withdrawals."
 private let leavesBelowZero = "This leaves Brokerage below 0. What is it worth after this move? Enter 0 if it's gone."
 

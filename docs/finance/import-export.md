@@ -76,7 +76,7 @@ Scope: OFX/QFX and QIF transaction import into one existing account (IMP), and t
 
   | Target | Warning, exact wording | Why |
   |---|---|---|
-  | Off-budget account (savings, brokerage, property, loan) | "Rows imported into an off-budget account count as changes in its value, not as income or spending." | CLS-4 row 11 (`adjustment`); interest earned inside an off-budget account is an adjustment (CLS-4, "Row 11") |
+  | Off-budget account (savings, brokerage, property, loan) | "Transactions imported into an off-budget account change its value and don't count as income or spending." | CLS-4 row 11 (`adjustment`); interest earned inside an off-budget account is an adjustment (CLS-4, "Row 11") |
   | A loan (an off-budget account that ST-9.1 places as a liability, DEBT-1) | "This account is a loan, and payments you made from another account already show here as principal. Importing the lender's rows can count a payment or its interest twice." | DEBT-6 writes the principal as a transfer leg in the loan, and DEBT-2.6 says interest is counted when paid, or added to the balance (INT-4.1). The warning replaces "no warning". See IMP-E9 |
   | A valued account (VAL-1) | "Rows dated after this account's latest value change its balance until you update the value." | VAL-3.3 and VAL-4.4: rows stay real rows and the balance on a valuation date stays the valued figure |
 
@@ -91,7 +91,7 @@ Counts, shown before anything is written. A line with a count of 0 is not shown.
 | L1 | "{n} rows couldn't be read and left out." ("1 row couldn't be read and left out.") The plan names the first few by row number and the reason. | IMP-2.3, IMP-2.4 |
 | L2 | "{n} rows have a type that doesn't match the sign of the amount. They're imported with the amount as given." ("1 row has ... It's imported ...") | IMP-2.2 |
 | L3 | "{n} rows had a category in the file that wasn't imported." ("1 row had ...") | IMP-3.2 |
-| L4 | "{n} rows are marked as transfers in the file. They're imported as ordinary rows. Select both legs and choose Make transfer to link them." ("1 row is marked as a transfer in the file. It's imported as an ordinary row. Select both legs and choose Make transfer to link them.") | IMP-3.4, IMP-12 |
+| L4 | "{n} rows are marked as transfers in the file. They're imported without links to their other sides. To link a pair, select both and choose Mark as Move Money." ("1 row is marked as a transfer in the file. It's imported without a link to its other side. To link a pair, select both and choose Mark as Move Money.") | IMP-3.4, IMP-12 |
 | L5 | "{n} rows are marked as a transfer to this same account. They're not selected." ("1 row is ... It's not selected.") | IMP-3.5 |
 | L6 | "{n} split rows didn't add up to their total and are imported as one row." ("1 split row didn't add up to its total and is imported as one row.") | IMP-3.6 |
 | L7 | "{n} rows are dated before this account's starting balance on {date}, which may already include them, so they aren't selected." ("1 row is ... include it, so it isn't selected.") {date} is `YYYY-MM-DD` (IMP-4.3). | IMP-4.3 |

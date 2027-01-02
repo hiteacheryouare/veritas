@@ -437,6 +437,6 @@ struct DocumentNamesTests {
 		#expect(DocumentWords.notDownloaded("Household") == "Household hasn't finished downloading. Open it again once it has.")
 		#expect(DocumentNotice.inTrash(name: "Household").message == "Household.veritas is in the Trash, so we stopped saving to it.")
 		#expect(DocumentNotice.saveFailed(name: "Household", problem: "The disk is full.").stopsSaving == false)
-		#expect(ErrorPresentation(DocumentError.refused("Veritas can't open Notes because it's a database, but not one Veritas made.")) == .alert(ErrorAlert(title: "We can't open this budget", message: "Veritas can't open Notes because it's a database, but not one Veritas made.")))
+		#expect(ErrorPresentation(DocumentError.refused("Veritas can't open Notes because it wasn't made by Veritas.")) == .alert(ErrorAlert(title: "We can't open this budget", message: "Veritas can't open Notes because it wasn't made by Veritas.")))
 	}
 }

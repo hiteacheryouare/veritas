@@ -64,8 +64,8 @@ public enum RuleWords {
 	public static func action(_ op: RuleActionOp) -> String {
 		switch op {
 		case .set: "set"
-		case .prependNotes: "prepend to notes"
-		case .appendNotes: "append to notes"
+		case .prependNotes: "start notes with"
+		case .appendNotes: "end notes with"
 		case .linkSchedule: link(nil)
 		case .deleteTransaction: "delete transaction"
 		case .setSplitAmount: "allocate"

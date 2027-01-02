@@ -114,7 +114,7 @@ struct RealCoreCsvImportTests {
 			await again.continueFromMapper()
 			#expect(again.preview?.summary.added == 0)
 			#expect(again.preview?.summary.importedBefore == 2)
-			#expect(again.alreadyImportedLine == "This file is already imported. Every row in it is in the budget.")
+			#expect(again.alreadyImportedLine == "You've already imported this file.")
 			#expect(!again.canApply, "nothing is new")
 			#expect(!again.offersRemember, "the saved mapping was used as it is")
 		}
@@ -181,9 +181,9 @@ struct RealCoreCsvImportTests {
 			await model.settle()
 
 			let preview = try #require(model.preview)
-			let left = "2 rows go into Joint Brokerage, which is off budget and doesn't use categories. Their categories were left off."
+			let left = "2 rows go into Joint Brokerage, which is off budget, so their envelopes were left off."
 			#expect(preview.losses.contains(left), "\(preview.losses)")
-			#expect(preview.losses.contains("1 category will be created."), "Cake has no on-budget row: \(preview.losses)")
+			#expect(preview.losses.contains("We'll add 1 envelope."), "Cake has no on-budget row: \(preview.losses)")
 			let brokerageLine = try #require(preview.accounts.last)
 			#expect(brokerageLine.categoriesLeftOff == 2)
 

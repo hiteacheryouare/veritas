@@ -33,7 +33,7 @@ A moment is skipped when its data is absent, decided from the unredacted report 
 | Moment | Figure | Line | Chart |
 |---|---|---|---|
 | Opening | The year | The budget's name | none. Detail is the period, "January 1 to December 5." |
-| In and out | Total in, or with amounts hidden the share spent | "came in." / "of what came in was spent." | Spent and left over, one bar |
+| In and out | Total in, or with amounts hidden the share spent | "came in." / "of what came in was spent." | Spent and net profit, one bar |
 | Where it went | The top category's name | "took the largest share." | Top five and Everything else, by share |
 | Who you paid | The top payee's name | "is who you paid the most." | Top five and Everything else, by share |
 | Paid down and saved | Debt paydown, else savings | "paid toward debt." / "moved to savings." | Both, by share, when both exist |

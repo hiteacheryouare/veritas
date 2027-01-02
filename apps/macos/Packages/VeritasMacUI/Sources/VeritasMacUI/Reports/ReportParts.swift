@@ -228,7 +228,7 @@ struct DrilldownSheet: View {
 				Group {
 					if let rows = model.transactions {
 						if rows.isEmpty {
-							EmptyState("No transactions", symbol: "tray", message: "Nothing was recorded for this number in this range.") {}
+							EmptyState("No transactions", symbol: "tray") {}
 								.frame(maxWidth: .infinity, minHeight: Self.tableHeight)
 						} else {
 							Table(rows) {
