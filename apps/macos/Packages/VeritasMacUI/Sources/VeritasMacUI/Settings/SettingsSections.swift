@@ -300,7 +300,7 @@ struct NudgesSettingsView: View {
 					Toggle(celebrateTitle, isOn: $celebrates)
 						.toggleStyle(.switch).veritasToggle()
 						.labelsHidden()
-						.help("All assigned")
+						.help("Fine lines weave a ring around the check the first time it happens each month.")
 						.accessibilityIdentifier("settings.celebrate")
 				}
 				.settingsTarget("budget.celebrate")
@@ -318,7 +318,7 @@ struct NudgesSettingsView: View {
 					Toggle(Celebrations.goalReachedTitle, isOn: $celebratesGoals)
 						.toggleStyle(.switch).veritasToggle()
 						.labelsHidden()
-						.help("Goal reached")
+						.help("The goal's ring closes and turns over to show its medal.")
 						.accessibilityIdentifier("settings.goalReached")
 				}
 				.settingsTarget("nudges.goalReached")
@@ -327,6 +327,7 @@ struct NudgesSettingsView: View {
 					Toggle(Celebrations.loanPaidOffTitle, isOn: $postmarksLoans)
 						.toggleStyle(.switch).veritasToggle()
 						.labelsHidden()
+						.help(Celebrations.loanPaidOffHelp)
 						.accessibilityIdentifier("settings.loanPaidOff")
 				}
 				.settingsTarget("nudges.loanPaidOff")
@@ -335,6 +336,7 @@ struct NudgesSettingsView: View {
 					Toggle(Celebrations.giftCardSpentTitle, isOn: $postmarksGiftCards)
 						.toggleStyle(.switch).veritasToggle()
 						.labelsHidden()
+						.help(Celebrations.giftCardSpentHelp)
 						.accessibilityIdentifier("settings.giftCardSpent")
 				}
 				.settingsTarget("nudges.giftCardSpent")

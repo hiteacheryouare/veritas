@@ -5,9 +5,11 @@ import VeritasCore
 /// (design/system.md §9). All assigned keeps its older key.
 public enum Celebrations {
 	public static let loanPaidOffKey = "celebrate.loanPaidOff"
-	public static let loanPaidOffTitle = "Loan paid off"
+	public static let loanPaidOffTitle = "Postmark a loan when it's paid off"
+	public static let loanPaidOffHelp = "The loan's last bill gets a PAID OFF postmark when a payment you enter brings what you owe to zero."
 	public static let giftCardSpentKey = "celebrate.giftCardSpent"
-	public static let giftCardSpentTitle = "Gift card spent"
+	public static let giftCardSpentTitle = "Postmark a gift card when it's used up"
+	public static let giftCardSpentHelp = "A gift card gets a SPENT postmark once there's nothing left on it."
 	public static var postmarksGiftCards: Bool { AppPreferences.store.object(forKey: giftCardSpentKey) as? Bool ?? true }
 	public static let monthCoveredKey = "celebrate.monthCovered"
 	public static let monthCoveredTitle = "Glow when an overspent envelope is covered"

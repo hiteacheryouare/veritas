@@ -24,18 +24,18 @@ public enum SeasonalLayer: String, CaseIterable, Identifiable, Sendable {
 
 	public var title: String {
 		switch self {
-		case .newYear: "New Year"
-		case .autumnLeaves: "Autumn leaves"
+		case .newYear: "The year rolling over in January"
+		case .autumnLeaves: "Leaves falling in October and November"
 		case .halloween: "A jack-o'-lantern coin on Halloween"
-		case .snow: "December"
-		case .wrappedRibbon: "Wrapped"
-		case .independenceDay: "July 4"
-		case .seasonStart: "Seasons"
-		case .monthEnd: "Month end"
+		case .snow: "A snowflake coin and frost in December"
+		case .wrappedRibbon: "A ribbon on Reports when this year's Wrapped opens"
+		case .independenceDay: "A firework coin on July 4"
+		case .seasonStart: "A new coin on the first day of each season"
+		case .monthEnd: "A turned-up corner on the last day of the month"
 		case .budgetBirthday: "The budget's birthday"
-		case .christmas: "Christmas"
-		case .hanukkah: "Hanukkah"
-		case .eid: "Eid"
+		case .christmas: "A tree coin on Christmas"
+		case .hanukkah: "A dreidel coin during Hanukkah"
+		case .eid: "A crescent coin on Eid"
 		}
 	}
 
@@ -90,15 +90,15 @@ public enum PretendDay: String, CaseIterable, Identifiable, Sendable {
 		switch self {
 		case .real: "Real date"
 		case .newYearsDay: "New Year's Day"
-		case .firstDayOfSpring: "Spring"
-		case .firstDayOfSummer: "Summer"
+		case .firstDayOfSpring: "First day of spring"
+		case .firstDayOfSummer: "First day of summer"
 		case .independenceDay: "July 4"
-		case .firstDayOfAutumn: "Autumn"
+		case .firstDayOfAutumn: "First day of autumn"
 		case .autumn: "October"
 		case .halloween: "Halloween"
 		case .december: "December"
-		case .firstDayOfWinter: "Winter"
-		case .lastDayOfMonth: "Month end"
+		case .firstDayOfWinter: "First day of winter"
+		case .lastDayOfMonth: "Last day of the month"
 		case .budgetBirthday: "Budget birthday"
 		case .christmas: "Christmas"
 		case .hanukkah: "Hanukkah"
@@ -406,7 +406,7 @@ public struct SeasonalPlays {
 
 public enum SeasonalWords {
 	public static let masterTitle = "Seasonal touches"
-	public static let masterHelp = "Seasonal drawings."
+	public static let masterHelp = "Small drawings in the sidebar and the month title on holidays and at the turn of each season."
 	public static let pretendTitle = "Pretend it's"
 	public static let pretendHelp = "Shows the seasonal touches as they'd look on that day."
 
