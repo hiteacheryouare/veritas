@@ -12,34 +12,36 @@ struct DeletedWordsTests {
 
 	@Test func aDeleteThatTookMoreNamesIt() {
 		let split = AccountWords.deleted(1, with: .split(accountName: "Joint checking"))
-		#expect(split.saysMore && split.message.contains("whole transaction in Joint checking"))
+		#expect(split == Deleted("Deleted the transaction and the whole split it matched in Joint checking", saysMore: true))
 		let other = AccountWords.deleted(1, with: .rows(accountName: "Rainy day", rows: 1))
-		#expect(other.saysMore && other.message.contains("matching row in Rainy day"))
+		#expect(other == Deleted("Deleted the transaction and its matching row in Rainy day", saysMore: true))
 		let two = AccountWords.deleted(1, with: .rows(accountName: "Rainy day", rows: 2))
-		#expect(two.saysMore && two.message.contains("2 matching rows in Rainy day"))
+		#expect(two == Deleted("Deleted the transaction and its 2 matching rows in Rainy day", saysMore: true))
 		let several = AccountWords.deleted(4, with: .several(splits: false))
-		#expect(several.saysMore && several.message.contains("4 transactions") && several.message.contains("other accounts") && !several.message.contains("whole"))
+		#expect(several == Deleted("Deleted 4 transactions and their matching rows in other accounts", saysMore: true))
+		let one = AccountWords.deleted(1, with: .several(splits: false))
+		#expect(one.message == "Deleted the transaction and its matching rows in other accounts")
 		let splits = AccountWords.deleted(4, with: .several(splits: true))
-		#expect(splits.saysMore && splits.message.contains("other accounts") && splits.message.contains("whole transactions"))
-		#expect(![split, several, splits].contains { $0.message.contains("payment") }, "the other side may be a paycheck or a card, not a loan's payment")
+		#expect(splits == Deleted("Deleted 4 transactions and their matching rows in other accounts, including whole splits", saysMore: true))
+		#expect(![split, several, splits].contains { $0.message.contains("payment") || $0.message.contains("loan") }, "the other side may be a paycheck or a card, not a loan's payment")
 	}
 
 	@Test func aReconciledRowAddsToWhateverElseTheDeleteSays() {
 		let alone = AccountWords.deleted(1, with: nil, reconciled: ["Joint checking"])
-		#expect(alone.saysMore && alone.message.hasPrefix("Deleted the transaction. "))
-		#expect(alone.message.contains("reconciled") && alone.message.contains("Joint checking"))
+		#expect(alone == Deleted("Deleted the transaction. It was reconciled, so Joint checking may no longer match its statement", saysMore: true))
 		let transfer = AlsoDeleted.rows(accountName: "Rainy day", rows: 1)
 		let both = AccountWords.deleted(1, with: transfer, reconciled: ["Rainy day"])
-		#expect(both.message.hasPrefix(AccountWords.deleted(1, with: transfer).message) && both.message.contains("reconciled"))
+		#expect(both.message == "Deleted the transaction and its matching row in Rainy day. Some of this was reconciled, so Rainy day may no longer match its statement")
 		let several = AccountWords.deleted(4, with: nil, reconciled: ["Joint checking", "Rainy day"])
-		#expect(several.message.contains("reconciled") && several.message.contains("2 accounts"))
+		#expect(several.message == "Deleted 4 transactions. Some of this was reconciled, so 2 accounts may no longer match their statements")
 		#expect(!AccountWords.deleted(4, with: nil, reconciled: []).message.contains("reconciled"))
 	}
 
 	@Test func aKeptValueAndInterestTurnedOffAreNamed() {
-		let value = AccountWords.deletedValue(startingBalance: 30_000_000, format: MoneyFormat())
-		#expect(value.saysMore && value.message.contains(MoneyFormat().currency(30_000_000)) && value.message.contains("starting balance"))
+		let format = MoneyFormat()
+		let value = AccountWords.deletedValue(startingBalance: 30_000_000, format: format)
+		#expect(value == Deleted("Deleted the value and kept \(format.currency(30_000_000)) as the starting balance", saysMore: true))
 		let rate = InterestWords.deletedRate(turnsOff: "Car loan")
-		#expect(rate.saysMore && rate.message.contains("off for Car loan"))
+		#expect(rate == Deleted("Deleted the rate and turned off interest for Car loan", saysMore: true))
 	}
 }

@@ -84,8 +84,8 @@ struct WorkingStripPictures {
 	@Test func theUndoToast() throws {
 		let messages = [
 			"plain": "Deleted the transaction",
-			"two-lines": "Deleted the transaction and the whole transaction in Joint checking that it belonged to",
-			"longest": "Deleted 12 transactions, their matching rows in other accounts and the whole transactions those belonged to. Some of this was already reconciled, so 3 accounts may no longer match your statements"
+			"two-lines": "Deleted the transaction and the whole split it matched in Joint checking",
+			"longest": "Deleted 12 transactions and their matching rows in other accounts, including whole splits. Some of this was reconciled, so 3 accounts may no longer match their statements"
 		]
 		for (name, message) in messages {
 			let center = ToastCenter()

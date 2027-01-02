@@ -35,7 +35,7 @@ struct ToastSurfaceTests {
 
 	@Test func aLongMessageWrapsAndTheToastGrowsToHoldIt() throws {
 		let short = height(of: "Deleted the transaction")
-		let long = height(of: "Deleted 12 transactions, their matching rows in other accounts and the whole transactions those belonged to")
+		let long = height(of: "Deleted 12 transactions and their matching rows in other accounts, including whole splits")
 		let longest = height(of: String(repeating: "Deleted the transaction and its matching row in Household savings. ", count: 4))
 		#expect(short == Size.controlLarge)
 		#expect(long > short && longest > long, "\(short), \(long), \(longest)")

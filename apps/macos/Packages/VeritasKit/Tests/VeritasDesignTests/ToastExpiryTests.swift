@@ -59,7 +59,7 @@ struct ToastExpiryTests {
 
 	@Test func aToastThatHoldsItsPlaceHoldsItForItsOwnChangeOnly() {
 		let toasts = ToastCenter()
-		toasts.show("Deleted the rate. Interest is now off", tag: 4, holdsPlace: true) {}
+		toasts.show("Deleted the rate and turned off interest for Savings", tag: 4, holdsPlace: true) {}
 		#expect(toasts.isHeld(for: 4) && !toasts.isHeld(for: 5))
 		toasts.clear(unlessTagged: 5)
 		#expect(!toasts.isHeld(for: 4))
