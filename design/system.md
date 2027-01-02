@@ -388,14 +388,14 @@ Each empty page has one title and one sentence, kept together in `DelightWords.E
 
 ### Celebrations
 
-Each plays once per event, never on reopening a screen that is already in that state, and never under Reduce Motion (the finished drawing is simply there). They are drawn from what money is made of: coins, postmarks, stamps and the fine lines on a banknote. Nothing bursts, falls or covers a figure. Settings › Celebrations & nudges has one toggle per celebration.
+Each plays once per event, never on reopening a screen that is already in that state, and never under Reduce Motion (the finished drawing is simply there). They are drawn from what money is made of: coins, postmarks, stamps, punched holes and the fine lines on a banknote. Nothing bursts, falls or covers a figure. Settings › Celebrations & nudges has one toggle per celebration.
 
 | Event | Where | What |
 |---|---|---|
 | All assigned (To Budget reaches $0) | To Budget card | The card turns `info.fill` with a check and "All assigned", and fine lines weave a ring around the check (`WovenCheck`). The weaving plays the first time each month in each budget; after that the ring is there finished |
 | Goal reached | Its goal card and the Goals page | The ring closes, then turns over to the goal's medal: its icon struck on a coin in the ring's color. The medal stays while the goal is reached |
 | Loan paid off | The loan's page, when a payment the person enters brings what it owes to exactly $0 (`docs/finance/celebrations.md` CEL-1) | The last bill slides in at the header's trailing side and gets a PAID OFF postmark with the date, half as tall as the bill. Only when the header has room, and gone on the next visit |
-| A gift card used up | The card's page, or its face in the Wallet | The card gets a SPENT postmark, about 60% of the card's height. It stays while the card is empty (`layouts.md` §22) |
+| A gift card used up | The card's page, or its face in the Wallet | The picture drains to one ink and SPENT is punched through it (`CardPunch`, `components.md`, Card face). It stays while the card is empty (`layouts.md` §22) |
 | A month fully covered | Budget, when the last overspent envelope is covered | Every drain bar that was red glows once (`BarSnap`, exists) |
 
 ### Seasonal layers
@@ -472,7 +472,7 @@ Never, unless this file is changed first:
 ## 13. Ask Ryan first
 
 Stop and ask before adding any of these:
-- A kind of element the system doesn't have: badges beyond the sidebar count, progress rings outside goals, illustrations, avatars. The round 4 brief approves this set, which Ryan asked for: `PageSummary`, `Details`, toned dialogs, the critical takeover, `IconTile` and its picker, the bill calendar, the card gallery and editor. The Wallet adds the card face, its design picker and the password-locked rows, which Ryan asked for on 2026-12-26.
+- A kind of element the system doesn't have: badges beyond the sidebar count, progress rings outside goals, illustrations, avatars. The round 4 brief approves this set, which Ryan asked for: `PageSummary`, `Details`, toned dialogs, the critical takeover, `IconTile` and its picker, the bill calendar, the card gallery and editor. The Wallet adds the card face, its design picker and the password-locked rows, which Ryan asked for on 2026-12-26, and the used-up card's drained picture and punched word, which he chose on 2027-01-02.
 - A new glass surface, a new tone, a new type size, a new dialog size, a new radius.
 - A new loop or ambient animation, a new celebration, a new seasonal layer.
 - A new setting or a changed default.

@@ -1,7 +1,7 @@
 import SwiftUI
 import Testing
 import VeritasCore
-import VeritasDesign
+@testable import VeritasDesign
 import VeritasKit
 @testable import VeritasMacUI
 
@@ -200,5 +200,12 @@ struct CardFlightTests {
 			#expect(abs(flight.to.width - slot.width) < 1 && abs(flight.to.minX - slot.minX) < 1, "it landed at \(flight.to), not \(slot)")
 			#expect(workspace.destination == .screen(.wallet) && !flight.isAway("coffee"))
 		}
+	}
+}
+
+struct SpentWordTests {
+	/// A letter without strokes would leave a gap in the word.
+	@Test func everyLetterCanBePunched() {
+		#expect(WalletWords.spent.allSatisfy { PunchedWord.strokes[$0]?.isEmpty == false })
 	}
 }

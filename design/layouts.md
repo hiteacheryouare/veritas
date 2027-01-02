@@ -1567,15 +1567,15 @@ One password for the whole budget. It locks numbers and PINs and nothing else, s
 
 When the person's own action brings a gift card to exactly 0 across all its rows and as of today:
 
-1. A SPENT postmark comes down on the card, about 60% of its height, and stays while the card is empty, put away or not.
+1. The card's picture drains to one ink and SPENT is punched through it (`components.md`, Card face). It stays that way while the card is empty, put away or not.
 2. A `.success` notice folds in at the top, above anything that scrolls: [This card is empty.] and [Put Away…]. On the Wallet page it names the card: [Corner Coffee is empty.]
 
 - It plays in the card's register, or on its face when the action came from the Wallet page, which scrolls to the card first. The dialog leaves before it starts. From anywhere else nothing plays, and the notice is there the next time either page opens.
-- Once per time it reaches zero. Never for an import, a sync, a bill Veritas posted, an undo or a delete, never when a card is opened already at 0, never for a transit card. No figure, no sound. An empty card opened later has its postmark already. Settings › Celebrations & nudges can turn the postmark off.
+- Once per time it reaches zero. Never for an import, a sync, a bill Veritas posted, an undo or a delete, never when a card is opened already at 0, never for a transit card. No figure, no sound. An empty card opened later is punched already. Settings › Celebrations & nudges can turn this off.
 - The notice stays until × or Put Away, and comes back only if the card reaches zero again. Closing it leaves the card open at 0, which is fine.
 - **Putting it away** from the Wallet moves the face into Used up with `settle` as the count goes up. From its register, it goes back to the Wallet first. The undo toast is there for 6 seconds.
 - **Coming back:** a refund on a put-away card brings it back in the same step, and the toast or the import review says so (GC-7.5). It takes the place of the change's own toast. A change to an account that takes its credit or debit card out of the Wallet says that the same way, and Undo puts both back.
-- A picture someone added gets the same postmark.
+- A picture someone added drains and is punched the same way.
 
 ### Holding the lamp
 
@@ -1599,7 +1599,7 @@ Press and hold the art on a card's own page and you are holding the lamp over it
 ### Levels, words and access
 
 - **Newcomers** see one Explainer, on gift cards being money already set aside, and ⓘ on [Budget follows purchases] and [Count the money]. **Experienced** people get the same page with the register's Details open. Nothing else changes.
-- **VoiceOver:** the page is the summary's figures, then a group per kind with its count. The Used up lane says expanded or collapsed. Reaching zero announces the notice and nothing about the postmark. The art's lamp actions are in Holding the lamp.
+- **VoiceOver:** the page is the summary's figures, then a group per kind with its count. The Used up lane says expanded or collapsed. Reaching zero announces the notice and nothing about the punched word. The art's lamp actions are in Holding the lamp.
 - **Increase Contrast:** face edges in `edge-control`, the strip's text unchanged (14.58:1 at worst). **Reduce Transparency:** nothing on this page is glass but the toolbar. **Reduce Motion:** `motion.md`.
 - **Dynamic colors:** nothing on a face uses the accent. Focus, the primary and links do, as everywhere.
 - **Menu bar:** Transactions gains [Add Card…], [Record a Purchase…], [Reload…] and [Update Balance…]. The last three work on the card that is open or picked in the Wallet, and read as that card's own menu does: a gift card has [Add Money…] and a transit card [Record a Ride…].

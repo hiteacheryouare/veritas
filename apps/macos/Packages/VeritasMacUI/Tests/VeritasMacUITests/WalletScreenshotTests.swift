@@ -470,7 +470,7 @@ struct WalletScreenshotTests {
 				AccentSelection.shared.choice = .custom(accent)
 				let tiles = HStack(spacing: Spacing.s4) {
 					ForEach(cards) { card in
-						WalletCardTile(card: card, words: wallet.words(card), art: CardArt(card, in: workspace.cards), isSelected: true, hasKeyFocus: true, menuRequests: 0, isDragged: false, postmark: nil, open: {}, drag: { _, _ in }) { EmptyView() }
+						WalletCardTile(card: card, words: wallet.words(card), art: CardArt(card, in: workspace.cards), isSelected: true, hasKeyFocus: true, menuRequests: 0, isDragged: false, punch: nil, open: {}, drag: { _, _ in }) { EmptyView() }
 							.frame(width: 273)
 					}
 				}

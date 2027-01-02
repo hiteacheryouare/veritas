@@ -60,13 +60,13 @@ public struct CardFace: View {
 	let isPutAway: Bool
 	let isRaised: Bool
 	let lamp: CardLamp?
-	let postmark: CardPostmark?
+	let punch: CardPunch?
 	@Environment(\.colorScheme) private var scheme
 	@Environment(\.colorSchemeContrast) private var contrast
 
-	public init(_ art: CardArt, strip: Strip, stripOpacity: Double = 1, isPutAway: Bool = false, isRaised: Bool = false, lamp: CardLamp? = nil, postmark: CardPostmark? = nil) {
+	public init(_ art: CardArt, strip: Strip, stripOpacity: Double = 1, isPutAway: Bool = false, isRaised: Bool = false, lamp: CardLamp? = nil, punch: CardPunch? = nil) {
 		self.art = art
-		self.postmark = postmark
+		self.punch = punch
 		self.lamp = lamp
 		self.strip = strip
 		self.stripOpacity = stripOpacity
@@ -86,14 +86,15 @@ public struct CardFace: View {
 				// The art stops where the strip starts, so none of it shows at the strip's rounded corners.
 				CardArtView(art: art)
 					.overlay { if let lamp { LampLight(art: art, lamp: lamp) } }
+					.modifier(DrainedArt(punch: punch, ground: tints?.ground))
 					.saturation(isPutAway ? 0.35 : 1)
 					.mask(alignment: .top) {
 						Rectangle().padding(.bottom, strip == .art || stripOpacity < 1 ? 0 : Size.cardStrip)
 					}
 			}
 			.overlay {
-				if let postmark {
-					PostmarkedArt(postmark: postmark, ground: tints?.ground)
+				if let punch {
+					PunchedArt(punch: punch)
 						.padding(.bottom, strip == .art ? 0 : Size.cardStrip)
 				}
 			}
@@ -116,40 +117,6 @@ public struct CardFace: View {
 	}
 
 	private var background: Color { tints.map { Color($0.strip) } ?? .surfaceGrouped }
-}
-
-/// The cancellation on a card with nothing left on it. It lands at `start`, or is already there.
-public struct CardPostmark: Equatable, Sendable {
-	public let words: String
-	public let start: Date?
-
-	public init(_ words: String, start: Date? = nil) {
-		self.words = words
-		self.start = start
-	}
-}
-
-private struct PostmarkedArt: View {
-	let postmark: CardPostmark
-	let ground: CardInk?
-
-	/// White ink on a dark card, black on a light one, each over a soft edge of the other so it reads on any picture.
-	private var isOnDark: Bool { (ground?.oklch.l ?? 0) < 0.66 }
-
-	var body: some View {
-		let ink = isOnDark ? Color.textOnBrand : .textPaper, backing = isOnDark ? Color.textPaper : .textOnBrand
-		GeometryReader { card in
-			let height = min(card.size.height * 0.62, card.size.width * 0.8 / Postmark.aspectRatio)
-			PlayedOnce(from: postmark.start, length: Postmark.length) { time in
-				Postmark(postmark.words, height: height, ink: ink, plate: backing.opacity(0.8), time: time)
-			}
-			.shadow(color: backing.opacity(0.7), radius: 1.5)
-			.rotationEffect(.degrees(-9))
-			.position(x: card.size.width * 0.54, y: card.size.height * 0.5)
-		}
-		.allowsHitTesting(false)
-		.accessibilityHidden(true)
-	}
 }
 
 /// A card's outline and strip with nothing behind them, for placing a picture under them.

@@ -1,25 +1,22 @@
 import SwiftUI
 
-/// A cancellation: the date around a ring (or beads, with no date to give), the words across it on a bridge, and wavy lines to the right.
+/// A cancellation: the date around a ring, the words across it on a bridge, and wavy lines to the right.
 /// Everything scales from `height`, the ring's diameter.
 public struct Postmark: View {
 	public static let length = Motion.Duration.postmark
 	public static let aspectRatio: CGFloat = 2.3
 
 	private let words: String
-	private let date: String?
+	private let date: String
 	private let height: CGFloat
 	private let ink: Color
-	private let plate: Color
 	private let time: Double?
 
-	/// `plate` backs the words, for a postmark on a picture.
-	public init(_ words: String, date: String? = nil, height: CGFloat, ink: Color, plate: Color = .clear, time: Double? = nil) {
+	public init(_ words: String, date: String, height: CGFloat, ink: Color, time: Double? = nil) {
 		self.words = words
 		self.date = date
 		self.height = height
 		self.ink = ink
-		self.plate = plate
 		self.time = time
 	}
 
@@ -51,13 +48,7 @@ public struct Postmark: View {
 
 		context.stroke(Engraving.circle(center, r - line / 2), with: shade, lineWidth: line * 1.3)
 		context.stroke(Engraving.circle(center, r * 0.66), with: shade, lineWidth: line * 0.7)
-		if let date {
-			arc(date.uppercased(), in: &context, center: center, radius: r * 0.81, size: r * 0.2)
-		} else {
-			for bead in -5...5 {
-				context.fill(Engraving.circle(Engraving.at(center, r * 0.82, -.pi / 2 + Double(bead) * 0.19), r * 0.035), with: shade)
-			}
-		}
+		arc(date.uppercased(), in: &context, center: center, radius: r * 0.81, size: r * 0.2)
 		star(in: &context, at: CGPoint(x: center.x, y: center.y + r * 0.8), radius: r * 0.09)
 
 		for row in 0..<5 {
@@ -81,7 +72,6 @@ public struct Postmark: View {
 		var clear = context
 		clear.blendMode = .destinationOut
 		clear.fill(Path(roundedRect: bridge.insetBy(dx: -r * 0.06, dy: -r * 0.06), cornerRadius: r * 0.08), with: .color(.textPrimary))
-		context.fill(edge, with: .color(plate))
 		context.stroke(edge, with: shade, lineWidth: line * 1.3)
 		context.draw(text, at: center)
 

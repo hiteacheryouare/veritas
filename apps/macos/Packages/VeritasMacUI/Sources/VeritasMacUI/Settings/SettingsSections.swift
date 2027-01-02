@@ -286,7 +286,7 @@ struct NudgesSettingsView: View {
 	@AppStorage(Celebrations.monthCoveredKey, store: AppPreferences.store) private var glowsWhenCovered = true
 	@AppStorage(Celebrations.goalReachedKey, store: AppPreferences.store) private var celebratesGoals = true
 	@AppStorage(Celebrations.loanPaidOffKey, store: AppPreferences.store) private var postmarksLoans = true
-	@AppStorage(Celebrations.giftCardSpentKey, store: AppPreferences.store) private var postmarksGiftCards = true
+	@AppStorage(Celebrations.giftCardSpentKey, store: AppPreferences.store) private var punchesGiftCards = true
 	@AppStorage(NudgePreferences.billRemindersKey, store: AppPreferences.store) private var remindsAboutBills = true
 	@AppStorage(NudgePreferences.billReminderDaysKey, store: AppPreferences.store) private var billReminderDays = 3
 	@AppStorage(ExperienceLevel.storageKey, store: AppPreferences.store) private var experience = ExperienceLevel.default
@@ -333,7 +333,7 @@ struct NudgesSettingsView: View {
 				.settingsTarget("nudges.loanPaidOff")
 				Divider().padding(.leading, Spacing.s4)
 				LabeledRow(Celebrations.giftCardSpentTitle) {
-					Toggle(Celebrations.giftCardSpentTitle, isOn: $postmarksGiftCards)
+					Toggle(Celebrations.giftCardSpentTitle, isOn: $punchesGiftCards)
 						.toggleStyle(.switch).veritasToggle()
 						.labelsHidden()
 						.help(Celebrations.giftCardSpentHelp)

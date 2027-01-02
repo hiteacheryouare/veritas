@@ -530,7 +530,15 @@ What goes in the four places (WAL-2.1). Words are placeholders.
 | Focused, or its menu is open | 2 pt `accent.ring`, 2 pt outside. The ring sits on the page and never on the art, so it reads with any design and any accent |
 | Dragged | Rises as on hover; its slot stays open |
 | Put away | The art at 35% saturation. The strip stays as it is, so contrast doesn't drop |
+| Used up (`CardPunch`) | The picture drained to one ink, with SPENT punched through it. Below |
 | Loading | The strip in its color with no words, `ground` above it |
+
+**Used up:** a gift card with nothing left on it. Ryan chose both parts (2027-01-02), and they belong to this state alone.
+
+- **Drained picture:** one ink in the card's own hue, chroma 0.05 at most. The picture's own light and dark are kept in a narrow range: OKLCH lightness 0.38 to 0.53 in light mode, 0.635 to 0.83 in dark. An added picture has no hue of its own, so it drains to a cool gray.
+- **Punched word:** round holes across 72% of the card's width, centered on the art and clear of the strip. The holes show `surface-window`, with a shaded upper lip and a lit lower one. The word needs each of its letters in `PunchedWord.strokes`.
+- **Contrast:** the holes are at least 4.5:1 against every part of the picture, for every design, colorway and added picture (`CardPunchTests`).
+- A card that is used up and put away has both looks. VoiceOver skips the word, since the figure already says 0.00 left.
 
 **Without the strip:** `CardFace(.art)` is the whole card with nothing on it: the register's header, the design picker's tiles, the empty page. Use it where the name and figure are right beside it.
 

@@ -14,7 +14,7 @@ struct WalletCardTile<MenuContent: View>: View {
 	let menuRequests: Int
 	let isDragged: Bool
 	/// Lands once when the person spends the last of it (GC-7.1), and stays.
-	let postmark: CardPostmark?
+	let punch: CardPunch?
 	let open: () -> Void
 	let drag: (CGSize, _ ended: Bool) -> Void
 	@ViewBuilder let menu: MenuContent
@@ -31,7 +31,7 @@ struct WalletCardTile<MenuContent: View>: View {
 	private var isRaised: Bool { isDragged || (isHovering && !isPressed) }
 
 	var body: some View {
-		CardFace(art, strip: .shown(words.strip), isPutAway: card.putAway != nil, isRaised: isRaised, postmark: postmark)
+		CardFace(art, strip: .shown(words.strip), isPutAway: card.putAway != nil, isRaised: isRaised, punch: punch)
 			.overlay(alignment: .topTrailing) {
 				if isHovering, !isDragged {
 					moreButton.motionTransition(.instant)

@@ -162,7 +162,7 @@ Each plays once per event, never when a screen opens already in that state. Redu
 - **Hover** rises 2 pt with `settle`; pressing returns it with `press`. The ⋯ fades in over `instant`. Moving along a row of cards never queues: each one starts from where it is.
 - **Reorder, Put Away and Bring Back** move faces with `settle`. A card on its way to a closed Used up lane shrinks to nothing at the lane's title.
 - **Changing a design** cross-fades the preview over `fast`, art and strip together. The strip's words don't move.
-- **Reaching zero, the postmark:** SPENT comes down on the card over `duration-postmark`: it starts 30% large, lands 3% small and settles to size. It is ink on the card's face, light on a dark card and dark on a light one. The notice folds in as it lands.
+- **Reaching zero:** the picture drains to one ink over the first half of `duration-postmark`, and SPENT is punched from its first letter to its last over the final 70% of it. Nothing scales or moves. The notice folds in once the last hole is in.
 - **Holding the lamp:** the same two pictures and a round soft mask, 0.32 of the card's width in radius with the last third of that fading out. It opens from nothing over `settle` once the press has lasted 300 ms, follows the pointer with no lag, and closes over `fast` on release. From Space or the menu it opens from the card's middle until it covers the card, over `sheet`. The other form is asked for the moment the press starts, so it is there by 300 ms; if it isn't, the pool opens when it is. Nothing pulses or drifts while it is held. These two masks are the only soft edges in the Wallet's motion.
 
 ### Seasonal layers
@@ -384,7 +384,8 @@ Per item, under B:
 | Interest row answered | Fold with `exit`, rows move up with `settle` | Fade over `fast`, height in one frame |
 | Celebrations | Plays once over its own duration | The finished drawing |
 | Card hover | Rises 2 pt, shadow deepens | Shadow only, at once |
-| Postmark on a used-up card or a last bill | Comes down over `duration-postmark` | The postmark is there |
+| A used-up card | Drains, then is punched, over `duration-postmark` | Drained and punched already |
+| Postmark on a last bill | Comes down over `duration-postmark` | The postmark is there |
 | Holding the lamp | A pool of light that follows the pointer | The whole card cross-fades over `fast`, and back on release |
 | Seasonal layers | The coin turns, the frost grows, the year rolls, leaves fall | The finished drawing; only landed leaves |
 | Sidebar drag reorder | `settle` | Instant |

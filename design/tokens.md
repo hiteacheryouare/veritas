@@ -247,7 +247,7 @@ Glass buttons keep the system's border shape. Nested shapes are concentric: inne
 | `duration-assigned` | 1100 ms | nothing | Fine lines weaving a ring around the check when every dollar is assigned |
 | `duration-goal-reached` | 900 ms | nothing | A goal's ring closing, then turning over to its medal |
 | `duration-coin-turn` | 500 ms | nothing | The lockup's coin turning over to show a day or a season |
-| `duration-postmark` | 280 ms | nothing | A postmark or a stamp coming down |
+| `duration-postmark` | 280 ms | nothing | A postmark or a stamp coming down, or a used-up card being punched |
 | `duration-bill-arrives` | 400 ms | nothing | A paid-off loan's last bill sliding in, before its postmark |
 | `duration-frost` | 6000 ms | grown | December's frost growing in from the header's edges, once a year |
 | `duration-year-roll` | 600 ms | nothing | The year's last digits rolling over in January's title, after `delay-year-roll` |

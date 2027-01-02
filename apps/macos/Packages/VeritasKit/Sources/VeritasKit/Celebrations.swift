@@ -10,7 +10,7 @@ public enum Celebrations {
 	public static let giftCardSpentKey = "celebrate.giftCardSpent"
 	public static let giftCardSpentTitle = "Postmark a gift card when it's used up"
 	public static let giftCardSpentHelp = "A gift card gets a SPENT postmark once there's nothing left on it."
-	public static var postmarksGiftCards: Bool { AppPreferences.store.object(forKey: giftCardSpentKey) as? Bool ?? true }
+	public static var punchesGiftCards: Bool { AppPreferences.store.object(forKey: giftCardSpentKey) as? Bool ?? true }
 	public static let monthCoveredKey = "celebrate.monthCovered"
 	public static let monthCoveredTitle = "Glow when an overspent envelope is covered"
 	public static let goalReachedKey = "celebrate.goalReached"
