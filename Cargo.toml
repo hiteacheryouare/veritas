@@ -45,6 +45,8 @@ rusqlite = { version = "0.41.1", features = ["bundled"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["float_roundtrip"] }
 thiserror = "2.0.21"
+# Ryan approved it on 2027-01-02, for card passwords.
+unicode-normalization = "0.1.26"
 uuid = { version = "1.29.2", default-features = false, features = ["std", "v4"] }
 uniffi = "0.32.2"
 zip = { version = "9.5.0", default-features = false, features = ["deflate-flate2-zlib-rs"] }

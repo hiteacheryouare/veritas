@@ -2042,6 +2042,7 @@ dependencies = [
  "rusqlite",
  "serde",
  "serde_json",
+ "unicode-normalization",
  "veritas-actual",
  "veritas-domain",
  "veritas-engine",

@@ -645,6 +645,39 @@ fn a_credit_or_debit_card_has_nowhere_to_keep_a_number() {
 }
 
 #[test]
+fn a_password_opens_the_numbers_however_its_accents_were_typed() {
+	let mut books = with_card();
+	books.set_password("cafe\u{301} lantern");
+	books.save("g", NUMBER, PIN);
+	for typed in ["caf\u{E9} lantern", "cafe\u{301} lantern"] {
+		books.session.lock_cards();
+		books.unlock(typed).unwrap();
+		assert_eq!(books.number("g").unwrap(), NUMBER);
+	}
+	books.session.lock_cards();
+	assert!(matches!(
+		books.unlock("cafe lantern"),
+		Err(CardDetailsError::WrongPassword)
+	));
+
+	books.change_password("caf\u{E9} lantern", "\u{212B}ngstr\u{F6}m lamp");
+	books.session.lock_cards();
+	books.unlock("A\u{30A}ngstro\u{308}m lamp").unwrap();
+	assert_eq!(books.number("g").unwrap(), NUMBER);
+
+	// Seven characters typed as sixteen.
+	assert!(matches!(
+		new_card_password(
+			&secret(
+				"\u{1112}\u{1161}\u{11AB}\u{1100}\u{1173}\u{11AF} \u{1112}\u{1161}\u{11AB}\u{1100}\u{1173}\u{11AF} \u{1100}\u{1161}"
+			),
+			QUICK
+		),
+		Err(CardDetailsError::PasswordTooShort)
+	));
+}
+
+#[test]
 fn a_new_password_keeps_the_numbers_and_the_old_one_opens_only_old_copies() {
 	let mut books = with_saved();
 	let sealed = books.sealed();
