@@ -24,7 +24,6 @@ const columns = [
 		<div class="top">
 			<div class="brand">
 				<a class="lockup" href={withBase('/')} aria-label="Veritas home" set:html={lockup} />
-				<p>Veritas can't give you financial, tax or legal advice.</p>
 			</div>
 			{columns.map((column) => (
 				<nav aria-label={column.title}>
@@ -37,7 +36,10 @@ const columns = [
 		</div>
 		<div class="bottom">
 			<a class="maker" href="https://latticeandcompany.github.io"><img src={lattice} alt="Lattice & Company" width="208" height="30" /></a>
-			<p>© {year} Lattice & Company, Ryan Mullin, and contributors.</p>
+			<div class="fine">
+				<p>© {year} Lattice & Company, Ryan Mullin, and contributors.</p>
+				<p>Veritas can't give you financial, tax or legal advice.</p>
+			</div>
 		</div>
 	</div>
 	<Signature />
@@ -73,12 +75,6 @@ const columns = [
 
 	.brand {
 		@include media-breakpoint-down(md) { grid-column: 1 / -1; }
-
-		p {
-			max-width: 26ch;
-			margin: 1rem 0 0;
-			color: var(--vt-on-band-soft);
-		}
 	}
 
 	.lockup {
@@ -119,6 +115,15 @@ const columns = [
 		font-size: 0.9rem;
 
 		p { margin: 0; }
+	}
+
+	.fine {
+		display: grid;
+		gap: 0.3rem;
+
+		@include media-breakpoint-up(md) { text-align: end; }
+
+		p + p { font-size: 0.82rem; }
 	}
 
 	.maker { line-height: 0; }
