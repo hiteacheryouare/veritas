@@ -19,10 +19,10 @@ public enum BillWords {
 			break
 		}
 		if bill.autoPost {
-			return "We add \(paycheck ? "this paycheck" : "this deposit") on its date at the scheduled amount, so typing it in yourself makes two. If a different amount arrives, correct the one we added."
+			return "We add \(paycheck ? "this paycheck" : "this deposit") on its date at the scheduled amount, so don't type it in yourself. If a different amount arrives, change the one we added."
 		}
 		let (money, its) = paycheck ? ("this paycheck", "this paycheck's") : ("this money", "this one's")
-		return "Use Mark Received when \(money) arrives. If you type the deposit in yourself, the forecast counts it twice unless its payer, account, date and amount all match \(its)."
+		return "Use Mark Received when \(money) arrives. A deposit you type in yourself counts twice in the forecast unless its payer, account, date and amount match \(its)."
 	}
 
 	/// docs/finance/bills.md BL-6 rule 11: what saving `editing` does to the dates that passed while a
@@ -44,11 +44,11 @@ public enum BillWords {
 			let choice = "\u{201C}\(youMark(bill.isIncome ? .getPaid : .paySomeone))\u{201D}"
 			return "Its date has already passed, so we won't add it ourselves. When you save, it switches to \(choice) and waits\(bill.isIncome ? "" : ", unpaid,") until you do."
 		}
-		let moves = "When you save, the next date moves to the first one from today, or to the last date if none are left, and we won't add the missed dates before it"
+		let moves = "When you save, we skip the missed dates and move the next date to the first one from today"
 		switch bill.flow {
-		case .in: return "\(moves) or expect them anymore. If any of that money did arrive, type it into the register."
-		case .out: return "\(moves), which come off Left to pay. If you did pay any of them, type them into the register."
-		case .move: return "\(moves), which are no longer due. If you did pay any of them, type them into the register."
+		case .in: return "\(moves). If any of that money did arrive, type it into the register."
+		case .out: return "\(moves), so the missed ones come off Left to pay. If you paid any of them, type them into the register."
+		case .move: return "\(moves). If you made any of those moves, type them into the register."
 		}
 	}
 
@@ -592,7 +592,7 @@ public enum BillWords {
 
 	public static let deleteEllipsis = "Delete…"
 	public static func confirmDelete(_ name: String) -> String { "Delete \(name)?" }
-	public static let deleteMessage = "This removes its unpaid dates and keeps every transaction it already added. Undo brings it back."
+	public static let deleteMessage = "This removes its unpaid dates and keeps every transaction it already added."
 	/// Under a paid card or a calendar day whose schedule was deleted, whatever it was filed as.
 	public static let deletedFoot = "Deleted"
 	public static func delete(_ filing: BillFiling) -> String {

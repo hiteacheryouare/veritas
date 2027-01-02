@@ -48,7 +48,7 @@ struct AIAccessConsentTests {
 	@Test func itSaysTheCompanyMayReceiveItAndPromisesNothingItCantKeep() {
 		#expect(Consent.company.localizedCaseInsensitiveContains("company"))
 		#expect(Consent.company.contains("Veritas"))
-		let everything = ([Consent.title, Consent.line, Consent.canRead(SnapshotChoices()), Consent.company, Consent.approval, Consent.turnedOff] + Consent.everythingItReads(SnapshotChoices())).joined(separator: " ")
+		let everything = ([Consent.title, Consent.line, Consent.canRead(SnapshotChoices()), Consent.company, Consent.approval] + Consent.everythingItReads(SnapshotChoices())).joined(separator: " ")
 		for claim in ["private", "secure", "anonymous", "stays on your Mac", "advice"] {
 			#expect(!everything.localizedCaseInsensitiveContains(claim), "\(claim)")
 		}

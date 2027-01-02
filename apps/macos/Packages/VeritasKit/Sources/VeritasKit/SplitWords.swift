@@ -39,7 +39,7 @@ public enum SplitWords {
 		case .closeGoal where balance > 0: "Its leftover budget goes where you choose below, and the goal closes and its envelope is archived."
 		case .closeGoal where balance < 0: "What it's short comes from where you choose below, and the goal closes and its envelope is archived."
 		case .closeGoal: "There's nothing to move this month, so closing the goal archives its envelope."
-		case .cover: "Budget moves from where you choose below to bring this envelope back to zero."
+		case .cover: "Choose where the budget comes from below."
 		}
 	}
 
@@ -131,7 +131,7 @@ public enum SplitWords {
 
 	/// Over the archived envelopes whose balance isn't zero.
 	public static let archivedTitle = "Archived envelopes that aren't at zero"
-	public static let archivedNote = "These still hold money or are overspent. Closing one moves budget to bring it to zero."
+	public static let archivedNote = "Closing one moves its budget so it ends at zero."
 
 	/// Deleting an envelope that has history.
 	public static func hasHistoryTitle(_ name: String) -> String { "Close \(name) instead?" }

@@ -135,7 +135,7 @@ public enum UpgradeWords {
 			: "Becomes the Net worth card, with the same figures."
 	}
 
-	public static let reportChange = "The Net worth card takes its place on Reports. Actual still shows the report."
+	public static let reportChange = "The Net worth card takes its place on Reports."
 
 	// MARK: Already set up
 
@@ -237,7 +237,7 @@ public enum UpgradeWords {
 			return ["The Goals screen lists it with \(pace).", "Wrapped counts it as a goal reached in \(month)."]
 		}
 		let goals = pace.map { "The Goals screen lists it with \($0)." }
-			?? "The Goals screen lists it. Once it has a pace, the screen also shows the month you'd reach it."
+			?? "The Goals screen lists it."
 		return [goals, "Wrapped counts it in the year it's reached."]
 	}
 
