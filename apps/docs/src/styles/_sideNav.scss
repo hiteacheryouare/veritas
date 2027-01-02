@@ -1,0 +1,35 @@
+@mixin side-nav {
+	font-size: 0.95rem;
+
+	h2 {
+		margin: 0 0 0.4rem;
+		font-size: 0.95rem;
+		font-weight: 700;
+		letter-spacing: 0;
+	}
+
+	ul {
+		margin: 0;
+		padding: 0;
+		border-left: 1px solid var(--bs-border-color);
+		list-style: none;
+	}
+
+	li a {
+		display: block;
+		margin-left: -1px;
+		padding: 0.3rem 0 0.3rem 0.9rem;
+		border-left: 2px solid transparent;
+		color: var(--bs-fg-3);
+		line-height: 1.35;
+		text-decoration: none;
+
+		&:hover { color: var(--bs-fg-body); }
+
+		&[aria-current] {
+			border-left-color: var(--bs-primary-fg);
+			color: var(--bs-primary-fg);
+			font-weight: 600;
+		}
+	}
+}

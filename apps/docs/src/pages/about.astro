@@ -1,81 +1,67 @@
 ---
-import { withBase } from "../lib/url.ts";
-import latticeBlack from "../../../../design/brand/lattice/lattice-and-company-horizontal-black.svg?url";
-import latticeWhite from "../../../../design/brand/lattice/lattice-and-company-horizontal-white.svg?url";
-import Plate from "../components/home/art/Plate.astro";
-import Page from "../layouts/Page.astro";
+import { withBase } from '../lib/url.ts';
+import latticeBlack from '../../../../design/brand/lattice/lattice-and-company-horizontal-black.svg?url';
+import latticeWhite from '../../../../design/brand/lattice/lattice-and-company-horizontal-white.svg?url';
+import Plate from '../components/art/plate.astro';
+import Page from '../layouts/page.astro';
 
-const repo = "https://github.com/hiteacheryouare/veritas";
+const repo = 'https://github.com/hiteacheryouare/veritas';
 ---
 
 <Page title="About | Veritas" description="Why we make Veritas, a Mac app that keeps one household's books, and what we hold it to." current="about">
-  <div class="about">
-    <header class="article-head">
-      <h1>About Veritas</h1>
-      <p class="dek">Veritas is a Mac app that keeps one household's books. It's a Lattice & Company project, made by Ryan Mullin.</p>
-      <picture class="maker">
-        <source media="(prefers-color-scheme: dark)" srcset={latticeWhite} />
-        <img src={latticeBlack} alt="Lattice & Company" width="232" height="34" />
-      </picture>
-    </header>
+	<div class="about">
+		<header class="page-head">
+			<h1>About Veritas</h1>
+			<p class="lede">Veritas is a Mac app that keeps one household's books. It's a Lattice & Company project, made by Ryan Mullin.</p>
+			<p class="maker">
+				<img class="for-light" src={latticeBlack} alt="Lattice & Company" width="232" height="34" />
+				<img class="for-dark" src={latticeWhite} alt="Lattice & Company" width="232" height="34" />
+			</p>
+		</header>
 
-    <Plate class="art" />
+		<Plate class="art" />
 
-    <div class="prose">
-      <p>We make Veritas for a household that wants to decide what its money is for and then watch that happen. You split each paycheck across your envelopes, you see a bill coming before it's due, you watch a goal fill up, and at the end of the year you can read back where it all went.</p>
-      <p>Veritas is Latin for truth, and we hold the app to it. Every amount is worked out to the cent from what you recorded, even where a screen shows it in whole dollars. Where a figure is an estimate, such as a bill that changes from month to month or a forecast, the screen says so, and the Forecast page shows a likely range once it has a full month of your history to go on.</p>
+		<div class="prose">
+			<p>We make Veritas for a household that wants to decide what its money is for and then watch that happen. You split each paycheck across your envelopes, you see a bill coming before it's due, you watch a goal fill up, and at the end of the year you can read back where it all went.</p>
+			<p>Veritas is Latin for truth, and we hold the app to it. Every amount is worked out to the cent from what you recorded, even where a screen shows it in whole dollars. Where a figure is an estimate, such as a bill that changes from month to month or a forecast, the screen says so, and the Forecast page shows a likely range once it has a full month of your history to go on.</p>
 
-      <h2 id="care">What we care about</h2>
-      <p>Your books belong to you. Each budget is a file you save where you like, and you can copy it, back it up or delete it. There's no account to make. Veritas has no network access: macOS runs it in the App Sandbox without permission to open an internet connection, so it can't reach your bank, us or anyone else, and we don't collect analytics. Your numbers leave your Mac only in the ways you choose, and the <a href={withBase("/privacy/")}>privacy page</a> covers each of them.</p>
-      <p>A first budget and a tenth should both feel at home. When you set up a budget, Veritas asks whether you've budgeted with envelopes before. If it's new to you, the main parts of each screen carry a short explanation. If it's familiar, the screens leave that out, and you can change the answer any time in Settings. <a href={withBase("/learn/")}>Learn</a> explains the ideas from the beginning, and none of it needs Veritas.</p>
-      <p>The work happens in the open. The code for the Mac app and for the engine that does its math is on <a href={repo}>GitHub</a> under the <a href={withBase("/licenses/#veritas")}>ISC License</a>. If something looks wrong, in the app or on this site, <a href={`${repo}/issues/new`}>open an issue</a> and tell us what you saw.</p>
+			<h2 id="care">What we care about</h2>
+			<p>Your books belong to you. Each budget is a file you save where you like, and you can copy it, back it up or delete it. There's no account to make. Veritas has no network access: macOS runs it in the App Sandbox without permission to open an internet connection, so it can't reach your bank, us or anyone else, and we don't collect analytics. Your numbers leave your Mac only in the ways you choose, and the <a href={withBase("/privacy/")}>privacy page</a> covers each of them.</p>
+			<p>A first budget and a tenth should both feel at home. When you set up a budget, Veritas asks whether you've budgeted with envelopes before. If it's new to you, the main parts of each screen carry a short explanation. If it's familiar, the screens leave that out, and you can change the answer any time in Settings. <a href={withBase("/learn/")}>Learn</a> explains the ideas from the beginning, and none of it needs Veritas.</p>
+			<p>The work happens in the open. The code for the Mac app and for the engine that does its math is on <a href={repo}>GitHub</a> under the <a href={withBase("/licenses/#veritas")}>ISC License</a>. If something looks wrong, in the app or on this site, <a href={`${repo}/issues/new`}>open an issue</a> and tell us what you saw.</p>
 
-      <h2 id="when">When you can get it</h2>
-      <p>Veritas isn't out yet. The first release will need a Mac with macOS 27 or later, and the <a href={withBase("/download/")}>download page</a> says what else to have ready.</p>
-    </div>
-  </div>
+			<h2 id="when">When you can get it</h2>
+			<p>Veritas isn't out yet. The first release will need a Mac with macOS 27 or later, and the <a href={withBase("/download/")}>download page</a> says what else to have ready.</p>
+		</div>
+	</div>
 </Page>
 
 <style>
-  .about {
-    --plate-sheet: #eeedf8;
-    --plate-field: #e1def4;
-    --plate-line: var(--indigo);
-    --plate-coin-plate: var(--mint);
-    --plate-coin: var(--indigo);
+	.about {
+		display: grid;
+		grid-template-columns: minmax(0, 46rem) minmax(0, 1fr);
+		grid-template-areas: "head art" "prose art";
+		column-gap: clamp(3rem, 7vw, 6rem);
+		align-items: start;
+	}
 
-    display: grid;
-    grid-template-columns: minmax(0, 46rem) minmax(0, 1fr);
-    grid-template-areas: "head art" "prose art";
-    column-gap: clamp(3rem, 7vw, 6rem);
-    align-items: start;
-  }
+	.page-head { grid-area: head; }
+	.prose { grid-area: prose; }
 
-  .article-head { grid-area: head; }
-  .prose { grid-area: prose; }
+	.maker { margin: 1.75rem 0 0; line-height: 0; }
+	.maker img { width: 232px; max-width: 100%; height: auto; }
 
-  .maker { display: block; margin-top: 1.75rem; line-height: 0; }
-  .maker img { width: 232px; max-width: 100%; height: auto; }
+	.about :global(.art) {
+		grid-area: art;
+		position: sticky;
+		top: 6rem;
+		max-width: 22rem;
+		justify-self: end;
+		margin-top: 0.5rem;
+	}
 
-  .about :global(.art) {
-    grid-area: art;
-    position: sticky;
-    top: 6rem;
-    max-width: 22rem;
-    justify-self: end;
-    margin-top: 0.5rem;
-  }
-
-  @media screen and (prefers-color-scheme: dark) {
-    .about {
-      --plate-sheet: #1a1928;
-      --plate-field: #242238;
-      --plate-line: #a9b6ff;
-    }
-  }
-
-  @media (max-width: 960px) {
-    .about { grid-template-columns: minmax(0, 46rem); grid-template-areas: "head" "prose"; }
-    .about :global(.art) { display: none; }
-  }
+	@media (max-width: 960px) {
+		.about { grid-template-columns: minmax(0, 46rem); grid-template-areas: "head" "prose"; }
+		.about :global(.art) { display: none; }
+	}
 </style>

@@ -1,0 +1,107 @@
+---
+import { utilization, utilizationExample as cards } from '../../data/learn.ts';
+import { plainCents, showCents, showPercent } from '../../scripts/learn/cents.ts';
+import Widget from './widget.astro';
+
+const u = utilization(cards);
+---
+
+<Widget kind="utilization" title="Credit utilization">
+	<Fragment slot="fallback">
+		<table>
+			<thead><tr><th scope="col">Card</th><th scope="col" class="num">Balance</th><th scope="col" class="num">Limit</th><th scope="col" class="num">Used</th></tr></thead>
+			<tbody>{cards.map((c, i) => <tr><th scope="row">{c.label}</th><td class="num">{showCents(c.balanceCents)}</td><td class="num">{showCents(c.limitCents)}</td><td class="num">{showPercent(u.each[i])}</td></tr>)}</tbody>
+			<tfoot><tr><th scope="row">All cards</th><td class="num">{showCents(u.balance)}</td><td class="num">{showCents(u.limit)}</td><td class="num">{showPercent(u.overall)}</td></tr></tfoot>
+		</table>
+	</Fragment>
+
+	<div class="util">
+		<div class="cards">
+			{cards.map((c, i) => (
+				<fieldset class="card-row" data-card>
+					<legend class="name">{c.label}</legend>
+					<label>Balance on the report<input class="form-control" type="text" inputmode="decimal" autocomplete="off" value={plainCents(c.balanceCents)} data-field="balance" /></label>
+					<label>Credit limit<input class="form-control" type="text" inputmode="decimal" autocomplete="off" value={plainCents(c.limitCents)} data-field="limit" /></label>
+					<p class="used"><span class="meter" aria-hidden="true"><span data-meter style={`width: ${Math.min(1, u.each[i] ?? 0) * 100}%`}></span></span><span data-used>{showPercent(u.each[i])}</span> used</p>
+				</fieldset>
+			))}
+		</div>
+		<dl class="results">
+			<div><dt>Total balances</dt><dd data-out="balance">{showCents(u.balance)}</dd></div>
+			<div><dt>Total limits</dt><dd data-out="limit">{showCents(u.limit)}</dd></div>
+			<div class="main"><dt>Overall utilization</dt><dd data-out="overall">{showPercent(u.overall)}</dd></div>
+		</dl>
+		<p class="visually-hidden" aria-live="polite" data-announce></p>
+	</div>
+</Widget>
+
+<script>
+	import { utilization, type Card } from '../../data/learn.ts';
+	import { announcer } from '../../scripts/learn/announce.ts';
+	import { enhance, plainCents, readCents, showCents, showPercent } from '../../scripts/learn/cents.ts';
+
+	document.querySelectorAll<HTMLElement>('[data-widget="utilization"]').forEach((widget) => {
+		const rows = [...widget.querySelectorAll<HTMLElement>('[data-card]')];
+		const out = (name: string) => widget.querySelector<HTMLElement>(`[data-out="${name}"]`)!;
+		const say = announcer(widget.querySelector<HTMLElement>('[data-announce]')!);
+
+		const update = () => {
+			const cards: Card[] = rows.map((row) => ({
+				label: row.querySelector('legend')!.textContent ?? '',
+				balanceCents: readCents(row.querySelector<HTMLInputElement>('[data-field="balance"]')!),
+				limitCents: readCents(row.querySelector<HTMLInputElement>('[data-field="limit"]')!),
+			}));
+			const u = utilization(cards);
+			rows.forEach((row, i) => {
+				row.querySelector<HTMLElement>('[data-meter]')!.style.width = `${Math.min(1, u.each[i] ?? 0) * 100}%`;
+				row.querySelector('[data-used]')!.textContent = showPercent(u.each[i]);
+			});
+			out('balance').textContent = showCents(u.balance);
+			out('limit').textContent = showCents(u.limit);
+			out('overall').textContent = showPercent(u.overall);
+			say(`Overall utilization ${showPercent(u.overall)}. ${cards.map((c, i) => `${c.label} ${showPercent(u.each[i])}`).join(', ')}.`);
+		};
+
+		widget.addEventListener('input', update);
+		widget.addEventListener('focusout', (event) => {
+			const input = event.target as HTMLInputElement;
+			if (input.dataset.field) input.value = plainCents(readCents(input));
+		});
+		enhance(widget);
+	});
+</script>
+
+<style lang="scss">
+	.util { font-variant-numeric: tabular-nums; }
+
+	.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); gap: 0.75rem; }
+
+	.card-row {
+		display: grid;
+		gap: 0.5rem;
+		margin: 0;
+		padding: 0.9rem 1rem;
+		border: 1px solid var(--bs-border-color);
+		border-radius: 8px;
+		min-width: 0;
+
+		label { display: grid; gap: 0.2rem; font-size: 0.82rem; color: var(--bs-fg-3); }
+		input { text-align: right; }
+	}
+
+	.name { float: left; margin: 0; padding: 0; font-size: 1rem; font-weight: 700; }
+	.name + * { clear: left; }
+
+	.used { display: flex; align-items: center; gap: 0.5rem; margin: 0; font-size: 0.9rem; }
+	.used > span:nth-child(2) { font-weight: 800; }
+
+	.meter {
+		flex: 1;
+		height: 0.6rem;
+		overflow: hidden;
+		border-radius: 3px;
+		background: var(--bs-bg-3, var(--bs-border-color));
+
+		span { display: block; height: 100%; background: var(--vt-chart-blue); }
+	}
+</style>

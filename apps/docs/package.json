@@ -10,16 +10,23 @@
 	},
 	"scripts": {
 		"dev": "ASTRO_TELEMETRY_DISABLED=1 astro dev",
-		"build": "ASTRO_TELEMETRY_DISABLED=1 astro build",
+		"build": "ASTRO_TELEMETRY_DISABLED=1 astro build && pagefind --site dist",
 		"preview": "ASTRO_TELEMETRY_DISABLED=1 astro preview",
 		"check": "ASTRO_TELEMETRY_DISABLED=1 astro check",
-		"test": "node --test 'src/**/*.test.ts'"
+		"lint": "oxlint .",
+		"test": "node --test 'src/**/*.test.ts' 'build/**/*.test.ts'"
 	},
 	"devDependencies": {
 		"@astrojs/check": "0.9.12",
 		"@astrojs/mdx": "8.1.6",
+		"@floating-ui/dom": "1.8.1",
 		"astro": "7.4.13",
+		"bootstrap": "6.0.0-alpha.2",
+		"bootstrap-icons": "1.13.2",
+		"oxlint": "1.100.0",
+		"pagefind": "1.6.0",
 		"sass": "1.108.2",
-		"typescript": "6.0.3"
+		"typescript": "6.0.3",
+		"vanilla-calendar-pro": "3.4.3"
 	}
 }

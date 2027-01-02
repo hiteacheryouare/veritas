@@ -1,0 +1,94 @@
+---
+import { payStub, stubExample } from '../../data/learn.ts';
+import { showCents } from '../../scripts/learn/cents.ts';
+
+const s = payStub(stubExample.retirementPercent);
+const n = stubExample.paycheckNumber;
+const rows = [
+	{ group: 'Earnings', lines: [{ label: 'Regular salary', cents: s.grossCents }] },
+	{
+		group: 'Before-tax deductions',
+		lines: [
+			{ label: `401(k), ${stubExample.retirementPercent}%`, cents: -s.retirementCents },
+			{ label: 'Medical insurance', cents: -s.healthCents },
+		],
+	},
+	{
+		group: 'Taxes',
+		lines: [
+			{ label: 'Federal income tax', cents: -s.federalCents },
+			{ label: 'Social Security', cents: -s.socialSecurityCents },
+			{ label: 'Medicare', cents: -s.medicareCents },
+		],
+	},
+	{ group: 'After-tax deductions', lines: [{ label: 'Supplemental life insurance', cents: -s.lifeCents }] },
+];
+---
+
+<div class="stub">
+	<div class="stub-head">
+		<p><strong>Pay period</strong> 2 weeks, paycheck {n} of {stubExample.periods}</p>
+		<p><strong>Filing status on Form W-4</strong> Single, no other entries</p>
+	</div>
+	<table>
+		<thead><tr><th scope="col"></th><th scope="col" class="num">This period</th><th scope="col" class="num">Year to date</th></tr></thead>
+		{rows.map((r) => (
+			<tbody>
+				<tr class="group"><th scope="rowgroup" colspan="3">{r.group}</th></tr>
+				{r.lines.map((l) => <tr><th scope="row">{l.label}</th><td class="num">{showCents(l.cents)}</td><td class="num">{showCents(l.cents * n)}</td></tr>)}
+			</tbody>
+		))}
+		<tfoot>
+			<tr><th scope="row">Net pay</th><td class="num">{showCents(s.netCents)}</td><td class="num">{showCents(s.netCents * n)}</td></tr>
+		</tfoot>
+	</table>
+	<dl class="wages">
+		<div><dt>Federal taxable wages</dt><dd>{showCents(s.incomeTaxWagesCents)}</dd></div>
+		<div><dt>Social Security and Medicare wages</dt><dd>{showCents(s.ficaWagesCents)}</dd></div>
+	</dl>
+</div>
+
+<style lang="scss">
+	.stub {
+		padding: clamp(1rem, 3vw, 1.5rem);
+		border: 1px solid var(--bs-border-color);
+		border-radius: 12px;
+		background: var(--bs-bg-1);
+		font-size: 0.95rem;
+		font-variant-numeric: tabular-nums;
+	}
+
+	.stub-head {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.25rem 2rem;
+		padding-bottom: 0.75rem;
+		border-bottom: 1px solid var(--bs-border-color);
+
+		p { margin: 0; }
+		strong { display: block; font-size: 0.8rem; color: var(--bs-fg-3); font-weight: 600; }
+	}
+
+	table { width: 100%; margin: 0.5rem 0 0; border-collapse: collapse; }
+	th, td { padding: 0.3rem 0.25rem; }
+	th[scope="row"] { font-weight: 400; padding-left: 1rem; }
+	.num { text-align: right; white-space: nowrap; }
+	thead th { font-size: 0.8rem; color: var(--bs-fg-3); font-weight: 600; }
+	.group th { padding-top: 0.75rem; font-weight: 700; }
+	tfoot th, tfoot td { padding-top: 0.6rem; border-top: 2px solid var(--bs-fg-body); font-weight: 800; }
+	tfoot th[scope="row"] { padding-left: 0.25rem; font-weight: 800; }
+
+	.wages {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.25rem 2rem;
+		margin: 0.75rem 0 0;
+		padding-top: 0.75rem;
+		border-top: 1px solid var(--bs-border-color);
+		font-size: 0.85rem;
+
+		div { display: flex; gap: 0.4rem; }
+		dt { color: var(--bs-fg-3); font-weight: 400; }
+		dd { margin: 0; font-weight: 700; }
+	}
+</style>

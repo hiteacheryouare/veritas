@@ -1,0 +1,27 @@
+---
+interface Props {
+	id: string;
+}
+
+const { id } = Astro.props;
+const citations = Astro.locals.citations;
+const index = citations?.sources.findIndex((source) => source.id === id) ?? -1;
+if (!citations || index < 0) throw new Error(`<Cite id="${id}" /> has no matching entry in this page's sources`);
+const count = (citations.seen.get(id) ?? 0) + 1;
+citations.seen.set(id, count);
+const source = citations.sources[index];
+---
+
+<sup class="cite" data-pagefind-ignore><a id={`cite-${id}-${count}`} href={`#source-${id}`} aria-label={`Source ${index + 1}: ${source.publisher}`}>{index + 1}</a></sup>
+
+<style>
+	.cite { font-variant-numeric: tabular-nums; }
+
+	a {
+		padding-inline: 0.15em;
+		font-weight: 700;
+		text-decoration: none;
+
+		&:hover { text-decoration: underline; }
+	}
+</style>

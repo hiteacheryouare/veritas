@@ -648,13 +648,61 @@ pub struct BalancePoint {
 	pub balance: Money,
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct BalanceHistory {
 	/// End-of-day balances, oldest first: the range's first and last day and
 	/// each day in between with activity.
 	pub points: Vec<BalancePoint>,
-	/// `(last - first) / |first|`, or `None` when the first balance is 0.
-	pub change: Option<f64>,
+	/// `None` when the first balance is 0.
+	pub change: Option<BalanceChange>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct BalanceChange {
+	/// `(last - first) / |first|` in tenths of a percent (ST-9.7).
+	pub tenths: i64,
+	/// What a loan shows instead. `None` unless it owed at the start, and owes
+	/// or is paid off at the end (ST-9.10).
+	pub debt: Option<DebtChange>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct DebtChange {
+	/// The size of the change, in tenths of a percent.
+	pub tenths: i64,
+	pub way: DebtWay,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DebtWay {
+	Less,
+	More,
+	/// Too small to show.
+	Same,
+}
+
+fn balance_change(first: Money, last: Money) -> Option<BalanceChange> {
+	let base = i128::from(first.minor()).abs();
+	let moved = (i128::from(last.minor()) - i128::from(first.minor())) * 1000;
+	let size = (2 * moved.abs() + base).checked_div(2 * base)?;
+	let tenths = i64::try_from(moved.signum() * size).ok()?;
+	let debt = (first.is_negative() && last <= Money::ZERO).then(|| {
+		// Rounding never says a debt is paid off while some of it is still owed.
+		let most = if last.is_negative() && tenths > 0 {
+			999
+		} else {
+			i64::MAX
+		};
+		DebtChange {
+			tenths: tenths.saturating_abs().min(most),
+			way: match tenths.signum() {
+				1 => DebtWay::Less,
+				-1 => DebtWay::More,
+				_ => DebtWay::Same,
+			},
+		}
+	});
+	Some(BalanceChange { tenths, debt })
 }
 
 /// The earliest date, `today` or before, among the rows `totals` sums
@@ -716,8 +764,7 @@ pub fn scope_balance_history(
 	}
 	let first = points.first().map_or(Money::ZERO, |p| p.balance);
 	let last = points.last().map_or(Money::ZERO, |p| p.balance);
-	let change = (first != Money::ZERO)
-		.then(|| (last.minor() as f64 - first.minor() as f64) / (first.minor() as f64).abs());
+	let change = balance_change(first, last);
 	Ok(BalanceHistory { points, change })
 }
 
@@ -762,7 +809,41 @@ pub fn tag_summaries(data: &BudgetData) -> Vec<TagSummary> {
 
 #[cfg(test)]
 mod tests {
-	use super::tags;
+	use super::{BalanceChange, DebtChange, DebtWay, balance_change, tags};
+	use veritas_domain::Money;
+
+	fn change_of(first: i64, last: i64) -> Option<BalanceChange> {
+		balance_change(Money::from_minor(first), Money::from_minor(last))
+	}
+
+	/// ST-9.7, with a half going away from zero.
+	#[test]
+	fn a_balance_change_is_exact_tenths_of_a_percent() {
+		let tenths = |first, last| change_of(first, last).map(|change| change.tenths);
+		assert_eq!(tenths(-100_000, -50_000), Some(500));
+		assert_eq!(tenths(-100_000, -150_000), Some(-500));
+		assert_eq!(tenths(200_000, 200_100), Some(1));
+		assert_eq!(tenths(200_000, 199_900), Some(-1));
+		assert_eq!(tenths(0, 100), None);
+		assert_eq!(tenths(1, i64::MAX), None, "too big to show");
+	}
+
+	/// ST-9.10.
+	#[test]
+	fn a_loans_change_says_which_way_the_debt_went() {
+		let debt = |first, last| change_of(first, last).and_then(|change| change.debt);
+		let went = |tenths, way| Some(DebtChange { tenths, way });
+		assert_eq!(debt(-3_000_000, -2_500_000), went(167, DebtWay::Less));
+		assert_eq!(debt(-2_500_000, -3_000_000), went(200, DebtWay::More));
+		assert_eq!(debt(-3_000_000, 0), went(1_000, DebtWay::Less));
+		assert_eq!(debt(-3_000_000, -1_000), went(999, DebtWay::Less));
+		assert_eq!(debt(-3_000_000, -1), went(999, DebtWay::Less));
+		assert_eq!(debt(-1_000_000, -2_000_000), went(1_000, DebtWay::More));
+		assert_eq!(debt(-3_000_000, -3_000_100), went(0, DebtWay::Same));
+		assert_eq!(debt(-3_000_000, -3_000_000), went(0, DebtWay::Same));
+		assert_eq!(debt(-100_000, 5_000), None);
+		assert_eq!(debt(100_000, -5_000), None);
+	}
 
 	/// What Actual's `/(?<!#)#([^#\s]+)/g` finds in each note.
 	#[test]

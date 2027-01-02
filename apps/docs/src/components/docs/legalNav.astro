@@ -1,0 +1,31 @@
+---
+import { legalLinks, type LegalPage } from '../../lib/links.ts';
+
+interface Props {
+	current: LegalPage;
+}
+
+const { current } = Astro.props;
+---
+
+<nav class="legal-nav" aria-labelledby="legal-nav-title">
+	<h2 id="legal-nav-title">Legal</h2>
+	<ul>
+		{legalLinks.map((link) => <li><a href={link.href} aria-current={link.id === current ? 'page' : undefined}>{link.label}</a></li>)}
+	</ul>
+</nav>
+
+<style lang="scss">
+	@use 'bootstrap/scss/layout/breakpoints' as *;
+	@use '../../styles/sideNav' as *;
+
+	.legal-nav {
+		@include side-nav;
+
+		@include media-breakpoint-up(lg) {
+			position: sticky;
+			top: calc(var(--vt-bar-height) + 2rem);
+			align-self: start;
+		}
+	}
+</style>

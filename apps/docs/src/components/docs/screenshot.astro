@@ -1,0 +1,50 @@
+---
+import type { ImageMetadata } from 'astro';
+import { shotFor, type Appearance } from '../../data/screenshots.ts';
+import ThemedImage from '../site/themedImage.astro';
+
+interface Props {
+	name: string;
+	alt: string;
+	caption?: string;
+	wide?: boolean;
+}
+
+const { name, alt, caption, wide = false } = Astro.props;
+const shot = shotFor(name);
+const files = import.meta.glob<{ default: ImageMetadata }>('../../assets/screenshots/*.png', { eager: true });
+const file = (appearance: Appearance) => files[`../../assets/screenshots/${name}-${appearance}.png`]?.default;
+const light = file('light');
+const dark = file('dark');
+const main = light ?? dark;
+---
+
+{main && (
+	<figure class:list={['screenshot', { wide, dialog: shot.dialog }]} style={shot.dialog ? `max-width: ${main.width / 2}px` : undefined}>
+		<ThemedImage light={light} dark={dark} alt={alt} widths={[720, 1200, 1800]} sizes={`(min-width: 48rem) ${wide ? 51 : 44}rem, 100vw`} />
+		{caption && <figcaption>{caption}</figcaption>}
+	</figure>
+)}
+
+<style>
+	.screenshot { width: 100%; margin: 1rem 0; }
+
+	.screenshot :global(img) {
+		display: block;
+		width: 100%;
+		height: auto;
+		border: 1px solid var(--bs-border-color);
+		border-radius: 12px;
+		box-shadow: var(--bs-box-shadow-sm);
+	}
+
+	.dialog :global(img) { border-radius: 20px; }
+
+	figcaption {
+		max-width: 40rem;
+		margin-top: 0.75rem;
+		color: var(--bs-fg-3);
+		font-size: 0.925rem;
+		line-height: 1.5;
+	}
+</style>

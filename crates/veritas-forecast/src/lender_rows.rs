@@ -133,37 +133,39 @@ impl Forecaster<'_> {
 		}
 		let rivals = rivals(&booked.iter().map(|one| one.loan).collect())?;
 		let (theirs, _) = self.could_be_for(&rivals, today);
-		// The nearest amount wins, then a loan that takes no rows, then the lower id.
-		let mut best: BTreeMap<&TransactionId, (i64, bool, &AccountId)> = BTreeMap::new();
-		let all = rivals.iter().zip(&theirs).chain(booked.iter().zip(&ours));
-		for (of, rows) in all {
-			for one in rows {
-				let bid = (one.apart, of.dues.is_some(), of.loan);
-				let best = best.entry(&one.row.id).or_insert(bid);
-				*best = bid.min(*best);
-			}
+		// A loan that takes no rows keeps those as near its payment or nearer.
+		let mut kept: BTreeMap<&TransactionId, i64> = BTreeMap::new();
+		for one in theirs.iter().flatten() {
+			let apart = kept.entry(&one.row.id).or_insert(one.apart);
+			*apart = one.apart.min(*apart);
 		}
-		let mut found = Vec::new();
+		let mut bids = Vec::new();
 		for (of, rows) in booked.iter().zip(&ours) {
 			let Some(dues) = &of.dues else { continue };
-			let mut taken: BTreeMap<YearMonth, _> = BTreeMap::new();
 			for one in rows {
 				let row = one.row;
 				let month = nearest_due(row.date, dues.day)?;
 				let due = due_in(month, dues.day);
-				let is_its = best.get(&row.id).is_some_and(|(.., loan)| *loan == of.loan);
-				if !is_its || due > today || dues.paid.contains(&month) {
+				let is_kept = kept.get(&row.id).is_some_and(|apart| *apart <= one.apart);
+				if is_kept || due > today || dues.paid.contains(&month) {
 					continue;
 				}
-				let bid = (one.apart, days(row.date, due), row.date, &row.id);
-				let best = taken.entry(month).or_insert(bid);
-				*best = bid.min(*best);
+				let closeness = (one.apart, days(row.date, due), row.date);
+				bids.push((closeness, &row.id, of.loan, month));
 			}
-			for (.., row) in taken.into_values() {
-				match lines.get(row) {
-					Some(lines) => found.extend(lines.iter().map(|line| line.id.clone())),
-					None => found.push(row.clone()),
-				}
+		}
+		bids.sort();
+		let (mut taken, mut filled) = (BTreeSet::new(), BTreeSet::new());
+		let mut found = Vec::new();
+		for (_, row, loan, month) in bids {
+			if taken.contains(row) || filled.contains(&(loan, month)) {
+				continue;
+			}
+			taken.insert(row);
+			filled.insert((loan, month));
+			match lines.get(row) {
+				Some(lines) => found.extend(lines.iter().map(|line| line.id.clone())),
+				None => found.push(row.clone()),
 			}
 		}
 		Ok(found)

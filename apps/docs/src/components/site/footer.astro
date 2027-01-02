@@ -1,0 +1,166 @@
+---
+import Github from 'bootstrap-icons/icons/github.svg';
+import lattice from '../../../../../design/brand/lattice/lattice-and-company-horizontal-white.svg?url';
+import lockupSvg from '../../../../../design/brand/svg/lockup-horizontal.svg?raw';
+import { legalLinks, repo } from '../../lib/links.ts';
+import { inlineSvg } from '../../lib/svg.ts';
+import { withBase } from '../../lib/url.ts';
+import LaceStrip from '../art/laceStrip.astro';
+
+const lockup = inlineSvg(lockupSvg, { 'aria-hidden': 'true' });
+
+const columns = [
+	{
+		title: 'Veritas',
+		links: [
+			{ label: 'About', href: withBase('/about/') },
+			{ label: 'Questions and answers', href: withBase('/faq/') },
+			{ label: 'Download', href: withBase('/download/') },
+			{ label: 'Source code', href: repo },
+		],
+	},
+	{
+		title: 'Help',
+		links: [
+			{ label: 'The guide', href: withBase('/guide/') },
+			{ label: 'Set up your first budget', href: withBase('/guide/getting-started/') },
+			{ label: 'Keyboard shortcuts', href: withBase('/guide/keyboard-shortcuts/') },
+			{ label: 'Troubleshooting', href: withBase('/guide/troubleshooting/') },
+			{ label: 'Report a problem', href: `${repo}/issues/new` },
+		],
+	},
+	{
+		title: 'Learn',
+		links: [
+			{ label: 'What is zero-sum budgeting?', href: withBase('/learn/zero-sum-budgeting/') },
+			{ label: "Bills that don't come every month", href: withBase('/learn/bills-that-dont-come-every-month/') },
+			{ label: 'All articles', href: withBase('/learn/') },
+		],
+	},
+	{ title: 'Legal', links: legalLinks },
+];
+---
+
+<footer class="site-footer">
+	<LaceStrip id="footer-lace" class="footer-lace" height={16} period={48} strands={4} />
+	<div class="container">
+		<div class="top">
+			<div class="brand">
+				<a class="lockup" href={withBase('/')} aria-label="Veritas home" set:html={lockup} />
+				<p>A budgeting app for the Mac, for one household's books.</p>
+			</div>
+			{columns.map((column) => (
+				<nav aria-label={column.title}>
+					<h2>{column.title}</h2>
+					<ul>
+						{column.links.map((link) => <li><a href={link.href}>{link.label}</a></li>)}
+					</ul>
+				</nav>
+			))}
+		</div>
+		<div class="bottom">
+			<a class="maker" href="https://latticeandcompany.github.io">
+				<img src={lattice} alt="Lattice & Company" width="208" height="30" />
+			</a>
+			<a class="source" href={repo} aria-label="Veritas on GitHub"><Github aria-hidden="true" /></a>
+		</div>
+		<div class="small-print">
+			<p>© 2026 Lattice & Company, Ryan Mullin and contributors. Veritas is open source under the <a href={withBase('/licenses/#veritas')}>ISC License</a>.</p>
+			<p>Made with 🌈 by <a href="https://hiteacheryouare.github.io">Ryan Mullin</a></p>
+		</div>
+	</div>
+</footer>
+
+<style lang="scss">
+	@use 'bootstrap/scss/layout/breakpoints' as *;
+
+	.site-footer {
+		--bs-focus-ring-color: var(--vt-mint);
+
+		padding-bottom: 2.5rem;
+		background: var(--vt-band-deep);
+		color: var(--vt-on-band);
+		font-size: 0.95rem;
+	}
+
+	.site-footer :global(.footer-lace) {
+		height: 16px;
+		margin-bottom: clamp(3rem, 6vw, 4.5rem);
+		color: var(--vt-seal-line);
+		opacity: 0.7;
+	}
+
+	.top {
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		gap: 2.5rem 2rem;
+
+		@include media-breakpoint-up(md) { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+		@include media-breakpoint-up(lg) { grid-template-columns: minmax(0, 1.4fr) repeat(4, minmax(0, 1fr)); }
+	}
+
+	.brand {
+		@include media-breakpoint-down(lg) { grid-column: 1 / -1; }
+
+		p {
+			max-width: 22ch;
+			margin: 1rem 0 0;
+			color: var(--vt-on-band-soft);
+		}
+	}
+
+	.lockup {
+		display: inline-block;
+		color: inherit;
+		line-height: 0;
+
+		:global(svg) { width: auto; height: 1.9rem; overflow: visible; }
+	}
+
+	h2 {
+		margin: 0 0 0.85rem;
+		font-size: 0.95rem;
+		font-weight: 700;
+		letter-spacing: 0;
+	}
+
+	ul { margin: 0; padding: 0; list-style: none; }
+	li + li { margin-top: 0.55rem; }
+
+	nav a, .small-print a { color: var(--vt-on-band-soft); }
+	nav a { text-decoration: none; }
+	nav a:hover, .small-print a:hover { color: var(--vt-on-band); text-decoration: underline; }
+
+	.bottom {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		margin-top: clamp(2.5rem, 5vw, 4rem);
+		padding-top: 1.75rem;
+		border-top: 1px solid var(--vt-band-rule);
+	}
+
+	.maker { line-height: 0; }
+	.maker img { width: 13rem; height: auto; }
+
+	.source {
+		color: var(--vt-on-band-soft);
+		line-height: 0;
+
+		&:hover { color: var(--vt-on-band); }
+
+		:global(svg) { width: 1.5rem; height: 1.5rem; }
+	}
+
+	.small-print {
+		display: flex;
+		flex-wrap: wrap;
+		justify-content: space-between;
+		gap: 0.5rem 2rem;
+		margin-top: 1.5rem;
+		color: var(--vt-on-band-soft);
+		font-size: 0.875rem;
+
+		p { margin: 0; }
+	}
+</style>
