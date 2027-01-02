@@ -131,7 +131,7 @@ public enum SplitWords {
 
 	/// Over the archived envelopes whose balance isn't zero.
 	public static let archivedTitle = "Archived envelopes that aren't at zero"
-	public static let archivedNote = "Closing one moves its budget so it ends at zero."
+	public static let archivedNote = "Closing one moves budget out of it, or into it if it's overspent, so it ends at zero."
 
 	/// Deleting an envelope that has history.
 	public static func hasHistoryTitle(_ name: String) -> String { "Close \(name) instead?" }

@@ -73,7 +73,7 @@ public enum CardWords {
 	}
 
 	/// Under Monthly spending opened full size: how far the comparison counts (ST-10.12).
-	public static let spendingComparisonNote = "Before the 28th, this month is compared only up to today's date, with a budget spread evenly over the month."
+	public static let spendingComparisonNote = "Before the 28th, this month so far is compared with the same days of the other months, or the same share of the budget. From the 28th, or on a card set to an earlier month, they count in full."
 
 	/// Under Net worth opened full size: when a transfer with two dates counts (ST-10.10).
 	public static let transferDateNote = "When the two sides of a transfer have different dates, both count on the later one."
@@ -245,7 +245,7 @@ public enum CardWords {
 	}
 
 	/// Under a range that starts today, as Actual's report page notes it.
-	public static let fromTodayNote = "This range moves forward with today. Each point is its month's last balance in the range."
+	public static let fromTodayNote = "This range moves forward with today. Monthly points show each month's last balance in the range."
 
 	// MARK: What drives this forecast (Actual's words)
 
@@ -257,7 +257,7 @@ public enum CardWords {
 
 	public static let contributorsHeading = "What makes up this balance?"
 	/// Each row opens its bill, as in Actual.
-	public static let contributorsNote = "A scheduled date you've already entered counts once, under entered transactions."
+	public static let contributorsNote = "A transaction linked to one of these counts once, under entered transactions, in place of its scheduled date. A transaction that isn't linked counts as well as the scheduled date."
 	public static let openingBalance = "Opening balance"
 	public static let recordedNet = "Entered transactions (net)"
 	public static let scheduledNet = "Scheduled (net)"

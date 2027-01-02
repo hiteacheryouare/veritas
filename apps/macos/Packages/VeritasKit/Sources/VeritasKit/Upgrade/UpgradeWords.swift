@@ -26,7 +26,7 @@ public enum UpgradeWords {
 	public static let exportsTarget = "Put this target in exports to Actual"
 	public static let countAs = "Count it as"
 	public static let accounts = "What each account is"
-	public static let billExports = "An export to Actual leaves the icons out, and takes a new name only where Actual had none."
+	public static let billExports = "Actual doesn't show the icons, but they stay in an export and come back when you import it. A bill takes a new name in Actual only where it had none."
 	public static let nameTaken = "Another envelope you picked as a goal has this name too. Rename one of them first."
 
 	/// `filings` are the kinds in the Bills group, which its heading names.

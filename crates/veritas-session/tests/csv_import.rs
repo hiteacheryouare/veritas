@@ -1436,7 +1436,7 @@ fn csv_9_7_a_ynab_register_counts_its_starting_balance_and_transfer_rows_and_cha
 	let texts = loss_texts(&prepared);
 	assert!(
 		texts.contains(
-			&"1 row has the payee Starting Balance. It comes in as an ordinary transaction, so it counts as spending, or as income in an income envelope."
+			&"1 row has the payee Starting Balance. It comes in as an ordinary transaction, so money in lowers your spending, or counts as income in an income envelope."
 				.to_owned()
 		),
 		"CL18: {texts:#?}"

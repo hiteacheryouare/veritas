@@ -139,6 +139,8 @@ struct BillsPageWordsTests {
 			#expect(notice(once, problem, newTo)?.contains("\u{201C}You mark it paid\u{201D} and waits, unpaid,") == true)
 			#expect(notice(once, problem, flow: .in, newTo)?.contains("\u{201C}You mark it received\u{201D} and waits until") == true)
 			#expect(notice(monthly, problem, newTo)?.contains("come off Left to pay") == true)
+			#expect(notice(monthly, problem, newTo)?.hasSuffix("moves to the last one, and if that's unpaid, it waits until you mark it paid.") == true)
+			#expect(notice(monthly, problem, flow: .in, newTo)?.hasSuffix("if that money hasn't come in, it waits until you mark it received.") == true)
 			#expect(notice(monthly, problem, flow: .move, newTo)?.contains("Left to pay") == false, "a move was never in it")
 			#expect(notice(monthly, problem, parties) == nil, "nothing replaced yet")
 			#expect(notice(monthly, problem, newFrom) == nil, "the shut account is still there")

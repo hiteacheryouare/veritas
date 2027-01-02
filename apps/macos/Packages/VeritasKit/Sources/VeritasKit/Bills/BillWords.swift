@@ -44,11 +44,14 @@ public enum BillWords {
 			let choice = "\u{201C}\(youMark(bill.isIncome ? .getPaid : .paySomeone))\u{201D}"
 			return "Its date has already passed, so we won't add it ourselves. When you save, it switches to \(choice) and waits\(bill.isIncome ? "" : ", unpaid,") until you do."
 		}
-		let moves = "When you save, we skip the missed dates and move the next date to the first one from today"
+		let next = "When you save, the next date moves to the first one from today, and we won't add the dates before it"
+		let last = bill.isIncome
+			? "If no dates are left, it moves to the last one, and if that money hasn't come in, it waits until you mark it received."
+			: "If no dates are left, it moves to the last one, and if that's unpaid, it waits until you mark it paid."
 		switch bill.flow {
-		case .in: return "\(moves). If any of that money did arrive, type it into the register."
-		case .out: return "\(moves), so the missed ones come off Left to pay. If you paid any of them, type them into the register."
-		case .move: return "\(moves). If you made any of those moves, type them into the register."
+		case .in: return "\(next). If any of that money did arrive, type it into the register. \(last)"
+		case .out: return "\(next), so they come off Left to pay. If you paid any of them, type them into the register. \(last)"
+		case .move: return "\(next). If you made any of those moves, type them into the register. \(last)"
 		}
 	}
 

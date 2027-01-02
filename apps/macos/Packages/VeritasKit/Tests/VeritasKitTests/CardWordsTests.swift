@@ -142,7 +142,7 @@ struct CardWordsTests {
 	}
 
 	@Test func openedMonthlySpendingSaysHowFarTheComparisonCounts() {
-		#expect(CardWords.spendingComparisonNote == "Before the 28th, this month is compared only up to today's date, with a budget spread evenly over the month.")
+		#expect(CardWords.spendingComparisonNote == "Before the 28th, this month so far is compared with the same days of the other months, or the same share of the budget. From the 28th, or on a card set to an earlier month, they count in full.")
 		#expect(CardWords.caption(.spending)?.contains("28th") == false, "the dashboard card stays as it was")
 	}
 
@@ -179,7 +179,7 @@ struct CardWordsTests {
 		#expect(CardWords.internalTransfers(1) == "1 transfer date between the included accounts cancels out.")
 		#expect(CardWords.internalTransfers(2) == "2 transfer dates between the included accounts cancel out.")
 		#expect(CardWords.contributorsHeading == "What makes up this balance?")
-		#expect(CardWords.contributorsNote == "A scheduled date you've already entered counts once, under entered transactions.")
+		#expect(CardWords.contributorsNote == "A transaction linked to one of these counts once, under entered transactions, in place of its scheduled date. A transaction that isn't linked counts as well as the scheduled date.")
 	}
 
 	@Test func theLineEditorWordsAreActuals() {

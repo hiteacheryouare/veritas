@@ -194,10 +194,10 @@ pub fn starting_balance_rows(n: usize) -> Loss {
 		n,
 		one_or(
 			n,
-			"1 row has the payee Starting Balance. It comes in as an ordinary transaction, so it counts as spending, or as income in an income envelope."
+			"1 row has the payee Starting Balance. It comes in as an ordinary transaction, so money in lowers your spending, or counts as income in an income envelope."
 				.to_owned(),
 			format!(
-				"{n} rows have the payee Starting Balance. They come in as ordinary transactions, so they count as spending, or as income in an income envelope."
+				"{n} rows have the payee Starting Balance. They come in as ordinary transactions, so money in lowers your spending, or counts as income in an income envelope."
 			),
 		),
 	)
