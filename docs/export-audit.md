@@ -301,7 +301,7 @@ Pictures are those of accounts, of bills and of credit and debit cards. With onl
 
 **Not in the file** (`StaysOnThisMac`), only when this Mac still keeps statement packets for the budget. Opening a budget moves them into it (7.1), so that's one we could only open read-only:
 
-> Your statement packets aren't in the file, and neither are the settings kept on this Mac, like the backup folder and what your AI app can see.
+> Your statement packets aren't in the file, and neither are app settings like the backup folder and what your AI app can see.
 
 ### 6.2 The others
 

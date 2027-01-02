@@ -850,7 +850,7 @@ pub fn actual_export_review(
 		lines.push(Loss::new(
 			LossKind::StaysOnThisMac,
 			1,
-			"Your statement packets aren't in the file, and neither are the settings kept on this Mac, like the backup folder and what your AI app can see.",
+			"Your statement packets aren't in the file, and neither are app settings like the backup folder and what your AI app can see.",
 		));
 	}
 	lines

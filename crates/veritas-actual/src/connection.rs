@@ -54,7 +54,7 @@ impl Store {
 				// SQLite quietly opens a write-protected file read-only.
 				if conn.is_readonly("main").map_err(storage)? {
 					return Err(CoreError::Io(format!(
-						"we can't write to {}. In Finder, choose File › Get Info and check that you can read and write it",
+						"we don't have permission to write to {}",
 						shown_name(db_path)
 					)));
 				}

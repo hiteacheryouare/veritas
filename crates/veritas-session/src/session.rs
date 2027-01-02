@@ -278,7 +278,7 @@ impl<B: Backend> Session<B> {
 		let db = dir.join(DB_FILE);
 		if !db.is_file() {
 			return Err(CoreError::Io(
-				"the copy of this budget we keep on this Mac is missing its data".to_owned(),
+				"our working copy of this budget is missing its data".to_owned(),
 			));
 		}
 		let lock = match options.forced_read_only {
