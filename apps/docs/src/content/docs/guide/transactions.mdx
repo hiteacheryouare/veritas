@@ -4,7 +4,7 @@ description: Add, split, edit and delete transactions, mark them cleared, tidy u
 section: guide
 group: accounts
 order: 1
-updated: 2027-01-01
+updated: 2027-01-02
 related:
   - guide/import-bank-file
   - guide/move-money
@@ -104,9 +104,30 @@ To tidy your payees, open the Accounts screen, press the More button in the tool
 
 ## Tags
 
-Type `#` and a word in any note to tag a transaction, like `#vacation` or `#reimbursable`. As you type, we suggest tags you've used before, and tags show in color in the register's notes column. Tags are for anything that cuts across envelopes: a trip touches Dining Out, Fuel and Lodging, and `#lisbon2027` gathers it all. Filter a register by the tag to see every transaction that has it. Right-click a tag to change its color or open **Manage Tags…**, which is also in Go to Anything.
+Type `#` and a word in any note to tag a transaction, like `#vacation` or `#reimbursable`. As you type, we suggest tags you've used before, with **Add tag** at the bottom for a new one, and tags show in color in the register's notes column. Tags are for anything that cuts across envelopes: a trip touches Dining Out, Fuel and Lodging, and `#lisbon2027` gathers it all. Filter a register by the tag to see every transaction that has it. Right-click a tag in the register to change its color or choose **Manage Tags…**.
 
 Tags can also count transactions toward a total on the tax summary. [Statements and the tax summary](../statements-and-tax/) explains how.
+
+### Manage your tags
+
+Every tag in the budget is listed in Settings › **Tags**. **Manage Tags…** on a tag's right-click menu opens it, and so does Manage Tags in Go to Anything (<kbd>⌘</kbd><kbd>K</kbd>).
+
+Each row shows the tag in its color, its description and how many transactions have it. Click the tag to pick a color from the swatches, type a hex code, or choose **Use Theme Color** to drop the one you picked. Click the description to write or change it, then press <kbd>Return</kbd> or click away to keep it, or <kbd>Esc</kbd> to leave it as it was.
+
+The ⋯ button at the end of a row has the rest, and so does right-clicking the row:
+
+- **Rename…** turns the name into a field. The new name replaces the old one in the notes of every transaction that has it, and if the tag counts toward the tax summary, it keeps its place there. A name another tag already has won't work, and neither will one that belonged to a tag you deleted.
+- **Hide** takes the tag off this list and out of the suggestions when you type a note. Transactions keep it in their notes.
+- **Show Transactions** opens All accounts with only that tag's transactions.
+- **Delete** removes the tag right away, without asking first. Its `#word` stays in every note as you wrote it. A message says what was deleted and has **Undo**, and <kbd>⌘</kbd><kbd>Z</kbd> brings it back too while the Tags page is open.
+
+To change several tags at once, check their boxes. Shift-click a second box to check every tag between the two, or use the box at the top of the list to check them all. While any are checked, the top of the list says how many and has **Hide**, **Show** and **Delete** for all of them, plus **Rename…** when only one is checked. A checked row's ⋯ menu works on all of them too, so it reads **Hide 3 Tags** or **Delete 3 Tags**.
+
+**New Tag** opens a row above the list for a name and a description, with **Choose Color…** to pick its color. Spaces are dropped as you type, because a tag is one word. Press **Add Tag** or <kbd>Return</kbd> to add it, and the row empties for the next one. **Cancel** or <kbd>Esc</kbd> closes it. If you use the name of a tag you deleted, that tag comes back with the color and description you just gave it.
+
+The ⋯ button beside **New Tag** has two more commands. **Show Hidden Tags** puts hidden tags back on the list, dimmed, so you can pick them out and show them again. **Find Tags in Notes** reads every note in the budget and adds each tag that isn't on the list yet, then says how many it added. A tag you typed in a note without choosing **Add tag** shows up on this page once you've run it. When the list is empty, the page has a **Find Tags in Notes** button of its own.
+
+With more than 10 tags, **Search tags** appears above the list and finds tags by name. Every change on this page can be undone with Edit › Undo.
 
 ## Find a transaction
 
