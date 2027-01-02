@@ -12,11 +12,11 @@ related:
   - guide/reports
 ---
 
-A home bought with a mortgage takes two accounts: one for the house and one for the loan. Both are off budget. On closing day, your down payment moves from checking to the house, the lender's money moves from the mortgage to the house, and the closing costs are spending. A car bought with a loan works the same way.
+A home bought with a mortgage takes two accounts: one for the house and one for the loan. Both are off budget. On closing day, your down payment moves from checking to the house, the lender's money moves from the mortgage to the house, and the closing costs are spending. A car bought with a loan works the same way. Afterward, one card on the Reports dashboard can show how much of the house you own outright.
 
 ## Set up a home you're buying
 
-Every figure you need is on your closing statement.
+Every figure you need is on your closing statement. Say the house costs $360,000.00, you put $40,000.00 down, the mortgage covers the other $320,000.00, you pay $6,000.00 in closing costs, and the appraisal comes in at $365,000.00.
 
 1. **Add the two accounts.** On the Accounts screen, press **New Account** twice: once with the type **House** and once with **Mortgage**. Leave **Balance today** and **Owed today** at 0, because the next steps put the money in. Type the mortgage's rate when you add it, and Loan details opens next.
 2. **Move the down payment.** Choose Transactions › **Move Money…**, with checking as From and the house as To, dated closing day. The money is leaving your budget, so the sheet asks **What is this money for?**. Choose **Saving or investing**. The down payment is still your money, now in a different place, so it comes out of your Savings envelope instead of counting as spending. Earnest money you paid earlier is part of the down payment. Move it the same way on the day you paid it.
@@ -26,7 +26,11 @@ Every figure you need is on your closing statement.
 
 If one wire paid the down payment and the closing costs together, record it as one split payment instead of steps 2 and 4: a line to the house filed in Savings, and a line for the costs.
 
-Afterward, your reports count the down payment as savings and the closing costs as spending. Debt paydown is 0, because you haven't paid anything toward the mortgage yet. The loan paying the seller is in none of the figures. Your net worth drops by the closing costs, give or take the difference between the appraisal and the price.
+### What your reports show afterward
+
+Where your money went counts the $40,000 down payment as Savings and the $6,000 of closing costs as Spending, and Net profit counts the costs as expenses. Debt paydown is 0, because nothing has gone toward the mortgage yet. The loan paying the seller is in none of the figures. Net cash flow for the month is −$46,000.00, everything that left checking.
+
+Your net worth comes out $1,000.00 lower. Checking is down $46,000, the house adds $365,000 and the mortgage takes away $320,000. The $5,000 between the price and the appraisal is a change in value, and it's never counted as income.
 
 ### The first payment
 
@@ -43,6 +47,8 @@ When the dealer adds taxes and fees to the loan instead, only part of the loan p
 
 The car then holds the price, the loan owes its full amount, and the taxes and fees count as spending. Closing costs added to a mortgage work the same way.
 
+For example, the car costs $30,000.00, you put $6,000.00 down, and the $26,000.00 loan includes $2,000.00 of taxes. Move $24,000 from Auto loan to Vehicle. Then add a deposit of 0.00 in checking, split into 2,000.00 from Auto loan and −2,000.00 in the envelope you keep for the taxes, and move $2,000 of budget from Loan Principal to that envelope. Vehicle holds the $30,000 you paid, Auto loan owes $26,000, and that month shows $2,000 of expenses and a Debt paydown of −$2,000.
+
 ## A home you already own
 
 If the house was yours before you started with Veritas, there's no purchase to record. Add the house with what it's worth today in **Balance today**, and the mortgage with what your latest statement says you owe in **Owed today**, as a positive number. Each becomes a starting balance dated today. Neither is income or money borrowed.
@@ -57,10 +63,10 @@ The balance sheet lists the house in full under what you own and the mortgage in
 4. Open **More Options** and press **Add Filter**. Set the filter's pop-ups to **Account** and **one of**, then use **Add** to choose the house and the mortgage.
 5. Press **Add Card**.
 
-The card draws the home's value less what you owe on it, over time. Point at any date to see **Positive balances** (the value), **Negative balances** (what you owe) and **Balance of matching rows** (the difference). Choose **By account** in **Show** to draw the house and the mortgage as separate areas.
+The card draws the home's value less what you owe on it, over time. In the example above, Home reads $45,000.00: the $365,000 house less the $320,000 mortgage. Point at any date to see **Positive balances** (the value), **Negative balances** (what you owe) and **Balance of matching rows** (the difference). A filtered card uses those names in place of Assets, Liabilities and Net worth, including when you open it full size. Choose **By account** in **Show** to draw the house and the mortgage as separate areas.
 
 - **A second mortgage or a home equity line** is owed against the same house. Choose **Edit…** from the card's ⋯ menu and add it to the filter.
-- **A car can read below zero.** A card for the car and its loan sits below zero while you owe more than the car is worth.
+- **A car can read below zero.** The same card with Vehicle and Auto loan, named Car, shows how much of the car you own. While you owe more than the car is worth, it sits below zero and turns red. It climbs as the loan comes down and falls each time you enter a lower value for the car.
 - **The card is only as current as the last value you entered.** The mortgage comes down with every payment, but the house's value stays where you set it until you update it. A House account asks for a new value once a year, which you can change with [Update every](../loans-and-assets/#value-history-and-reminders).
 - **Keep the house off budget.** A home on budget counts as money your envelopes could spend, which throws off To Budget. If it's listed under On budget, choose **Move Off Budget** from its menu.
 
@@ -72,10 +78,24 @@ The servicer reviews escrow once a year, and the letter can bring any of these:
 
 | The letter says | What to record |
 |---|---|
-| A shortage to pay now | A payment from checking to the servicer in your escrow envelope. It's spending. |
-| A surplus refunded | A **Deposit** in checking in your escrow envelope. It lowers your escrow spending, and isn't income. |
+| A shortage to pay now | A payment from checking to the servicer in your escrow envelope, say $400.00. It's spending. |
+| A surplus refunded | A **Deposit** in checking in your escrow envelope, say $250.00. It lowers your escrow spending, and isn't income. The $250 also adds to what the envelope has available, so [move budget](../move-budget/) from there if you'd rather use it elsewhere. |
 | A new monthly payment | Choose **Edit…** from the bill card's ⋯ menu and change **Amount**. The next date waits for you to mark it paid, so you can type the new escrow from the letter. |
 
 A refund of escrow after you pay off, refinance or sell is recorded the same way as a surplus.
 
 Mortgage insurance is an expense. When your statement includes it in escrow, it's already in the Escrow line. When the statement lists it separately, give the bill a split line for it with its own envelope, as [One bill for several loans](../loan-bills/#one-bill-for-several-loans) shows.
+
+## When something looks wrong
+
+### The down payment counts as spending
+
+It came out of an ordinary envelope. Open the move and choose **Saving or investing**, or change its envelope to your Savings envelope.
+
+### Net worth jumped by the price of the house
+
+The house's value was entered on top of the money that already moved into it. The moves from checking and from the mortgage already give the house its price, so **Update Value…** should say what it's worth in total, not add the price again. Open **Value History…** and correct the value.
+
+### To Budget went up by a lot when you added the house
+
+The house account is on budget. Choose **Move Off Budget** from its menu on the Accounts screen.

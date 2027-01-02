@@ -12,9 +12,9 @@ related:
   - guide/home-and-mortgage
 ---
 
-A bill that pays a loan records each payment in parts. Interest, and escrow on a mortgage, are what the loan costs you and count as spending. Principal lowers what you owe and counts as debt paydown. The loan's balance comes down by the principal alone.
+The mortgage, the car payment, the student loan: each comes due on the same day every month, so it belongs on the Bills page with everything else. A loan payment isn't one thing, though. A bill that pays a loan records each payment in parts. Interest, and escrow on a mortgage, are what the loan costs you and count as spending. Principal lowers what you owe and counts as debt paydown. The loan's balance comes down by the principal alone.
 
-This page assumes the loan is already an off-budget account, as [Loans, assets and their values](../loans-and-assets/) sets up. [Bills and paychecks](../bills/) covers bills in general.
+This page assumes the loan is already an off-budget account, as [Loans, assets and their values](../loans-and-assets/) sets up. [A home or car and the loan on it](../home-and-mortgage/) covers a mortgage from the day you buy, and [Bills and paychecks](../bills/) covers bills in general.
 
 ## Point a bill at the loan
 
@@ -24,9 +24,9 @@ This page assumes the loan is already an off-budget account, as [Loans, assets a
 4. The **Envelope** row becomes **Principal**. It needs a debt paydown envelope, like Loan Principal.
 5. Set the amount, the date and how often, and save.
 
-If you have one debt paydown envelope, Principal uses it. With several, choose the one for this loan. With none, choose **New envelope** to make one. If you have a hidden or archived one, it's offered first, so you don't end up with two.
+If you have one debt paydown envelope, Principal uses it. With several, choose the one for this loan. With none, pick one of your other envelopes, and a line under it says how many earlier transactions in that envelope will count as debt paydown from now on, or choose **New envelope** to make one, named Loan Principal unless you change it. If you have a hidden or archived one, it's offered first, so you don't end up with two.
 
-Pointing a bill at a loan changes only what it records from now on. Earlier payments to the lender's name stay as spending, and the editor says so.
+Pointing a bill at a loan changes only what it records from now on. If the bill already has payments to the lender's name with an ordinary envelope, the editor says "Earlier payments stay as spending, so they don't lower Car loan's balance." Point a loan bill back at a lender's name, and it says "From now on, its payments count as spending and won't lower Car loan's balance."
 
 ## What a payment records
 
@@ -34,7 +34,9 @@ Every payment the bill records is split, however it gets recorded: **Mark Paid�
 
 If you pay more than the bill while one date is waiting, the extra goes to principal, and the next date is still due in full. If you've missed a date, the money pays the dates already due before any of it counts as extra.
 
-A plain transfer to the loan that you type or import yourself isn't split, and takes the whole amount off the balance. [A payment recorded as one transfer](../loans-and-assets/#a-payment-recorded-as-one-transfer) explains how to fix one.
+For example, a $1,450.00 mortgage bill on the 1st, with $812.40 of interest and $390.00 of escrow, records one split in checking: $812.40 in Mortgage Interest, $390.00 in your escrow envelope, and a $247.60 move to the mortgage in Loan Principal. Pay $1,650.00 instead, and the extra $200 goes to principal, so $447.60 comes off the balance.
+
+A plain transfer to the loan that you type or import yourself isn't split, and takes the whole amount off the balance. [A payment recorded as one transfer](../loans-and-assets/#a-payment-recorded-as-one-transfer) explains how to fix one. On a loan without its interest set up, delete it instead: if the bill's card shows that date waiting again, use Mark Paid…, and if the card has already moved on, record the payment with [Move money](../move-money/#pay-a-loan) dated the day you paid, because Mark Paid… would pay the next date.
 
 A bill that pays a credit card is never split, because we don't work out interest on cards.
 
@@ -51,7 +53,9 @@ A bill that pays a credit card is never split, because we don't work out interes
 
 **Principal** is whatever is left after interest and escrow, so it changes as you change them and the lines always add up to the amount.
 
-On a loan charged by the month, like most mortgages, each date takes one month's interest, and two missed dates paid at once take two months'. If the loan's interest isn't set up in Loan Details…, Interest comes from its rate, or from your last payment.
+On a loan charged by the month, like most mortgages, each date takes one month's interest, so a bill dated a few days before the due day takes the interest due on the coming due day, and two missed dates paid at once take two months'. If the loan's interest isn't set up in Loan Details…, Interest comes from its rate, or from your last payment when it has none.
+
+The interest and escrow envelopes are the ones your last payment to this loan used, unless one is hidden now, like a closed goal's envelope. That line then starts with no envelope, and you choose one before you can save.
 
 A checkbox under the lines, **Budget** the principal **in** Loan Principal, budgets the principal from To Budget as the payment is recorded. It starts unticked, so an envelope you already budget each month isn't funded twice.
 
@@ -78,11 +82,17 @@ The Escrow line appears on a Mortgage, and on a loan from Actual with no loan ty
 
 Some bills from Actual were made in the loan account and record each payment as one whole transfer. The editor shows **Pay** set to the loan with no Envelope row under it, only a line saying the whole amount comes off the loan's balance.
 
-Press **Split Off the Interest…** on that line to split payments from now on. **Principal** appears, and the editor shows what the next payment will record when it can. Payments already recorded stay whole. **Keep It Whole** takes the change back before you save, and Edit › Undo takes it back after.
+Press **Split Off the Interest…** on that line to split payments from now on. **Principal** appears, and you choose its envelope as when you point a bill at a loan. The editor shows what the next payment will record when it can, like "Next payment: 74.10 interest and 245.90 principal." When it can't, as with a loan that has no earlier split payment to go by, it says "Mark Paid will ask for the interest the first time.", and that date waits for you even on We add it.
+
+The editor's last line is the catch: "Payments already recorded aren't split." They stay one whole transfer each, and a date that's waiting is still on its card after you save. **Keep It Whole** takes the change back before you save, and Edit › Undo takes it back after.
+
+The offer only appears on an active bill with no split lines or extra conditions, paying from an open account in your budget toward an open loan that still owes something. A loan at 0% with no escrow doesn't get it, because there's nothing to split off.
 
 ## When the loan is paid off
 
-When every loan a bill pays owes nothing, the card reads "Paid off" with the date, and **End Bill** replaces Mark Paid…. A bill that also pays something else on a split line, like dues, keeps paying that line.
+When every loan a bill pays owes nothing, the card reads 0.00 owed with the date, like "Paid off Dec 3", and **End Bill** replaces Mark Paid…. A bill that also pays something else on a split line, like dues, keeps paying that line.
+
+A last payment smaller than the bill still pays its date in full when it clears what you owe, as long as any line that isn't a loan gets its whole amount.
 
 ## While you're not paying the loan
 
@@ -90,7 +100,7 @@ When you mark a loan **Not right now** in Loan Details…, the sheet offers **Pa
 
 If the bill posts a payment anyway during a pause, everything but escrow goes to principal, because the loan's interest is being added to its balance each month. The loan's page then asks **Are you paying this loan again?**.
 
-If you type more interest than the sheet filled in after a pause, it says how much would be counted twice, and offers **Keep** with what you typed or **Use** with the new interest alone.
+If you type more interest than the sheet filled in after a pause, it says how much would be counted twice, as [paying a loan](../move-money/#pay-a-loan) shows, and the Mark Paid button gives way to **Keep** with what you typed and **Use** with the new interest alone, like **Keep 150.00** and **Use 50.00**. When two or more of the bill's loans are warned, the buttons answer for all of them. Until you choose, the budget checkbox leaves out any amount that depends on your answer.
 
 ## One bill for several loans
 
@@ -101,6 +111,8 @@ Some servicers take one payment for two or more loans, often student loans.
 3. Give each loan a line, choosing the loan account under Accounts in the line's menu. An envelope menu appears under each for its principal.
 
 Mark Paid… then shows a section for each loan, with **Its share** at the top and its own interest and principal lines. The loan on the line that reads **the rest** gets any extra, so give that line to the loan you most want to pay down. A loan marked Not right now takes nothing, and its share goes to the others.
+
+For example, a $350.00 payment to a servicer covers two student loans: Loan A's share is $140.00 and Loan B is the rest, $210.00. Pay $400.00 one month, and the extra $50 goes to Loan B's principal.
 
 The same works for a loan plus something else, like a mortgage with homeowners' association dues. Use **Make This the Rest** on the mortgage's line, so anything extra goes to principal rather than to more dues.
 
@@ -120,6 +132,20 @@ If the lender's principal is a cent different from ours, or the lender's row is 
 ## In Actual
 
 A loan bill is an ordinary Actual schedule whose payee is the loan, and the payments we record are ordinary split transactions. When Actual posts the bill itself, though, it writes one whole transfer, so the whole amount comes off the loan's balance. The export warns you. Back in Veritas, a loan whose interest is set up lists each of those payments with **Split Payment…**.
+
+## When something looks wrong
+
+### The loan's balance dropped by the whole payment
+
+The payment was recorded as one plain transfer, not through the bill. On a loan whose interest is set up, the loan's page lists it under Needs you with **Split Payment…**. Otherwise delete it and use Mark Paid… on the bill.
+
+### The bill didn't add itself
+
+It's waiting for you, for one of the reasons under [when a loan bill waits for you](#when-a-loan-bill-waits-for-you). Mark it paid once, and later dates add themselves again.
+
+### The loan was paid down twice
+
+The lender's file brought in the principal as a separate transaction that wasn't joined to your payment. Delete the lender's copy and keep your split.
 
 <Tip>
   <p>Paying extra, paying ahead and paying a loan off all work with the tools on this page. [Pay extra on a loan, pay ahead or pay it off](../pay-a-loan-early/) goes through each.</p>
