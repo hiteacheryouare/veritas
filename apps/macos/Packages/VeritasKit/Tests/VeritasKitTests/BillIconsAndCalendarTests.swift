@@ -7,8 +7,8 @@ import VeritasCore
 struct IconCatalogTests {
 	@Test func aBillsNameSuggestsItsSymbolAndTheEnvelopeIsAskedSecond() {
 		#expect(IconCatalog.suggestion(name: "City Water", envelope: nil) == "drop")
-		#expect(IconCatalog.suggestion(name: "Piano lessons", envelope: "Pets") == "graduationcap", "the name comes first")
-		#expect(IconCatalog.suggestion(name: "Northside", envelope: "🐶 Pets") == "pawprint")
+		#expect(IconCatalog.suggestion(name: "Piano lessons", envelope: "Pets") == "graduation-cap", "the name comes first")
+		#expect(IconCatalog.suggestion(name: "Northside", envelope: "🐶 Pets") == "paw")
 		#expect(IconCatalog.suggestion(name: "Caroline", envelope: nil) == nil, "a word inside a word isn't one: no car")
 		#expect(IconCatalog.suggestion(name: "", envelope: nil) == nil)
 	}
@@ -16,8 +16,8 @@ struct IconCatalogTests {
 	@Test func searchFindsAWordsStartInAnyCaseAndKeepsTheGroups() {
 		let symbols = { (query: String) in IconCatalog.matching(query).flatMap(\.icons).map(\.symbol) }
 		#expect(symbols("GROC") == ["cart"])
-		#expect(symbols("tüition") == ["graduationcap"])
-		#expect(symbols("cloud sto") == ["icloud"], "every part has to match")
+		#expect(symbols("tüition") == ["graduation-cap"])
+		#expect(symbols("cloud sto") == ["cloud"], "every part has to match")
 		#expect(symbols("zzz").isEmpty)
 		#expect(symbols("  ") == IconCatalog.all.map(\.symbol), "an empty search shows them all")
 	}

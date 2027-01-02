@@ -142,7 +142,7 @@ pub use from_actual::{ActualEdit, ActualExportOptions, ActualExportReview};
 pub use goals::{GoalList, GoalPace, GoalState, GoalSummary, MonthAmount};
 pub use identity::{
 	AccountIdentityPick, AccountIdentityShown, AccountIdentityView, BankLogoKind, BankLogoView,
-	CategoryEmojiPick, CategoryEmojiSource, CategoryEmojiView, account_monogram,
+	CategoryEmojiPick, CategoryEmojiSource, CategoryEmojiView, account_monogram, icon_names,
 	search_bank_logos_by_name, suggested_category_emoji,
 };
 pub use imports::{

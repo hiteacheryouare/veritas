@@ -14,6 +14,7 @@ mod date;
 mod error;
 mod files;
 mod goal_line;
+mod icons;
 mod id_map;
 mod identity;
 mod ids;
@@ -66,6 +67,7 @@ pub use date::{CivilDate, YearMonth};
 pub use error::{CoreError, ReadOnlyReason};
 pub use files::{budget_file_error, file_error, file_reason, shown_name};
 pub use goal_line::{GoalNote, goal_line_amount, goal_note, is_goal_line, template_amount};
+pub use icons::{ICONS, is_icon_name};
 pub use id_map::IdMap;
 pub use identity::{
 	AccountIdentity, AccountIdentityChoice, CategoryEmoji, CategoryEmojiChoice, EmojiSource,
@@ -103,8 +105,8 @@ pub use sha256::{sha256, sha256_hex};
 pub use store::{Store, StoreTransaction};
 pub use tax_bucket::{TAX_BUCKETS, tax_bucket_name};
 pub use text::{
-	MAX_EMOJI_BYTES, MAX_SYMBOL_CHARS, count_characters, end_with_period, is_currency_symbol,
-	is_goal_icon, is_js_whitespace, is_single_emoji, is_symbol_name,
+	MAX_EMOJI_BYTES, count_characters, end_with_period, is_currency_symbol, is_goal_icon,
+	is_js_whitespace, is_single_emoji,
 };
 pub use valuation::{
 	AssetValuation, DerivedRow, RealRow, VALUE_UPDATE_IS_DERIVED, VALUE_UPDATE_NOTE,

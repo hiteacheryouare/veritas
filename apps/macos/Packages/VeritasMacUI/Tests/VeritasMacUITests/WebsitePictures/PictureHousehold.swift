@@ -113,7 +113,7 @@ enum PictureHousehold {
 
 		let goals = GoalsScreenModel(workspace: workspace)
 		await goals.load()
-		for (name, icon) in [("Japan Trip", "🗾"), ("New Laptop", "laptopcomputer"), ("Winter Tires", "snowflake")] {
+		for (name, icon) in [("Japan Trip", "🗾"), ("New Laptop", "laptop"), ("Winter Tires", "snowflake")] {
 			let goal = try #require(goals.open.first { $0.name == name })
 			try #require(await goals.setIcon(goal, to: icon) { Issue.record("\(name): \($0)") })
 		}
@@ -173,7 +173,7 @@ enum PictureHousehold {
 			try #require(model.bills.first { $0.name == name }, "the household has a \(name) bill")
 		}
 		try #require(await bills.file(try bill("Chimney Inspection", in: bills).id, as: .bill), "the chimney inspection is a bill")
-		for (name, icon) in [("Mortgage", "house"), ("Car Loan", "car"), ("Internet", "wifi"), ("Electric", "bolt"), ("Water", "drop"), ("Phone", "iphone"), ("Flicker Plus", "tv"), ("Gym", "dumbbell"), ("Car Insurance", "shield"), ("Chimney Inspection", "flame"), ("Paycheck", "banknote"), ("School Paycheck", "graduationcap")] {
+		for (name, icon) in [("Mortgage", "house"), ("Car Loan", "car"), ("Internet", "wifi"), ("Electric", "bolt"), ("Water", "drop"), ("Phone", "phone"), ("Flicker Plus", "tv"), ("Gym", "dumbbell"), ("Car Insurance", "shield"), ("Chimney Inspection", "flame"), ("Paycheck", "banknote"), ("School Paycheck", "graduation-cap")] {
 			try #require(await bills.setIcon(try bill(name, in: bills).id, .icon(icon)) { Issue.record("\(name): \($0)") })
 		}
 		try #require(await bills.pause(try bill("Gym", in: bills).id), "the gym is paused")

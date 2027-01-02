@@ -8,7 +8,7 @@ use veritas_rules::{BillAmount, LinkedRows, read_bill};
 
 use super::{Confidence, Conversion, Inputs, Suggestion, signal};
 
-pub(super) const INCOME_ICON: &str = "arrow.down.circle";
+pub(super) const INCOME_ICON: &str = "money-in";
 pub(super) const LOAN_ICON: &str = "banknote";
 
 struct Candidate {

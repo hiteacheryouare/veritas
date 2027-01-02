@@ -346,7 +346,7 @@ fn goals_group(data: &BudgetData) -> Option<CategoryGroupId> {
 		.map(|g| g.id.clone())
 }
 
-/// An SF Symbol name or one emoji; `None` or empty means no icon.
+/// One of our icons or one emoji; `None` or empty means no icon.
 fn checked_icon(icon: Option<&str>) -> Result<Option<String>, CoreError> {
 	match icon.filter(|icon| !icon.is_empty()) {
 		None => Ok(None),
@@ -357,7 +357,7 @@ fn checked_icon(icon: Option<&str>) -> Result<Option<String>, CoreError> {
 	}
 }
 
-/// A goal's icon, an SF Symbol name or one emoji, stored only in
+/// A goal's icon, one of `ICONS` or one emoji, stored only in
 /// `veritas_goal`; `None` or empty clears it. A label (DEBT-8): it moves no
 /// money, changes no status, ETA or suggestion, and a closed goal keeps it
 /// and can still change it.

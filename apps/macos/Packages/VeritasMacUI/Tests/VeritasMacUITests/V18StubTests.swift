@@ -12,8 +12,8 @@ struct V18StubTests {
 
 	@Test func thePickerOffersOnlySymbolsThisMacDraws() {
 		#expect(GoalIcon.drawableSymbols.allSatisfy(GoalIcon.isDrawable))
-		#expect(GoalIcon.drawableSymbols == GoalIcon.symbols.filter { NSImage(systemSymbolName: $0, accessibilityDescription: nil) != nil })
-		#expect(!GoalIcon.isDrawable("no.such.symbol.anywhere"))
+		#expect(GoalIcon.drawableSymbols == GoalIcon.symbols)
+		#expect(!GoalIcon.isDrawable("spaceship"))
 		#expect(NewGoalSheet.icons.allSatisfy(GoalIcon.isDrawable))
 		for name in GoalIcon.symbols {
 			#expect(GoalIcon.isDrawable(name), "\(name) is in the curated list but not on this Mac")
@@ -42,12 +42,12 @@ struct V18StubTests {
 	}
 
 	@Test func aGoalIconIsASymbolOrOneEmoji() async throws {
-		try await session.perform(.setGoalIcon(goalId: "laptop", icon: "car.fill"))
+		try await session.perform(.setGoalIcon(goalId: "laptop", icon: "car"))
 		try await session.perform(.setGoalIcon(goalId: "japan", icon: "🏴󠁧󠁢󠁥󠁮󠁧󠁿"))
 		var goals = try await session.goals(today: WorkspaceModel.today()).goals
-		#expect(goals.first { $0.id == "laptop" }?.icon == "car.fill")
+		#expect(goals.first { $0.id == "laptop" }?.icon == "car")
 		#expect(goals.first { $0.id == "japan" }?.icon == "🏴󠁧󠁢󠁥󠁮󠁧󠁿")
-		for refused in ["Car", "car fill", ".car", "🚗🚗", "a🚗"] {
+		for refused in ["Car", "car.fill", "spaceship", "🚗🚗", "a🚗"] {
 			await #expect(throws: FfiError.Invalid(message: "Choose a symbol or one emoji."), "\(refused)") {
 				try await session.perform(.setGoalIcon(goalId: "laptop", icon: refused))
 			}

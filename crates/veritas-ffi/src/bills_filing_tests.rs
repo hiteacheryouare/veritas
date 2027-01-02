@@ -1168,8 +1168,8 @@ fn an_icon_replaces_a_picture_and_the_letter_clears_both() {
 	};
 	assert_eq!(pick(&mut book, BillIconChoice::Image(png)), (None, true));
 	assert_eq!(
-		pick(&mut book, BillIconChoice::Icon("house.fill".to_owned())),
-		(Some("house.fill".to_owned()), false)
+		pick(&mut book, BillIconChoice::Icon("house".to_owned())),
+		(Some("house".to_owned()), false)
 	);
 	assert_eq!(pick(&mut book, BillIconChoice::Letter), (None, false));
 	for refused in [

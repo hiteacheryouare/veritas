@@ -189,7 +189,7 @@ impl From<BillFiling> for Filing {
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
 pub enum BillIconPick {
 	Letter,
-	/// An SF Symbol name or exactly one emoji.
+	/// One of `icon_names()` or exactly one emoji.
 	Icon {
 		icon: String,
 	},
@@ -399,7 +399,7 @@ pub struct BillSummary {
 	/// and the payee's. Actual never sees it.
 	#[uniffi(default = None)]
 	pub display_name: Option<String>,
-	/// v26: an SF Symbol name or one emoji, Veritas only (MIG-6.3).
+	/// v26: one of `icon_names()` or one emoji, Veritas only (MIG-6.3).
 	#[uniffi(default = None)]
 	pub icon: Option<String>,
 	/// v78, BL-7.

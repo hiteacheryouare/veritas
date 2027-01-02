@@ -212,7 +212,7 @@ pub enum Command {
 		target: i64,
 		target_date: Option<String>,
 	},
-	/// v18: the goal's icon, an SF Symbol name or exactly one emoji, kept only
+	/// v18: the goal's icon, one of `icon_names()` or exactly one emoji, kept only
 	/// in Veritas's goal table; `None` or empty clears it. Moves no money.
 	SetGoalIcon {
 		goal_id: String,

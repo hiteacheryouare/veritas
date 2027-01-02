@@ -1,11 +1,12 @@
 import Testing
+import VeritasCore
 @testable import VeritasKit
 
 /// v18: how the shell tells a stored goal icon's two kinds apart.
 struct GoalIconTests {
-	@Test func allASCIIIsASymbolNameAndAnythingElseAnEmoji() {
-		#expect(GoalIcon("laptopcomputer") == .symbol("laptopcomputer"))
-		#expect(GoalIcon("car.fill") == .symbol("car.fill"))
+	@Test func allASCIIIsOneOfOurIconsAndAnythingElseAnEmoji() {
+		#expect(GoalIcon("laptop") == .symbol("laptop"))
+		#expect(GoalIcon("game-controller") == .symbol("game-controller"))
 		#expect(GoalIcon("🗾") == .emoji("🗾"))
 		#expect(GoalIcon("❤️") == .emoji("❤️"))
 		#expect(GoalIcon("1️⃣") == .emoji("1️⃣"), "a keycap starts with an ASCII digit but isn't all ASCII")
@@ -14,12 +15,12 @@ struct GoalIconTests {
 		#expect(GoalIcon("🗾")?.stored == "🗾")
 	}
 
-	@Test func thePickersSymbolsAreNamesTheCoreAccepts() {
-		// An SF Symbol name is a-z, 0-9 and ".", 1 to 64 characters, not starting or ending with ".".
+	@Test func everyIconTheCoreListsHasASymbolAndThePickersOfferNoOther() {
+		let icons = Set(iconNames())
+		#expect(Set(IconSymbols.names.keys) == icons)
+		#expect(Set(IconSymbols.names.values).count == icons.count)
 		#expect(Set(GoalIcon.symbols).count == GoalIcon.symbols.count)
-		for name in GoalIcon.symbols {
-			#expect(!name.isEmpty && name.utf8.count <= 64 && !name.hasPrefix(".") && !name.hasSuffix("."), "\(name)")
-			#expect(name.unicodeScalars.allSatisfy { ("a"..."z").contains($0) || ("0"..."9").contains($0) || $0 == "." }, "\(name)")
-		}
+		#expect(icons.isSuperset(of: GoalIcon.symbols) && icons.isSuperset(of: IconCatalog.all.map(\.symbol)))
+		#expect(GoalIcon.systemName("spaceship") == nil)
 	}
 }

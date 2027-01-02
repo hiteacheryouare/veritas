@@ -650,7 +650,7 @@ fn a_goal_closed_this_year_keeps_its_transactions_and_still_shows_in_last_years_
 			name: "New laptop".to_owned(),
 			target: 150_000,
 			target_date: Some(due.clone()),
-			icon: Some("laptopcomputer".to_owned()),
+			icon: Some("laptop".to_owned()),
 			color: None,
 		},
 	);
