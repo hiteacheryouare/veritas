@@ -562,7 +562,7 @@ fn importing_the_same_file_again_says_it_is_already_imported() {
 	assert_eq!(shown(&data, &file), Some(ALREADY_IMPORTED));
 	assert_eq!(
 		ALREADY_IMPORTED,
-		"This file is already imported. Every row in it is in the budget."
+		"You've already imported this file."
 	);
 	let again = import_of(&file, "may.ofx", "chk", Vec::new(), false).plan(&data);
 	assert!(again.is_err(), "nothing is written the second time");

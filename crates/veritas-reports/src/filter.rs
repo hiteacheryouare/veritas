@@ -197,7 +197,7 @@ impl TransactionFilter {
 			};
 			if condition.field == Field::PayeeName {
 				return Err(CoreError::Invalid(
-					"One of this report's filters is on the payee name, which Actual can't run either. Remove that filter to show the report."
+					"One of this report's filters is on the payee name, which reports can't use. Remove that filter to show the report."
 						.to_owned(),
 				));
 			}
@@ -815,7 +815,7 @@ mod tests {
 		);
 		assert_eq!(
 			refusal(r#"{"field":"payee_name","op":"is","value":"Corner shop","type":"string"}"#),
-			"One of this report's filters is on the payee name, which Actual can't run either. Remove that filter to show the report."
+			"One of this report's filters is on the payee name, which reports can't use. Remove that filter to show the report."
 		);
 	}
 

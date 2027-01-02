@@ -345,7 +345,7 @@ fn every_export_says_what_it_leaves_off_gift_and_transit_cards() {
 		assert_eq!(
 			review(&data),
 			[
-				"Actual won't show cards in your Wallet. All of it stays in the file and comes back when you import it into Veritas.",
+				"Actual won't show cards in your Wallet, but it all comes back when you import the file into Veritas.",
 				NOT_ON_CARDS,
 			]
 		);
@@ -988,7 +988,7 @@ fn report_cards_are_named_until_theyre_removed() {
 	assert_eq!(
 		review(&live),
 		[
-			"Actual won't show Veritas's own report cards. All of it stays in the file and comes back when you import it into Veritas."
+			"Actual won't show Veritas's own report cards, but it all comes back when you import the file into Veritas."
 		]
 	);
 	for line in everywhere(&live) {
@@ -1030,11 +1030,11 @@ fn a_full_list_reads_as_sentences() {
 			}
 		),
 		[
-			"Actual won't show goal targets, dates, icons and colors, which tags count toward a tax bucket, which envelopes are for savings or debt paydown, loan details, account types, what-ifs, Veritas's own report cards, statement packets, what you pinned to the sidebar, bill icons, what you chose under File As, emoji and bank logos, cards in your Wallet, and the name on your statements. All of it stays in the file and comes back when you import it into Veritas.",
+			"Actual won't show goal targets, dates, icons and colors, which tags count toward a tax bucket, which envelopes are for savings or debt paydown, loan details, account types, what-ifs, Veritas's own report cards, statement packets, what you pinned to the sidebar, bill icons, what you chose under File As, emoji and bank logos, cards in your Wallet, and the name on your statements, but it all comes back when you import the file into Veritas.",
 			NOT_ON_CARDS,
 			"Actual counts money you move off budget through a savings or debt paydown envelope as spending.",
 			"Actual shows a bill, paycheck or scheduled transaction you've paused as completed, as if it had ended. It comes back paused when you import the file into Veritas.",
-			"We skip a transfer that posts by itself while the account on its other side is closed or deleted, but Actual doesn't. It adds both sides when that account is closed and only one side when it's deleted, on the transfer's date, or as soon as it opens the file if that date has passed.",
+			"Actual still posts an automatic transfer to a closed or deleted account: both sides when it's closed, and only one side when it's deleted. It does that on the transfer's date, or as soon as it opens the file if the date has passed.",
 			"When Actual posts a bill that pays a loan, it doesn't split out interest or escrow, so they come off the loan's balance too.",
 			"When you've paid part of a bill or received part of a paycheck, Actual counts that date as finished and doesn't show what's left. If another app rebuilds the file, importing it here keeps the payments and next dates but loses what's left, so that date reads as finished in Veritas too.",
 			"For a coming date you gave its own amount, Actual shows and posts the usual amount instead.",
@@ -1069,7 +1069,7 @@ fn what_a_note_line_tells_isnt_listed_as_unseen() {
 	assert_eq!(said[1], NOT_ON_CARDS);
 	assert_eq!(
 		said[2],
-		"We add a line starting with \"Veritas:\" to the notes on goals, and savings and debt paydown envelopes, so you can read those details in Actual. If the file comes back to Veritas untouched, we take the line out again, and if you edit it in Actual, it becomes your own text and we stop adding one to that note."
+		"The notes on goals, and savings and debt paydown envelopes get a line starting with \"Veritas:\" so you can read those details in Actual. We take it out again when the file comes back, unless you've edited it."
 	);
 }
 

@@ -291,7 +291,7 @@ fn a_chosen_off_budget_or_loan_type_carries_the_import_warnings() {
 	assert_eq!(loan.len(), 2);
 	assert_eq!(
 		loan[0],
-		"Rows imported into an off-budget account count as changes in its value, not as income or spending."
+		"Transactions imported into an off-budget account change its value and don't count as income or spending."
 	);
 	assert!(loan[1].starts_with("This account is a loan,"));
 }

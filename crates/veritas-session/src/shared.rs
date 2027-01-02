@@ -34,10 +34,10 @@ impl<B: Backend> SharedSession<B> {
 				let detail = panic_detail(payload.as_ref());
 				Err(match session.reload() {
 					Ok(_) => CoreError::Internal(format!(
-						"the core hit a bug: {detail}. The budget was reloaded from disk"
+						"Veritas hit a bug: {detail}. The budget was reloaded"
 					)),
 					Err(error) => CoreError::Internal(format!(
-						"the core hit a bug: {detail}, and reloading the budget failed: {error}"
+						"Veritas hit a bug: {detail}, and reloading the budget failed: {error}"
 					)),
 				})
 			}

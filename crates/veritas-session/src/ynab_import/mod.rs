@@ -462,7 +462,7 @@ pub fn prepare(
 		.count();
 	let payment_text = (!analysis.payment_review.is_empty()).then(|| {
 		format!(
-			"You assigned {} to card payment categories in YNAB. We don't have an envelope like that: a card purchase already comes out of its own envelope, and overspending on a card comes out of next month's To Budget.",
+			"You assigned {} to card payment categories in YNAB. We don't have those envelopes, because a card purchase already comes out of the envelope you spent from.",
 			basics.money(payment_total)
 		)
 	});

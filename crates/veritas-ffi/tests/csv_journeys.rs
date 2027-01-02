@@ -357,7 +357,7 @@ fn the_category_step_creates_categories_in_one_group_and_one_undo_removes_them()
 	assert!(
 		review
 			.losses
-			.contains(&"2 categories will be created.".to_owned())
+			.contains(&"We'll add 2 envelopes.".to_owned())
 	);
 
 	session
@@ -595,7 +595,7 @@ fn a_reimport_counts_categories_over_the_rows_to_be_added_and_keeps_each_lines_f
 			.unwrap()
 			.already_imported
 			.as_deref(),
-		Some("This file is already imported. Every row in it is in the budget.")
+		Some("You've already imported this file.")
 	);
 
 	let mut more = first.clone();

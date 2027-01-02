@@ -72,7 +72,7 @@ pub(crate) fn run<T: Send + 'static>(
 			let result =
 				catch_unwind(AssertUnwindSafe(|| work(&thread_cancel))).unwrap_or_else(|_| {
 					Err(FfiError::Internal {
-						message: "the core hit a bug in background work".to_owned(),
+						message: "Veritas hit a bug while working in the background".to_owned(),
 					})
 				});
 			let mut slot = thread_slot.lock().unwrap_or_else(PoisonError::into_inner);

@@ -24,7 +24,7 @@ use crate::transactions::{self, Draft, Line, Planned};
 use crate::undo_name::UndoName;
 use crate::valuations::{StatementReview, set_statement_value, statement_review};
 
-pub const OFF_BUDGET_WARNING: &str = "Rows imported into an off-budget account count as changes in its value, not as income or spending.";
+pub const OFF_BUDGET_WARNING: &str = "Transactions imported into an off-budget account change its value and don't count as income or spending.";
 pub const LOAN_WARNING: &str = "This account is a loan, and payments you made from another account already show here as principal. Importing the lender's rows can count a payment or its interest twice.";
 
 #[derive(Clone, Copy, Debug)]
@@ -62,11 +62,11 @@ fn staged_of(plan: &ImportPlan) -> Result<&StagedTransactions, CoreError> {
 }
 
 pub const ALREADY_IMPORTED: &str =
-	"This file is already imported. Every row in it is in the budget.";
+	"You've already imported this file.";
 pub const ALREADY_IMPORTED_WITH_VALUE: &str =
-	"This file is already imported. Its rows and its value are in the budget.";
+	"You've already imported this file, including its value.";
 pub const VALUE_ALREADY_IMPORTED: &str =
-	"This file is already imported. Its value is in the budget.";
+	"You've already imported this file's value.";
 
 /// The review's line when the file adds nothing: every row was imported
 /// before and its value, if it states one Veritas can record, is already saved.

@@ -1634,7 +1634,7 @@ fn problem(result: Result<WidgetView, CoreError>) -> Result<WidgetView, CoreErro
 		Err(CoreError::Storage(_) | CoreError::Io(_)) => {
 			"We couldn't show this card, because we couldn't read this budget's file.".to_owned()
 		}
-		Err(_) => "We couldn't show this card, because something went wrong on our side. If it keeps happening, report it from Help › Report a Problem…".to_owned(),
+		Err(_) => "A bug stopped this card from showing. If it keeps happening, report it from Help › Report a Problem…".to_owned(),
 	};
 	Ok(WidgetView::Problem { message })
 }
@@ -2774,7 +2774,7 @@ mod tests {
 			said(CoreError::Io("permission denied".to_owned())),
 			unreadable
 		);
-		let ours = "We couldn't show this card, because something went wrong on our side. If it keeps happening, report it from Help › Report a Problem…";
+		let ours = "A bug stopped this card from showing. If it keeps happening, report it from Help › Report a Problem…";
 		assert_eq!(
 			said(CoreError::Internal("index out of range".to_owned())),
 			ours

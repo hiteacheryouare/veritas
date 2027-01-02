@@ -240,7 +240,7 @@ fn readme(input: &ReadmeInput<'_>) -> Result<String, CoreError> {
 		out.push('\n');
 	}
 	out.push_str(
-		"What YNAB does with an import (from YNAB's own help, and not promised here)\n  Imported rows are matched with rows you entered when the amounts are exactly the same and the dates are within ten days.\n  Rows dated more than three days before your most recent reconciled transaction are left out on iOS, and on the web are not imported unless you tick the option to include older ones.\n  YNAB doesn't recommend importing transactions more than one year old.\n  YNAB skips imported transactions with the exact same date and amount to avoid duplicates, so the second of two identical purchases on one day may be left out.\n  A deleted import can't come back.\n",
+		"What YNAB does with an import, according to YNAB's help\n  Imported rows are matched with rows you entered when the amounts are exactly the same and the dates are within ten days.\n  Rows dated more than three days before your most recent reconciled transaction are left out on iOS, and on the web are not imported unless you tick the option to include older ones.\n  YNAB doesn't recommend importing transactions more than one year old.\n  YNAB skips imported transactions with the exact same date and amount to avoid duplicates, so the second of two identical purchases on one day may be left out.\n  A deleted import can't come back.\n",
 	);
 	Ok(out)
 }
@@ -300,10 +300,10 @@ impl ExportProvider for YnabCsvExport {
 				LossKind::GuardedText,
 				guarded,
 				if guarded == 1 {
-					"1 name or note began with = + - @, a tab or a carriage return and got a leading apostrophe.".to_owned()
+					"1 name or note started with a character spreadsheets read as a formula, so it starts with an apostrophe in the file.".to_owned()
 				} else {
 					format!(
-						"{guarded} names or notes began with = + - @, a tab or a carriage return and got a leading apostrophe."
+						"{guarded} names or notes started with a character spreadsheets read as a formula, so they start with an apostrophe in the file."
 					)
 				},
 			));

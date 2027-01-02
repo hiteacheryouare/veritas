@@ -745,7 +745,7 @@ pub fn actual_export_review(
 			LossKind::NotShownInActual,
 			unseen.len(),
 			format!(
-				"Actual won't show {}. All of it stays in the file and comes back when you import it into Veritas.",
+				"Actual won't show {}, but it all comes back when you import the file into Veritas.",
 				joined(&unseen)
 			),
 		));
@@ -783,7 +783,7 @@ pub fn actual_export_review(
 			LossKind::AddedForActual,
 			note_lines.len(),
 			format!(
-				"We add a line starting with \"Veritas:\" to the notes on {}, so you can read those details in Actual. If the file comes back to Veritas untouched, we take the line out again, and if you edit it in Actual, it becomes your own text and we stop adding one to that note.",
+				"The notes on {} get a line starting with \"Veritas:\" so you can read those details in Actual. We take it out again when the file comes back, unless you've edited it.",
 				joined(&told)
 			),
 		));
@@ -814,13 +814,13 @@ pub fn actual_export_review(
 		outside.actual_posts_to_deleted,
 	) {
 		(true, true) => Some(
-			"We skip a transfer that posts by itself while the account on its other side is closed or deleted, but Actual doesn't. It adds both sides when that account is closed and only one side when it's deleted, on the transfer's date, or as soon as it opens the file if that date has passed.",
+			"Actual still posts an automatic transfer to a closed or deleted account: both sides when it's closed, and only one side when it's deleted. It does that on the transfer's date, or as soon as it opens the file if the date has passed.",
 		),
 		(true, false) => Some(
-			"We skip a transfer that posts by itself while the account on its other side is closed, but Actual adds both sides, one of them in the closed account. It does that on the transfer's date, or as soon as it opens the file if that date has passed.",
+			"Actual still posts an automatic transfer to a closed account, with one side in the closed account. It does that on the transfer's date, or as soon as it opens the file if the date has passed.",
 		),
 		(false, true) => Some(
-			"We skip a transfer that posts by itself once the account on its other side is deleted, but Actual adds only one side, so money leaves or enters an account with nothing on the other side. It does that on the transfer's date, or as soon as it opens the file if that date has passed.",
+			"Actual still posts one side of an automatic transfer to a deleted account, so money leaves or arrives with nothing on the other side. It does that on the transfer's date, or as soon as it opens the file if the date has passed.",
 		),
 		(false, false) => None,
 	};

@@ -68,18 +68,12 @@ impl fmt::Display for Refusal {
 			Refusal::NotSqlite => {
 				f.write_str("it isn't a Veritas document, or it hasn't finished downloading")
 			}
-			Refusal::NotVeritas => f.write_str("it's a database, but not one Veritas made"),
-			Refusal::Truncated { expected, actual } => write!(
-				f,
-				"it's {actual} bytes of an expected {expected}, so it hasn't finished downloading or was cut off"
-			),
-			Refusal::Damaged(problems) => write!(
-				f,
-				"SQLite found damage ({} problem{})",
-				problems.len(),
-				if problems.len() == 1 { "" } else { "s" }
-			),
-			Refusal::BadDocumentRow(reason) => write!(f, "its document record is broken: {reason}"),
+			Refusal::NotVeritas => f.write_str("it wasn't made by Veritas"),
+			Refusal::Truncated { .. } => {
+				f.write_str("it's incomplete, so it's still downloading or was cut off")
+			}
+			Refusal::Damaged(_) => f.write_str("the file is damaged"),
+			Refusal::BadDocumentRow(reason) => write!(f, "the file is damaged ({reason})"),
 			Refusal::Unreadable(reason) => write!(f, "its budget can't be read: {reason}"),
 			Refusal::Altered => f.write_str("another app changed it in a way Veritas never does"),
 		}

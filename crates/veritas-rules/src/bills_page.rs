@@ -338,9 +338,9 @@ impl AccountProblem {
 	/// What a person who asks for the post is told.
 	pub fn refusal(self) -> &'static str {
 		match self {
-			Self::NotChosen => "Choose an account first, so we know where the transaction goes.",
+			Self::NotChosen => "Choose an account first.",
 			Self::Deleted => {
-				"Its account was deleted. Choose another one, so we know where the transaction goes."
+				"Its account was deleted, so choose another one."
 			}
 			Self::Closed => {
 				"Its account is closed. Choose an open one, or end it if you're done with it."

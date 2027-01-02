@@ -289,7 +289,7 @@ impl Parties {
 				None => None,
 				Some(Party::Payee(_)) => {
 					return Err(invalid(
-						"Choose an account first, so we know where the transaction goes.",
+						"Choose an account first.",
 					));
 				}
 			};

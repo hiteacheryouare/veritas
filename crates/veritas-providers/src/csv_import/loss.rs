@@ -119,7 +119,7 @@ pub fn excluded(n: usize, going_out: Option<&str>, tagged: bool) -> Loss {
 			if tagged {
 				"It's imported with the tag #excluded."
 			} else {
-				"It's imported as an ordinary row."
+				"It comes in as an ordinary transaction."
 			},
 		)
 	} else {
@@ -128,7 +128,7 @@ pub fn excluded(n: usize, going_out: Option<&str>, tagged: bool) -> Loss {
 			if tagged {
 				"They're imported with the tag #excluded."
 			} else {
-				"They're imported as ordinary rows."
+				"They come in as ordinary transactions."
 			},
 		)
 	};
@@ -178,10 +178,10 @@ pub fn marked_transfers(n: usize) -> Loss {
 		n,
 		one_or(
 			n,
-			"1 row is marked as a transfer in the file. It's imported as an ordinary row. After the import you can link obvious pairs with Make transfer."
+			"1 row is marked as a transfer in the file. It comes in as an ordinary transaction. After the import, you can link it to its other side with Mark as Move Money."
 				.to_owned(),
 			format!(
-				"{n} rows are marked as transfers in the file. They're imported as ordinary rows. After the import you can link obvious pairs with Make transfer."
+				"{n} rows are marked as transfers in the file. They come in as ordinary transactions. After the import, you can link pairs with Mark as Move Money."
 			),
 		),
 	)
@@ -194,10 +194,10 @@ pub fn starting_balance_rows(n: usize) -> Loss {
 		n,
 		one_or(
 			n,
-			"1 row has the payee Starting Balance. It's imported as an ordinary row, not as a starting balance, so it counts in Spending, or in Income under an income category."
+			"1 row has the payee Starting Balance. It comes in as an ordinary transaction, so it counts as spending, or as income in an income envelope."
 				.to_owned(),
 			format!(
-				"{n} rows have the payee Starting Balance. They're imported as ordinary rows, not as starting balances, so they count in Spending, or in Income under an income category."
+				"{n} rows have the payee Starting Balance. They come in as ordinary transactions, so they count as spending, or as income in an income envelope."
 			),
 		),
 	)
@@ -224,7 +224,7 @@ pub fn possible_transfer_pairs(n: usize) -> Loss {
 		LossKind::PossibleTransferPairs,
 		n,
 		format!(
-			"{} found. Nothing is linked until you choose.",
+			"{} found.",
 			plural(n, "possible transfer pair", "possible transfer pairs")
 		),
 	)
@@ -236,10 +236,10 @@ pub fn accounts_created(n: usize) -> Loss {
 		n,
 		one_or(
 			n,
-			"1 account will be created. Its balance is the sum of the imported rows until you reconcile it."
+			"We'll add 1 account. Until you reconcile it, its balance is the total of the imported transactions."
 				.to_owned(),
 			format!(
-				"{n} accounts will be created. Their balances are the sum of the imported rows until you reconcile them."
+				"We'll add {n} accounts. Until you reconcile them, their balances are the totals of the imported transactions."
 			),
 		),
 	)
@@ -261,7 +261,7 @@ pub fn categories_created(n: usize) -> Loss {
 	Loss::new(
 		LossKind::CategoriesCreated,
 		n,
-		format!("{} will be created.", plural(n, "category", "categories")),
+		format!("We'll add {}.", plural(n, "envelope", "envelopes")),
 	)
 }
 
@@ -270,7 +270,7 @@ pub fn refunds_reduce_spending(n: usize, category: &str) -> Loss {
 		LossKind::RefundsReduceSpending,
 		n,
 		format!(
-			"{} the account and will reduce spending in {category}. Choose an income category if this is income.",
+			"{} the account and will reduce spending in {category}. If it's income, choose an income envelope.",
 			plural(n, "row enters", "rows enter")
 		),
 	)
@@ -282,17 +282,17 @@ pub fn categories_left_off(n: usize, account: Option<&str>) -> Loss {
 	let (one, many) = match account {
 		Some(name) => (
 			format!(
-				"1 row goes into {name}, which is off budget and doesn't use categories. Its category was left off."
+				"1 row goes into {name}, which is off budget, so its envelope was left off."
 			),
 			format!(
-				"{n} rows go into {name}, which is off budget and doesn't use categories. Their categories were left off."
+				"{n} rows go into {name}, which is off budget, so their envelopes were left off."
 			),
 		),
 		None => (
-			"1 row goes into an off-budget account, which doesn't use categories. Its category was left off."
+			"1 row goes into an off-budget account, so its envelope was left off."
 				.to_owned(),
 			format!(
-				"{n} rows go into off-budget accounts, which don't use categories. Their categories were left off."
+				"{n} rows go into off-budget accounts, so their envelopes were left off."
 			),
 		),
 	};

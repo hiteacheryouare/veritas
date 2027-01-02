@@ -466,16 +466,16 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 		let rest = [
 			"Actual counts money you move off budget through a savings or debt paydown envelope as spending.",
 			"Actual shows a bill, paycheck or scheduled transaction you've paused as completed, as if it had ended. It comes back paused when you import the file into Veritas.",
-			"We skip a transfer that posts by itself while the account on its other side is closed or deleted, but Actual doesn't. It adds both sides when that account is closed and only one side when it's deleted, on the transfer's date, or as soon as it opens the file if that date has passed.",
+			"Actual still posts an automatic transfer to a closed or deleted account: both sides when it's closed, and only one side when it's deleted. It does that on the transfer's date, or as soon as it opens the file if the date has passed.",
 			"Anyone you give this file to also gets 2 suggestions from your AI app, 1 picture you uploaded, your saved CSV mappings and the earlier versions that Revert Upgrade can put back. If your Actual syncs to a server, importing the file sends it there too.",
 		]
 		return ActualExportReview(
 			withNoteLines: [
-				"Actual won't show goal icons, colors and history, which tags count toward a tax bucket, loan payment parts like interest and escrow, account types, what-ifs, Veritas's own report cards, bill names and icons, what you chose under File As, emoji and bank logos, and the name on your statements. All of it stays in the file and comes back when you import it into Veritas.",
-				"We add a line starting with \"Veritas:\" to the notes on goals, savings and debt paydown envelopes, envelopes in a tax bucket, and loans, so you can read those details in Actual. If the file comes back to Veritas untouched, we take the line out again, and if you edit it in Actual, it becomes your own text and we stop adding one to that note.",
+				"Actual won't show goal icons, colors and history, which tags count toward a tax bucket, loan payment parts like interest and escrow, account types, what-ifs, Veritas's own report cards, bill names and icons, what you chose under File As, emoji and bank logos, and the name on your statements, but it all comes back when you import the file into Veritas.",
+				"The notes on goals, savings and debt paydown envelopes, envelopes in a tax bucket, and loans get a line starting with "Veritas:" so you can read those details in Actual. We take it out again when the file comes back, unless you've edited it.",
 			] + rest,
 			withoutNoteLines: [
-				"Actual won't show goal targets, dates, icons, colors and history, tax buckets, which envelopes are for savings or debt paydown, loan details, account types, what-ifs, Veritas's own report cards, bill names and icons, what you chose under File As, emoji and bank logos, and the name on your statements. All of it stays in the file and comes back when you import it into Veritas.",
+				"Actual won't show goal targets, dates, icons, colors and history, tax buckets, which envelopes are for savings or debt paydown, loan details, account types, what-ifs, Veritas's own report cards, bill names and icons, what you chose under File As, emoji and bank logos, and the name on your statements, but it all comes back when you import the file into Veritas.",
 			] + rest,
 			hasNoteLines: true
 		)
