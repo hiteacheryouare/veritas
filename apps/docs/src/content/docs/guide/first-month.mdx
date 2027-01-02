@@ -1,0 +1,97 @@
+---
+title: Your first month
+description: What to do in Veritas through your first month, from the first purchase to the first payday to the start of month two.
+section: guide
+group: start
+order: 3
+updated: 2027-01-01
+related:
+  - guide/getting-started
+  - guide/budget-a-month
+  - guide/transactions
+  - guide/move-budget
+  - guide/bills
+  - guide/reconcile
+  - learn/zero-sum-budgeting
+---
+
+Setup gets you a budget with this month's money in envelopes. This page follows that budget through the rest of the month: what to do when you spend, when a bill comes due, when you get paid, and when the month turns over. Nothing here is a rule you have to follow. It's the routine most budgets settle into.
+
+## As you spend
+
+Every purchase needs to get into the account it came out of, with the envelope it came from. There are two ways to do that.
+
+- **Type it in.** Press <kbd>⌘</kbd><kbd>N</kbd> from anywhere to open Add Transaction, fill in the account, payee, amount and envelope, and save. [Record transactions](../transactions/) covers every field.
+- **Import it.** Download a file of recent transactions from your bank and choose File › Import › **Bank File (OFX, QFX, QIF, CSV)…** with the account open. You go through each transaction before it's added, and your [rules](../automations/#rules) can fill in the payee and envelope. [Import a bank file](../import-bank-file/) explains the review.
+
+Typing transactions in as they happen keeps the Budget screen current, so you always know what's left. Importing once or twice a week is quicker, and catches anything you forgot. Many people do both, and the import matches what you typed instead of adding it twice.
+
+Whichever you choose, the envelope's **Available** goes down by the amount you spent. To Budget doesn't change, because that money was already in an envelope.
+
+## When a bill comes due
+
+If you added bills during an import, or added them since in Bills, each one shows up under **Needs you** in Bills on the day it's due. Press **Mark Paid…** on its card, check the date and amount, and press **Mark Paid**. That adds the payment to the account and takes it out of the bill's envelope. A bill set up with **We add it** adds itself on its date instead, and you only need to check the amount.
+
+Bills you don't have in Veritas yet can still be paid like any other transaction. Add the ones that repeat to Bills as you meet them, so next month they're waiting for you. [Bills and paychecks](../bills/) has the steps.
+
+## On payday
+
+Income doesn't go into an envelope. It goes to **To Budget**, and from there you decide where it goes.
+
+1. If you entered your pay during setup, find the paycheck under Needs you in Bills on payday and press **Mark Received…**. Change the amount to what actually arrived, then press **Mark Received**. If your pay isn't in Bills, add the deposit with <kbd>⌘</kbd><kbd>N</kbd> and choose an income envelope, such as Wages.
+2. Open the Budget screen. To Budget now shows the money you just got.
+3. Give it out. Click each envelope's **Budgeted** amount and type what it gets, pressing <kbd>Return</kbd> to move down the list. Start with what's due before the next paycheck.
+4. Stop when the To Budget card reads **All assigned**.
+
+If you'd like help, click the To Budget card. **Assign to Underfunded** covers overspent envelopes first, and **Fund Goals for This Month** budgets what each goal needs this month. [Budget a month](../budget-a-month/#let-veritas-fill-it) explains both.
+
+## When an envelope runs short
+
+Sooner or later you'll spend more than an envelope has. Its Available turns red and reads **over**. You have three choices:
+
+- **Cover it.** Click the red amount, pick an envelope that can spare the money, and press **Cover**. This is the usual fix.
+- **Move budget.** If you can see that one envelope will keep needing more, press **Move Budget** in the toolbar and move budget from an envelope you won't use up.
+- **Change the envelope.** If the purchase was really something else, say household supplies bought at the grocery store, change the transaction's envelope in the register. You can also split it across more than one envelope.
+
+Whatever you do, the money was already spent. Covering it just says which plan it comes out of. [Move budget and cover overspending](../move-budget/) goes through each of these.
+
+## Once a week
+
+Set aside a few minutes to check your accounts against your bank:
+
+1. Import any new transactions, or type in what's missing.
+2. Give every transaction an envelope. A transaction with no envelope shows as Uncategorized and is counted as spending until you choose one.
+3. Reconcile each account. Open it, start reconciling, type the balance your bank shows, and tick off transactions until the difference is zero. [Reconcile an account](../reconcile/) has the steps.
+
+Reconciling catches typos, missing transactions and duplicates while they're still easy to remember.
+
+## When the month ends
+
+Nothing needs doing on the last day. When the month turns over:
+
+- Money left in an envelope stays in it. Next month, its Available starts with what was left.
+- Money still in To Budget carries over to next month's To Budget.
+- An envelope that ended the month overspent starts next month at zero, and the shortfall comes out of next month's To Budget. The To Budget card shows it as **Overspent in** and last month's name.
+
+That last one is the part that surprises people. If you covered every overspent envelope before the month ended, there's nothing to take out.
+
+## Month two
+
+Start the new month the way you finished the first: as money comes in, budget it. You now have a month of real spending to go on.
+
+- Look at what each envelope spent last month, and adjust what it gets this month. [Budget several months at once](../several-months/) shows last month beside this one.
+- Open Reports. **Net profit** shows what came in against what went out, and **Money flow** shows where it went.
+- Add the bills and paychecks you met last month to Bills if you haven't already.
+- If there's something you're saving for, give its envelope a target on the Goals screen. [Goals](../goals/) explains how.
+
+Some people try to budget a whole month ahead, so they're spending last month's income instead of waiting on this month's. [Get a month ahead](../month-ahead/) explains how that works in Veritas.
+
+## What trips people up
+
+**A paycheck counted twice.** Marking the paycheck received adds the deposit. If you then import a bank file with the same deposit, the import review offers to link it to the one you already have. Accept that, instead of adding it as new.
+
+**A move to savings counted as spending.** Moving money between your own accounts isn't spending. Use Transactions › **Move Money…** so both sides are recorded together. [Move money](../move-money/) explains how.
+
+**A refund counted as income.** A refund goes back into the envelope you spent from, not into To Budget. Give the deposit the same envelope as the purchase. [Refunds and reimbursements](../refunds-and-reimbursements/) covers this.
+
+**Old transactions in a new budget.** If you import months of history, those transactions count as spending in months you never budgeted. Start from this month and let history build from there.

@@ -8,14 +8,15 @@ export const sectionIds = Object.keys(sections) as [SectionId, ...SectionId[]];
 
 export const guideGroups = {
 	start: 'Start here',
-	budget: 'Budget',
-	accounts: 'Accounts',
-	plan: 'Bills, goals and automations',
-	reports: 'Reports and forecasts',
+	bring: 'Bring your money over',
+	budget: 'Budgeting',
+	accounts: 'Accounts and transactions',
+	plan: 'Bills, paychecks and automations',
+	loans: 'Homes, cars and loans',
+	reports: 'Reports and looking ahead',
 	magic: 'Magic Money',
-	data: 'Bring data in and out',
-	keep: 'Settings and safety',
-	help: 'Help',
+	file: 'Your budget file',
+	help: 'Settings and help',
 } as const;
 
 export type GuideGroup = keyof typeof guideGroups;
