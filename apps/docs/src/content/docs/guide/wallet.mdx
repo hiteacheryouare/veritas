@@ -34,7 +34,7 @@ Credit and debit cards hold no money of their own, so adding, renaming or removi
 
 Press **Add Card** on the Wallet page, or choose Transactions › **Add Card…**. Pick **Gift**, **Credit**, **Debit** or **Transit** at the top, and the rest of the sheet changes to suit.
 
-**For a credit or debit card**, choose the **Account** it belongs to, or **New Account…**. Give it a **Name**, and if you like, its **Last four digits** and the **Name on card**. That's all the Wallet keeps about a credit or debit card.
+**For a credit or debit card**, choose the **Account** it belongs to, or **New Account…**. Give it a **Name**, and if you like, its **Last four digits** and the **Name on card**. That's all the Wallet keeps about a credit or debit card. The digits field won't take more than four, so a full card number is never stored.
 
 **For a gift card, or a transit card with a balance**, type its **Name** and **Balance**, then choose **Where it came from**. The answer decides how the money enters your budget:
 
@@ -47,6 +47,8 @@ Press **Add Card** on the Wallet page, or choose Transactions › **Add Card…*
 | **Rewards** | Money back in the card's envelope, or another you pick |
 
 A card you bought with your own money isn't spending yet, because the money only moved between your accounts. It becomes spending when you use the card, in the envelope for what you buy. A gift card you buy to give to someone else is an ordinary purchase: record it from the account that paid, and don't add it to your Wallet.
+
+For example, you buy a $50.00 coffee shop card for yourself from Checking and choose Your own money. Checking drops by $50, the card holds $50, and $50 of budget moves into its Set aside in envelope. Nothing is spent yet. When you record a $6.25 latte on the card with Dining Out as the envelope, that's when $6.25 of spending shows up, and with Budget follows purchases on, the $6.25 of budget comes out of the card's envelope, not Dining Out.
 
 You can also keep the card's **Number**, **PIN** and **Expires** date. The expiry date is only a note. When it passes, the card's page reminds you to check with the issuer, because the money may not have expired.
 
@@ -71,6 +73,12 @@ Click a gift card, or a transit card with a balance, to open its page: its balan
 
 If a purchase is bigger than what's left, the sheet says how much the card is short and offers to put the rest on another account. If you save it as it is, the card shows how much it's short until you add more money.
 
+### Reloads that pay a bill
+
+Money you add from one of your own accounts, or as income, pays a bill or paycheck the same way a transaction you typed would. So if you have a bill for a transit card's monthly top-up, Reload… with Your own money, from the account the bill uses, marks that date paid, as long as it matches the bill's payee, account, date and amount.
+
+A **Fee** gets in the way: a reload with one is split into the move and the fee, which no bill matches, so the bill's date stays waiting. Clear it with **Skip Once**, because Mark Paid… would record the reload a second time. If one of your [rules](../automations/#rules) divides the payment some other way, the sheet's line that starts with "Saving" says how much reaches the card and where the rest goes.
+
 On a credit or debit card, the menu has **Add Transaction…** and **Move Money…** instead. Move Money… on a credit card starts as a payment toward it.
 
 ## Update the balance
@@ -78,6 +86,8 @@ On a credit or debit card, the menu has **Add Transaction…** and **Move Money�
 Sometimes the card knows better than your register, like a fee you didn't notice or a coffee you forgot to record. Choose **Update Balance…** and type what **The card says**. We record the difference as one transaction dated today, in the card's envelope or one you pick. A lower figure counts as spent, and a higher one as money back. If the card went up because you loaded it, use Add Money… or Reload… instead.
 
 Updating the balance to zero is also how you write off a card that expired or got lost.
+
+For example, a transit card counted as you ride shows $40.00, and the reader at the station says $27.50. Update Balance… to 27.50 records $12.50 of spending today in the card's envelope, covering every ride since the last update.
 
 ## Transit cards
 
@@ -90,9 +100,13 @@ When you add a transit card, **Count the money** asks how it counts:
 
 ## Put a card away
 
-When a gift card reaches zero, we offer **Put Away…**. For a transit card, which often sits at zero between reloads, choose **Put Away…** from its menu when you're done with it. The card leaves the sidebar and moves to **Used up** at the bottom of the Wallet, and keeps its whole history, so no past month, report or net worth figure changes.
+When a gift card reaches zero, we offer **Put Away…**. For a transit card, which often sits at zero between reloads, choose **Put Away…** from its menu when you're done with it.
 
-A card has to be at zero to put it away. If it still holds money, we offer Update Balance… instead. A card with no transactions is deleted instead, with **Delete Card**, at once and with an **Undo** button on the message.
+Putting a card away asks first, "Put Coffee Card away?", because it isn't a delete. The card leaves the sidebar and moves to **Used up** at the bottom of the Wallet, and keeps its whole history, so no past month, report or net worth figure changes. If the card has a number or PIN saved, the question has a switch, like **Also erase the number**, to erase it as the card goes away. Press **Put Away**, and the message that follows has an **Undo** button.
+
+A card has to be at zero to put it away. If it still holds money, the question says how much, like "Coffee Card still has 3.40 on it. Spend it or move it first, or update the balance to 0 if the card is empty.", and the button is **Update Balance** instead. A card that's short says how much, and suggests where the missing money might be.
+
+A card with no transactions at all is deleted rather than put away. Its menu says **Delete Card**, and it goes at once, with an **Undo** button on the message.
 
 To use a put-away card again, choose **Bring Back** from its menu under Used up. Recording money onto it, like a late refund, brings it back on its own.
 
@@ -112,9 +126,15 @@ While the details are locked, a card shows its balance but no digits. Press **Sh
 
 Changing the password doesn't reach copies made before the change, like backups and snapshots, which still open with the old one.
 
+### Erase a number or PIN
+
+In the card's editor, **Erase** beside a number or PIN marks it "Erased when you save", with no question first. Save the card to erase it. Undo brings it back only while the budget stays open. Older backups and snapshots still hold it, encrypted, and Undo doesn't change that, so if you need it gone from those too, delete the old backups.
+
+If you close the card editor with changes you haven't saved, it asks whether to discard them first, because unsaved edits aren't in Undo.
+
 ### If you forget the password
 
-We can't reset the card password or read the numbers and PINs without it. Choose **Forgot the Password…** when it asks, then **Erase Numbers and PINs**, and set a new password afterward. Erasing can't be undone, but it changes nothing else: balances, transactions, pictures and history all stay.
+We can't reset the card password or read the numbers and PINs without it. Choose **Forgot the Password…** when it asks, then **Erase Numbers and PINs…**. This one asks first, because it erases every number and PIN in the budget and Undo can't bring them back. Set a new password afterward. Erasing changes nothing else: balances, transactions, designs, pictures and history all stay.
 
 ## What leaves your budget and what doesn't
 
@@ -125,3 +145,17 @@ The rest of the Wallet travels. An export to Actual or JSON carries every card, 
 <Tip>
   <p>Money set aside for a card is in an envelope like any other. If you move budget out of it by hand, later purchases on the card only move what's left there, and the rest comes from the envelope for what you bought.</p>
 </Tip>
+
+## When something looks wrong
+
+### An envelope ran short after a purchase on the card
+
+Check **Budget follows purchases** in the card's More Options. With it off, a purchase comes out of the envelope for what you bought while the money set aside for the card stays put. Turn it on, or move the set-aside budget back yourself with [Move Budget](../move-budget/).
+
+### A gift card made To Budget jump
+
+It was added with **A gift**, **From an employer** or **A promotion or bonus**, which count as income. That's right for a gift. If you paid for it yourself, open the first transaction on the card and change it to a move from the account that paid.
+
+### The card shows a negative balance
+
+A purchase took it below zero. Record the rest of the purchase on the account that really paid, or add the money you loaded and forgot to record. If the card is simply empty, Update Balance… to 0.
