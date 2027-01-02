@@ -4,7 +4,7 @@ description: "One $25,000 car loan, month by month: why early payments go mostly
 section: learn
 group: credit
 order: 13
-updated: 2027-01-01
+updated: 2027-01-02
 sources:
   - id: cfpb-interest-or-principal
     title: Is it better to pay off the interest or principal on my auto loan?
@@ -30,6 +30,12 @@ sources:
     url: https://www.consumerfinance.gov/ask-cfpb/what-is-amortization-and-how-could-it-affect-my-auto-loan-en-771/
     date: n.d.
     note: Read January 2027.
+  - id: cfpb-escrow
+    title: What is an escrow or impound account?
+    publisher: Consumer Financial Protection Bureau
+    url: https://www.consumerfinance.gov/ask-cfpb/what-is-an-escrow-or-impound-account-en-140/
+    date: n.d.
+    note: Read January 2027.
   - id: cfpb-prepay
     title: Can I prepay my loan at any time without penalty?
     publisher: Consumer Financial Protection Bureau
@@ -48,12 +54,18 @@ sources:
     url: https://www.consumerfinance.gov/ask-cfpb/what-is-included-in-the-monthly-auto-loan-payment-en-819/
     date: n.d.
     note: Read January 2027.
-
+related:
+  - learn/buying-a-car-loan-cash-or-lease
+  - learn/two-ways-to-pay-off-several-debts
+  - learn/compound-interest-with-real-numbers
+  - guide/loan-bills
+  - guide/pay-a-loan-early
+  - guide/refinance-or-move-a-loan
 ---
 
 Say you've had a car loan for a year, paying the same amount every month. The balance has come down by about $4,300, even though you've paid more than $6,000. The difference is interest, and the way the lender splits each payment between interest and what you borrowed explains it to the cent.
 
-We'll follow one loan from the first payment to the last. It's a $25,000 car loan at 7.5% a year, paid monthly over 60 months, and the payment works out to $500.95. The same math applies to a mortgage, a student loan or any other loan with a fixed rate and a fixed payment.
+We'll follow one loan from the first payment to the last. It's a $25,000 car loan at 7.5% a year, paid monthly over 60 months, and the payment works out to $500.95. The same math applies to a mortgage, a student loan or any other loan with a fixed rate and a fixed payment, and later on we run it on a 30-year mortgage to show how much bigger the effect gets. After that we cover extra payments, refinancing, and how to record a loan payment in a budget so the numbers mean something.
 
 ## Where each payment goes
 
@@ -72,6 +84,13 @@ In the first month you owe the full $25,000. The interest for that month is $25,
 The second month starts from that new balance. Interest on $24,655.30 at 0.625% is $154.10, a bit less than before, so a bit more of the same $500.95 goes to the principal: $346.85. You owe $24,308.45.
 
 That's all there is to it. Every month the interest is worked out on a slightly smaller balance, so the interest gets a little smaller and the principal's share of the payment gets a little bigger.
+
+If you'd like to check a month yourself, the steps are always the same.
+
+1. **Divide the yearly rate by 12** to get the monthly rate.
+2. **Multiply the balance by the monthly rate** and round to the cent. That's the month's interest.
+3. **Subtract the interest from the payment.** What's left goes to the principal.
+4. **Subtract that from the balance.** That's what you owe going into next month.
 
 ## Why the payment stays the same
 
@@ -112,6 +131,27 @@ The calculator below starts with this loan. Change the amount, the rate, the num
 
 The calculator works the same way as the schedule above: interest each month is the yearly rate divided by 12, rounded to the cent, and the last payment covers whatever is left.
 
+## The same math on a mortgage
+
+A mortgage runs on exactly the same rule, but the balance is bigger and the term is longer, so the early years lean much further toward interest.
+
+Take a $300,000 mortgage at 6.5% for 30 years. The monthly rate is 6.5 divided by 12, about 0.5417%, and the principal-and-interest payment works out to $1,896.20.
+
+| | Interest | Principal | Still owed |
+| --- | ---: | ---: | ---: |
+| Month 1 | $1,625.00 | $271.20 | $299,728.80 |
+| Month 2 | $1,623.53 | $272.67 | $299,456.13 |
+| After 5 years | | | $280,833.26 |
+| After 10 years | | | $254,329.14 |
+
+In the first month, $1,625.00 of the $1,896.20 goes to interest, and only $271.20 pays down the loan. After five years of payments, about $113,772 in all, the balance has come down by less than $20,000. The principal part of the payment doesn't pass the interest part until month 233, more than 19 years in, and the balance doesn't fall below half until month 257.
+
+Over 30 years the loan costs $382,636.71 in interest, more than the $300,000 borrowed. That's what a long term at a middling rate does, and it's why small changes to a mortgage, like a slightly lower rate or a little extra each month, are worth so much.
+
+### What else is in a mortgage payment
+
+The $1,896.20 is only principal and interest. Many mortgage payments also include money for property taxes and homeowners insurance, collected into an escrow account, also called an impound account, which the servicer uses to pay those bills. If the taxes or insurance go up, the monthly payment goes up with them, and the lender sends a yearly analysis of the account.<Cite id="cfpb-escrow" /> The escrow part doesn't pay down the loan at all. It's the property's bills, paid a month at a time.
+
 ## What a longer loan costs
 
 A longer loan has a smaller payment, because the principal is spread across more months. It also costs more interest, because the balance stays high for longer and keeps getting charged.<Cite id="cfpb-amortization" />
@@ -126,6 +166,8 @@ Here's the same $25,000 at the same 7.5% over three different terms.
 
 Going from 60 to 72 months lowers the payment by $68.70 and adds $1,065.24 of interest. Going down to 48 months raises the payment by $103.52 and saves $1,042.27.
 
+A longer car loan also keeps the balance high while the car loses value, which can leave you owing more than the car is worth for longer. [Buying a car: loan, cash or lease](../buying-a-car-loan-cash-or-lease/#longer-loans-and-the-smaller-payment) works through what that means if you sell or trade the car early.
+
 ## Paying more than the payment
 
 Money you pay beyond the payment goes straight to the principal, as long as the lender applies it that way, because the month's interest is already covered. That lowers the balance, which lowers every interest charge after it. The sooner the principal comes down, the less interest you pay.<Cite id="cfpb-interest-or-principal" />
@@ -134,11 +176,83 @@ Add $100 to every payment on the example loan, for $600.95 a month, and the loan
 
 Two things decide whether that works on a real loan. The first is how the lender applies the extra money. The CFPB suggests asking your lender or servicer to put it toward principal, checking your loan documents first, and confirming on your statement how the payment was applied.<Cite id="cfpb-interest-or-principal" /> The second is whether the loan has a **prepayment penalty**, a fee for paying early. In the United States, whether an auto loan can have one depends on the contract and on state law, and some states prohibit them for certain loans.<Cite id="cfpb-prepay" />
 
+### One extra payment instead of many
+
+Extra money doesn't have to come every month. Say a $1,000 bonus arrives in month 12 and goes straight to the car loan's principal, with the regular $500.95 payments unchanged. The loan ends in month 58 instead of 60, with a last payment of $161.53, and total interest drops to $4,715.68, a savings of $341.28.
+
+The $100 a month saved more because it added up to $4,800 of extra payments over the loan, against a single $1,000. Per dollar, though, an early lump does well, because it stops being charged interest from the month it's paid.
+
+### Extra on a mortgage
+
+On the mortgage, the numbers get large. An extra $200 a month on the $300,000 loan pays it off in 277 months, about 23 years, instead of 30, and saves $103,450.19 in interest.
+
+Another common approach is paying half the monthly payment every two weeks. There are 26 two-week periods in a year, so that adds up to 13 full payments instead of 12, the same as adding about one-twelfth of a payment, $158.02 here, every month. On this mortgage, that pays the loan off in about 290 months and saves about $87,259 in interest. It only works if the servicer applies each half payment when it arrives, rather than holding it until the other half comes, so it's worth asking first. A biweekly program that charges a fee to do this can usually be matched for free by adding the extra yourself.
+
+### Paying extra or saving the money
+
+Extra principal saves the loan's rate on every dollar. A dollar paid early on a 7.5% loan saves 7.5% a year in interest, with no risk. A dollar in a savings account at 4% earns 4%. On those numbers the loan wins, but the savings account keeps the money available, and the loan doesn't give it back if you need it next month. Many people build an emergency fund first, then send extra to the highest-rate debt. [Sizing an emergency fund](../emergency-fund/#keeping-a-fund-while-you-owe-money) and [Two ways to pay off several debts](../two-ways-to-pay-off-several-debts/) cover each side of that choice.
+
+## Refinancing and the reset clock
+
+Refinancing means taking a new loan to pay off the old one, usually at a lower rate. A lower rate helps, but a new term can undo the savings.
+
+Say that after two years on the example loan, $16,104.44 is still owed, with 36 payments left and $1,929.72 of interest still to come. A lender offers 5.5%.
+
+| Choice | Monthly payment | Interest still to pay |
+| --- | ---: | ---: |
+| Keep the old loan, 36 months at 7.5% | $500.95 | $1,929.72 |
+| Refinance for 36 months at 5.5% | $486.29 | $1,401.93 |
+| Refinance for 60 months at 5.5% | $307.61 | $2,352.35 |
+
+Refinancing for the same 36 months saves $527.79, before any fees. Refinancing for 60 months lowers the payment by almost $200, but costs $422.63 more interest than keeping the old loan, even at a lower rate, because the balance is paid down over five more years instead of three. Fees for the new loan, if there are any, come on top.
+
+So the rate is only half the question. The other half is how many more months you're agreeing to pay. [Refinance or move a loan](../../guide/refinance-or-move-a-loan/) shows how to record one in Veritas.
+
 ## Your lender may count interest differently
 
 The schedule above treats every month as one-twelfth of a year. Many real loans don't. On a **simple interest** loan, which the CFPB says is far more common for cars, the lender works out interest on the balance you actually owe, either daily or monthly.<Cite id="cfpb-simple-precomputed" /> With daily interest, the calendar matters. A payment that arrives a few days late covers a few more days of interest, so less of it goes to the principal, and your last payment may be a little bigger than the schedule says. Paying a few days early does the opposite.
 
+Here's what that looks like on the first payment of the example loan with daily interest at 7.5% a year, or about 0.02055% a day.
+
+| Payment arrives after | Interest | To principal |
+| ---: | ---: | ---: |
+| 28 days | $143.84 | $357.11 |
+| 31 days | $159.25 | $341.70 |
+| 35 days | $179.79 | $321.16 |
+
+A payment that arrives a week later than usual sends about $36 less to principal than one that arrives in four weeks. Over a whole loan these small differences mostly even out, but a habit of paying late adds up.
+
 A small number of loans use **precomputed interest** instead. The lender works out all the interest for the whole loan up front and adds it to what you owe. Extra payments on a precomputed loan don't reduce the principal or the interest, and paying the loan off early means paying more interest than a simple interest loan would charge, though you may get a refund of some "unearned" interest.<Cite id="cfpb-simple-precomputed" /> If you might want to pay early, look for this in the contract before you sign.
+
+## Loans whose rate can change
+
+Everything above assumes a fixed rate. On a variable-rate loan, such as an adjustable-rate mortgage or many home equity lines of credit, the rate can change on a schedule the loan sets out. When it does, the monthly interest changes, and usually the payment is recalculated so the loan still ends on time. The split between interest and principal follows the same four steps, with a different rate in step one.
+
+## Recording a loan payment in a budget
+
+Because each payment is part interest and part principal, the two parts mean different things in a budget. The interest is a cost, like any other spending. The principal is debt paydown: it lowers what you owe, so it isn't money gone, it's money moved from your checking account into the value of what you own.
+
+Here's the first payment on the car loan split that way.
+
+| Part | Amount | What it is |
+| --- | ---: | --- |
+| Interest | $156.25 | Spending, the cost of borrowing |
+| Principal | $344.70 | Debt paydown, the loan balance goes down by this much |
+| **Payment** | **$500.95** | |
+
+In an envelope budget, the whole $500.95 still has to be covered by money you assigned, because that's what leaves checking. Where the split shows is in reports: a spending report that counts the full $500.95 overstates what you spent by $344.70 that month, and understates your progress on the debt.
+
+In Veritas, a bill that pays a loan records each payment in those parts, with interest as an expense and principal as debt paydown that lowers the loan's balance. [Loan bills](../../guide/loan-bills/) covers setting that up, and [Pay a loan early](../../guide/pay-a-loan-early/) covers recording extra principal.
+
+## Mistakes that come up often
+
+**Sending extra money without saying where it goes.** Some servicers apply extra money to next month's payment instead of principal. The statement shows which happened.
+
+**Comparing loans by payment alone.** A lower payment from a longer term costs more in total, as both the term table and the refinance table show.
+
+**Paying late on a daily-interest loan.** Each late day moves a little of the payment from principal to interest.
+
+**Forgetting the escrow part.** A mortgage payment that rises isn't always a rate change. It's often the taxes or insurance.
 
 ## Reading your own statement
 
