@@ -3,9 +3,9 @@ public enum TourWords {
 	public static func text(_ step: TourStep) -> String {
 		switch step {
 		case .toBudget:
-			"To Budget is money that's come into your budget but isn't in an envelope yet. Once you've assigned all of it, the card reads All assigned. If it goes below zero, the card says Overbudgeted until you move budget from an envelope to cover it."
+			"To Budget is money that's come into your budget but isn't in an envelope yet. If it goes below zero, move budget out of an envelope to cover it."
 		case .month:
-			"The arrows step from one month to the next, and the dot marks this month."
+			"The dot marks this month."
 		case .more:
 			"Move budget shifts money from one envelope to another. Everything else you can do with an envelope, like adding a note or hiding it, is in its right-click menu."
 		}

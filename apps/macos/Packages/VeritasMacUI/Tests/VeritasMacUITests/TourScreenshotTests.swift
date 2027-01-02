@@ -51,7 +51,7 @@ struct TourScreenshotTests {
 		let card = CoachMark(step: .month, number: 2, count: 3, isLastStep: false, canGoBack: true, back: {}, next: {}, skip: {})
 		let texts = try DrawnText.texts(in: card, size: CGSize(width: CoachMark.width, height: 140))
 		let drawn = texts.joined(separator: " ")
-		#expect(drawn.contains("The arrows step from one month"), "\(texts)")
+		#expect(drawn.contains("The dot marks this month"), "\(texts)")
 		#expect(["2 of 3", "Skip", "Back", "Next"].allSatisfy(drawn.contains), "\(texts)")
 		let last = CoachMark(step: .more, number: 3, count: 3, isLastStep: true, canGoBack: true, back: {}, next: {}, skip: {})
 		#expect(try DrawnText.texts(in: last, size: CGSize(width: CoachMark.width, height: 140)).joined(separator: " ").contains("Done"))

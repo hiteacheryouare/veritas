@@ -4,7 +4,7 @@ import VeritasKit
 
 enum AppIconWords {
 	static let title = "App icon"
-	static let note = "The Dock shows this icon while Veritas is open. Finder always shows the standard one, and so does the Dock once you quit."
+	static let note = "This icon shows in the Dock while Veritas is open. Everywhere else, you'll see the standard one."
 	static let snowCapTitle = "A snow cap on the Dock icon"
 
 	static func name(_ choice: AppIconChoice) -> String {
