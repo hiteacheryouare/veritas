@@ -73,7 +73,7 @@ public enum CardWords {
 	}
 
 	/// Under Monthly spending opened full size: how far the comparison counts (ST-10.12).
-	public static let spendingComparisonNote = "When the card shows this month and it's before the 28th, the comparison counts only through the same day of the month, with a budget spread evenly over its days. Otherwise it counts in full."
+	public static let spendingComparisonNote = "Before the 28th, this month is compared only up to today's date, with a budget spread evenly over the month."
 
 	/// Under Net worth opened full size: when a transfer with two dates counts (ST-10.10).
 	public static let transferDateNote = "When the two sides of a transfer have different dates, both count on the later one."
@@ -198,7 +198,7 @@ public enum CardWords {
 
 	public static let endingBalance = "Ending balance"
 	public static let lowestBalance = "Lowest balance"
-	public static let noForecast = "There's nothing for this card to project until its filters, accounts or date range take in some transactions."
+	public static let noForecast = "No transactions match this card's filters, accounts or dates."
 
 	/// The line under the chart, worded as Actual words it except for the
 	/// tracking budget's, which ST-10.10 replaces.
@@ -230,7 +230,7 @@ public enum CardWords {
 	public static let linesSection = "Lines"
 	public static let addLine = "Add Line"
 	public static let removeLine = "Remove"
-	public static let linesHint = "A card can compare up to four lines, and one line can combine several accounts when you select them all in its filters."
+	public static let linesHint = "To combine accounts in one line, select them all in its filters."
 	public static let savedAccountSelection = "Saved account selection"
 	public static let noAccounts = "No accounts"
 	public static let clearAccountLimit = "Clear Account Limit"
@@ -245,7 +245,7 @@ public enum CardWords {
 	}
 
 	/// Under a range that starts today, as Actual's report page notes it.
-	public static let fromTodayNote = "This range moves forward with today, and each monthly point is the balance on that month's last day in the range."
+	public static let fromTodayNote = "This range moves forward with today. Each point is its month's last balance in the range."
 
 	// MARK: What drives this forecast (Actual's words)
 
@@ -257,7 +257,7 @@ public enum CardWords {
 
 	public static let contributorsHeading = "What makes up this balance?"
 	/// Each row opens its bill, as in Actual.
-	public static let contributorsNote = "Bills, paychecks and scheduled transactions follow this report's range and filters, and clicking one opens it. A date that's already been entered counts once, under entered transactions, and transfers between the included accounts cancel out."
+	public static let contributorsNote = "A scheduled date you've already entered counts once, under entered transactions."
 	public static let openingBalance = "Opening balance"
 	public static let recordedNet = "Entered transactions (net)"
 	public static let scheduledNet = "Scheduled (net)"
@@ -317,7 +317,7 @@ public enum CardWords {
 
 	/// ST-10.10's sentence on every Monte Carlo card: its words name the
 	/// plan's inputs, not recorded money (Ryan, 2026-12-03).
-	public static let simulationCaption = "It simulates the plan you set rather than your recorded transactions, so it isn't a promise."
+	public static let simulationCaption = "It simulates the plan you set, so real results will differ."
 
 	/// ST-10.10's sentence for a card with one-off withdrawals (PAR-4).
 	public static let lumpSumsCaption = "One-off withdrawals are taken in the year of their age, before that year's spending, from the pot you choose first."

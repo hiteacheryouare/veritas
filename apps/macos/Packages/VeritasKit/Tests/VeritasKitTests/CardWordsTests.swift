@@ -61,7 +61,7 @@ struct CardWordsTests {
 		)
 		let caption = CardWords.caption(card) ?? ""
 		#expect(caption.hasPrefix("The success rate is the share of 5,000 simulated runs"))
-		#expect(caption.hasSuffix("the money lasts to age 90. It simulates the plan you set rather than your recorded transactions, so it isn't a promise."))
+		#expect(caption.hasSuffix("the money lasts to age 90. It simulates the plan you set, so real results will differ."))
 		#expect(card.title == "Monte Carlo analysis")
 	}
 
@@ -77,10 +77,10 @@ struct CardWordsTests {
 			id: "m", kind: .monteCarlo, rawKind: "monte-carlo-card", x: 0, y: 0, width: 4, height: 2, config: config,
 			content: .monteCarlo(successPercent: 85, startAge: 60, endAge: 90, simulations: 5_000, chart: [])
 		)
-		#expect(CardWords.caption(card)?.hasSuffix("lasts to age 90. It simulates the plan you set rather than your recorded transactions, so it isn't a promise.") == true)
+		#expect(CardWords.caption(card)?.hasSuffix("lasts to age 90. It simulates the plan you set, so real results will differ.") == true)
 		config.monteCarlo?.lumpSums = []
 		let none = DashboardCard(id: "m", kind: .monteCarlo, rawKind: "monte-carlo-card", x: 0, y: 0, width: 4, height: 2, config: config, content: card.content)
-		#expect(CardWords.caption(none)?.hasSuffix("lasts to age 90. It simulates the plan you set rather than your recorded transactions, so it isn't a promise.") == true)
+		#expect(CardWords.caption(none)?.hasSuffix("lasts to age 90. It simulates the plan you set, so real results will differ.") == true)
 	}
 
 	@Test func oneOffWithdrawalsAreNamedAndWarnedAboutAsActualsEditorDoes() {
@@ -142,7 +142,7 @@ struct CardWordsTests {
 	}
 
 	@Test func openedMonthlySpendingSaysHowFarTheComparisonCounts() {
-		#expect(CardWords.spendingComparisonNote == "When the card shows this month and it's before the 28th, the comparison counts only through the same day of the month, with a budget spread evenly over its days. Otherwise it counts in full.")
+		#expect(CardWords.spendingComparisonNote == "Before the 28th, this month is compared only up to today's date, with a budget spread evenly over the month.")
 		#expect(CardWords.caption(.spending)?.contains("28th") == false, "the dashboard card stays as it was")
 	}
 
@@ -179,7 +179,7 @@ struct CardWordsTests {
 		#expect(CardWords.internalTransfers(1) == "1 transfer date between the included accounts cancels out.")
 		#expect(CardWords.internalTransfers(2) == "2 transfer dates between the included accounts cancel out.")
 		#expect(CardWords.contributorsHeading == "What makes up this balance?")
-		#expect(CardWords.contributorsNote == "Bills, paychecks and scheduled transactions follow this report's range and filters, and clicking one opens it. A date that's already been entered counts once, under entered transactions, and transfers between the included accounts cancel out.")
+		#expect(CardWords.contributorsNote == "A scheduled date you've already entered counts once, under entered transactions.")
 	}
 
 	@Test func theLineEditorWordsAreActuals() {
@@ -191,7 +191,7 @@ struct CardWordsTests {
 		#expect(CardWords.withSign(120_000, format: format) == "+1,200.00")
 		#expect(CardWords.withSign(0, format: format) == "0.00")
 		#expect(!CardWords.withSign(-5_000, format: format).hasPrefix("+"))
-		#expect(CardWords.linesHint == "A card can compare up to four lines, and one line can combine several accounts when you select them all in its filters.")
+		#expect(CardWords.linesHint == "To combine accounts in one line, select them all in its filters.")
 	}
 
 	@Test func theFormulaCardShowsWhatTheFormulaReturns() {

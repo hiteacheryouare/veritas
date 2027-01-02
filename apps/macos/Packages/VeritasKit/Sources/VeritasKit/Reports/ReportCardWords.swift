@@ -152,7 +152,7 @@ public enum ReportCardWords {
 
 	public static let importTransactions = "Import a CSV…"
 	public static let noLoans = (text: "This budget has no loans.", action: "New Loan")
-	public static let noBills = (text: "You have no active bills or scheduled transactions going out, and none were paid this month.", action: "New Bill")
+	public static let noBills = (text: "No bills or scheduled transactions going out, and none paid this month.", action: "New Bill")
 	public static let noGoals = (text: "You have no open goals.", action: "New Goal")
 
 	// MARK: About each card
@@ -200,7 +200,7 @@ public enum ReportCardWords {
 	public static let allReports = "All reports"
 	public static let searchReports = "Search reports"
 	public static let newReport = "New Report"
-	public static let noReports = "Reports you make with New Report show up here."
+	public static let noReports = "No reports yet."
 	public static let showHidden = "Show Hidden Reports"
 	public static func noMatches(_ query: String) -> String { "No reports match \"\(query)\"." }
 
@@ -432,7 +432,7 @@ public enum ReportCardWords {
 		"\(format.amount(Int64(amount.magnitude))) from \(account) on \(DatePreferences.text(civil: date))"
 	}
 	public static let splitLine = "This payment is one line of a split, so choose its envelope in the transaction itself."
-	public static let betweenBudgetAccounts = "This is a transfer between two of your budget accounts whose other side is missing or doesn't match, so choosing an envelope can't settle it."
+	public static let betweenBudgetAccounts = "This is money moved between two of your budget accounts, and its other side is missing or doesn't match. Choosing an envelope won't fix that."
 	public static let openTransaction = "Open Transaction…"
 	public static let skip = "Skip"
 	public static let nothingLeft = "Every payment here has an envelope now."
@@ -456,19 +456,19 @@ public enum ReportCardWords {
 	public static func reclassifies(_ count: UInt64) -> String {
 		switch count {
 		case 0: "No past transactions change."
-		case 1: "1 past transaction changes too, in every report that includes it."
-		default: "\(Int(count).formatted(.number.grouping(.automatic))) past transactions change too, in every report that includes them."
+		case 1: "1 past transaction changes too."
+		default: "\(Int(count).formatted(.number.grouping(.automatic))) past transactions change too."
 		}
 	}
 
 	public static func purchases(_ count: UInt64) -> String {
 		count == 1
-			? "1 other payment in this envelope isn't a transfer, so it still counts as spending. Keeping loan payments in their own envelope avoids that."
-			: "\(Int(count).formatted(.number.grouping(.automatic))) other payments in this envelope aren't transfers, so they still count as spending. Keeping loan payments in their own envelope avoids that."
+			? "1 other payment in this envelope isn't a transfer, so it still counts as spending."
+			: "\(Int(count).formatted(.number.grouping(.automatic))) other payments in this envelope aren't transfers, so they still count as spending."
 	}
 
 	public static func openGoal(_ name: String) -> String {
-		"\(name) is an open goal, so money that leaves it counts as spending. To count this payment as debt paydown or savings, file it under another envelope."
+		"\(name) is an open goal, so money that leaves it counts as spending."
 	}
 
 	public static let fileUnderAnother = "File Under Another Envelope…"

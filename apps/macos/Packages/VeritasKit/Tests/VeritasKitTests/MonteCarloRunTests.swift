@@ -108,7 +108,7 @@ struct MonteCarloRunTests {
 			rule: .ratcheting, factor: 1, previousFactor: 1, planned: 2_000_000, adjusted: 2_000_000, action: .none,
 			currentRate: nil, referenceRate: nil, ratchetStreak: 2, from: 2_000_000, versusPlan: nil
 		)
-		#expect(words.ruleWorking(streak) == "Ratcheting: balance above 1.5× its starting level for 2 of 3 years, so there's no raise yet, taking the planned 20,000.00.")
+		#expect(words.ruleWorking(streak) == "Ratcheting: balance above 1.5× its starting level for 2 of 3 years, so there's no raise yet and withdrawals stayed at the planned 20,000.00.")
 		#expect(words.ruleWorking(.anchor(rate: 0.04)) == "Floor & ceiling: the first spending year takes the planned amount and sets the rule's rate at 4% of the accessible balance; future years stay within 15% below and 20% above the planned amount.")
 	}
 
@@ -152,7 +152,7 @@ struct MonteCarloRunTests {
 			fan: [MonteCarloFanPoint(year: 0, age: 60, p10: 1, p25: 2, p50: 3, p75: 4, p90: 5)], fanLines: [],
 			returnModel: .historicalSequence, historyFirstYear: 1928, historyLastYear: 2025
 		)
-		#expect(MonteCarloReportWords.histogramCaption(report) == "This shows the 3 of 1,000 runs where the money ran out. In the other 997, it lasted the whole plan.")
+		#expect(MonteCarloReportWords.histogramCaption(report) == "The money ran out in 3 of 1,000 runs and lasted the whole plan in the other 997.")
 		#expect(MonteCarloReportWords.histogramSummary(report) == "At worst, the money ran out at age 82. In the runs where it ran out, that was typically at 82, and the latest was at 82.")
 		#expect(MonteCarloReportWords.bar(report.histogram[0], total: 1_000) == "Money ran out at age 82 in 3 of 1,000 runs")
 		#expect(MonteCarloReportWords.fanTooltipTitle(report.fan[0]) == "Start (age 60)")

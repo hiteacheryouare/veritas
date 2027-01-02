@@ -23,9 +23,9 @@ struct ForecastWordsTests {
 
 	/// design/system.md: a confirm's question is followed by one sentence of consequence.
 	@Test func deletingAWhatIfSaysWhatGoesWithItAndThatUndoBringsItBack() {
-		#expect(ForecastWords.deleteConsequence(events: 0) == "It has no events yet, and Undo brings it back.")
-		#expect(ForecastWords.deleteConsequence(events: 1) == "Its event goes too, and Undo brings both back.")
-		#expect(ForecastWords.deleteConsequence(events: 3) == "Its 3 events go too, and Undo brings it all back.")
+		#expect(ForecastWords.deleteConsequence(events: 0) == "It has no events yet.")
+		#expect(ForecastWords.deleteConsequence(events: 1) == "Its event goes too.")
+		#expect(ForecastWords.deleteConsequence(events: 3) == "Its 3 events go too.")
 	}
 
 	@Test func aWhatIfsDifferenceReadsWithItsSign() {
