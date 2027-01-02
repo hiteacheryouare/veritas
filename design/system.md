@@ -302,15 +302,15 @@ Every motion is a named token (`motion.md`). Screens never write a duration, cur
 | Durations | `instant` 90, `fast` 150, `sheet` 220, `overlay` 300, `page` 200 (+60 delay), `story` 480 |
 | Springs | `press` 0.20 s, `settle` 0.32 s, `push` 0.32 s, `morph` 0.40 s, `turn` 0.48 s, all bounce 0 |
 | Curves | `standard`, `exit`, `overlay`, `linear` (determinate progress only) |
-| Set pieces | `launch`, `launchDrawOn`, `confetti`, `goalReached`, `fireworks`, `leaves`, `snowfallFar`, `snowfallMid`, `snowfallNear`, `snowSettle` |
+| Set pieces | `launch`, `launchDrawOn`, `assigned`, `goalReached`, `coinTurn`, `postmark`, `billArrives`, `frost`, `yearRoll` |
 
-Takeover dialogs use `overlay` for the scrim, blur and card. Notices fold in with `settle`. The seasonal layers and the loading line are the only loops, and each has a Reduce Motion test.
+Takeover dialogs use `overlay` for the scrim, blur and card. Notices fold in with `settle`. The autumn leaves and the loading line are the only loops, and each has a Reduce Motion test.
 
 ## 7. Accessibility
 
 | Setting | What changes |
 |---|---|
-| Reduce Motion | Movement becomes a `fast` fade or nothing; loops stop; confetti, fireworks and falling snow draw nothing (the snow shows its settled cap and drift); a goal closes plainly; press scale off |
+| Reduce Motion | Movement becomes a `fast` fade or nothing; loops stop; celebrations and seasonal layers show their finished drawing and never play; the falling leaves are gone and the landed ones stay; press scale off |
 | Reduce Transparency | System glass goes opaque on its own; the takeover scrim stops blurring and darkens to 65% (light) or 80% (dark); `shadow-*` drop to the hairline only |
 | Increase Contrast | `ink` becomes `ink-strong`; every `edge` becomes the tone's `ink`; cards and fields get a `text-tertiary` hairline; glass gets the system border |
 | VoiceOver | Rows read as a sentence (`interaction.md`); emoji are drawn, never spoken; a takeover is modal; notices are announced once when they appear |
@@ -405,31 +405,36 @@ The full pools (40+ loading lines, 3 to 5 titles per empty screen) are written w
 
 ### Celebrations
 
-Each plays once per event, never on reopening a screen that is already in that state, and never under Reduce Motion (the state change still shows). Settings › Celebrations & nudges has one toggle per celebration.
+Each plays once per event, never on reopening a screen that is already in that state, and never under Reduce Motion (the finished drawing is simply there). They are drawn from what money is made of: coins, postmarks, stamps and the fine lines on a banknote. Nothing bursts, falls or covers a figure. Settings › Celebrations & nudges has one toggle per celebration.
 
 | Event | Where | What |
 |---|---|---|
-| All assigned (To Budget reaches $0) | To Budget card | Card turns `info.fill` with a check and "All assigned"; about 70 pieces of paper fly up, flip and flutter down, and fade one by one |
-| Goal reached | Its goal card and the Goals page | The closing run: a bright point runs the ring's last stretch, the ring swells once, one ripple leaves it and the check draws itself. No confetti |
-| Debt paid off | Liability account reaching $0 | The register header shows "Paid off." with the burst; the account row in the sidebar gets a one-time check that fades after 3 s |
-| A gift card used up | The card's register, or its face in the Wallet | The lamp passes over the card once, showing its other form. Ryan asked for a small celebration here on 2026-12-26; the lamp is how we drew it. No confetti (`layouts.md` §22) |
+| All assigned (To Budget reaches $0) | To Budget card | The card turns `info.fill` with a check and "All assigned", and fine lines weave a ring around the check (`WovenCheck`). The weaving plays the first time each month in each budget; after that the ring is there finished |
+| Goal reached | Its goal card and the Goals page | The ring closes, then turns over to the goal's medal: its icon struck on a coin in the ring's color. The medal stays while the goal is reached |
+| Loan paid off | The loan's page, when a payment the person enters brings what it owes to exactly $0 (`docs/finance/celebrations.md` CEL-1) | The last bill slides in at the header's trailing side and gets a PAID OFF postmark with the date, half as tall as the bill. Only when the header has room, and gone on the next visit |
+| A gift card used up | The card's page, or its face in the Wallet | The card gets a SPENT postmark, about 60% of the card's height. It stays while the card is empty (`layouts.md` §22) |
 | A month fully covered | Budget, when the last overspent envelope is covered | Every drain bar that was red glows once (`BarSnap`, exists) |
 
 ### Seasonal layers
 
-Real dates in the person's time zone. Drawn shapes, never emoji or clip art. A color a layer needs that the brand doesn't have is a `color-seasonal-*` token, never a money color: fireworks are the accent, brand secondary and `color-seasonal-spark`. The Halloween coin keeps its warning fill. Settings › Appearance › "Seasonal touches" is the master toggle with one toggle per layer under it.
+Real dates in the person's time zone. Drawn shapes, never emoji or clip art. A color a layer needs that the brand doesn't have is a `color-seasonal-*` token, never a money color. Settings › Appearance › "Seasonal touches" is the master toggle with one toggle per layer under it.
 
 | Layer | Dates | Surfaces | Reduce Motion |
 |---|---|---|---|
-| Snow | Dec 1 to Dec 31 | Sidebar header behind the lockup: 30 flakes in three depths on one wind, the four near ones turning crystals, passing behind text at 15%. Over about two minutes a cap settles on the lockup's coin and a thin drift along the header's bottom edge, then holds. Wrapped's surface gets the same snow, up to 60 flakes. The Dock icon can wear a snow cap (its own toggle) | The settled cap and drift, still |
-| New Year | Dec 31 from 6 pm to Jan 1 end of day | One fireworks burst in the empty right part of the sidebar header, level with the lockup, the first time the app is active in that window; the January stepper title gets a one-time sparkle | Nothing moves; the lockup shows a small static spark |
-| Autumn leaves | US Thanksgiving week, Monday to Sunday | A few leaves drift down the sidebar header and settle at its bottom edge | Leaves rest at the bottom edge, still |
-| Halloween | Oct 31 | The lockup's coin becomes a jack-o'-lantern coin for the day | Same, it doesn't move anyway |
-| Budget birthday | The day a budget turns one year old (first month with a transaction) | One fireworks shell in the empty right part of the sidebar header and the switcher subtitle reads "One year old today" | No shell; the subtitle still shows |
+| New Year | January | The year's last digits roll over in the month title, the first time January opens on the Budget page. Jan 1 to 10, the lockup's coin is dated with the year | The title and the coin, still |
+| Autumn leaves | All of October and November | A few leaves fall through the sidebar header the whole time, past a few that have landed on its bottom edge | Only the landed leaves |
+| Halloween | Oct 31 | The coin is a jack-o'-lantern | Same |
+| December | Dec 1 to Dec 31 | The coin shows a snowflake. Frost grows in from the header's bottom corners once, over `duration-frost`, then stays | The grown frost |
+| Wrapped | Dec 1 to Dec 31, while this year's Wrapped is open | A ribbon on the Reports icon in the sidebar with a small coin dated the year, and a bow on the Wrapped tab | Same |
+| July 4 | July 4. On by default in the US, off elsewhere | The coin shows a firework | Same |
+| Seasons | The equinoxes and solstices, by hemisphere | The coin shows a blossom, a sun, a leaf or a snowflake | Same |
+| Month end | The last day of a month | The bottom corner of that month's title turns up | Same |
+| Budget birthday | The day a budget turns a year older (first month with a transaction) | A postage stamp worth the budget's age by the budget's name, and the switcher subtitle reads "One year old today" | Same |
+| Christmas, Hanukkah, Eid | Dec 25; the eight days, from 5 pm the evening before; Eid al-Fitr and Eid al-Adha by the Umm al-Qura calendar. Each off until the person turns it on | The coin shows a tree, a dreidel or a crescent | Same |
 
-Rules: snow is off by default for regions in the southern hemisphere (by the system region), where it is summer. Layers pause when the window is inactive and stop after 60 s of no input, resuming on the next input. No layer ever covers a figure, a control or text. The sidebar layer sits behind the lockup and never inside the list.
+Rules: the coin shows one thing at a time, in this order: Christmas, Eid, Hanukkah, Halloween, July 4, the New Year, the first day of a season, December. It turns over once to show it (`duration-coin-turn`). December is off by default for regions in the southern hemisphere (by the system region), where it is summer, and the seasons swap there. The leaves are the only layer that keeps moving. They stop while the window is inactive, covered or hidden, or the launch logo is over them. No layer ever covers a figure, a control or text: leaves and frost thin out behind the header's words. The sidebar layer never goes inside the list. Nothing seasonal touches the Dock icon.
 
-Testing: Settings › Appearance › "Pretend it's" picks Real date, December, New Year's Eve, New Year's Day, Thanksgiving week, Halloween or Budget birthday. UI tests pass `-VeritasPretendDate 2026-12-24`. Both override only the seasonal layers, never budget dates.
+Testing: Settings › Appearance › "Pretend it's" picks the real date or any day above. UI tests pass `-VeritasPretendDate 2026-12-24`. Both override only the seasonal layers, never budget dates.
 
 ## 10. Discoverability
 

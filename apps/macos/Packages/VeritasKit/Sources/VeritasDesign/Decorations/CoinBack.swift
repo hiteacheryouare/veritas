@@ -81,7 +81,7 @@ public enum CoinBack: Hashable, Sendable {
 	}()
 
 	private static let dreidelShape: Path = {
-		var path = Path(svg: "M29 8H35V18H29ZM18 21H46V38L32 55L18 38Z")
+		var path = Path(svg: "M29 9H35V21H46V38L32 55L18 38V21H29Z")
 		path = path.subtracting(Path(svg: "M24.5 27H39.5V31H37V39H33V31H24.5Z"))
 		return path
 	}()

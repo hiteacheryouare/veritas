@@ -130,9 +130,10 @@ struct GoalRing: View {
 		ZStack {
 			if frame?.showsMedal ?? (isReached && celebrates) {
 				GoalMedal(size: size + lineWidth, ink: Color(tone.text), metal: .tone(.success, .wash)) { device($0) }
-					.motionTransition(.fade)
+					.transition(.identity)
 			} else {
 				ring(frame?.fraction ?? fraction, isPlaying: frame != nil)
+					.transition(.identity)
 			}
 		}
 		.scaleEffect(x: max(frame?.width ?? 1, 0.02))

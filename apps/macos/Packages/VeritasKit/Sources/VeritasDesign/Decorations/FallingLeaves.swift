@@ -86,23 +86,25 @@ public struct FallingLeaves: NSViewRepresentable {
 	private let isRunning: Bool
 	private let isStill: Bool
 	private let clearOf: [CGRect]
-	private let moment: Double?
 
 	/// With `isStill` only the settled leaves show. Leaves thin out behind `clearOf`.
-	/// `moment` holds the fall at one time, for a picture.
-	public init(isRunning: Bool, isStill: Bool, clearOf: [CGRect] = [], moment: Double? = nil) {
+	public init(isRunning: Bool, isStill: Bool, clearOf: [CGRect] = []) {
 		self.isRunning = isRunning
 		self.isStill = isStill
 		self.clearOf = clearOf
-		self.moment = moment
 	}
 
 	public func makeNSView(context: Context) -> LeafView { LeafView() }
 
 	public func updateNSView(_ view: LeafView, context: Context) {
 		view.clearOf = clearOf
-		view.show(isRunning: isRunning, isStill: isStill, moment: moment)
+		view.show(isRunning: isRunning, isStill: isStill, moment: context.environment.leavesAt)
 	}
+}
+
+extension EnvironmentValues {
+	/// Holds the leaves at one time of their fall, for a picture.
+	@Entry public var leavesAt: Double? = nil
 }
 
 public final class LeafView: NSView {
@@ -160,7 +162,10 @@ public final class LeafView: NSView {
 
 	@objc private func coveredOrShown() { needsLayout = true }
 
-	private var isSeen: Bool { !isHiddenOrHasHiddenAncestor && window?.occlusionState.contains(.visible) == true }
+	lazy var isSeen: () -> Bool = { [weak self] in
+		guard let self else { return false }
+		return !isHiddenOrHasHiddenAncestor && window?.occlusionState.contains(.visible) == true
+	}
 
 	/// Whether leaves are moving right now.
 	public var isFalling: Bool { air.speed > 0 && falling.first?.animation(forKey: "fall") != nil }
@@ -192,7 +197,7 @@ public final class LeafView: NSView {
 			}
 		} else if !isStill, bounds.width > 0 {
 			if falling.first?.animation(forKey: "fall") == nil { drop() }
-			pause(!isRunning || !isSeen)
+			pause(!isRunning || !isSeen())
 		}
 		CATransaction.commit()
 	}

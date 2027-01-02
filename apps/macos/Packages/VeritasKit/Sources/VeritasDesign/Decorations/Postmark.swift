@@ -11,13 +11,16 @@ public struct Postmark: View {
 	private let date: String?
 	private let height: CGFloat
 	private let ink: Color
+	private let plate: Color
 	private let time: Double?
 
-	public init(_ words: String, date: String? = nil, height: CGFloat, ink: Color, time: Double? = nil) {
+	/// `plate` backs the words, for a postmark on a picture.
+	public init(_ words: String, date: String? = nil, height: CGFloat, ink: Color, plate: Color = .clear, time: Double? = nil) {
 		self.words = words
 		self.date = date
 		self.height = height
 		self.ink = ink
+		self.plate = plate
 		self.time = time
 	}
 
@@ -76,11 +79,12 @@ public struct Postmark: View {
 		let text = context.resolve(Text(words).font(.system(size: r * 0.58, weight: .black)).kerning(r * 0.03).foregroundStyle(ink))
 		let box = text.measure(in: CGSize(width: 10_000, height: 10_000))
 		let bridge = CGRect(x: center.x - box.width / 2 - r * 0.14, y: center.y - r * 0.34, width: box.width + r * 0.28, height: r * 0.68)
-		let plate = Path(roundedRect: bridge, cornerRadius: r * 0.05)
+		let edge = Path(roundedRect: bridge, cornerRadius: r * 0.05)
 		var clear = context
 		clear.blendMode = .destinationOut
 		clear.fill(Path(roundedRect: bridge.insetBy(dx: -r * 0.06, dy: -r * 0.06), cornerRadius: r * 0.08), with: .color(.textPrimary))
-		context.stroke(plate, with: shade, lineWidth: line * 1.3)
+		context.fill(edge, with: .color(plate))
+		context.stroke(edge, with: shade, lineWidth: line * 1.3)
 		context.draw(text, at: center)
 
 		var worn = context
@@ -171,7 +175,6 @@ public struct PaidOffBill: View {
 			context.stroke(rules, with: .color(.textPaper.opacity(0.22)), style: StrokeStyle(lineWidth: 2, lineCap: .round))
 		}
 		.frame(width: Self.size.width, height: Self.size.height)
-		.background(Color.surfacePaper, in: .rect(cornerRadius: Radius.bar))
-		.shadow(color: Color.shadow, radius: 5, y: 2)
+		.background(Color.surfacePaper.shadow(.drop(color: .shadow, radius: 5, y: 2)), in: .rect(cornerRadius: Radius.bar))
 	}
 }

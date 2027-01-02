@@ -364,7 +364,7 @@ public struct ToolbarSegments<Value: Hashable>: View {
 				.font(.text(.body, weight: .medium))
 				.foregroundStyle(isSelected ? Color.textOnAccent : Color.textPrimary)
 				.overlay(alignment: .topTrailing) {
-					if value == ribboned, !isSelected { RibbonBow().offset(x: 10, y: -3) }
+					if value == ribboned, !isSelected { RibbonBow().offset(x: Spacing.s3, y: -3) }
 				}
 				.padding(.horizontal, Spacing.s3)
 				.frame(height: Size.controlSmall)

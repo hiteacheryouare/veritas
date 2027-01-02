@@ -322,7 +322,7 @@ struct WalletScreenshotTests {
 		}
 	}
 
-	/// The pool, the whole card and the band halfway over, each on the card's own page size.
+	/// The pool and the whole card, each on the card's own page size.
 	@Test func theLamp() async throws {
 		let art = CardArt.design(id: "coffee", colorway: 0)
 		let light = { (point: UnitPoint?) in
@@ -339,7 +339,6 @@ struct WalletScreenshotTests {
 			CardFace(art, strip: .art, lamp: pool).frame(width: Size.cardHeader)
 			CardFace(art, strip: strip, lamp: corner).frame(width: Size.cardHeader)
 			CardFace(art, strip: .art, lamp: whole).frame(width: Size.cardHeader)
-			CardFace(art, strip: .art).overlay { CardArtView(art: art, showsOtherForm: true).mask { LampBand(progress: 0.5) }.clipShape(CardOutline()) }.frame(width: Size.cardHeader)
 		}
 		.padding(Spacing.s6)
 		.background(.surfaceWindow)
@@ -471,7 +470,7 @@ struct WalletScreenshotTests {
 				AccentSelection.shared.choice = .custom(accent)
 				let tiles = HStack(spacing: Spacing.s4) {
 					ForEach(cards) { card in
-						WalletCardTile(card: card, words: wallet.words(card), art: CardArt(card, in: workspace.cards), isSelected: true, hasKeyFocus: true, menuRequests: 0, isDragged: false, lamp: nil, open: {}, drag: { _, _ in }) { EmptyView() }
+						WalletCardTile(card: card, words: wallet.words(card), art: CardArt(card, in: workspace.cards), isSelected: true, hasKeyFocus: true, menuRequests: 0, isDragged: false, postmark: nil, open: {}, drag: { _, _ in }) { EmptyView() }
 							.frame(width: 273)
 					}
 				}

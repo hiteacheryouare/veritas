@@ -18,7 +18,7 @@ final class PretendDayStaysSeasonalTests: XCTestCase {
 			UserDefaults.standard.removeObject(forKey: PretendDay.argumentKey)
 		}
 
-		for (pretend, argument) in [(PretendDay.newYearsEve, nil), (.halloween, "2027-01-01"), (.budgetBirthday, "2026-07-04")] {
+		for (pretend, argument) in [(PretendDay.december, nil), (.halloween, "2027-01-01"), (.budgetBirthday, "2026-07-04")] {
 			AppPreferences.store.set(pretend.rawValue, forKey: PretendDay.storageKey)
 			UserDefaults.standard.set(argument, forKey: PretendDay.argumentKey)
 			let seasonal = SeasonalState.resolve(budgetAge: nil, defaults: AppPreferences.store, region: "US")

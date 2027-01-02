@@ -83,15 +83,12 @@ public struct PlayedOnce<Content: View>: View {
 	}
 
 	public var body: some View {
-		ZStack {
-			if let start, finished != start, !reduceMotion {
-				TimelineView(.animation) { timeline in
-					let time = timeline.date.timeIntervalSince(start) / Motion.timeScale
-					content(time < length ? max(time, 0) : nil)
-				}
-			} else {
-				content(nil)
-			}
+		let playing = reduceMotion || finished == start ? nil : start
+		TimelineView(.animation(minimumInterval: nil, paused: playing == nil)) { timeline in
+			content(playing.flatMap { start in
+				let time = timeline.date.timeIntervalSince(start) / Motion.timeScale
+				return time < length ? max(time, 0) : nil
+			})
 		}
 		.task(id: start) {
 			guard let start else { return }

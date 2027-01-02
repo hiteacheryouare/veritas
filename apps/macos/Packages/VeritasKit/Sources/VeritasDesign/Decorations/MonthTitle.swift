@@ -61,34 +61,32 @@ public struct YearRoll: View {
 	}
 }
 
-/// A calendar page behind a month's title, its bottom corner turned up on the month's last day.
+/// A calendar page behind a month's title, its bottom corner folded up on the month's last day, with the next page showing under it.
 struct TurnedPage: View {
-	private static let fold: CGFloat = 9
+	private static let fold: CGFloat = 7.5
 
 	var body: some View {
 		Canvas { context, size in
-			let fold = Self.fold
-			let page = Path { path in
-				path.addRoundedRect(in: CGRect(origin: .zero, size: size).insetBy(dx: 0.5, dy: 0.5), cornerSize: CGSize(width: 3, height: 3))
-			}
+			let page = CGRect(origin: .zero, size: size).insetBy(dx: 0.5, dy: 0.5)
+			let right = CGPoint(x: page.maxX, y: page.maxY - Self.fold), bottom = CGPoint(x: page.maxX - Self.fold, y: page.maxY)
+			let whole = Path(roundedRect: page, cornerRadius: 3)
 			let corner = Path { path in
-				path.move(to: CGPoint(x: size.width + 1, y: size.height - fold))
-				path.addLine(to: CGPoint(x: size.width - fold, y: size.height + 1))
-				path.addLine(to: CGPoint(x: size.width + 1, y: size.height + 1))
+				path.addLines([right, CGPoint(x: page.maxX + 1, y: page.maxY + 1), bottom])
 				path.closeSubpath()
 			}
-			let sheet = page.subtracting(corner)
-			context.fill(sheet, with: .color(.surfaceRaised))
-			context.stroke(sheet, with: .color(.edgeControl), lineWidth: 1)
 			let flap = Path { path in
-				path.move(to: CGPoint(x: size.width - 0.5, y: size.height - fold + 0.5))
-				path.addLine(to: CGPoint(x: size.width - fold + 0.5, y: size.height - 0.5))
-				path.addLine(to: CGPoint(x: size.width - fold - 0.5, y: size.height - fold - 1))
-				path.closeSubpath()
+				path.move(to: right)
+				path.addLine(to: bottom)
+				path.addQuadCurve(to: CGPoint(x: bottom.x - 0.6, y: right.y - 0.6), control: CGPoint(x: bottom.x + 0.9, y: bottom.y - Self.fold * 0.5))
+				path.addQuadCurve(to: right, control: CGPoint(x: right.x - Self.fold * 0.5, y: right.y + 0.9))
 			}
+			context.fill(whole, with: .color(.surfaceRaised))
+			context.stroke(whole, with: .color(.edgeControl), lineWidth: 1)
+			context.fill(whole.intersection(corner), with: .color(.accent))
 			var lifted = context
 			lifted.addFilter(.shadow(color: .shadow, radius: 1.5, x: -0.5, y: -0.5))
-			lifted.fill(flap, with: .color(.accent))
+			lifted.fill(flap, with: .color(.surfaceRaised))
+			context.stroke(flap, with: .color(.edgeControl), lineWidth: 0.75)
 		}
 		.accessibilityHidden(true)
 	}

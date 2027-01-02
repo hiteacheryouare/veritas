@@ -6,8 +6,6 @@ import VeritasKit
 /// `keepsClear` reports its frame here, so neither draws across it.
 struct SeasonalHeader<Content: View>: View {
 	let state: SeasonalState
-	/// Holds the leaves at one time, for a picture.
-	var leavesAt: Double?
 	@ViewBuilder let content: Content
 	@State private var textFrames: [String: CGRect] = [:]
 
@@ -21,13 +19,13 @@ struct SeasonalHeader<Content: View>: View {
 				if textFrames[id] != frame { textFrames[id] = frame }
 			}
 			.background {
-				SeasonalGround(state: state, clearOf: textFrames.keys.sorted().compactMap { textFrames[$0] }, leavesAt: leavesAt)
+				SeasonalGround(state: state, clearOf: textFrames.keys.sorted().compactMap { textFrames[$0] })
 			}
 	}
 }
 
 /// Reports a view's frame in the seasonal header, for the leaves and the frost to keep off.
-private struct Clearing: ViewModifier {
+struct Clearing: ViewModifier {
 	static let space = "seasonalHeader"
 
 	let id: String
@@ -54,7 +52,6 @@ extension EnvironmentValues {
 private struct SeasonalGround: View {
 	let state: SeasonalState
 	let clearOf: [CGRect]
-	let leavesAt: Double?
 	@Environment(\.accessibilityReduceMotion) private var systemReduceMotion
 	@Environment(\.holdsStill) private var holdsStill
 	@Environment(\.controlActiveState) private var activeState
@@ -69,7 +66,7 @@ private struct SeasonalGround: View {
 				.motionTransition(.fade)
 			}
 			if state.layers.contains(.autumnLeaves) {
-				FallingLeaves(isRunning: activeState != .inactive && !isCovered, isStill: holdsStill ?? systemReduceMotion, clearOf: clearOf, moment: leavesAt)
+				FallingLeaves(isRunning: activeState != .inactive && !isCovered, isStill: holdsStill ?? systemReduceMotion, clearOf: clearOf)
 					.motionTransition(.fade)
 			}
 		}

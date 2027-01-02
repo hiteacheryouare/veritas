@@ -53,7 +53,8 @@ struct OncePerEvent<Content: View>: View {
 
 	var body: some View {
 		let phase = phase
-		content(phase)
+		// An empty view never runs its `onChange`, and content may be empty while it waits.
+		ZStack { content(phase) }
 			.onChange(of: phase == .waiting && activeState != .inactive && !isCovered ? event : nil, initial: true) { _, due in
 				guard let due, let marker else { return }
 				// Another window may have played it while this one waited.

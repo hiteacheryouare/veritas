@@ -125,7 +125,7 @@ struct SettingsCatalogTests {
 		let cases: [(String, String)] = [
 			("reorder", "sidebar.sections"), ("start screen", "sidebar.startScreen"), ("last viewed", "budget.defaultMonth"),
 			("spent column", "budget.showsSpent"), ("collapse", "budget.groupsCollapsed"), ("monday", "dates.weekStart"),
-			("iso", "dates.format"), ("fiscal", "dates.fiscalYear"), ("confetti", "budget.celebrate"),
+			("iso", "dates.format"), ("fiscal", "dates.fiscalYear"), ("zero assigned", "budget.celebrate"), ("medal", "nudges.goalReached"), ("loan paid", "nudges.loanPaidOff"), ("hanukkah", "appearance.seasonal"),
 			("bill reminder", "nudges.bills"), ("beginner", "nudges.experience")
 		]
 		for (query, target) in cases {

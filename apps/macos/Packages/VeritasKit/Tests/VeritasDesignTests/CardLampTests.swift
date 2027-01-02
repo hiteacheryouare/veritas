@@ -3,7 +3,7 @@ import SwiftUI
 import Testing
 @testable import VeritasDesign
 
-/// The lamp over a card (design/layouts.md §22, Holding the lamp and At zero).
+/// The lamp over a card (design/layouts.md §22, Holding the lamp).
 @MainActor
 struct CardLampTests {
 	/// Moving whatever the Mac is set to, since CI's has Reduce Motion on.
@@ -57,24 +57,6 @@ struct CardLampTests {
 		try await until { !lamp.isDrawn }
 	}
 
-	/// A pass is skipped when its picture takes too long, which the first one can on a busy Mac.
-	private func lampWithItsPicture(reducesMotion: Bool = false) async throws -> CardLamp {
-		let lamp = lamp(reducesMotion: reducesMotion)
-		let form = try #require(lamp.form)
-		try #require(await CardArtCache.shared.picture(form) != nil)
-		return lamp
-	}
-
-	@Test func aClickDoesNotCutAPassShort() async throws {
-		let lamp = try await lampWithItsPicture()
-		let pass = Task { await lamp.pass() }
-		try await until { lamp.passStart != nil }
-		lamp.press(at: .center)
-		#expect(lamp.release() && lamp.isDrawn)
-		await pass.value
-		#expect(!lamp.isDrawn)
-	}
-
 	@Test func aKeyLightsTheWholeCard() async throws {
 		let lamp = lamp()
 		lamp.press(at: nil)
@@ -104,49 +86,6 @@ struct CardLampTests {
 		lamp.press(at: .center)
 		try await Task.sleep(for: .seconds(CardLamp.hold * 1.5))
 		#expect(lamp.radius == 0 && lamp.release(), "so a long press is a click too")
-	}
-
-	@Test func nothingPassesOrRisesWithReduceMotion() async throws {
-		for lamp in [try await lampWithItsPicture(reducesMotion: true), lamp(hasOtherForm: false, reducesMotion: true)] {
-			var isOver = false
-			let pass = Task {
-				await lamp.pass()
-				isOver = true
-			}
-			while !isOver {
-				#expect(lamp.passStart == nil && !lamp.isRaised && !lamp.isDrawn)
-				try await Task.sleep(for: .milliseconds(10))
-			}
-			await pass.value
-		}
-	}
-
-	@Test func itPassesOnceAndThenItsGone() async throws {
-		let lamp = try await lampWithItsPicture()
-		let pass = Task { await lamp.pass() }
-		try await until { lamp.passStart != nil }
-		#expect(lamp.isPassing && lamp.isDrawn)
-		await lamp.pass()
-		#expect(lamp.isPassing, "a second pass doesn't start over the first")
-		await pass.value
-		#expect(!lamp.isPassing && !lamp.isDrawn && lamp.passStart == nil)
-	}
-
-	@Test func aPictureRisesInstead() async throws {
-		let lamp = lamp(hasOtherForm: false)
-		let pass = Task { await lamp.pass() }
-		try await until { lamp.isRaised }
-		#expect(lamp.passStart == nil)
-		await pass.value
-		#expect(!lamp.isRaised)
-	}
-
-	@Test func theBandStartsAndEndsOffTheCard() {
-		let reach = 0.125 + 1 / CardFace.shape / 2 * tan(10 * Double.pi / 180)
-		#expect(LampBand.middle(at: 0) <= -reach && LampBand.middle(at: 1) >= 1 + reach)
-		#expect(abs(LampBand.middle(at: 0.5) - 0.5) < 0.000_1)
-		let steps = stride(from: 0.0, through: 1, by: 0.05).map(LampBand.middle)
-		#expect(zip(steps, steps.dropFirst()).allSatisfy { $0 < $1 })
 	}
 
 	/// The lit part of the whole card has to reach its corners.

@@ -153,18 +153,15 @@ public struct FrostPane: View {
 	}
 
 	private func pane(_ frost: Frost, growth: Double) -> some View {
-		Canvas { context, size in
-			context.drawLayer { layer in
-				for stroke in frost.strokes(at: growth) {
-					layer.stroke(stroke.path, with: .color(.seasonalFrost.opacity(stroke.opacity)), style: StrokeStyle(lineWidth: stroke.width, lineCap: .round))
-				}
-				guard !clearOf.isEmpty else { return }
-				var thaw = layer
-				thaw.blendMode = .destinationOut
-				thaw.addFilter(.blur(radius: 3))
+		Canvas { context, _ in
+			context.clipToLayer(options: .inverse) { layer in
+				layer.addFilter(.blur(radius: 3))
 				for frame in clearOf {
-					thaw.fill(Path(roundedRect: frame.insetBy(dx: -3, dy: -1), cornerRadius: 4), with: .color(.textPrimary.opacity(0.85)))
+					layer.fill(Path(roundedRect: frame.insetBy(dx: -3, dy: -1), cornerRadius: 4), with: .color(.textPrimary.opacity(0.85)))
 				}
+			}
+			for stroke in frost.strokes(at: growth) {
+				context.stroke(stroke.path, with: .color(.seasonalFrost.opacity(stroke.opacity)), style: StrokeStyle(lineWidth: stroke.width, lineCap: .round))
 			}
 		}
 	}

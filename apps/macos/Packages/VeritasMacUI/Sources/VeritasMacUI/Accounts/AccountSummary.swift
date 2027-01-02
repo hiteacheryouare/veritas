@@ -83,7 +83,9 @@ struct AccountSummary: View {
 		guard let paidOffOn, let postmarked else { return nil }
 		return AnyView(PlayedOnce(from: postmarked, length: PaidOffBill.length) {
 			PaidOffBill(name: name, words: LoanPayoffWords.postmark, date: LoanPayoffWords.day(paidOffOn), time: $0)
-		})
+		}
+		// Hangs over the lines under the figures, which are short and lead.
+		.padding(.bottom, -Spacing.s8))
 	}
 
 	// MARK: Figures

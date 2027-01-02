@@ -137,12 +137,13 @@ private struct PostmarkedArt: View {
 	private var isOnDark: Bool { (ground?.oklch.l ?? 0) < 0.66 }
 
 	var body: some View {
+		let ink = isOnDark ? Color.textOnBrand : .textPaper, backing = isOnDark ? Color.textPaper : .textOnBrand
 		GeometryReader { card in
 			let height = min(card.size.height * 0.62, card.size.width * 0.8 / Postmark.aspectRatio)
 			PlayedOnce(from: postmark.start, length: Postmark.length) { time in
-				Postmark(postmark.words, height: height, ink: isOnDark ? .textOnBrand : .textPaper, time: time)
+				Postmark(postmark.words, height: height, ink: ink, plate: backing.opacity(0.8), time: time)
 			}
-			.shadow(color: (isOnDark ? Color.textPaper : .textOnBrand).opacity(0.55), radius: 1.5)
+			.shadow(color: backing.opacity(0.7), radius: 1.5)
 			.rotationEffect(.degrees(-9))
 			.position(x: card.size.width * 0.54, y: card.size.height * 0.5)
 		}

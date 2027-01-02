@@ -5,7 +5,7 @@ import VeritasDesign
 import VeritasKit
 @testable import VeritasMacUI
 
-/// The sidebar header's text tells the snow where it draws: the lockup, and the
+/// The sidebar header's text tells the leaves and the frost where it draws: the lockup, and the
 /// budget's name inside the switcher's menu label, at the name's own width
 /// rather than the label's full row.
 @MainActor
@@ -19,14 +19,14 @@ struct SeasonalHeaderTextTests {
 		await workspace.reopen(document: StubLaunch.budgetDocument)
 		let frames = Frames()
 		let header = VStack(alignment: .leading, spacing: Spacing.s2) {
-			SidebarLockup().keepsSnowClear("lockup")
+			SidebarLockup().keepsClear("lockup")
 			BudgetSwitcher(model: workspace)
 		}
 		.padding(.horizontal, Spacing.s4)
 		.padding(.vertical, Spacing.s2)
 		.frame(width: Size.sidebar, alignment: .leading)
-		.coordinateSpace(.named(SnowClearing.space))
-		.environment(\.snowClearingMoved) { id, frame in frames.byID[id] = frame }
+		.coordinateSpace(.named(Clearing.space))
+		.environment(\.clearingMoved) { id, frame in frames.byID[id] = frame }
 
 		let host = NSHostingView(rootView: header)
 		host.frame.size = host.fittingSize
