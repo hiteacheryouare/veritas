@@ -26,23 +26,28 @@ To open it later, choose **Loan Details…** from the toolbar of the loan's regi
 
 | Field | What it's for |
 |---|---|
-| Interest rate | The yearly rate interest builds at, which isn't the APR. It shows here only while the loan has no rate. After that, you change the rate on the loan's page. |
+| Interest rate | The yearly rate interest builds at, which isn't the APR. The APR includes fees, so it's usually higher. It shows here only while the loan has no rate, or while a pause holds it at 0%. After that, you change the rate on the loan's page. |
 | Paying it now? | **Yes**, or **Not right now** for a deferment, forbearance or other pause. |
-| Payment | The whole monthly payment, with any escrow your lender collects for taxes and insurance. |
+| Payment | The whole monthly payment: principal and interest, plus any escrow your lender collects for taxes and insurance. The forecast takes escrow out of it, so a payment without it comes up short. |
+| Last payment, First payment due | On a new loan charged by the month with no payment yet. Last payment starts at None yet, and the first payment carries one month of interest. |
 | Balance includes unpaid interest | Turn it on when the balance you entered already has unpaid interest in it. |
-| Check the rate | How often we ask whether the rate is still right, from Every month to Once a year, or "Never, it's fixed". |
+| Check the rate | How often we ask whether the rate is still right: Every month, Every 3 months, Every 6 months, Once a year, or "Never, it's fixed". It starts at Once a year. |
 
 Under **More Options**:
 
 | Field | What it's for |
 |---|---|
-| Interest builds | **Every day**, like most car and student loans, or **By the month**, like most mortgages. |
+| Interest builds | **Every day**, like most car and student loans, or **By the month**, like most mortgages. A mortgage starts on By the month and every other kind on Every day. |
 | Last payment | The date of the last payment on your statement. Interest is counted from there. |
-| Unpaid interest | Interest left unpaid after that payment, as your statement shows it. |
+| Unpaid interest | All the interest left unpaid right after your last payment, as your statement shows it, including any we've already added to the balance. Only offered while Paying it now? is Yes. Leave it empty when nothing is unpaid. |
 | Payment day | The day of the month the payment is due. On a loan charged by the month, it's also the day each month's interest is due. |
-| Lender | Who you pay. Payments to the loan carry this name as their payee, and the forecast uses it to recognize payments you've already made. |
+| Lender | Who you pay. Payments to the loan carry this name as their payee, and the [forecast](../forecast/#what-goes-into-it) uses it to recognize payments you've already made and to point out a bill that may be this loan's payment. It never changes a balance. |
 
-Before you save, a line under the sheet says what saving adds, like an interest entry for unpaid interest you typed. When saving would change interest already on the loan, the button reads **Review Changes…** and lists each entry that changes, is added or is removed.
+The caption under **Unpaid interest** says how much of it is in the balance already, like "From your statement, after the payment on Dec 12. 40.00 is already in the balance." Whatever you type beyond that goes into the next payment's interest. Type less than the balance has, and a warning says so: "The balance has 5.00 more unpaid interest than this, and saving won't lower it. If your statement is right, correct an interest entry."
+
+### Before you save
+
+A line under the sheet says what saving adds, like "Saving adds an interest entry of 40.00 on Oct 31." When saving would change or take out interest already on the loan, or keep an entry that the new details would date or figure differently, the button reads **Review Changes…** and opens a sheet like "Interest changes for Car loan". It starts with "Interest goes up", "Interest goes down" or "Interest stays the same", with the difference, then lists each entry under **Changed**, **Added**, **Removed** and **Kept as they are**. A kept entry says why: Cleared, Reconciled or Amount you entered. If a payment in those days has no interest recorded, a warning says the balance will be too low by the interest in it. **Save** makes the whole change one step you can undo, and **Back** returns to Loan details with what you typed.
 
 Veritas works out interest only on loans that are off budget. A loan kept on budget shows **Move Off Budget** where its rate would be.
 
@@ -54,7 +59,9 @@ While you're paying a loan, its interest is recorded with each payment, so the b
 
 For a payment you make once, use [Move money](../move-money/#pay-a-loan). For the monthly payment, give the loan a [bill that pays it](../loan-bills/).
 
-The **Debt paydown** card on the Reports dashboard shows what went toward your loans' principal. A payment to a loan that isn't counted as debt paydown is named there with **Fix…** beside it.
+For example, a $420.00 car payment on the 12th, with $61.30 of interest built up since last month's payment, records $358.70 of principal. Balance owed drops by $358.70, and reports count $358.70 as debt paydown and $61.30 as spending.
+
+The **Debt paydown** card on the [Reports](../reports/#the-five-report-cards) dashboard shows what went toward your loans' principal and what you still owe. A payment to a loan that isn't counted as debt paydown is named there, with the amount and **Fix…** beside it. Interest we added to a loan shows beside Debt paydown, like "120.00 of interest added to loans for these dates", and is never part of it.
 
 ### A payment recorded as one transfer
 
@@ -69,7 +76,7 @@ On a loan whose interest is set up, the loan's page lists the oldest of these un
 The transfer becomes a split in its place. If every payment to this loan comes in whole and you'd rather leave them that way, choose **Add Interest to the Balance from** (date)… from the row's ⋯ menu instead. From that date, we add the loan's interest to its balance each month, so the balance is right while the payments stay whole.
 
 <Tip>
-  <p>Past payments from Actual or another app may have no principal and interest split. They count as spending rather than debt paydown until you set their envelope to your Loan Principal envelope.</p>
+  <p>Past payments from Actual or another app may have no principal and interest split. They count as spending rather than debt paydown until you set their envelope to your Loan Principal envelope. The loan's Account Type… sheet lists what moved into it over the last 12 months, by kind.</p>
 </Tip>
 
 ## Interest between payments
@@ -78,36 +85,44 @@ The top of a loan's page shows **Balance owed**: the principal, plus any interes
 
 Compare Including interest with your lender's payoff amount, since many statements show principal alone. Expect them to differ by about a day's interest. If they're further apart, check the rate and the last payment in Loan details.
 
-Including interest is an estimate, so net worth, the [statements](../statements-and-tax/) and your reports use Balance owed.
+Including interest is an estimate, so net worth, the [statements](../statements-and-tax/) and your reports use Balance owed. Unpaid interest is mentioned only for a loan you've fallen behind on: when no payment has come in for more than 45 days, or two or more months are unpaid on a loan charged by the month, the balance sheet and the Debt paydown card add a line like "Plus about 120.00 of unpaid interest". That line is in no total either.
 
-If you add a loan that's behind and type your lender's total, unpaid interest and all, as its balance, turn on **Balance includes unpaid interest**. We then add nothing for the days before you added the loan. Later interest builds on that whole balance, so it reads a little high until the unpaid interest is paid. If your statement lists principal and unpaid interest apart, type the principal as the balance and the interest under **Unpaid interest** instead.
+For example, a car loan at 6.00% has $12,000.00 owed and its last payment was 20 days ago. Interest builds every day, so Including interest reads about $12,039.45: twenty days at 6.00% a year on $12,000.
+
+If you add a loan that's behind and type your lender's total, unpaid interest and all, as its balance, turn on **Balance includes unpaid interest**. We then add nothing for the days before you added the loan. Later interest builds on that whole balance, so it reads a little high until the unpaid interest is paid. If your statement lists principal and unpaid interest apart, type the principal as the balance and leave the switch off. For a loan you're paying but behind on, set **Last payment** to the last payment your statement shows and **Unpaid interest** to what was unpaid right after it. If the statement is dated later and its figure includes interest built since, leave that part out, because we work it out from the payment date. For a loan you're not paying, set **Not paying since** instead, as [below](#a-loan-youre-not-paying-right-now).
+
+In a currency without cents, like yen, every interest figure is rounded to a whole unit.
 
 We don't work out interest on credit cards. A card's interest charge comes in from its statement like any other charge.
 
 ## When the rate changes
 
-Click the rate beside Balance owed on the loan's page. Type the new **Rate**, and under **From** keep today or choose **A date** for the day it started.
+Click the rate beside Balance owed on the loan's page. Type the new **Rate**, and under **From** keep today, like "Today, Nov 10", or choose **A date** for the day it started, earlier or later than today.
 
-Payments already recorded keep the interest they have. The new rate applies to the next payment, Including interest and the forecast. If we've already added interest to the balance for months the new rate touches, each one waits under Needs you with the new figure. **Keep** leaves the old amount and **Use** takes the new one. Work down from the oldest.
+Payments already recorded keep the interest they have. The new rate applies to the next payment, Including interest and the forecast. Months of added interest still waiting for you change on their own. Months we've already added to the balance don't: each one the new rate touches waits under Needs you, like "October's interest now comes to 42.00", with **Keep 40.00** to leave it as recorded and **Use 42.00** to take the new figure. They're listed oldest first, so work down from the top. They only wait while the entry still holds our figure and isn't cleared, so a month you've cleared, reconciled or typed your own figure for stays as it is.
 
-**All Rates…** in the same popover lists every rate with its dates. Press **Add a Rate…** to add one, or use a rate's ⋯ menu to edit or delete it.
+**All Rates…** in the same popover lists every rate with its dates, like "From Jul 1, 2026" and "Before Jul 1, 2026". Press **Add a Rate…** to add one, or use a rate's ⋯ menu for **Edit Rate…** or **Delete Rate**.
 
-- **A loan whose rate changed before you added it.** Start with the oldest rate on your statements, then add each later rate in All Rates with the day it started.
+Deleting a rate happens at once, with an **Undo** button on the message, and the rate before it then covers its days. Deleting the loan's only rate turns interest off for the loan: interest waiting goes away, the page stops showing Including interest, and turning interest on again later doesn't fill the days in between.
+
+A loan's list also has **When we add interest**, with each stretch where we add the loan's interest to its balance and how much we've added, like "Not being paid, interest added so far", or "Payments kept whole, interest added". A stretch's ⋯ menu has **Edit Stretch…** for its dates and **Delete Stretch…** for one you added by mistake, which takes out the interest added during it. When either would change interest already on the loan, the Interest changes sheet opens first. To end a stretch because payments have started again, answer Yes as [when payments start again](#when-payments-start-again) describes.
+
+- **A loan whose rate changed before you added it.** Start with the oldest rate on your statements. If you typed a rate on the New Account sheet, it already covers the loan's whole history, so click the rate, choose **All Rates…**, and edit that first entry to the oldest rate. Then add each later rate with **Add a Rate…** and the day it started, up to today's. If we added interest for months you weren't paying, each of those months now waits as "now comes to"; press **Use** on each one, oldest first.
 - **A mortgage whose rate adjusts.** Enter the date your lender's notice gives for the change, not the due date of the first payment at the new rate. On a loan charged by the month, each payment pays for the month before it, so the new rate reaches your payments a month later.
-- **A 0% promotion.** Give the loan a rate of 0%, then add the rate that follows, from the day it starts. A "no interest if paid in full" offer isn't 0%, because it can charge all the interest back if the balance isn't paid in time. We can't model that.
+- **A 0% promotion.** Give the loan a rate of 0%, then add the rate that follows, from the day it starts, with A date. The loan's page reads 0%, with the later rate and its date under it. On a loan charged by the month, the first payment with interest in it comes a month after the new rate starts. A "no interest if paid in full" offer isn't 0%, because it can charge all the interest back to the day of the purchase if the balance isn't paid in time. We don't model that, so entering one as 0% won't warn you before it happens.
 
 When a loan is due for a rate check, the Accounts screen shows "Rate last checked" beside it, and **Update All Values…** in the toolbar has a **Loan rates** section. Tick "Still" with the rate if it hasn't changed, or type the new one. **Don't Ask Again** in a row's ⋯ menu stops asking for that loan.
 
 ### Find the rate
 
-If you don't know the rate, press **Don't Know the Rate?** under the rate field in Loan details. It works the rate out from two balances:
+If you don't know the rate, look at a statement first: a mortgage statement shows it, and other loan statements may. Otherwise, press **Don't Know the Rate?** under the rate field in Loan details. It works the rate out from two balances:
 
 1. Type the balance your lender shows today and its date.
-2. Choose when to ask again, ideally after your next payment.
-3. Record the payments in between as usual.
+2. Choose when to ask again, ideally after your next payment. The button names the day, like **Ask Again on Feb 1**, and until then the loan's page shows **Find It Now…** where the rate would be.
+3. Record the payments in between as usual, split into principal and interest, because the rate comes from how much less you owe after them.
 4. On that day, Needs you asks "What's the balance now?". Press **Enter Balance…**, type the new balance and its date, and press **Work It Out**.
 
-The answer names the rate, with a button to use it. One payment can fit two rates, one for interest that builds every day and one for interest by the month. The sheet shows both. Choose the one that matches your loan, or press **Wait for the Next One** and let another payment tell them apart.
+The answer names the rate, and **Use** saves it as the loan's rate and turns its interest on. If that would change interest already on the loan, the Interest changes sheet opens first. When no rate fits, the sheet says why and offers **Change the Numbers**. One payment can fit two rates, one for interest that builds every day and one for interest by the month. The sheet shows both. Choose the one that matches your loan, or press **Wait for the Next One** and let another payment tell them apart.
 
 ## Payment day and the forecast
 
@@ -122,11 +137,43 @@ During a deferment, a forbearance or any other pause:
 3. Under More Options, set **Not paying since** to the day payments stopped.
 4. If the loan has a bill, leave **Pause its bill** on.
 
-With Yes, we add the loan's interest to its balance each month: on the last day of the month for a loan whose interest builds every day, and on the payment day for one charged by the month. Each entry has "Estimate" in its notes. When your statement shows a different figure, type it over ours. We keep your figure.
+With Yes, we add the loan's interest to its balance each month without asking: on the last day of the month for a loan whose interest builds every day, and on the payment day for one charged by the month. The line under the sheet says so before you save, and when saving adds interest straight away, for the months since payments stopped, it says how much in all.
+
+Each month's interest goes into the loan's register with "Estimate" in its notes, and a message like "Added October's interest" with **Undo**. Unpaid interest you typed in Loan details goes in as an entry of its own, named like "Unpaid interest on Oct 1", so two interest rows close together aren't a duplicate. When your statement shows a different figure, type it over ours, or delete the entry if nothing was owed. We keep your figure, and a deleted entry doesn't come back.
+
+In Net profit, added interest is spending even though no money moved, on its own line, **Interest added to loans**, and it never touches an envelope or Debt paydown. The loan's page says "You're not paying this loan right now, so we add its interest each month." with **Change…** to open Loan details again, and **Details** shows the interest added so far.
 
 **Interest on added interest** says when your lender starts charging interest on the interest it has added: **Not yet**, **From a date** or **As it's added**. Leave it on Not yet unless your servicer gives you a date.
 
-With No, as on a subsidized student loan in deferment, **Interest starts again** asks for the date it does, or **Not sure yet**. The loan reads 0% until then, and payments you make are all principal.
+With No, as on a subsidized student loan in deferment, **Interest starts again** asks for the date it does, or **Not sure yet**. We record a rate of 0% from the day payments stopped, and the rate you typed comes back on the date you gave. The loan's page reads 0%, with the rate it goes back to under it. Nothing is added to the balance meanwhile, and payments you make are all principal. With Not sure yet, the loan stays at 0% until you choose Yes with the first payment's date, and Check the rate moves to Every 6 months if it was less often.
+
+### Interest that was unpaid before the pause
+
+**Unpaid interest** isn't offered while a loan is marked Not right now. If the loan already had unpaid interest when payments stopped, as a deferred student loan often does, it depends on what the balance you entered holds:
+
+- **All the unpaid interest up to the day you added the loan:** turn on **Balance includes unpaid interest**.
+- **Only what was unpaid when payments stopped:** leave the switch off, and we add what has built up since.
+- **The unpaid interest up to a statement from after payments stopped, added into its balance:** leave the switch off, and delete the interest entries dated up to that statement, because the balance already has them.
+- **Only the principal, with an interest entry already added:** open the oldest one in the loan's register and type its amount plus what was missing.
+- **Only the principal, with no interest entry yet:** add what was missing to the balance you entered.
+
+### A subsidized student loan, worked through
+
+Say your servicer bills two federal student loans together, a subsidized one owing $8,000.00 and an unsubsidized one owing $12,000.00, and both are in deferment. Interest doesn't build on Federal Direct Subsidized Loans during deferment, and it does on Unsubsidized ones ([20 U.S.C. 1087e(f)(1)](https://www.law.cornell.edu/uscode/text/20/1087e), [34 CFR 685.204(a)](https://www.law.cornell.edu/cfr/text/34/685.204)), so each needs its own account.
+
+1. **Give each loan an account.** On the Accounts screen, press **New Account** and add each as a Student loan, with **Owed today** at 8,000.00 and 12,000.00 and each one's rate. If you already have one account for the whole $20,000, add only the subsidized loan, at 0, then choose Transactions › **Move Money…** with the subsidized loan as From, the old account as To, 8,000.00 as the amount, and the day payments stopped as the date. A move dated today would charge the unsubsidized loan interest on the whole $20,000 for the months since payments stopped. The old account becomes the unsubsidized loan, and moving money between two loans changes no figure in your reports.
+2. **The subsidized loan.** In its Loan details, choose Not right now, answer No to Is interest still building?, and set Interest starts again to the day the deferment ends, or Not sure yet. Under More Options, set Not paying since to the day payments stopped.
+3. **The unsubsidized loan.** Choose Not right now and answer Yes. Under More Options, set Not paying since to the same day, and set Interest on added interest to From a date if your servicer says when unpaid interest is added to principal.
+
+From then on, the unsubsidized loan gains a row of interest at the end of each month and the subsidized one stays at $8,000.00. If the deferment turns into a forbearance, which does charge interest on subsidized loans, click the subsidized loan's rate, type the rate, and set From to A date, the day the forbearance started.
+
+When repayment starts, open each loan's Loan details, choose Yes with the first payment's date, and type the subsidized loan's rate when the sheet asks for it. One bill with a line for each loan can pay both, as [one bill for several loans](../loan-bills/#one-bill-for-several-loans) describes.
+
+### Interest a repayment plan forgives
+
+Under some repayment plans, the interest an on-time payment doesn't cover isn't charged. If your servicer says yours works that way and the loan's interest builds every day, click the loan's rate, open **More Options** in the popover and tick "Interest a payment doesn't cover is forgiven", with the plan's start date in From. We then forgive what's left after every payment, late or short ones too, so if you miss the on-time amount, check Including interest against your servicer. Untick it when the plan's forgiveness ends.
+
+If the plan also puts a credit toward principal, add it from your statement as a **Deposit** in the loan's register. Net worth goes up by that much, and it isn't income or debt paydown. The statement of owner's equity lists it under Other changes in loan balances.
 
 ### When payments start again
 
@@ -144,15 +191,21 @@ Usually interest we add goes straight onto the balance. Now and then a month wai
 - **Edit…** takes your lender's figure and the day it was charged.
 - **Skip** leaves that month off for good.
 
-Months wait oldest first, and only the oldest can be answered. **Add All** in the section header adds every one in order as one step.
+A row that may already be in the register asks "Is this October's interest?" instead, naming the row, with **Yes, That's It** and **No, Add 40.00**. One past a reconciled date says "You've reconciled past Oct 31, so this may already be in your balance." An unpaid interest entry says "Brings the loan's unpaid interest up to what you entered". When later payments already have more interest in them than had built up by then, the row says how much of the entry they may have paid, like "Later payments may already include 21.00 of this as interest, leaving 69.00 to record." Compare it with your statement, then press **Edit…** and type what's left, or **Skip** when nothing is.
+
+Months wait oldest first, and only the oldest can be answered. **Add All** in the section header adds every one in order as one step that **Undo** takes back. When more than four are waiting, the page shows the first three and one row for the rest, like "5 more months of interest", with their total and **Show Them**. The sidebar's Accounts row counts the months waiting in every account.
+
+If interest that's due can't be added, a notice says so, with **Show Accounts**, and names the loan when one loan's amounts are the cause. If a loan's interest can't be worked out at all, its page says "We couldn't work out this account's interest." with **Try Again**.
 
 ## Track what an asset is worth
 
 A house, a car or an investment account changes value with no transaction. **Update Value…** records the new value.
 
 1. Open the account and press **Update Value…** in the toolbar, or right-click the account on the Accounts screen.
-2. Type the value and the date it's for. For a brokerage or retirement account, **From Statement…** reads the value and date from an OFX or QFX investment statement.
-3. Check the change in value the sheet shows, then save.
+2. Type the value and the date it's for, which starts at today, and a note if you want one. For a brokerage or retirement account, **From Statement…** reads the ending market value and its date from an OFX or QFX investment statement.
+3. Check what the sheet shows: the balance before, the new value, and the change in value, which leaves out any transfers in or out since the last update. If there's already a value on that date, the sheet says the new one replaces it. Then save.
+
+For example, a retirement account was worth $48,200.00 on March 31, and you moved $1,500.00 into it from checking in April. On June 30 the statement says $51,340.00. The change in value is $1,640.00: $51,340 minus $48,200, less the $1,500 you put in.
 
 The change counts in net worth and on the balance sheet, but never as income or spending, and it doesn't touch an envelope. It shows in the register as a **Value update** row.
 
@@ -160,14 +213,18 @@ Only off-budget accounts of the investment and asset types take values. A budget
 
 ### Value history and reminders
 
-Each valued account's register has **Update every** and **Value History…** under the balance. The history lists every value you've entered, and you can edit or delete any of them.
+Each valued account's register has **Update every** and **Value History…** under the balance. The history lists every value you've entered, and you can edit one, or delete it with **Delete Value**.
 
-**Update every** is Off, Monthly, Quarterly or Yearly. An account you add in Veritas starts at Monthly for Brokerage, Quarterly for Retirement, and Yearly for House, Vehicle and Other asset. Accounts from Actual start at Off. When one is due, the Accounts screen shows "Last updated" beside it, and **Update All Values…** in the toolbar does them all in one sheet.
+Deleting a value happens at once, with an **Undo** button on the message. Deleting the account's first value, the one its balance started from, keeps that amount as the account's starting balance when the account has anything else in it, so the balance doesn't change. Back-dating or editing a value can move change in value from one month to another, and the sheet says so before you save, like "This moves $100.00 of change in value from January 2027 to February 2027."
 
-The account's graph stays level between values, because nobody said what it was worth on the days in between.
+**Update every** is Off, Monthly, Quarterly or Yearly. An account you add in Veritas starts at Monthly for Brokerage, Quarterly for Retirement, and Yearly for House, Vehicle and Other asset. Accounts from Actual start at Off. When one is due, the Accounts screen shows "Last updated" beside it, and **Update All Values…** in the toolbar does them all in one sheet. Tick **Skip** for any account you don't want to update this time, or leave its field blank.
+
+The account's [balance graph](../accounts/) stays level between values and eases into each new one just before its day, because nobody said what it was worth on the days in between. Each value you entered is marked with a dot, and once a new value is due, the stretch after the last one is drawn faded.
 
 ## Close a loan or sell an asset
 
-When a loan is paid off, Balance owed reads 0.00. **Close Account…** from its menu then only asks you to confirm. [Pay extra on a loan, pay ahead or pay it off](../pay-a-loan-early/#the-last-payment) covers the last payment.
+When a loan is paid off, Balance owed reads 0.00 and Including interest goes away. If the last payment was a little too much, the page leads with **Overpaid** and the amount instead, until the refund comes back, as [a refund after the loan is paid off](../pay-a-loan-early/#a-refund-after-the-loan-is-paid-off) shows. A loan bill's card turns to "Paid off" with **End Bill**, as [when the loan is paid off](../loan-bills/#when-the-loan-is-paid-off) describes.
+
+**Close Account…** from the loan's menu then only asks you to confirm, since it's at 0. If interest is waiting on the loan, the dialog shows that row at the top and dims the rest until you Skip, Edit… or Add it. Nothing is added to a closed loan. [Pay extra on a loan, pay ahead or pay it off](../pay-a-loan-early/#the-last-payment) covers the last payment.
 
 When you close a house, car or investment account that still has a value, the sheet asks for a **Value** on a **Date**. Type 0 if it's gone. [Sell a home or car with a loan](../sell-or-end-a-loan/) shows how to record the sale itself. Either way, the account keeps its history and stays in past reports.
