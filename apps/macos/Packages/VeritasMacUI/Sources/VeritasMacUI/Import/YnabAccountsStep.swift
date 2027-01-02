@@ -11,7 +11,6 @@ struct YnabAccountsStep: View {
 	var body: some View {
 		VStack(alignment: .leading, spacing: Spacing.s4) {
 			HStack {
-				Text(YnabWords.accountsIntro).foregroundStyle(.textSecondary)
 				Spacer(minLength: Spacing.s3)
 				Button(YnabWords.acceptSuggested) { model.acceptSuggested() }
 					.buttonStyle(.secondary)

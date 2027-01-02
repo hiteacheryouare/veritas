@@ -23,11 +23,10 @@ public enum YnabWords {
 	public static let refusedHeading = "Rows that can't be read"
 	public static let numberFormatLabel = "Number format"
 
-	public static let accountsIntro = "YNAB's file doesn't say what kind of account each one is, so choose a type for each."
 	public static let acceptSuggested = "Accept Suggested"
 	public static let chooseType = "Choose a type"
 	public static let looksOffBudget = "Looks like an off-budget account."
-	public static let paymentPayee = "In YNAB, transfers with this account are labeled Payment."
+	public static let paymentPayee = "In YNAB, money moved to or from this account is labeled Payment."
 
 	public static let incomeQuestion = "Which YNAB category holds your income?"
 	public static let incomeNone = "None of these is income"
@@ -37,7 +36,7 @@ public enum YnabWords {
 	public static let incomeCategoryLabel = "Income envelope"
 
 	public static let paymentHeading = "Card payment categories"
-	public static let paymentIntro = "We don't give card payments an envelope, because a card purchase comes out of its own envelope and paying the card moves money between accounts."
+	public static let paymentIntro = "Paying a card moves money between your accounts, so these categories don't need envelopes."
 	public static let paymentLeaveOut = "Leave out"
 	public static let paymentGroupText = "In the Credit Card Payments group."
 

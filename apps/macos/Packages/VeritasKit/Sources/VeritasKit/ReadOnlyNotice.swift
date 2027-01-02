@@ -27,7 +27,7 @@ public extension ReadOnlyKind {
 		case .openOnAnotherMac:
 			ReadOnlyNotice(message: "This budget is open on another Mac, so it's read-only here.", action: nil)
 		case .auditFailed:
-			ReadOnlyNotice(message: "The integrity check found problems in this budget, so it's read-only.", action: .showIntegrityReport)
+			ReadOnlyNotice(message: "We found problems in this budget, so it's read-only.", action: .showIntegrityReport)
 		case .newerVeritasSchema:
 			ReadOnlyNotice(message: "A newer version of Veritas changed this budget, so it's read-only. Update Veritas to edit it.", action: nil)
 		}

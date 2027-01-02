@@ -158,11 +158,11 @@ public enum ErrorPresentation: Hashable, Sendable {
 
 	private static func bug(details: String, during operation: Operation, saved: Bool?) -> ErrorAlert {
 		let (title, message) = switch (operation, saved) {
-		case (.open, _): (storage(during: operation).title, "A bug stopped us partway, and nothing in the budget changed.")
+		case (.open, _): (storage(during: operation).title, "A bug stopped us partway.")
 		case (.importing, _), (.importingYnab, _): (storage(during: operation).title, "A bug stopped us partway, so there's no new budget.")
 		case (.creating, _), (.saving, _): (storage(during: operation).title, "A bug stopped us partway, so no budget was made.")
 		case (.export, _): (storage(during: operation).title, "A bug stopped us before any file was saved.")
-		case (_, true?): ("We couldn't show these figures", "A bug stopped us while we were reading them. Every change you made before it is saved.")
+		case (_, true?): ("We couldn't show these figures", "A bug stopped us while we were reading them. Your changes are saved.")
 		case (_, false?): ("We couldn't make that change", "A bug stopped it before it was saved, so nothing in the budget changed.")
 		case (_, nil): ("We ran into a bug", "We can't tell whether your last change was saved, so check it before you carry on.")
 		}

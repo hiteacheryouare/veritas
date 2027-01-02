@@ -106,7 +106,7 @@ public enum DocumentWords {
 			}
 		}
 
-		public static let safe = "Every change you've made is in the copy we keep on this Mac."
+		public static let safe = "Every change you've made is still on this Mac."
 
 		/// `lastSaved` is nil when nothing was saved yet, `changes` when the count isn't known.
 		public static func risk(notice: DocumentNotice, lastSaved: Date?, changes: Int?, now: Date = Date()) -> String {
@@ -141,8 +141,8 @@ public enum DocumentWords {
 		}
 		public static func closeMessage(_ notice: DocumentNotice) -> String {
 			if case .deleted = notice { return "Once this budget closes, we can't open it again, because its file is gone. A backup in your backup folder will still open, without the changes made after it." }
-			if case .replaced(let name) = notice { return "Your changes stay in the copy we keep on this Mac, and opening \(name).veritas from the same folder brings you back here until you save the budget somewhere else or put its own file back." }
-			return "Your changes stay in the copy we keep on this Mac, and we'll save them to the file the next time you open this budget. If the file is missing or in the Trash, you'll need to bring it back first."
+			if case .replaced(let name) = notice { return "Your changes stay on this Mac, and opening \(name).veritas from the same folder brings you back here until you save the budget somewhere else or put its own file back." }
+			return "Your changes stay on this Mac, and we'll save them to the file the next time you open this budget. If the file is missing or in the Trash, put it back first."
 		}
 		public static let clearedTitle = "Saving works again"
 		public static let clearedMessage = "The file has every change you've made."

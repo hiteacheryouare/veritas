@@ -8,7 +8,7 @@ public enum CsvWords {
 	public static let title = "Import a CSV file"
 	public static let unreadable = "We couldn't read this file. Export it from the other app again, or choose another one."
 	public static let mappingNotSavedTitle = "The mapping wasn't saved"
-	public static let mappingNotSaved = "Your transactions were imported, and we'll try to save the mapping again the next time you import with Remember this mapping on."
+	public static let mappingNotSaved = "Your transactions were imported. We'll try saving the mapping again next time."
 
 	public static let columnsHeading = "Columns"
 	public static let noRole = "Not imported"
@@ -32,7 +32,7 @@ public enum CsvWords {
 	public static let skipLast = "Lines to skip at the end"
 
 	public static let accountsHeading = "Accounts in this file"
-	public static let accountsIntro = "Choose where each account's rows go."
+	public static let accountsIntro = "Choose where each account's transactions go."
 	public static let notImported = "Not imported"
 	public static let useExisting = "Use an existing account"
 	public static let createAccount = "Create new account…"
@@ -68,7 +68,7 @@ public enum CsvWords {
 	public static let leaveAsTheyAre = "Leave as They Are"
 
 	public static let mappingsTitle = "CSV mappings"
-	public static let noMappings = "No saved mappings yet. When you import a CSV with Remember this mapping on, we save its mapping here."
+	public static let noMappings = "No saved mappings yet. Turn on Remember this mapping when you import a CSV to save one."
 	public static let rename = "Rename"
 	public static let delete = "Delete"
 	public static let done = "Done"
@@ -124,9 +124,9 @@ public enum CsvWords {
 	public static func proposal(_ proposal: CsvProposal) -> String? {
 		switch proposal {
 		case .none: nil
-		case .saved(_, let name): "We filled these in from your saved mapping \(name), so check them before you continue."
-		case .preset(let preset): "We filled these in from the \(presetTitle(preset)) layout, so check them before you continue."
-		case .generic: "We matched these columns by their header names, so check them before you continue."
+		case .saved(_, let name): "Filled in from your saved mapping \(name)."
+		case .preset(let preset): "Filled in from the \(presetTitle(preset)) layout."
+		case .generic: "Matched by the column headers."
 		}
 	}
 
@@ -295,8 +295,8 @@ public enum CsvWords {
 	/// CL12, after the import.
 	public static func possiblePairs(_ count: Int) -> String {
 		count == 1
-			? "We found 1 pair. If you check it, it becomes a single move between two accounts."
-			: "We found \(count) pairs, and each one you check becomes a single move between two accounts."
+			? "We found 1 pair."
+			: "We found \(count) pairs."
 	}
 
 	public static func balanceOffered(_ balance: ImportLedgerBalance, format: MoneyFormat) -> String {

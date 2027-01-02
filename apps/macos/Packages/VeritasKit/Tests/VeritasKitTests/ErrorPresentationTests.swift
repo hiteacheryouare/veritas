@@ -83,11 +83,11 @@ struct ErrorPresentationTests {
 	}
 
 	@Test func aBugOffersItsDetailsToCopy() {
-		let presentation = ErrorPresentation(FfiError.Internal(message: "the core hit a bug: index out of bounds"))
+		let presentation = ErrorPresentation(FfiError.Internal(message: "Veritas hit a bug: index out of bounds"))
 		#expect(presentation == .alert(ErrorAlert(
 			title: "We ran into a bug",
 			message: "We can't tell whether your last change was saved, so check it before you carry on. You can report the bug from Help › Report a Problem… and paste in the details. Reports there are public, and the details can include names or amounts from your budget.",
-			details: "the core hit a bug: index out of bounds"
+			details: "Veritas hit a bug: index out of bounds"
 		)))
 	}
 
@@ -96,7 +96,7 @@ struct ErrorPresentationTests {
 			guard case .alert(let alert) = ErrorPresentation(FfiError.Internal(message: "index out of bounds"), saved: saved) else { return "" }
 			return "\(alert.title): \(alert.message ?? "")"
 		}
-		#expect(said(true).hasPrefix("We couldn't show these figures: A bug stopped us while we were reading them. Every change you made before it is saved."))
+		#expect(said(true).hasPrefix("We couldn't show these figures: A bug stopped us while we were reading them. Your changes are saved."))
 		#expect(said(false).hasPrefix("We couldn't make that change: A bug stopped it before it was saved, so nothing in the budget changed."))
 		#expect(said(nil).hasPrefix("We ran into a bug: We can't tell whether your last change was saved"))
 	}
@@ -104,7 +104,7 @@ struct ErrorPresentationTests {
 	@Test func aBugOutsideAnEditSaysWhatWasntMade() {
 		struct Unexpected: Error {}
 		let said: [(Operation, String)] = [
-			(.open, "We couldn't open this budget: A bug stopped us partway, and nothing in the budget changed."),
+			(.open, "We couldn't open this budget: A bug stopped us partway."),
 			(.importing, "We couldn't import that budget: A bug stopped us partway, so there's no new budget."),
 			(.creating, "We couldn't create the budget: A bug stopped us partway, so no budget was made."),
 			(.export, "We couldn't export this budget: A bug stopped us before any file was saved.")
