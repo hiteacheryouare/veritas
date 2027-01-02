@@ -51,7 +51,7 @@ When in doubt, go plainer. A dry line that works beats a joke that doesn't.
 
 ## The Words
 
-Use the glossary in PLAN.md §5.4 exactly. The ones agents get wrong:
+Use the glossary in `docs/glossary.md` exactly. The ones agents get wrong:
 
 | Say | Never say |
 |---|---|

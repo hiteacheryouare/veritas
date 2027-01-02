@@ -1,6 +1,6 @@
 # Veritas design system
 
-The entry point. These rules are binding for every screen, sheet and string in the Mac app, and they are written so a WinUI or GTK port can follow them without the Mac code open. The detail lives in four files that must agree with this one:
+The entry point. These rules are binding for every screen, sheet and string in the Mac app, and they are written so a WinUI or GTK port can follow them without the Mac code open. The detail lives in ten files that must agree with this one:
 
 | File | Holds |
 |---|---|
@@ -9,6 +9,13 @@ The entry point. These rules are binding for every screen, sheet and string in t
 | `components.md` | Each component's API, variants and states |
 | `motion.md` | Every motion, its token and its Reduce Motion form |
 | `layouts.md` | Wireframes and measurements for the big screens |
+| `interaction.md` | Keyboard flows, shortcuts, the arithmetic field and focus |
+| `card-art.md` | The Wallet's card designs and their colors |
+| `card-words.md` | The card art's names, lamp menu and VoiceOver words |
+| `interest-words.md` | Every word on the interest, loan and bill screens |
+| `wrapped-story.md` | Wrapped as a full-screen story |
+
+Three more are records, not rules: `audit-2026-12.md` (a UI audit), `bank-notes.md` (research for the bank note icons) and `wrapped-editorial.md` (Wrapped's earlier design, superseded by `wrapped-story.md`).
 
 If a screen needs something this file does not describe, stop and ask (see "Ask Ryan first").
 
