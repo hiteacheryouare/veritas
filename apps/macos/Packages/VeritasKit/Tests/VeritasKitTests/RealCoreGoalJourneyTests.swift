@@ -10,7 +10,7 @@ import VeritasCore
 struct RealCoreGoalJourneyTests {
 	typealias F = AllFeatures
 
-	let today = WorkspaceModel.today()
+	var today: String { WorkspaceModel.today() }
 	var current: Month { BudgetScreenModel.currentMonth() }
 
 	/// The 15th of the month `months` after this one.

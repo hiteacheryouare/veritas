@@ -1,0 +1,119 @@
+---
+import { couple, split } from '../../data/sharedCosts.ts';
+import { plainCents, showCents } from '../../scripts/learn/cents.ts';
+import Widget from './widget.astro';
+
+const s = split(couple);
+const rows = [
+	{ key: 'first', name: 'First person', pay: couple.firstCents },
+	{ key: 'second', name: 'Second person', pay: couple.secondCents },
+] as const;
+---
+
+<Widget kind="shared" title="Shared costs calculator">
+	<Fragment slot="fallback">
+		<table>
+			<caption>{showCents(couple.sharedCents)} of shared costs a month, between take-home pay of {showCents(couple.firstCents)} and {showCents(couple.secondCents)}</caption>
+			<thead><tr><th scope="col"></th><th scope="col" class="num">Split evenly: pays</th><th scope="col" class="num">Left</th><th scope="col" class="num">Split by pay: pays</th><th scope="col" class="num">Left</th></tr></thead>
+			<tbody>
+				{rows.map((r) => <tr><th scope="row">{r.name}</th><td class="num">{showCents(s.even[r.key])}</td><td class="num">{showCents(r.pay - s.even[r.key])}</td><td class="num">{showCents(s.proportional[r.key])}</td><td class="num">{showCents(r.pay - s.proportional[r.key])}</td></tr>)}
+			</tbody>
+		</table>
+	</Fragment>
+
+	<div class="shared">
+		<div class="fields">
+			<label>First person's take-home pay<input class="form-control money" type="text" inputmode="decimal" autocomplete="off" value={plainCents(couple.firstCents)} data-field="first" /></label>
+			<label>Second person's take-home pay<input class="form-control money" type="text" inputmode="decimal" autocomplete="off" value={plainCents(couple.secondCents)} data-field="second" /></label>
+			<label>Shared costs each month<input class="form-control money" type="text" inputmode="decimal" autocomplete="off" value={plainCents(couple.sharedCents)} data-field="shared" /></label>
+		</div>
+		<div class="table-wrap">
+			<table>
+				<thead>
+					<tr><th scope="col"></th><th scope="colgroup" colspan="2">Split evenly</th><th scope="colgroup" colspan="2">Split by take-home pay</th></tr>
+					<tr><th scope="col"></th><th scope="col" class="num">Pays</th><th scope="col" class="num">Left</th><th scope="col" class="num">Pays</th><th scope="col" class="num">Left</th></tr>
+				</thead>
+				<tbody>
+					{rows.map((r) => (
+						<tr>
+							<th scope="row">{r.name}</th>
+							<td class="num" data-out={`even-${r.key}`}>{showCents(s.even[r.key])}</td>
+							<td class="num" data-out={`even-left-${r.key}`}>{showCents(r.pay - s.even[r.key])}</td>
+							<td class="num" data-out={`prop-${r.key}`}>{showCents(s.proportional[r.key])}</td>
+							<td class="num" data-out={`prop-left-${r.key}`}>{showCents(r.pay - s.proportional[r.key])}</td>
+						</tr>
+					))}
+				</tbody>
+			</table>
+		</div>
+		<p class="share" data-share>Split by pay, the first person covers {Math.round(s.firstPercent)}% of the shared costs because they bring home {Math.round(s.firstPercent)}% of the pay.</p>
+		<p class="visually-hidden" aria-live="polite" data-announce></p>
+	</div>
+</Widget>
+
+<script>
+	import { split, type Household } from '../../data/sharedCosts.ts';
+	import { announcer } from '../../scripts/learn/announce.ts';
+	import { enhance, parseCents, plainCents, showCents } from '../../scripts/learn/cents.ts';
+
+	const AMOUNT_MAX = 100_000_000;
+
+	const wire = (widget: HTMLElement) => {
+		const field = (name: string) => widget.querySelector<HTMLInputElement>(`[data-field="${name}"]`)!;
+		const out = (name: string) => widget.querySelector<HTMLElement>(`[data-out="${name}"]`)!;
+		const say = announcer(widget.querySelector<HTMLElement>('[data-announce]')!);
+		const money = (name: string) => Math.min(parseCents(field(name).value) ?? 0, AMOUNT_MAX);
+		const read = (): Household => ({ firstCents: money('first'), secondCents: money('second'), sharedCents: money('shared') });
+
+		const update = () => {
+			const h = read();
+			const s = split(h);
+			const pay = { first: h.firstCents, second: h.secondCents };
+			for (const key of ['first', 'second'] as const) {
+				out(`even-${key}`).textContent = showCents(s.even[key]);
+				out(`even-left-${key}`).textContent = showCents(pay[key] - s.even[key]);
+				out(`prop-${key}`).textContent = showCents(s.proportional[key]);
+				out(`prop-left-${key}`).textContent = showCents(pay[key] - s.proportional[key]);
+			}
+			const percent = Math.round(s.firstPercent);
+			widget.querySelector('[data-share]')!.textContent = `Split by pay, the first person covers ${percent}% of the shared costs because they bring home ${percent}% of the pay.`;
+			say(`Split evenly, each pays about ${showCents(s.even.first)}. Split by pay, the first person pays ${showCents(s.proportional.first)} and the second ${showCents(s.proportional.second)}.`);
+		};
+
+		widget.addEventListener('input', update);
+		widget.addEventListener('focusout', (event) => {
+			const input = event.target as HTMLInputElement;
+			if (input.dataset.field) input.value = plainCents(money(input.dataset.field));
+		});
+
+		enhance(widget);
+		update();
+	};
+
+	document.querySelectorAll<HTMLElement>('[data-widget="shared"]').forEach(wire);
+</script>
+
+<style lang="scss">
+	.shared { display: grid; gap: 1.25rem; }
+
+	.fields {
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+		gap: 0.75rem;
+
+		label { display: grid; gap: 0.2rem; font-size: 0.85rem; color: var(--bs-fg-3); }
+		.money { text-align: right; }
+	}
+
+	.table-wrap { overflow-x: auto; }
+
+	.table-wrap table {
+		width: 100%;
+		margin: 0;
+		font-variant-numeric: tabular-nums;
+
+		thead th[scope="colgroup"] { text-align: center; }
+	}
+
+	.share { margin: 0; font-size: 0.95rem; color: var(--bs-fg-3); }
+</style>

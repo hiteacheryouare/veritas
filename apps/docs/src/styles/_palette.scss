@@ -1,0 +1,77 @@
+@function tone($fill, $on-fill, $ink, $ink-strong, $wash, $wash-strong, $edge) {
+	@return (
+		'base': $fill,
+		'fg': $ink,
+		'fg-emphasis': $ink-strong,
+		'bg': $fill,
+		'bg-subtle': $wash,
+		'bg-muted': $wash-strong,
+		'border': $edge,
+		'focus-ring': var(--focus-ring-color),
+		'contrast': $on-fill,
+	);
+}
+
+$theme-colors: (
+	'primary': tone(light-dark(#23169c, #3b2fc0), #f5f5f7, light-dark(#23169c, #98acff), light-dark(#23169c, #d2dcff), light-dark(#eeedf8, #242238), light-dark(#e1def4, #2f2c4d), light-dark(#a09bd2, #4f577a)),
+	'accent': tone(#8f84e6, #16161c, light-dark(#5a4bc4, #b9b2f2), light-dark(#3d2fa6, #dcd8fa), light-dark(#f1effc, #272440), light-dark(#e4e0fa, #322e54), light-dark(#c4bdf3, #574f8c)),
+	'info': tone(#007ea7, #ffffff, light-dark(#00688b, #59bbe6), light-dark(#004a65, #ade4ff), light-dark(#d6e5ed, #273741), light-dark(#cfe1ea, #2b404d), light-dark(#92c4d6, #3a6378)),
+	'success': tone(#56e39f, #16161c, light-dark(#036f46, #56e39f), light-dark(#004f30, #6bf5b0), light-dark(#e0f1ec, #273e36), light-dark(#d7f0e6, #2a493d), light-dark(#b4edd3, #34705a)),
+	'warning': tone(#f5b700, #16161c, light-dark(#7c5b02, #f5b700), light-dark(#5a4100, #ffd88b), light-dark(#f3ecd8, #40361d), light-dark(#f3e8ca, #4d401b), light-dark(#f4db94, #7a6214)),
+	'danger': tone(#db162f, #f5f5f7, light-dark(#c30225, #ff908a), light-dark(#900018, #ffd2ce), light-dark(#f0d8de, #423033), light-dark(#f0d6dc, #50383b), light-dark(#e99ba6, #7e4f50)),
+	'inverse': null,
+);
+
+$theme-bgs: (
+	'body': light-dark(#ffffff, #12111d),
+	'1': light-dark(#f6f6fb, #1b1a29),
+	'2': light-dark(#eeedf8, #242238),
+	'3': light-dark(#e1def4, #2f2c4d),
+	'4': light-dark(#cfcbf2, #3d3961),
+);
+
+$theme-fgs: (
+	'body': light-dark(#17161f, #ececf3),
+	'1': light-dark(#33323f, #d8d7e3),
+	'2': light-dark(#464553, #c5c4d3),
+	'3': light-dark(#55555f, #b2b1c2),
+	'4': light-dark(#666672, #9c9bae),
+);
+
+$theme-borders: (
+	'body': light-dark(#dcdce6, #343247),
+	'muted': light-dark(#e6e6ee, #2c2a3d),
+	'subtle': light-dark(#eeeef4, #242238),
+	'emphasized': light-dark(#7c7b8f, #8a889f),
+);
+
+@mixin veritas-tokens {
+	--vt-band: #23169c;
+	--vt-band-deep: light-dark(#1b107e, #120a4e);
+	--vt-band-raised: #2a1db0;
+	--vt-band-sunken: #1c118a;
+	--vt-band-line: #b9b2f2;
+	--vt-wrapped: #211796;
+	--vt-on-band: #f5f5f7;
+	--vt-on-band-soft: #cfcbf2;
+	--vt-band-rule: rgb(245 245 247 / 0.2);
+	--vt-band-hover: rgb(245 245 247 / 0.12);
+	--vt-mint: #56e39f;
+
+	--vt-sheet: light-dark(#eeedf8, #1a1928);
+	--vt-sheet-deep: light-dark(#e1def4, #242238);
+	--vt-pane: light-dark(#f3f3f6, #1e1e22);
+	--vt-engrave: light-dark(#23169c, #98acff);
+	--vt-engrave-soft: light-dark(rgb(35 22 156 / 0.25), rgb(152 172 255 / 0.22));
+	--vt-ledger-rule: light-dark(rgb(35 22 156 / 0.12), rgb(152 172 255 / 0.1));
+	--vt-ledger-margin: light-dark(rgb(219 22 47 / 0.35), rgb(255 120 140 / 0.35));
+	--vt-seal: light-dark(#23169c, #3a2ec4);
+	--vt-seal-line: light-dark(#8f84e6, #6f63d6);
+
+	--vt-chart-blue: light-dark(#007ea7, #3fb4dc);
+	--vt-chart-green: light-dark(#1fae6f, #3fcf8e);
+	--vt-chart-red: light-dark(#db162f, #ff6b7d);
+
+	--vt-shadow: light-dark(rgb(20 20 60 / 0.45), rgb(0 0 0 / 0.7));
+	--vt-bar-height: 4rem;
+}

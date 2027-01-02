@@ -1,0 +1,71 @@
+---
+import Sidebar from '../components/docs/sidebar.astro';
+import Base from './base.astro';
+
+interface Props {
+	title: string;
+	description: string;
+	ogType?: 'website' | 'article';
+}
+
+const hasToc = Astro.slots.has('toc');
+const { title, description, ogType } = Astro.props;
+---
+
+<Base title={`${title} | Veritas`} description={description} current="guide" ogType={ogType}>
+	<slot name="head" slot="head" />
+	<div class="container guide">
+		<div class="menu-column">
+			<Sidebar currentHref={Astro.url.pathname} />
+		</div>
+		{hasToc && (
+			<div class="toc-column">
+				<slot name="toc" />
+			</div>
+		)}
+		<div class:list={['content-column', { full: !hasToc }]}>
+			<slot />
+		</div>
+	</div>
+</Base>
+
+<style lang="scss">
+	@use 'bootstrap/scss/layout/breakpoints' as *;
+
+	.guide {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		gap: 1.5rem 3rem;
+		padding-block: 1.5rem 5rem;
+
+		@include media-breakpoint-up(lg) {
+			grid-template-columns: 14rem minmax(0, 1fr);
+			grid-template-rows: auto 1fr;
+			padding-top: 2rem;
+		}
+
+		@include media-breakpoint-up(xl) {
+			grid-template-columns: 14rem minmax(0, 1fr) 13rem;
+			grid-template-rows: auto;
+		}
+	}
+
+	.menu-column {
+		display: contents;
+
+		@include media-breakpoint-up(lg) { display: block; grid-row: 1 / span 2; }
+		@include media-breakpoint-up(xl) { grid-row: 1; }
+	}
+
+	.content-column { min-width: 0; }
+
+	@include media-breakpoint-up(xl) {
+		.content-column { grid-column: 2; grid-row: 1; }
+		.content-column.full { grid-column: 2 / -1; }
+		.toc-column { grid-column: 3; grid-row: 1; }
+	}
+
+	@media print {
+		.guide { display: block; }
+	}
+</style>

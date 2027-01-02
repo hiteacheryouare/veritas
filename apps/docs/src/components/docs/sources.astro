@@ -1,0 +1,52 @@
+---
+import type { Source } from '../../content.config.ts';
+
+interface Props {
+	sources: Source[];
+}
+
+const { sources } = Astro.props;
+---
+
+{sources.length > 0 && (
+	<section class="sources" aria-labelledby="sources-title" data-pagefind-ignore>
+		<h2 id="sources-title">Sources</h2>
+		<ol>
+			{sources.map((source) => (
+				<li id={`source-${source.id}`}>
+					<span>{source.publisher}, <a href={source.url}>{source.title}</a> ({source.date}).</span>
+					{source.note && <span> {source.note}</span>}
+					{' '}<a class="back no-print" href={`#cite-${source.id}-1`} aria-label="Back to the text">↩</a>
+				</li>
+			))}
+		</ol>
+	</section>
+)}
+
+<style lang="scss">
+	.sources {
+		max-width: 44rem;
+		margin-top: 3.5rem;
+		padding-top: 2rem;
+		border-top: 1px solid var(--bs-border-color);
+		color: var(--bs-fg-3);
+		font-size: 0.95rem;
+	}
+
+	h2 { margin: 0 0 1rem; color: var(--bs-fg-body); font-size: 1.25rem; }
+	ol { margin: 0; padding-left: 1.5rem; }
+
+	li {
+		margin-bottom: 0.6rem;
+		padding-left: 0.25rem;
+
+		&:target { border-radius: 4px; background: var(--bs-warning-bg-subtle); }
+	}
+
+	a { overflow-wrap: anywhere; }
+	.back { text-decoration: none; }
+
+	@media print {
+		a[href^='http']::after { content: ' ' attr(href); }
+	}
+</style>

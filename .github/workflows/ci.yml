@@ -40,12 +40,21 @@ jobs:
         run: node .github/scripts/ciJobs.ts
 
   # Apple Silicon, because the R-PERF budgets and the shipped app both live there.
+  # Each half takes about 17 minutes of tests.
   rust:
-    name: rust
+    name: rust (${{ matrix.half }})
     needs: plan
     if: ${{ !cancelled() && (!needs.plan.outputs.jobs || contains(needs.plan.outputs.jobs, '"rust"')) }}
     runs-on: macos-latest
     timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - half: screens
+            crates: -p veritas-ffi -p veritas-reports -p veritas-providers -p veritas-bridge -p veritas-mcp
+          - half: books
+            crates: --workspace --exclude veritas-ffi --exclude veritas-reports --exclude veritas-providers --exclude veritas-bridge --exclude veritas-mcp
     steps:
       - uses: actions/checkout@v7
 
@@ -54,6 +63,9 @@ jobs:
         run: rustup show active-toolchain
 
       - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: debug
+          save-if: ${{ github.ref == 'refs/heads/dev' }}
 
       # Differential tests drive Actual's real engine and read the pinned reference
       # checkout. VERITAS_REQUIRE_ORACLE makes them fail instead of skip, so a green
@@ -70,17 +82,18 @@ jobs:
           cargo xtask reference
 
       - name: Formatting
+        if: ${{ matrix.half == 'screens' }}
         run: cargo fmt --all --check
 
       - name: Clippy
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.half == 'screens' }}
         run: cargo clippy --workspace --all-targets -- -D warnings
 
       - name: Test
         if: ${{ !cancelled() }}
         env:
           VERITAS_REQUIRE_ORACLE: 1
-        run: cargo test --workspace --no-fail-fast
+        run: cargo test ${{ matrix.crates }} --no-fail-fast
 
   # A budget's card numbers have to open on every system, so the encryption is
   # built and tested away from macOS. Not a required check.
@@ -97,29 +110,12 @@ jobs:
         run: rustup show active-toolchain
 
       - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: debug
+          save-if: ${{ github.ref == 'refs/heads/dev' }}
 
       - name: Test
         run: cargo test -p veritas-vault
-
-  # PLAN §10: every core-measurable R-PERF budget on perf-100k, in a release
-  # build. `cargo xtask perf` reads criterion's median of each bench and fails
-  # when one is over its budget (docs/acceptance.md, Performance).
-  perf:
-    name: perf
-    needs: plan
-    if: ${{ !cancelled() && (!needs.plan.outputs.jobs || contains(needs.plan.outputs.jobs, '"perf"')) }}
-    runs-on: macos-latest
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@v7
-
-      - name: Toolchain
-        run: rustup show active-toolchain
-
-      - uses: Swatinem/rust-cache@v2
-
-      - name: R-PERF budgets
-        run: cargo xtask perf
 
   scripts:
     name: scripts
@@ -159,6 +155,9 @@ jobs:
       - name: Website data tests
         run: npm test
 
+      - name: Lint
+        run: npm run lint
+
       - name: Type check
         run: npm run check
 
@@ -191,44 +190,49 @@ jobs:
       - name: Oracle tests
         run: npm test
 
-  # The Swift side of the bridge: generate bindings from the core, then run the
-  # package tests against the linked static library.
-  swift:
-    name: swift
+  bindings:
+    name: bindings
     needs: plan
-    if: ${{ !cancelled() && (!needs.plan.outputs.jobs || contains(needs.plan.outputs.jobs, '"swift"')) }}
-    runs-on: macos-latest
+    if: ${{ !cancelled() && (!needs.plan.outputs.jobs || contains(needs.plan.outputs.jobs, '"app"') || contains(needs.plan.outputs.jobs, '"windows"')) }}
+    runs-on: xcode-27
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
 
+      # The newest Xcode 27.x on the image, whichever point release that is.
       - name: Toolchains
         run: |
+          xcode=$(ls -d /Applications/Xcode_27*.app | sort -t. -k2,2n -k3,3n | tail -1)
+          echo "Using $xcode"
+          sudo xcode-select -s "$xcode"
           rustup show active-toolchain
-          swift --version
-          sw_vers
 
       - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: release
+          save-if: ${{ github.ref == 'refs/heads/dev' }}
 
       - name: Generate the Swift bindings
         run: cargo xtask bindings
 
-      # Uncapped, every test starts at once and starves the main actor past the time limits.
-      - name: Swift tests
-        working-directory: apps/macos/Packages/VeritasKit
-        env:
-          SWT_EXPERIMENTAL_MAXIMUM_PARALLELIZATION_WIDTH: 6
+      - name: Pack the bindings
         run: |
-          set -o pipefail
-          swift test 2>&1 | tee "$RUNNER_TEMP/kit.log"
-          "$GITHUB_WORKSPACE/.github/scripts/swiftTestsFinished.sh" "$RUNNER_TEMP/kit.log" 1
+          tar -czf bindings.tar.gz \
+            apps/macos/Packages/VeritasKit/Sources/VeritasCore/VeritasCore.swift \
+            apps/macos/Packages/VeritasKit/VeritasCoreFFI.xcframework \
+            target/release/veritas-mcp
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: bindings
+          path: bindings.tar.gz
+          retention-days: 1
 
   # The app needs the macOS 27 SDK, which only GitHub's xcode-27 preview image has.
-  # UI tests may fail: hosted runners don't enable UI automation, so the runner starts no tests there.
   app-build:
     name: app build
-    needs: plan
-    if: ${{ !cancelled() && (!needs.plan.outputs.jobs || contains(needs.plan.outputs.jobs, '"app"')) }}
+    needs: [plan, bindings]
+    if: ${{ !cancelled() && needs.bindings.result == 'success' && (!needs.plan.outputs.jobs || contains(needs.plan.outputs.jobs, '"app"')) }}
     runs-on: xcode-27
     timeout-minutes: 75
     steps:
@@ -247,10 +251,16 @@ jobs:
 
       - uses: Swatinem/rust-cache@v2
         with:
-          shared-key: app
+          shared-key: debug
+          save-if: false
 
-      - name: Generate the Swift bindings
-        run: cargo xtask bindings
+      - uses: actions/download-artifact@v8
+        with:
+          name: bindings
+
+      # Extracted with the current time, so xtask doesn't find the bindings older than the checkout and rebuild them.
+      - name: Unpack the bindings
+        run: tar -xzmf bindings.tar.gz
 
       - name: Build the app
         run: cargo xtask app
@@ -281,21 +291,14 @@ jobs:
           SWT_EXPERIMENTAL_MAXIMUM_PARALLELIZATION_WIDTH: 6
         run: ../../../../.github/scripts/swiftTests.sh 25 "$RUNNER_TEMP/kit.log" 3
 
-      # Without UI automation the runner relaunches the app for each test and no test can pass. Uncapped,
-      # the step took 35 minutes and once ran the job past its timeout, so it stops at 10.
-      - name: UI tests
-        continue-on-error: true
-        timeout-minutes: 10
-        run: cargo xtask app-test
-
   # The screen package's tests, including the check that every bundled bank logo and icon draws.
   # windowTests.sh says which suites each shard runs.
   # Most of these tests share the main actor, and uncapped they starved each other's windows past
   # their timeouts, so four run at once and the checkbox sweep runs on its own after them.
   window-tests:
     name: window tests (${{ matrix.shard }})
-    needs: plan
-    if: ${{ !cancelled() && (!needs.plan.outputs.jobs || contains(needs.plan.outputs.jobs, '"windows"')) }}
+    needs: [plan, bindings]
+    if: ${{ !cancelled() && needs.bindings.result == 'success' && (!needs.plan.outputs.jobs || contains(needs.plan.outputs.jobs, '"windows"')) }}
     runs-on: xcode-27
     timeout-minutes: 90
     strategy:
@@ -315,18 +318,18 @@ jobs:
           xcode=$(ls -d /Applications/Xcode_27*.app | sort -t. -k2,2n -k3,3n | tail -1)
           echo "Using $xcode"
           sudo xcode-select -s "$xcode"
-          rustup show active-toolchain
           swift --version
           sw_vers
           sysctl -n hw.ncpu
 
-      - uses: Swatinem/rust-cache@v2
+      - uses: actions/download-artifact@v8
         with:
-          shared-key: app
+          name: bindings
 
-      - name: Generate the Swift bindings
+      # Extracted with the current time, so xtask doesn't find the bindings older than the checkout and rebuild them.
+      - name: Unpack the bindings
         working-directory: .
-        run: cargo xtask bindings
+        run: tar -xzmf bindings.tar.gz
 
       - name: Mac UI package tests
         env:
@@ -364,19 +367,17 @@ jobs:
           ../../../../.github/scripts/swiftTests.sh 10 "$RUNNER_TEMP/sweep.log" 1 --skip-build --filter '\.AccentSystemControlsTests/everyCheckboxIsDrawnOnTheFill'
           grep -Eq 'Test everyCheckboxIsDrawnOnTheFill[A-Za-z]*\(.*\) started' "$RUNNER_TEMP/sweep.log"
 
-  # One result for all of the above. A shard that timed out or was cancelled counts as a failure,
-  # and a job the plan left out doesn't.
-  # Not a required check while the image is in preview.
-  app:
-    name: app
-    needs: [app-build, window-tests]
+  done:
+    name: done
+    needs: [plan, rust, vault-linux, scripts, docs, oracle, bindings, app-build, window-tests]
     if: ${{ always() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: The app builds and every shard passed
+      - name: Nothing failed or was cancelled
+        env:
+          FAILED: ${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}
+          RESULTS: ${{ toJSON(needs) }}
         run: |
-          echo "app build: ${{ needs.app-build.result }}, window tests: ${{ needs.window-tests.result }}"
-          for result in "${{ needs.app-build.result }}" "${{ needs.window-tests.result }}"; do
-            [ "$result" = success ] || [ "$result" = skipped ] || exit 1
-          done
+          echo "$RESULTS"
+          [ "$FAILED" = false ]

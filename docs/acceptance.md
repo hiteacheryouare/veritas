@@ -11,18 +11,18 @@ Each criterion from PLAN §10, with the evidence for it. Last checked on dev at 
 
 ## Open items
 
-All 25 criteria are proven. Perf: every core-measurable R-PERF budget passes on the CI runner (see [Performance](#performance)). WS-QA's tests found the bugs listed under [Bugs found](#bugs-found), all fixed (#88).
+All 25 criteria are proven. Perf: every core-measurable R-PERF budget passes on the hosted runner (see [Performance](#performance)). WS-QA's tests found the bugs listed under [Bugs found](#bugs-found), all fixed (#88).
 
 Not covered here: PLAN §8 Phase 3's accessibility pass, and the rest of the shadow run, two weeks of use alongside Actual and an import into the Actual app.
 
 ## What CI runs
 
-A pull request runs only the jobs its files can affect; `.github/scripts/ciJobs.ts` decides. Every push to `dev` or `mega` runs all of them, and so does starting the CI workflow by hand on a branch.
+A pull request runs only the jobs its files can affect; `.github/scripts/ciJobs.ts` decides. Perf and fuzzing run nightly (`.github/workflows/nightly.yml`) and can be started by hand. Every push to `dev` or `mega` runs all of them, and so does starting the CI workflow by hand on a branch.
 
 - **Rust:** `cargo test --workspace` with `VERITAS_REQUIRE_ORACLE=1`, so an oracle test fails rather than skips. Two harnesses run small in CI and full size by hand (see [Full-size runs](#full-size-runs)).
-- **Swift:** `swift test` for VeritasKit only. VeritasMacUI tests run in `cargo xtask ci` on a Mac, not on GitHub. To run VeritasKit's tests by hand, use `SWT_EXPERIMENTAL_MAXIMUM_PARALLELIZATION_WIDTH=6 swift test`, as CI and `cargo xtask ci` do. Without the cap every test starts at once and some run past their time limits.
+- **Swift:** `swift test` for VeritasKit in the `app build` job, and VeritasMacUI's tests in the three window test jobs. To run VeritasKit's tests by hand, use `SWT_EXPERIMENTAL_MAXIMUM_PARALLELIZATION_WIDTH=6 swift test`, as CI and `cargo xtask ci` do. Without the cap every test starts at once and some run past their time limits.
 - **XCUITests:** they don't run on hosted runners. Ryan runs them. The table marks them "UI test".
-- **Perf:** the `perf` job runs `cargo xtask perf`, which fails when a core-measurable R-PERF budget is exceeded. See [Performance](#performance).
+- **Perf:** the nightly `perf` job runs `cargo xtask perf`, which fails when a core-measurable R-PERF budget is exceeded. See [Performance](#performance).
 
 Paths below are relative to the repo. `plan_journeys` is `crates/veritas-ffi/tests/plan_journeys.rs`.
 
@@ -87,7 +87,7 @@ Measured on an M3 Pro at `b12a8c2`, release build, perf-100k (100k transactions)
 | D85 bookmark refresh | Re-making the security-scoped bookmark after each save | Local debug build, 2026-12-13, D85 Phase B part 2a: median 3.05 ms over 30 runs (`DocumentSaveTimingTests`). | **met** locally; the test fails above 50 ms. |
 | D1 screens | The core's share of opening a budget until the Budget screen reads ≤ 400 ms; each screen's arrival loads ≤ 50 ms, except an account's register | Local release build, 2026-12-17, D1 (`screens_perf.rs`, perf-100k, median of 7): open 131 ms (150 before), Accounts 8.8 ms (38.6), an account's register 16.0 (27.3), All accounts register 8.3, Bills 14.5 (27.3), Rules 14.3 (27.5), Budget 0.5. The refresh after a change was 15.4 (62.3); Ryan dropped its 30 ms check on 2026-12-22 because GitHub's runners swung between 21 and 39 ms with no code change. On 2026-12-23 he dropped the 50 ms check on an account's register too, after GitHub's runners read it at about 51 ms against 50; the test still times and prints it. The fixes: account balances in one pass instead of one pass per account; the sidebar reads the session's cached classification; category emoji suggestions without allocating per keyword; overdue asset values skip accounts that can't be overdue before scanning. | **met** locally; `cargo xtask perf` runs it on the runner. |
 
-**The CI gate.** CI's `perf` job runs `cargo xtask perf` on an Apple Silicon runner, in a release build. Every check runs, and then every budget that was exceeded is listed together.
+**The nightly check.** The nightly `perf` job runs `cargo xtask perf` on an Apple Silicon runner, in a release build. Every check runs, and then every budget that was exceeded is listed together.
 - **D1 screens:** the job runs the release `screens_perf.rs`, which times the calls each screen makes on arrival, in the screen models' order, and fails over its budgets. An account's register is printed without a budget. To time the screens by hand: `cargo test --release -p veritas-ffi --test screens_perf -- --include-ignored --nocapture`.
 - **R-PERF-4:** the job runs the release R-PERF-4 tests (`reports_perf.rs`, `dashboard_perf.rs`). `reports_perf` times each report on both of the app's paths, and each must meet its budget on both (the Architect's ruling of 2026-11-25):
   - right after an edit that makes the session classify the whole budget again. The test uses a category rename, which is the same work as the first report after opening, or after any category, group, account, payee or mapping edit, or the undo of one;
@@ -126,7 +126,7 @@ Every gated budget passes on the runner. Two fixes got there: the export speed-u
 |---|---|---|
 | 1,000 SIGKILLs | `VERITAS_CRASH_KILLS=1000 cargo test -p veritas-session --test crash -- --test-threads=1` | `28ee97e`, 2026-11-20: passed, 576 s |
 | 10k random sessions | `VERITAS_ORACLE_SESSIONS=10000 VERITAS_REQUIRE_ORACLE=1 cargo test -p veritas-engine --test oracle_sessions -- --test-threads=1` | `28ee97e`, 2026-11-20: passed, 778 s |
-| Perf on perf-100k | `cargo xtask perf` (CI's `perf` job) | `b12a8c2`, 2026-11-20 |
+| Perf on perf-100k | `cargo xtask perf` (the nightly `perf` job) | `b12a8c2`, 2026-11-20 |
 
 ## Fuzzing
 
