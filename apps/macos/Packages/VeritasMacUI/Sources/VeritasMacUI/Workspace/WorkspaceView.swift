@@ -296,7 +296,7 @@ private struct PageID: Hashable {
 
 /// Room for the undo toast and the working strip under a page's last row. It stays once either has shown, until the page
 /// is left, or the rows would move under the pointer as they go.
-private struct ToastClearance: ViewModifier {
+struct ToastClearance: ViewModifier {
 	@Environment(ToastCenter.self) private var toasts: ToastCenter?
 	@Environment(StripRoom.self) private var stripRoom: StripRoom?
 	@State private var kept: CGFloat = 0
