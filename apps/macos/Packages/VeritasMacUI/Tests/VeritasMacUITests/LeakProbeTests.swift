@@ -54,6 +54,7 @@ struct LeakProbeTests {
 	}
 
 	@Test func whatKeepsClosedWindows() async throws {
+		_ = NSApplication.shared
 		await report("start", heap: true)
 		await interest("nothing")
 		let typed = TypedNumberTests()
