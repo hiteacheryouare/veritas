@@ -15,6 +15,8 @@ related:
 
 The Bills page shows what's due, what you've missed and when you get paid next. A **bill** is money you expect to leave your accounts on a repeat, like rent or a phone bill. A **paycheck** is income you expect on a repeat. Each one knows its amount, its dates, its account and its envelope, so recording it takes one click, or Veritas adds it for you.
 
+A bill never moves real money. It's a reminder and a template: when you mark it paid, or when one set to add itself comes due, we add the transaction to your register. Every bill, paycheck and scheduled transaction is an Actual schedule underneath, so the ones you make here show up as schedules in Actual, and Actual's show up here.
+
 One-time payments and repeating moves between your own accounts, like a weekly move to savings, are scheduled transactions. They live on the [Automations](../automations/) page, though the figures on the Bills page count them too.
 
 ## The Bills page
@@ -27,90 +29,138 @@ The cards are sorted into sections:
 
 | Section | What's in it |
 |---|---|
-| Needs you | Anything due today or missed. A missed card is red and says "missed", and one due today is amber. |
-| Coming up | Every other active bill, at its next date. |
+| Needs you | Anything due today or missed. A missed card is red, with a cross and the word "missed". One due today is amber, with a clock and "due today". A card holding several missed dates counts them, like "3 missed since Dec 3, plus today's". |
+| Coming up | Every other active bill, at its next unpaid date, however far off. When a bill has more dates before the figures' end date, the card lists them, like "Then Dec 24 and Dec 31". |
 | Paychecks | Paychecks that are on time, at their next date. A missed paycheck moves up to Needs you. |
-| Paid in (month) | A card for each bill with a payment this month, showing what actually moved. It's called Paid and received when paychecks came in too. |
-| Paused, Ended | Bills you've paused or finished, and one-time bills already paid. |
+| Paid in (month) | A card for each bill with a payment this month, showing what actually moved, like "2 payments, last Dec 17". A payment that left part of its date unpaid says how much, like "600.00 still due". It's called Paid and received when paychecks came in too. |
+| Paused, Ended, Ended paychecks | Bills you've paused or finished, and one-time bills already paid. |
 
-The last sections start folded. Click a section's name to open it.
+The last sections start folded, with a count beside each name. Click a section's name to open it.
 
-Click a card to edit the bill. With the page selected, the arrow keys move between cards, <kbd>Return</kbd> opens the selected one and <kbd>P</kbd> opens its Mark Paid popover. **Show Accounts and How Often**, in the toolbar's More menu, adds where each bill's money goes and how often.
+"Missed" means the date has passed with no payment linked to the bill. It doesn't mean the money didn't leave. If you paid from your bank's app, press **Mark Paid…** and set the day you paid.
+
+Click a card to edit the bill. With the page selected, the arrow keys move between cards in Needs you, Coming up and Paychecks, <kbd>Return</kbd> opens the selected one, and <kbd>P</kbd> opens its Mark Paid popover. **Show Accounts and How Often**, in the toolbar's More menu, adds a line to each card with where the money goes and how often, like "Checking → Rent · Monthly".
 
 ## The three figures
 
+**Left to pay** and **Still coming in** look ahead to the last day of the month, or to a week from today when that's later, so on Dec 28 they run to Jan 4. **Paid** covers the calendar month.
+
 | Figure | What it counts |
 |---|---|
-| Left to pay by (date) | Every unpaid date of money going out, through the end of the month or a week from today, whichever is later. Missed dates count, and a weekly bill with three dates left counts three times. |
-| Paid in (month) | What actually went out this month through bills and scheduled transactions. |
-| Still coming in by (date) | Paychecks and other money expected from today through the same date. |
+| Left to pay by (date) | Every unpaid date of money going out through that day, missed dates included, and only what's left on a date you've paid part of. A weekly bill with three dates left counts three times. |
+| Paid in (month) | What actually went out this month, from transactions linked to a bill or scheduled transaction. That includes ones you've since paused, ended or deleted, payments you've dated later in the month, and each part of a bill you paid in parts. Money received isn't in it, and a refund on a bill is never taken off it. |
+| Still coming in by (date) | Paychecks and other money expected from today through that date. A paycheck that's already missed stays out; its card in Needs you is where you'll find it. |
 
-All three count bills, paychecks and scheduled transactions together. A card payment, a loan payment or a move to savings counts in Left to pay in full, because the money still leaves the account. That doesn't make it spending: a card payment pays for purchases you already made, and part of a loan payment pays back what you borrowed.
+All three count bills, paychecks and scheduled transactions together, because the money moves on its date whatever we call it. When part of a figure comes from scheduled transactions, a line under it gives that part and how many it covers; click it to open Automations. The cards on this page plus that line add up to the figure.
 
-An estimated amount shows "about", and a Between amount makes the figure a range. Anything with no amount is counted beside the figure rather than as zero. None of the three figures changes To Budget.
+A card payment, a loan payment or a move to savings counts in Left to pay in full, because the money still leaves the account. That doesn't make it spending: a card payment pays for purchases you already made, and part of a loan payment pays back what you borrowed.
+
+An estimated amount shows "about", and a Between amount makes the figure a range. Anything with no amount is counted beside the figure rather than as zero. The figures are never added together or taken from each other, and none of them changes To Budget.
+
+### An example
+
+It's Dec 14. Rent of $1,400 was paid on the 1st, the phone bill of $85 is due today, Internet of $70 is due on the 20th, and a $1,900 paycheck is expected on the 15th and another on the 31st.
+
+- **Left to pay by Dec 31** is $155.00: the phone and Internet.
+- **Paid in December** is $1,400.00: the rent.
+- **Still coming in by Dec 31** is $3,800.00: both paychecks.
 
 ## The calendar
 
-Choose **Calendar** beside **List** in the toolbar to see the month by day. Each day shows what falls on it, with a mark for missed, due today, paid, money coming in or paused. Click a day to see its cards under the calendar, with that day's totals.
+Choose **Calendar** beside **List** in the toolbar to see one month laid out by day. Each day lists what falls on it by icon and name, with a mark for its state: a cross for missed, an exclamation point for due today, a check for paid, an arrow for money coming in, and a pause mark for a paused bill. Paused dates are drawn faded, and a day with more than fits says how many more.
 
-A payment sits on the day the money moved, so a bill paid two days early shows paid two days early. The arrow keys move a day or a week, <kbd>T</kbd> jumps to today, and double-clicking an empty day, or pressing **New Bill on This Day**, adds a bill on it.
+Click a day, and its cards line up under the calendar with that day's totals beside the date: To pay, Paid, Coming in and Received, each shown only when it isn't zero. A card there works like one on the list, with its own Mark Paid… button.
+
+A payment sits on the day the money moved, which isn't always the day it was due, so a bill paid two days early shows paid two days early and its due date is left empty. A payment dated after today shows on its date, marked "Entered with a date after today". Past months hold what was paid and what's still missed, and later months hold what's coming.
+
+The arrow keys move a day or a week, <kbd>T</kbd> jumps to today, and **Previous Month**, **Today** and **Next Month** sit above the grid. <kbd>Return</kbd> moves into the selected day's cards and <kbd>Esc</kbd> brings you back. Double-click an empty day, or press **New Bill on This Day**, to add a bill on it.
 
 <Screenshot name="bills-calendar" alt="The Bills page in Calendar view for December 2026, with bills, paychecks and scheduled transactions on their days, a missed bill marked with a cross, paid bills with checks, and today selected with the Phone card under the calendar." wide />
 
 ## Add a bill
 
-1. Press **New Bill** in the toolbar.
-2. Choose the **Type**: **Bill** or Scheduled transaction for money going out.
-3. Fill in the **Name**, **Pay** (who you pay), **From** (the account) and **Envelope**. All are optional, but a bill with an account and an envelope can record a complete transaction.
-4. Choose the amount: **Exactly** a figure, **About** a figure for bills that vary a little, or **Between** two figures.
-5. Choose **When it's due**: **We add it** or **You mark it paid**.
-6. Choose **How often**: **Once**, or **Repeats** every so many days, weeks, months or years.
-7. Save.
+Press **New Bill** in the toolbar, or type New Bill into Go to Anything. A new bill starts out monthly and set to You mark it paid.
+
+1. Choose the **Type**: **Bill** or **Scheduled transaction** for money going out. To change which way the money goes, choose Scheduled transaction, and a **What happens** row appears with **Pay someone**, **Get paid** and **Move money**.
+2. Fill in the **Name**, **Pay** (who you pay), **From** (the account) and **Envelope**. All are optional, but a bill with an account and an envelope can record a complete transaction. A move between two on-budget accounts has no Envelope row, since the money never leaves the budget.
+3. Choose the amount: **Exactly** a figure, **About** a figure for bills that vary a little, like electricity, or **Between** two figures.
+4. Choose **When it's due**: **We add it** or **You mark it paid**.
+5. Choose **How often**: **Once** on a date, or **Repeats** from a start date, every so many days, weeks, months or years.
+6. Save.
+
+A bill can never be a paycheck, or a paycheck a bill, which is why the Type menu only offers the kinds that go the same way. Type stays where you put it while you fill in the rest, so a bill you point at your savings account stays on this page.
 
 **More Date Options** holds the rest of the schedule:
 
-- **On** sets the days of the month, like the 1st and 15th, the last day, or the second Tuesday. **Add a Day** adds another.
-- **Weekends** decides what happens when a date lands on a weekend: **Keep the date**, the **Friday before** or the **Monday after**.
-- **Ends** is **Never**, **After** a number of times, or **On a date**.
+- **On**, for a monthly bill, sets the days it falls on, like the 1st and 15th, the last day, or a weekday like the second Tuesday. **Add a Day** adds another, for a bill due more than once a month.
+- **Weekends** decides what happens when a date lands on a Saturday or Sunday: **Keep the date**, the **Friday before** or the **Monday after**.
+- **Ends** is **Never**, **After** a number of times (good for a loan with 24 payments left), or **On a date**.
 
-When you edit a bill, a **Next** row lists its coming dates so you can check the schedule.
+When you edit a bill, a **Next** row lists its coming dates so you can check the schedule before you save.
 
-We suggest an icon from the name and envelope. **Change Icon…** picks a symbol, an emoji or your own picture.
+We suggest an icon from the name and envelope as you type. **Change Icon…** picks a symbol, an emoji or your own picture.
 
 <Screenshot name="bill-editor" alt="The bill editor for Internet, with Type Bill, the payee, From Checking, Envelope Internet, Exactly 70.00, We add it, a monthly schedule on the 3rd and the last day, and More Date Options open with Ends after 24 times." />
 
 ### We add it, or you mark it paid
 
-- **We add it** records the transaction for you on its date, the first time the budget is open that day. An About amount posts the estimate, and a Between amount posts the middle of the range, so check the real figure when the statement comes. It suits bills that never change, like rent or a subscription.
-- **You mark it paid** waits for you. On its date, the bill moves to Needs you until you mark it paid. It suits bills that vary, like utilities or a credit card.
+- **We add it** records the transaction for you. The first time the budget is open each day, we add every such bill that's due or missed, except one that's waiting for you, and a budget left open past midnight picks up the new day within about five minutes. An Exactly amount posts as it is, an About amount posts the estimate, and a Between amount posts the middle of the range, as a line under When it's due reminds you, so check the real figure when the statement comes. It suits bills that never change, like rent or a subscription. A coming-up card shows **We add it** where Mark Paid… would be.
+- **You mark it paid** waits for you. On its date, the bill moves to Needs you and stays there until you mark it paid. It suits bills that vary, like utilities or a credit card.
 
-A bill needs an open account to record anything. If its account is closed or deleted, the bill stops posting and says why. Edit it and choose an open account.
+A few dates don't post on their own even on We add it, and their cards show Mark Paid… instead: a date you've paid part of, a split bill whose date is less than its lines with their own amounts (see below), and a loan bill that's [waiting for you](../loan-bills/).
+
+### A bill whose account is closed
+
+A bill needs an open account to record anything. When it has no account, or its account or the account it moves money to is closed or deleted, it doesn't post, and Mark Paid… and the Post items say why, like "Its account is closed. Choose an open one, or end it if you're done with it." Edit the bill and choose an open account under From, or under Pay for the other side of a move.
+
+If you choose a new account after the bill's date has passed, we don't post the dates it missed. A repeating bill moves on to its first date from today, so record any of those you did pay in the register. A one-time bill, or a repeating one with no dates left, switches to You mark it paid and stays in Needs you. If the old account was only closed, you can reopen it instead with **Reopen Account** on the Accounts screen, and the next time bills post, a bill set to We add it posts every date it missed.
 
 ## Mark a bill paid
 
 1. Press **Mark Paid…** on the bill's card.
-2. Check **Paid on** and **Amount**. Change either to match what happened.
-3. Press **Mark Paid**.
+2. Check **Paid on**, which starts at today, and **Amount**, which starts at what the card still needs. Change either to match what happened, like an electric bill that came in a little over its estimate.
+3. Press **Mark Paid**, or <kbd>Return</kbd>.
 
-We record one payment in the bill's account and envelope, linked to the bill. A bill split across envelopes, or one that pays a loan, opens a larger sheet instead.
+We record one payment in the bill's account and envelope, linked to the bill. For a paycheck the button is **Mark Received…**, and the popover asks for **Received on**. A bill split across envelopes, or one that pays a loan, opens a larger sheet instead, because there's more to show than one amount.
 
-If a card holds several dates, like a missed one and today's, Mark Paid… opens on all of them, and a line says which dates the amount pays. A payment pays the oldest date first, and only as many dates as its amount covers.
+### When several dates are waiting
+
+A card in Needs you can hold more than one date, like a missed one and today's. Mark Paid… then opens on all of them, and a line under Amount names the dates the figure pays, like "Pays Jan 10 and Feb 10", or "Covers Jan 10 and Feb 10" for a paycheck. A payment pays the oldest date first, and only as many dates as its amount covers.
+
+For example, the water bill is $60.00 a month and January and February are both waiting. Mark Paid… opens on 120.00. Change it to 60.00 and the line reads "Pays Jan 10", so January is paid and February stays on the card.
+
+Past the card's first date, a payment pays only dates already due by the day in Paid on, never one still to come, so anything over what those dates need stays with the last one it pays, as extra. To pay the next date early, press Mark Paid… again once the card has moved on to it.
 
 ### Pay part of a bill
 
-When the amount is less than the date needs, the popover asks what becomes of the rest. **Still due** keeps the rest waiting on the card. **That's all** counts the date as paid at what you paid, for a month the bill really was smaller. To drop the rest later, choose **Skip the Rest** from the card's ⋯ menu.
+When the amount is less than the date needs, the popover asks what becomes of the rest, under a label like "The other 600.00":
 
-A date paid in part never posts on its own, even on a bill set to We add it.
+- **Still due** keeps the rest waiting on the card. A bill starts on this.
+- **That's all** counts the date as paid at what you paid, for a month the bill really was smaller.
+
+A paycheck asks **Still coming** or **That's all**, and starts on That's all, so a short paycheck isn't counted as money on its way unless you say it is.
+
+For example, rent is $1,600.00 and you pay $1,000.00 now. The card shows 600.00 with "still due" beside it and "1,000.00 of 1,600.00 paid" under it. Left to pay counts the $600, and Paid for the month counts the $1,000. When you pay the rest, Mark Paid… opens on 600.00. If the rest isn't coming, choose **Skip the Rest** from the card's ⋯ menu, and the date counts as paid at $1,000 while the next date stays where it was.
+
+A date paid in part never posts on its own, even on a bill set to We add it, so Mark Paid… is how the rest gets paid.
+
+On an About bill, a payment up to 7.5% under the estimate pays the date in full, and on a Between bill the low end of the range does, so the popover only asks about the rest below that.
 
 ### Payments we link for you
 
-A transaction you add or import is linked to a bill when it has the same payee and account, a date within two days of the bill's, and an amount that fits: the same figure for Exactly, close to it for About, or inside the range for Between. That marks the date paid, so there's nothing to press.
+A transaction you add or import is linked to a bill when it has the same payee and account, a date within two days of the bill's, and an amount that fits: the same figure for Exactly, close to it for About, or inside the range for Between. That's how Actual links them too. For a bill set to You mark it paid, that marks the date paid, so there's nothing to press.
 
-A bank file row that could pay a bill but doesn't match it exactly gets a box of its own in the import review. [Import a bank file](../import-bank-file/#transactions-that-pay-a-bill) explains those. Import your files oldest first, so each payment lands on its own date.
+A bill set to We add it is stricter: only a transaction dated on its date or later marks it paid. One dated a day or two early is linked, but the bill still posts, so delete one of the two.
+
+When two or more dates are waiting, a linked transaction pays only the dates its amount covers, oldest first. So if January's rent was never recorded, February's rent from your bank file pays January, and February is still waiting. Keeping Needs you current, with Skip Once for any date you won't pay, lets each payment land on its own date.
+
+Import bank files oldest first, too. A file imported out of order can leave a date you paid showing missed; Skip Once clears it, since Mark Paid… would record the payment a second time. Payments linked in Actual before you brought the budget over keep clearing dates the way Actual does, where one payment clears every missed date up to its own.
+
+A bank file transaction that could pay a bill but doesn't match it exactly gets a box of its own in the import review. [Import a bank file](../import-bank-file/#transactions-that-pay-a-bill) explains those.
 
 ## Mark a paycheck received
 
-A paycheck works like a bill from the other side. Its card says "expected", it counts in Still coming in, and the [forecast](../forecast/) counts it as money on the way. Press **New Paycheck** in the Paychecks section to add one. It has **From** for who pays you and **Into** for the account it lands in.
+A paycheck works like a bill from the other side. Its card says "expected" beside the amount, it counts in Still coming in, and the [forecast](../forecast/) counts it as money on the way. Press **New Paycheck** in the Paychecks section, or in the toolbar's More menu, to add one. It starts monthly, with **From** for who pays you and **Into** for the account it lands in, and asks **On payday** with **We add it** or **You mark it received**.
 
 When the money arrives:
 
@@ -120,9 +170,9 @@ When the money arrives:
 
 That records the deposit in the paycheck's income envelope, so the money lands in To Budget. Until then, a paycheck doesn't change To Budget.
 
-If you type or import the deposit yourself instead, it's linked to the paycheck only if its payee, account, date and amount match. A deposit that doesn't match is counted twice in the forecast.
+If you type or import the deposit yourself instead, it's linked to the paycheck only if its payee, account, date and amount match. A deposit that doesn't match stays separate, and the forecast counts it twice. Leave a paycheck on **You mark it received** unless the amount never changes; with **We add it**, the deposit is added at its expected amount on its date, whatever actually landed.
 
-Leave a paycheck on **You mark it received** unless the amount never changes. With **We add it**, the deposit is added at its expected amount on its date, whatever actually landed.
+If you gave your take-home pay during setup, setup made a paycheck called Paycheck, expected at about that amount in your Wages envelope. Edit or end it like any other.
 
 ## Skip, pause or end a bill
 
@@ -130,30 +180,66 @@ The card's ⋯ menu, or a right-click on the card, has the rest:
 
 | Item | What it does |
 |---|---|
-| **Post Today**, Post for (date) | Adds what's left on the card's date, dated today or on the bill's own date. |
-| **Skip Once** | Moves past this date without recording anything. |
-| Change Amount for (date)… | Gives one coming date its own amount, like a phone bill with a one-time charge. The card then says what the bill usually is. |
-| **Pause**, **Resume** | Pauses the bill, so it counts in none of the figures, and brings it back. |
-| **End** | Finishes it and moves it to Ended. |
-| **Delete** | Removes it and its unpaid dates at once, with an **Undo** button on the message. Every transaction it already added stays. |
-| **File As** | Moves it to Automations as a scheduled transaction, or back. |
+| **Post for** (date) | Adds what's left on the card's date, dated on the bill's own date. There whenever the card's date isn't today. |
+| **Post Today** | Adds the same, dated today. Both pay only the date on the card. |
+| **Skip Once** | Moves past this date without recording anything, for the month the gym was frozen, or a payment you entered that didn't match. Your own entry stays, and doesn't count in Paid. On a date you've paid part of, **Skip the Rest** takes its place. |
+| **Change Amount for** (date)**…** | Gives one coming date its own amount, as below. |
+| **Pause**, **Resume** | Pauses the bill, so its dates show faded on the calendar and count in none of the figures, and brings it back. |
+| **End** | Finishes it and moves it to Ended, with "Ended" and its name on a message with **Undo**. An ended card shows its last payment, and Resume brings it back. |
+| **Delete** | Removes it and its unpaid dates at once, with an **Undo** button on the message. Every transaction it already added stays, and still counts in Paid. |
+| **Edit…**, **Change Icon…** | Opens the editor, or picks a new icon. |
+| **File As** | Moves it to Automations as a scheduled transaction, or back. A message says where it went, with Undo. |
 
-Each of these is one step you can undo.
+Skip Once and the Post items only appear when they'd act on the date the card shows. A date paid in part has no Post items, and neither does a split or loan bill that's waiting for you to say how a payment divides. Each of these is one step you can undo.
+
+### Change one date's amount
+
+Some months a bill isn't its usual self: a phone bill with a one-time charge, an insurance premium that went up at renewal. For the date a card in Coming up shows, choose **Change Amount for Feb 2…** from its ⋯ menu. It opens a popover like "Phone on Feb 2", with the amount and **Save**. To change a date further out, open the calendar, select its day and use the same item on that card.
+
+That date then posts, counts in Left to pay and goes into the [forecast](../forecast/) at the new figure, and its card says what the bill usually is, like "Usually 45.00". The dates after it keep the bill's own amount. A date with its own amount is paid in full only at that figure or more, even on an About bill. Actual shows and posts the usual amount for that date, which the [export](../export/#bills-in-an-actual-export) warns you about.
 
 ## Split a bill across envelopes
 
-One payment sometimes pays for two things, like a phone and internet bundle. In the editor, open the **Envelope** menu and choose **Split…**. Each line gets an envelope, or another of your accounts. One line reads **the rest** and takes whatever the others don't, so the lines always add up to the bill. Press **Add Split Line** for more.
+One payment sometimes pays for two things: a phone and internet bundle, rent with water included, club dues with a donation on top. In the editor, open the **Envelope** menu and choose **Split…**. Two lines appear, the envelope the bill already had and an empty one. Each line can go to an envelope, or, under Accounts, another of your accounts.
 
-When you mark a split bill paid, the sheet opens with the lines filled in, and you can change them before you save.
+One line reads **the rest** and takes whatever the others don't, so the lines always add up to the bill. For a $140.00 bundle with Phone at 60.00, Internet takes the rest, 80.00; raise the bill to 145.00 and Internet becomes 85.00. Press **Add Split Line** for another line, and use a line's ⋯ menu for **Make This the Rest** or **Remove Line**. Take away every line but one and the bill goes back to a single envelope. A Between bill shows no figure for the rest, since there's no single amount to divide until it posts.
+
+When a line goes to an off-budget account, like a loan or a brokerage account, an envelope menu appears under it for the budget's side of that money. A line that goes to a loan is split into interest and principal each time it's paid, as [Bills that pay a loan](../loan-bills/#one-bill-for-several-loans) explains.
+
+Mark Paid… on a split bill opens a sheet with the lines filled in, and you can change them before you save. A payment smaller than the bill fills the lines in the order they're listed, and anything over the bill goes to the line that takes the rest. A paycheck with deductions works differently: the first payment for a date takes the lines with their own amounts in full, and a later part of that date goes to the rest.
+
+On a bill with a line that isn't a loan, a date whose amount is less than the lines with their own amounts, like a month you used Change Amount to set the bundle to 50.00, can't be divided for you. It waits for you to press Mark Paid…, even on We add it. A bill whose lines all pay loans fills them in order instead, and can still post on its own.
 
 ## Bills between your accounts
 
-A bill can move money between two of your own accounts, like a credit card payment or a car payment. Choose the other account under **Pay**. Marking it paid records the move in both accounts. A payment to a loan is split into principal, interest and escrow, as [Bills that pay a loan](../loan-bills/) explains.
+A bill can move money between two of your own accounts, like a credit card payment or a car payment. Choose the other account under **Pay**. Marking it paid records the move in both accounts. A payment to a loan is split into principal, interest and escrow, as [Bills that pay a loan](../loan-bills/) explains. A payment to a credit card is never split, because we don't work out interest on a card. When the money leaves an account in your budget, it counts in Left to pay like any other bill.
+
+A repeating move to an account that isn't a card or a loan, like savings, is a scheduled transaction and lives on Automations, though it still counts in Left to pay. Money drawn back into the budget from an off-budget account, like a brokerage account, isn't income, so it counts in neither figure, and a card for one says "Not in Left to pay". Give it an income envelope and it counts as money coming in, filed as a paycheck.
 
 ## Reminders
 
-When you open a budget with bills due soon, a banner at the top of the window names them, along with any you've missed. **Show Bills** opens this page. Settings › Celebrations & nudges › **Bill reminders** sets how far ahead it looks, and the switch beside it turns reminders off.
+When you open a budget with bills due soon, a banner at the top of the window names them, like "Phone is due Dec 18, and 2 other bills are due by Dec 21.", along with any you've missed. It lists only money going out and never shows amounts, and a scheduled payment in the list makes it say "payments" instead of "bills". **Show Bills** opens this page.
+
+Settings › Celebrations & nudges › **Bill reminders** sets how far ahead it looks: Due tomorrow, or due in 3 or 7 days, 3 days to start. The switch beside it turns reminders off.
+
+## When something looks wrong
+
+### A bill says missed, but you paid it
+
+The payment wasn't linked. If it's not in your register, press **Mark Paid…** and set the day you paid. If it is in your register and the card still says missed, the two didn't match on payee, account, date or amount. Choose **Skip Once** to move the bill past that date without adding a second payment. Your entry stays, though it won't count in Paid for the month.
+
+### A payment paid an older date
+
+When more than one date is waiting, a payment goes to the oldest first. Mark Paid… names the dates under Amount before you save. A missed date stays until it's paid or skipped, so if you're never going to pay it, choose Skip Once.
+
+### A bill posted twice
+
+A bill set to We add it posted on its date, and a transaction you typed or imported a day or two earlier was linked but didn't stop it. Delete one of the two. Switching the bill to You mark it paid avoids it.
+
+### A one-time payment isn't here
+
+It's a scheduled transaction, so it's on [Automations](../automations/). Choose **File As** in its menu to move it here.
 
 <Tip>
-  <p>A bill imported from Actual can have extra rule settings the editor doesn't show, like a condition on the notes. They're listed under Extra Conditions and Actions at the foot of the editor. They still work, and go back to Actual unchanged.</p>
+  <p>A bill imported from Actual can have extra rule settings the editor doesn't show, like a condition on the notes. They're listed under Extra Conditions and Actions at the foot of the editor, and when some can't be edited here, it says "Some settings can't be edited here." They still work, and go back to Actual unchanged.</p>
 </Tip>
