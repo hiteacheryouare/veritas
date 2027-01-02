@@ -1,51 +1,49 @@
 ---
-title: Add and manage accounts
-description: Add the accounts your money lives in, choose which ones your budget spends from, read each balance graph, and close an account you're done with.
+title: Accounts
+description: Add accounts, choose on or off budget, read the Accounts screen and an account's graph, change an account's type, and close one.
 section: guide
 group: accounts
 order: 0
-updated: 2026-12-28
-faq:
-  - q: Should my credit card be on budget?
-    a: Usually, yes. With the card on budget, a purchase comes out of its envelope the day you swipe, and paying the card is a move between two of your accounts rather than more spending.
-  - q: What does Balance today mean when I add an account?
-    a: It's the account's balance right now, as your bank shows it. Veritas records it as the account's starting balance, dated today. For a card or a loan, the field reads Owed today and you type what you owe as a positive number.
-  - q: Can I delete an account?
-    a: Only one with no transactions at all, and Close Account… does that for you. An account with history is closed instead, so it keeps its transactions, past months and reports stay the same, and you can reopen it at any time.
-  - q: Does Veritas add interest to my accounts?
-    a: Only to an account you give a rate. A savings, checking or cash account, or an off-budget account that holds money, can earn interest, and a loan can charge it. Veritas doesn't calculate or add interest on credit cards, so record a card's interest charge from its statement.
-  - q: Why can't I move an account back on budget?
-    a: If the account has a value history from Update Value, it has to stay off budget, because budget accounts take their balance from transactions. Remove its values first if you really want it on budget.
+updated: 2027-01-01
 related:
   - guide/transactions
   - guide/move-money
-  - guide/loans-and-assets
   - guide/reconcile
-  - guide/import-bank-file
-  - guide/savings-interest
+  - guide/loans-and-assets
+  - guide/wallet
 ---
 
-An account in Veritas is any place money sits or is owed: a checking account, a savings account, a credit card, a car loan, a retirement account, even the cash in your wallet. Each one has its own register of transactions and a balance that comes from them.
+An account is anywhere money sits or is owed: checking, savings, a credit card, a car loan, a retirement account, or the cash in your wallet. Each account has a register of transactions, and its balance comes from them.
+
+Add every account you have, so your net worth and reports reflect all of your money. Each one should match an account at your bank. If you have checking and savings at the same bank, add them as two accounts.
 
 ## On budget and off budget
 
-Every account is either on budget or off budget, and this is the most important choice you make about it.
+Every account is either on budget or off budget. It's the most important choice you make about an account.
 
-**On budget** accounts hold the money your envelopes spend from. Checking, savings, cash and credit cards usually belong here. Money that arrives in them goes to To Budget, and spending from them comes out of envelopes.
+- **On budget** accounts hold the money your envelopes spend from, usually checking, savings, cash and credit cards. Money coming into them goes to To Budget, and spending from them comes out of envelopes.
+- **Off budget** accounts are tracked but kept out of your envelopes, usually loans, mortgages, retirement and brokerage accounts, a house or a car. Their balances count toward net worth, but their money isn't part of To Budget.
 
-**Off budget** accounts are tracked but kept out of your envelopes. Mortgages, student loans, car loans, retirement accounts, brokerage accounts, a house or a car belong here. Their balances count in net worth and on the balance sheet, but money sitting in them can't be budgeted, and their own transactions don't touch any envelope.
+Money that moves between the two sides needs an envelope, because it's entering or leaving your budget. A payment from checking to your car loan, or money from checking into a brokerage account, comes out of an envelope. [Move money](../move-money/#leaving-the-budget) explains how.
 
-Moving money between the two sides is where envelopes come in. A payment from checking to your student loan, or a deposit from checking into a brokerage account, leaves the budget, so Veritas asks what it's for and files it under an envelope. The [Move money article](../move-money/) covers that.
+### Savings accounts
+
+Savings can go on either side. On budget is usually simpler:
+
+- Moving money between checking and savings needs no envelope.
+- You can keep envelopes for what the savings are for, like an emergency fund or a trip.
+
+Off budget makes sense when you'd rather not see the money in your budget at all:
+
+- The money isn't part of To Budget, so it's less tempting to spend.
+- Every move in or out comes out of, or goes to, an envelope. An envelope set for savings makes those moves count as savings in reports.
 
 ## Add an account
 
-Go to **Accounts** in the sidebar and press **New Account**. The sheet asks for three things:
-
-- **Name**, such as "Everyday checking" or "Travel card".
-- **Type**, which decides where the account is listed and whether it starts on or off budget.
-- **Balance today**, or **Owed today** for a card or a loan. Type the balance your bank shows right now, and Veritas records it as a starting balance dated today.
-
-Types come in four groups:
+1. Open **Accounts** in the sidebar and press **New Account**.
+2. Type a **Name**, like the one your bank uses.
+3. Choose a **Type**. It decides where the account is listed and whether it starts on or off budget.
+4. Type the **Balance today**, or **Owed today** for a card or a loan. We record it as a starting balance dated today.
 
 | Group | Types | Starts |
 |---|---|---|
@@ -54,76 +52,70 @@ Types come in four groups:
 | Investments & other assets | Brokerage, Retirement, House, Vehicle, Other asset | Off budget |
 | Loans | Student loan, Mortgage, Auto loan, Personal loan, Other loan | Off budget |
 
-A loan kind adds a few optional loan details to the sheet, like the interest rate and the payment. Give it a rate, and **Loan details** opens once it's added, for the rest of its interest setup. The [loans and assets article](../loans-and-assets/#loan-details) explains what they do.
+A loan type adds optional loan details, like the interest rate and payment. [Loans, assets and their values](../loans-and-assets/) covers them.
 
-If you'd rather bring history in than start from today's balance, add the account and then [import a bank file](../import-bank-file/) into it.
+To bring in history instead of starting from today, add the account and then [import a bank file](../import-bank-file/) into it. Keep it to recent months, because older transactions would need budgeting too.
 
 ## The Accounts screen
 
-Across the top of the Accounts screen are three totals: **On budget**, **Off budget** and **Net worth**. Net worth is usually the first two added together. When it isn't, a line under it says why: a closed account still holds money, an account you deleted still has transactions, or some transactions are dated after today.
+<Screenshot name="accounts" alt="The Accounts screen with On budget, Off budget and Net worth totals across the top, the savings account's waiting interest under Needs you, then On budget and Off budget sections listing each account with its balance and Cleared and Uncleared figures, and Closed folded at the bottom." wide />
 
-Below the totals, every account is listed under **On budget** and **Off budget** with its balance, and closed ones are folded away under **Closed**. **Details**, at the foot of each list, shows how much of each balance is **Cleared**, posted at your bank, and how much is **Uncleared**, still to post. A loan whose rate is due for a check shows **Rate last checked** and the date beside its name, and the [loans and assets article](../loans-and-assets/) explains the check.
+Across the top are three totals: **On budget**, **Off budget** and **Net worth**. Net worth is usually the first two added together. When it isn't, a line under it says why, like a closed account that still holds money.
 
-When interest is waiting on an account, it's listed at the top under **Needs you**, one row for each account with its oldest month, as in "August's interest, the first of 3", and the same **Skip**, **Edit…** and **Add** as on the account's page. **Add All Interest** adds each account's months in order, stopping at any month that asks you something first, and a row's **⋯** menu has **Show Account**. A loan nobody has paid for 90 days asks here whether you're still paying it, with **Answer…** to go to the loan, and an account whose rate you're finding asks for its balance with **Enter Balance…**. If the interest can't be worked out, Needs you says "Part of this page didn't load" instead, with **Try Again**. The sidebar's Accounts row counts the months of interest waiting. The [savings interest article](../savings-interest/#when-interest-day-comes) explains each answer.
+Below them, every account is listed with its balance, under On budget and Off budget. Closed accounts are folded under **Closed**. **Details** at the foot of each list shows how much of each balance is **Cleared**, already posted at your bank, and **Uncleared**, still to post.
 
-Click an account to open its register. Right-click it, or use its **⋯** button, for everything else: **Open Register**, **Account Type…**, **Rename…**, **Change Picture…** for the logo or symbol beside its name, **Add Note…**, **Move Up** and **Move Down** to reorder, **Move On Budget** or **Move Off Budget**, and **Close Account…**. A loan adds **Loan Details…**, an account that keeps track of interest adds **Interest Settings…**, and an investment or asset account adds **Update Value…**. Some accounts also offer **Make It a Gift Card…** and **Make It a Transit Card…**, which put them in your [Wallet](../wallet/#make-an-existing-account-a-card).
+**Needs you** appears at the top when something is waiting for you, like a month of interest to add or a question about a loan. [Interest on savings](../savings-interest/) explains those.
 
-The toolbar's More menu opens **Payees**. When an account with a value history is due for a new value, **Update All Values…** appears beside it. The sidebar shows the same accounts in their groups, so you can jump straight to a register without opening this screen.
+Click an account to open its register. Right-click it, or use its ⋯ button, for everything else:
 
-<Screenshot name="accounts" alt="The Accounts screen with On budget at 72,933.97, Off budget at 128,805.54 and Net worth at 201,739.51 across the top, the savings account's waiting interest under Needs you, then On budget and Off budget sections listing each account with its balance, each with Details open to show its accounts' Cleared and Uncleared figures, and Closed folded at the bottom." wide />
+| Item | What it does |
+|---|---|
+| **Open Register** | Opens the account's transactions |
+| **Account Type…** | Changes what kind of account it is |
+| **Rename…**, **Change Picture…**, **Add Note…** | Changes its name, its logo or symbol, and its note |
+| **Move Up**, **Move Down** | Reorders it |
+| **Move On Budget**, **Move Off Budget** | Moves it to the other side |
+| **Close Account…** | Closes it |
+| **Loan Details…** | For a loan |
+| **Interest Settings…** | For an account that keeps track of interest |
+| **Update Value…** | For an investment or asset |
+
+The toolbar's More menu opens **Payees**, where you can rename and merge the people and businesses you pay.
 
 ## An account's page
 
-Across the top of an account's page are its **Balance** and how much of it is **Cleared** and **Uncleared**. An account that can earn interest adds its **Interest rate**, which you click to change, and a savings account without one shows **Add a Rate…** in its place. Once interest is on, **Details** under the balance says when it arrives and whether we ask before adding it. A loan leads with **Balance owed** instead, as the [loans and assets article](../loans-and-assets/) explains.
+The top of an account's page shows its **Balance**, and how much is **Cleared** and **Uncleared**. An account that earns interest shows its **Interest rate**, and a savings account without one offers **Add a Rate…**. A loan shows **Balance owed** instead.
 
-Interest waiting for an answer, and any question about a loan, sits under **Needs you** between the figures and the graph.
+Below that, the **Balance over time** graph charts the balance day by day. Point at any day to see its balance. The graph follows the register's date menu: **All dates**, **Last 30 days**, **This month**, **Last month** or **This year**. It always ends today, so a transaction dated later counts in the balance but isn't drawn yet.
 
-## Read an account's graph
+An account you own turns red on the graph where it dips below zero. A card or a loan is below zero while you owe on it, so its graph stays plain. For an investment or asset, each value you entered is marked with a dot.
 
-Open an account and the **Balance over time** card above its register charts the balance day by day. The figure at the card's top right is how much the balance changed over the dates shown, with "since" and the first date under it, and the dates the graph covers sit at the bottom right. Point at any day to see that day's balance.
+The combined registers in the sidebar, All accounts, On budget and Off budget, have the same graph for all their accounts together.
 
-The graph follows the register's date menu: **All dates**, **Last 30 days**, **This month**, **Last month** or **This year**. All dates runs from the first transaction to today. Every graph ends today, so a transaction dated later counts in the balance above the register but isn't drawn yet. When the dates cover a single day there's nothing to draw, and the card stays hidden.
+## Change an account's type
 
-The line is level on days when nothing happened and passes through every day's real balance. An account you own turns red where it dips below zero. A credit card or a loan sits below zero by nature, so its graph stays plain there. For an investment or asset account, each value you entered is marked with a dot, and when a new value is due, the stretch after the last one is drawn faded.
+**Account Type…** changes the kind of account, within the same side of the budget. An on-budget account can be Checking, Savings, Cash, Credit card or Line of credit, and an off-budget one can be any investment, asset or loan kind. The type decides where the account is listed. It doesn't change any transaction.
 
-The card shrinks in a short window and is hidden in a very short one, to leave room for the transactions. The combined registers, **All accounts**, **On budget** and **Off budget**, have the same card for all their accounts together.
-
-## Account type
-
-**Account Type…** shows what kind of account this is and how Veritas counts money that moves into it. You can change it to a different kind on the same side of the budget. An on-budget account can be Checking, Savings, Cash, Credit card or Line of credit, and an off-budget one can be any of the investment, asset or loan kinds.
-
-The type decides which group the account is listed under in the sidebar. It doesn't change any transaction. For off-budget accounts, the sheet also lists what moved into the account over the last 12 months, split into Debt paydown, Savings and the other lines Net profit uses, which is a quick way to see whether your loan payments are being counted the way you expect.
-
-Budgets imported from Actual Budget don't carry these kinds, because Actual only knows on budget and off budget. Veritas works out a type from each account's balance and loan details, and Account Type… is where you correct it.
+For an off-budget account, the sheet also shows what moved into it over the last 12 months, split into debt paydown, savings and spending. It's a quick way to check that loan payments are counted the way you expect.
 
 ## Move an account on or off budget
 
-Choose **Move Off Budget** or **Move On Budget** from an account's menu. This changes how all of the account's history is counted, not only what happens from today, so Veritas shows you first what would change: how many transactions would be counted differently, how many with an envelope would stop (or start) counting in it, and each figure on the Net profit screen for last month that would move, before and after. Nothing changes until you confirm.
-
-If no transaction would be counted differently, the move happens straight away. Either way it's one step on Edit › Undo.
+Choose **Move Off Budget** or **Move On Budget** from the account's menu. This changes how the account's whole history is counted, not only what happens from today. Before anything changes, we show how many transactions would be counted differently and how last month's figures on the Net profit report would move. Nothing changes until you confirm, and Edit › Undo takes it back.
 
 ## Close an account
 
-When you close a bank account, pay off a loan or sell the car, choose **Close Account…** from the account's menu. What the sheet asks depends on what's left in the account.
+When you close a bank account, pay off a loan or sell a car, choose **Close Account…** from its menu. The sheet depends on what's left in the account:
 
-- **Nothing left.** The sheet only confirms, and **Close Account** closes it.
-- **Money left.** The sheet says "Before it closes, its balance of … moves to the account you choose." Pick the account under **Move it to**. Veritas records a cleared transfer for the whole balance, dated today, with the note "Closing account". When the money goes from a budget account to an off-budget one, it's leaving the budget, so the sheet also asks for an **Envelope** to pay for it.
-- **A value history.** For an investment or asset account, like a house you sold, the sheet asks instead for its **Value** on a **Date**: "Enter what it was worth on the closing date, or 0 if it's gone." Veritas records that value, then closes the account.
+| What's left | What the sheet asks |
+|---|---|
+| Nothing | Only to confirm. |
+| Money | Which account the balance moves to, under **Move it to**. We record a move for the whole balance, dated today. If the money leaves the budget, the sheet also asks for an envelope. |
+| A value, for an investment or asset | What it was worth on the closing date, or 0 if it's gone. |
 
-A toast confirms it with an **Undo** button, and Edit › Undo works too.
+**Close Account** closes it, and Edit › Undo brings it back.
 
-### What closing changes
+A closed account keeps every transaction. Past months, reports, statements and Wrapped still include it, and its register still opens from the Closed section. It stops being offered when you add a transaction or move money, and a bill or paycheck that uses it stops posting until you choose an open account for it. **Reopen Account** brings it back.
 
-**History stays.** A closed account keeps every transaction. Past months, reports, statements and Wrapped still include it, and its register still opens from the Closed section.
-
-**The balance goes where you sent it.** A balance moved to another account shows in both registers as Move money, so the money is still counted, just somewhere else. A closed account with a value left in it, because you entered something other than 0, keeps that value. It still counts in net worth and on the balance sheet, and the Accounts screen notes that closed accounts hold money On budget and Off budget don't include.
-
-**The budget only changes if money leaves it.** Closing an empty account, or moving its balance to another budget account, doesn't touch any envelope or To Budget. Moving it from a budget account to an off-budget one takes it from the envelope you chose, the same as any [Move money that leaves the budget](../move-money/#leaving-the-budget).
-
-**New activity stops.** A closed account isn't offered when you add a transaction or move money. A bill or paycheck that uses it stops posting until you choose an open account for it on the Bills page.
-
-To bring an account back, choose **Reopen Account** from its menu in the Closed section.
-
-<Tip title="Closing and deleting aren't the same">
-Veritas doesn't delete an account with history, because that would change every past month that included it. If you added an account by mistake and it has no transactions at all, not even a starting balance, Close Account… removes it completely. A gift card or transit card is [put away](../wallet/#put-a-card-away) instead.
+<Tip title="Closing and deleting">
+  <p>We don't delete an account with history, because that would change every past month that included it. An account you added by mistake, with no transactions at all, not even a starting balance, is removed completely when you close it. A gift or transit card is [put away](../wallet/#put-a-card-away) instead.</p>
 </Tip>
