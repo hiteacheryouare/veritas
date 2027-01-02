@@ -115,7 +115,7 @@ struct WorkspaceWindow: View {
 			if let name {
 				openingLine = "Opening \(name)"
 			} else if model.phase == .open {
-				AccessibilityNotification.Announcement(WorkingWords.opened(model.overview?.name ?? "")).post()
+				AccessibilityNotification.Announcement(WorkingWords.opened(model.overview?.name ?? "Budget")).post()
 			}
 		}
 		.environment(\.identities, model.identities)

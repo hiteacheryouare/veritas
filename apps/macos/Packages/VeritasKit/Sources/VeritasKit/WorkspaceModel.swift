@@ -2188,9 +2188,11 @@ public final class WorkspaceModel {
 			}
 		}
 		let job = working.begin(WorkingWords.deleting(deletion.title))
-		defer { working.end(job) }
+		var isDeleted = false
+		defer { working.end(job, saying: isDeleted ? WorkingWords.finished : nil) }
 		do {
 			try await recents.withAccess(to: deletion.document) { [localSettings] url in try await library.trashBudget(document: url, settings: localSettings) }
+			isDeleted = true
 		} catch {
 			present(error)
 			return
@@ -2212,8 +2214,8 @@ public final class WorkspaceModel {
 		guard let session, !isOnboardingActive else { return }
 		let document = overview?.document
 		let job = working.begin(line)
-		defer { working.end(job) }
 		let done = Locked(false)
+		defer { working.end(job, saying: done.value ? WorkingWords.finished : nil) }
 		await afterKeptWrites { model in
 			guard model.session === session else { return }
 			let before = model.commits.value

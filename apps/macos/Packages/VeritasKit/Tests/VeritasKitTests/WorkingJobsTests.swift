@@ -188,6 +188,17 @@ struct CoreProgressTests {
 		}
 	}
 
+	@Test func theBudgetCheckSaysItIsRunningFromTheClick() async throws {
+		try await RealBudget.with { budget in
+			let workspace = budget.workspace
+			#expect(!workspace.isCheckingBudget)
+			workspace.showIntegrityReport()
+			#expect(workspace.isCheckingBudget)
+			for _ in 0..<2_000 where workspace.isCheckingBudget { try await Task.sleep(for: .milliseconds(5)) }
+			#expect(!workspace.isCheckingBudget)
+		}
+	}
+
 	static func statement(rows: Int) -> Data {
 		Data(("!Type:Bank\n" + (0..<rows).map { "D11/\($0 % 28 + 1)/2026\nT-\($0 % 90 + 1).\(10 + $0 % 90)\nPCorner Shop \($0)\n^\n" }.joined()).utf8)
 	}
