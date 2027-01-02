@@ -124,10 +124,12 @@ const drawerOfSeals = () =>
 		const [column, row] = [i % 7, Math.floor(i / 7)];
 		const kind = (column * 3 + row * 5) % 7;
 		const kept = kind < 3;
+		const found = column === 3 && row === 1;
 		const inside = kept
 			? rosette(42, [8, 12, 6][kind], 0.15, 'stroke-width="1.5"') + circle(9, 'fill="currentColor" stroke="none"')
 			: kind < 5 ? circle(38, 'opacity=".45"') + circle(30, 'opacity=".45"') : '';
-		return at(column * 100 + 20, row * 100 + 50, circle(46, kept ? 'stroke-width="3"' : 'stroke-width="1" opacity=".45"') + inside);
+		const seal = found ? circle(46, markFill) + group('color="var(--overlap)" stroke="currentColor"', inside) : inside;
+		return at(column * 100 + 20, row * 100 + 50, seal + circle(46, kept ? 'stroke-width="3"' : 'stroke-width="1" opacity=".45"'));
 	});
 
 const wideningSpiral = () =>
