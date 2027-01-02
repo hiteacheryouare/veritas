@@ -45,7 +45,6 @@ public enum OnboardingWords {
 
 	/// The made-up budget in the preview beside the source question.
 	public enum Sample {
-		public static let caption = "Example"
 		public static let budgetName = "Household"
 		public static let checking = "Checking"
 		public static let savings = "Savings"

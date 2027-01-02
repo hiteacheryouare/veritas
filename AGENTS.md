@@ -1,6 +1,6 @@
 # Veritas
 
-Veritas is a native Mac app for managing an individual's or household's finances. It budgets with envelopes and covers the rest of your money too: accounts, bills, paychecks, goals, reports, statements, forecasts, Wrapped, and Magic Money, the place where you connect an AI app to your budget. It is its own app with its own ideas. It also imports and exports Actual Budget's format with as little loss as possible, but that is a supported format and not the pitch. It runs fully offline. Windows and Linux ports come later, so the design system is built to travel.
+Veritas is a native Mac app for keeping a household's books. It budgets with envelopes and covers the rest of a household's money too: accounts, bills, paychecks, goals, reports, statements, forecasts, Wrapped, and Magic Money, the place where you connect an AI app to your budget. It is its own app with its own ideas. It also imports and exports Actual Budget's format with as little loss as possible, but that is a supported format and not the pitch. It runs fully offline. Windows and Linux ports come later, so the design system is built to travel.
 
 Veritas is sure of its numbers. Every figure on screen comes from the Rust core, matches what Actual would compute, and is never rounded, guessed or decorated in the UI.
 
