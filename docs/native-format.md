@@ -177,7 +177,7 @@ Where each schedule condition sits in its rule. `schedule_id` (TEXT, key), and t
 
 ### `bills`
 
-What Veritas alone knows about a schedule. `schedule_id` (TEXT, key), `paused`, `display_name`, `icon` (an SF Symbol name or one emoji), `image` (BLOB: a PNG of at most 128 by 128 pixels and 128 KB, shown when there is no `icon`), `filed_as` (`bill`, `paycheck` or `scheduled`; NULL is the default filing, docs/finance/bills.md BL-7).
+What Veritas alone knows about a schedule. `schedule_id` (TEXT, key), `paused`, `display_name`, `icon` (one of Veritas's own icon names, listed in `crates/veritas-domain/src/icons.rs`, or one emoji), `image` (BLOB: a PNG of at most 128 by 128 pixels and 128 KB, shown when there is no `icon`), `filed_as` (`bill`, `paycheck` or `scheduled`; NULL is the default filing, docs/finance/bills.md BL-7).
 
 ### `tags`
 
@@ -351,7 +351,7 @@ One goal per category; the target is above zero.
 | `category_id` | TEXT | |
 | `target` | INTEGER | |
 | `target_date` | INTEGER | |
-| `icon` | TEXT | |
+| `icon` | TEXT | One of Veritas's own icon names or one emoji, as for a schedule |
 | `color` | TEXT | |
 | `status` | TEXT | `active`, `reached` or `closed` |
 | `reached_month` | INTEGER | |
@@ -406,7 +406,19 @@ What-if scenarios. `scenarios`: `id` (TEXT, key), `name`, `sort_order` (REAL), `
 | Column | Type | What it holds |
 |---|---|---|
 | `year` | INTEGER, key | The statement year |
-| `content` | TEXT | The packet's pages, notes and order, as the app's own JSON. The core never reads it |
+| `content` | TEXT | The packet's pages, notes and order, as JSON |
+
+`content` is `{"pages": […], "notes": {…}}`. `crates/veritas-ffi/tests/fixtures/statement-packet.json` is a whole one.
+
+- `pages` are in printing order. Each has an `id`, any text that no other page in the packet has, and a `content` whose `kind` is:
+  - `preface`, with its Markdown `text`
+  - `statement`, with a `statement`: `income-statement`, `owners-equity`, `balance-sheet` or `cash-flow`
+  - `custom`, with a `title` and Markdown `text`
+  - `dashboard-card`, with the `card`'s id and the `title` it had when it was added
+  - `sankey`
+- `notes` holds the Markdown under each statement, by the same four names.
+
+A packet with anything else in it was written by a newer Veritas. It is reported as unread and never written over.
 
 ### `budget_pins`
 

@@ -1,9 +1,15 @@
-# FFI surface (contract v93)
+# FFI surface (contract v97)
 
 `veritas-ffi` is the only crate the apps link. It exports with UniFFI proc macros, and `cargo xtask bindings` generates the Swift module `VeritasCore`, with its C module `VeritasCoreFFI`, into `apps/macos/Packages/VeritasKit`. Swift never sees SQL, Actual column names or business rules (PLAN §6.1, Appendix C).
 
 ## Changelog
 
+<!-- v97 begin (stored formats no platform owns, ws/portable). Built on v93; v94 to v96 are other branches. -->
+- **v97:** A budget file holds no Apple names and no JSON only Swift can read. Breaking, with no upgrade for files that have either.
+  - **Icons.** A goal's or a bill's icon is one of the new `iconNames() -> [String]` or one emoji. Every other name is refused, SF Symbol names included. Each front end maps the names to its own drawings and draws nothing for one it doesn't know.
+  - **Statement packets.** The core defines and reads the JSON (docs/native-format.md). `statementPackets()` returns `StatementPackets { packets: [YearPacket { year, packet }], unread: [Int32] }`, where `unread` are the years a newer Veritas wrote in a way this one can't read. `StoredPacket { pages: [StoredPage { id, content }], notes: [StoredNote { statement, text }] }`, and `StoredPageContent` is `preface`, `statement`, `custom`, `dashboardCard` or `sankey`. `setStatementPacket(year:packet:isContinuing:)` and `moveIntoFile(packets: [YearPacket], pins:)` take the same types in place of text. Writing over an unread packet is `Internal`: the app shows it as unread and doesn't offer to edit it.
+  - **Shared cases.** `contracts/cases/` has the money text and fiscal years that the core and every front end must agree on. Both sides' tests read it.
+<!-- v97 end -->
 <!-- v93 begin (a loan counted twice, ws/escrow-note). Built on v92. -->
 - **v93:** The forecast says when a loan and a bill may be the same payment (docs/finance/forecasting.md FC-2). Additive.
   - `Forecast.loansCountedTwice: [LoanCountedTwice]` (default empty). `LoanCountedTwice { loanAccountId, loanName, billId, billName, filing, isSplit }` is a loan forecast from its payment in Loan Details and a bill the forecast takes out too. `billName` is empty for a bill with no name and no payee, and the shell fills it in as it does on Bills. `isSplit` is true for one whose payees are on its split lines. It and `filing` say how to make the loan its payee. No figure changes.
@@ -508,7 +514,7 @@ Workstreams add commands through `contract` PRs. |
 | `exportActualZip(to:options:cancel:) async throws -> [AuditFinding]` | R-IO-2. Snapshots a writable budget first, audits, writes beside `to` and renames over it. **In the sandbox, `to` is a file in the app's temporary directory, and Swift then moves it to where the user chose**, through the save panel's URL and the security-scoped access Swift holds. The core writes only in the budgets directory (each budget's folder and, while creating or importing, a hidden folder beside it), the backup folder and the app's temporary directory. |
 | `actualExportReview(hasStatementPages:) throws -> ActualExportReview` | v82, EXA-13 (`ActualExportReview` v83). What to show before `exportActualZip`'s save panel, with the note lines and without. Empty when there's nothing to say. Reads only. |
 | `actualEdits() throws -> [ActualEdit]` | v83, EXP-6. What Actual changed in the file this session imported. |
-| `statementPackets() throws -> [StatementPacketText]`, `pins() throws -> [String]` | v83. The statement packets by year, and the sidebar's pins in order. |
+| `statementPackets() throws -> StatementPackets`, `pins() throws -> [String]` | v97, v83. The statement packets by year, and the sidebar's pins in order. |
 | `aiSnapshot(options:today:asOf:) throws -> AiSnapshotExport` | v44, D87 (docs/finance/snapshot.md, docs/schemas/snapshot-1.md). One `veritas.snapshot/1` built from existing reads as of `today`, redacted by `options` (`AiSnapshotOptions { hidePayees, hideNotes, amounts: exact, roundTo10 or roundTo100, transactionMonths: UInt32? }`), then written as JSON and Markdown from the same value. `transactionMonths` is 1 to 24 (1 is this month) and `nil` leaves the list out; the list holds at most 2,000 rows, newest first, and a cut never leaves a day half in. `AiSnapshotExport { json, markdown, transactionsListed, transactionsInRange }`. Refuses a month count outside 1 to 24 and a malformed `today` or `asOf`. Writes nothing. |
 | `budgetId() throws -> String?` | v62. The budget's id, `nil` before its first save. Names the bridge folder. |
 | `importProposal(text:source:) throws -> ProposalImported` | v62, D87 (docs/finance/proposals.md). Pasted or opened Suggestions (`veritas.proposal`) into the inbox, one undo step, "Add Suggestion". Refuses another budget's, a duplicate, or one that fails the format, with a message for the person. `source` `otherApp` is refused here. |
