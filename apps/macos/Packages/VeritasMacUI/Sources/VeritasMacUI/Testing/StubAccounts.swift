@@ -493,8 +493,16 @@ final class StubAccounts: @unchecked Sendable {
 			let points = days.map { BalancePoint(date: $0, balance: balance($0)) }
 			let first = points.first?.balance ?? 0
 			let last = points.last?.balance ?? 0
-			return BalanceHistory(points: points, change: first == 0 ? nil : Double(last - first) / Double(abs(first)))
+			return BalanceHistory(points: points, change: Self.change(from: first, to: last))
 		}
+	}
+
+	private static func change(from first: Int64, to last: Int64) -> BalanceChange? {
+		guard first != 0 else { return nil }
+		let tenths = Int64((Double(last - first) * 1000 / Double(abs(first))).rounded())
+		let way: DebtWay = tenths > 0 ? .less : tenths < 0 ? .more : .same
+		let debt = first < 0 && last <= 0 ? DebtChange(tenths: abs(tenths), way: way) : nil
+		return BalanceChange(tenths: tenths, debt: debt)
 	}
 
 	/// A combined register's chart from the same rows its totals sum (ST-12.8).

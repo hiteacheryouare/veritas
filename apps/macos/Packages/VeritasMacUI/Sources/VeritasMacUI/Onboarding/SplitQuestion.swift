@@ -168,15 +168,7 @@ private struct ProgressLine: View {
 	}
 
 	private var line: some View {
-		GeometryReader { proxy in
-			ZStack(alignment: .leading) {
-				Capsule().fill(Color.track)
-				Capsule()
-					.fill(Color.tone(.accent, .mark))
-					.frame(width: max(proxy.size.width * value, Size.bar))
-					.motion(.settle, value: value)
-			}
-		}
+		ProgressBar(value, height: 3)
 	}
 }
 

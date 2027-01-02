@@ -29,12 +29,12 @@ struct TaxSetupSheet: View {
 		} footer: {
 			Button("Cancel") { dismiss() }
 				.buttonStyle(.secondary)
-			Button("Save") {
+			BusyButton("Save", isBusy: model.isSaving) {
 				Task { if await model.save() { dismiss() } }
 			}
 			.buttonStyle(.primary)
 			.keyboardShortcut(.defaultAction)
-			.disabled(!model.hasChanges || model.isReadOnly || model.isSaving)
+			.disabled(!model.hasChanges || model.isReadOnly)
 			.accessibilityIdentifier("taxSetup.save")
 		}
 		.tracksUnsavedEdits(model.hasChanges, isReady: model.isLoaded)

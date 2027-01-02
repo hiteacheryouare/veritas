@@ -64,8 +64,9 @@ struct WrappedStoryView: View {
 		.restoresKeyFocus($hasKeyFocus)
 		.defaultFocus($hasKeyFocus, true)
 		.onAppear { Task { @MainActor in hasKeyFocus = true } }
-		.pageKeyPress(keys: [.leftArrow, .rightArrow, .space, .escape, .home, .end]) { press in
+		.pageKeyPress(keys: [.leftArrow, .rightArrow, .upArrow, .downArrow, .space, .escape, .home, .end]) { press in
 			switch press.key {
+			case .upArrow, .downArrow: break
 			case .escape: close()
 			case .leftArrow: step(-1)
 			case .rightArrow: step(1)

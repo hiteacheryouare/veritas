@@ -16,7 +16,7 @@ struct ImportStep: View {
 		} actions: {
 			EmptyView()
 		}
-		.noticesWait(flow.isReading, isLong: $isSlow)
+		.busyGate(flow.isReading, shows: $isSlow)
 		.onChange(of: flow.readFailure) { _, failure in failure?.announce() }
 	}
 

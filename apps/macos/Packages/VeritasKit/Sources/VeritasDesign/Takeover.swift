@@ -1042,6 +1042,8 @@ public struct ConfirmButton: View {
 	let title: String
 	let role: ButtonRole?
 	let action: () -> Void
+	private var finishes: (@MainActor () async -> Void)?
+	@State private var isWorking = false
 	@Environment(\.dismissTakeover) private var dismiss
 	@Environment(\.takeoverAnswer) private var answer
 
@@ -1051,7 +1053,29 @@ public struct ConfirmButton: View {
 		self.action = action
 	}
 
+	public init(_ title: String, role: ButtonRole? = nil, waitingFor work: @escaping @MainActor () async -> Void) {
+		self.init(title, role: role)
+		finishes = work
+	}
+
 	public var body: some View {
+		if let finishes {
+			BusyButton(title, role: role, isBusy: isWorking) {
+				guard !answer.isTaken() else { return }
+				answer.take()
+				isWorking = true
+				Task {
+					await finishes()
+					dismiss()
+				}
+			}
+			.buttonStyle(VeritasButtonStyle(role == .destructive ? .destructiveProminent : .primary))
+		} else {
+			immediate
+		}
+	}
+
+	private var immediate: some View {
 		Button(title, role: role) {
 			guard !answer.isTaken() else { return }
 			answer.take()

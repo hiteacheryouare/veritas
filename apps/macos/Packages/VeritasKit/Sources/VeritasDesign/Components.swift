@@ -232,11 +232,15 @@ public struct SearchField: View {
 	@FocusState private var ownFocus: Bool
 	@State private var isOnClear = false
 
-	public init(_ prompt: String, text: Binding<String>, identifier: String, isFocused: FocusState<Bool>.Binding? = nil) {
+	private let isSearching: Bool
+	@State private var showsSearching = false
+
+	public init(_ prompt: String, text: Binding<String>, identifier: String, isFocused: FocusState<Bool>.Binding? = nil, isSearching: Bool = false) {
 		self.prompt = prompt
 		_text = text
 		self.identifier = identifier
 		focus = isFocused
+		self.isSearching = isSearching
 	}
 
 	public var body: some View {
@@ -244,7 +248,10 @@ public struct SearchField: View {
 		HStack(spacing: Spacing.s1) {
 			Image(systemName: "magnifyingglass")
 				.foregroundStyle(.textTertiary)
-				.accessibilityHidden(true)
+				.opacity(showsSearching ? 0 : 1)
+				.overlay { if showsSearching { WorkingMark("Searching") } }
+				.busyGate(isSearching, shows: $showsSearching)
+				.accessibilityElement(children: .contain)
 			TextField(prompt, text: $text)
 				.textFieldStyle(.plain)
 				.focused(isTyping)

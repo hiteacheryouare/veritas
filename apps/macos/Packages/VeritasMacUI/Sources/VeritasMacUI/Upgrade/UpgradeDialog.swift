@@ -28,14 +28,14 @@ struct UpgradeDialog: View {
 		} footer: {
 			Button("Cancel", role: .cancel) { dismiss() }
 				.buttonStyle(.secondary)
-			UpgradeButton(title: UpgradeWords.setUp, model: model, isLong: isLong) {
+			UpgradeButton(title: UpgradeWords.setUp, model: model) {
 				Task { if await model.setUp() { dismiss() } }
 			}
 			.buttonStyle(.primary)
 			.keyboardShortcut(.defaultAction)
 		}
 		.task { await model.load() }
-		.noticesWait(model.isApplying || (model.suggestions == nil && model.failure == nil), isLong: $isLong)
+		.busyGate(model.isApplying || (model.suggestions == nil && model.failure == nil), shows: $isLong)
 		.takeover(item: $model.question, size: .small) { question in
 			UpgradeQuestionSheet(model: model, question: question, format: format)
 		}
@@ -55,17 +55,10 @@ struct UpgradeDialog: View {
 struct UpgradeButton: View {
 	let title: String
 	let model: UpgradeModel
-	let isLong: Bool
 	let action: () -> Void
 
 	var body: some View {
-		let isSlow = model.isApplying && isLong
-		Button(action: action) { Text(title).opacity(isSlow ? 0 : 1) }
-			.accessibilityLabel(title)
-			.disabled(model.isApplying)
-			.overlay {
-				if isSlow { ProgressView().controlSize(.small).accessibilityHidden(true) }
-			}
+		BusyButton(title, isBusy: model.isApplying, action: action)
 			.accessibilityIdentifier("upgrade.apply")
 	}
 }

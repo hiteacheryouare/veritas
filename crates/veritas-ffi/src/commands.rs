@@ -805,14 +805,14 @@ pub enum Command {
 	CreateTag {
 		tag: String,
 	},
-	/// v94. A tag made in the tag list, with its color and description. A
+	/// v98. A tag made in the tag list, with its color and description. A
 	/// name a live tag has is `Invalid`; a deleted one's row comes back.
 	AddTag {
 		tag: String,
 		color: Option<String>,
 		description: Option<String>,
 	},
-	/// v94. Actual's `tags-rename`: the tag's name, and the tag in every note
+	/// v98. Actual's `tags-rename`: the tag's name, and the tag in every note
 	/// that carries it. What it means on the tax summary follows it. A name
 	/// another tag has or had is `Invalid`; a tag with no live row is
 	/// `NotFound`.
@@ -820,24 +820,24 @@ pub enum Command {
 		tag: String,
 		name: String,
 	},
-	/// v94. A tag's description, as typed. A tag with no live row is
+	/// v98. A tag's description, as typed. A tag with no live row is
 	/// `NotFound`.
 	SetTagDescription {
 		tag: String,
 		description: String,
 	},
-	/// v94. Hides tags from the suggestions, or shows them again. A tag with
+	/// v98. Hides tags from the suggestions, or shows them again. A tag with
 	/// no row gets one.
 	SetTagsHidden {
 		tags: Vec<String>,
 		hidden: bool,
 	},
-	/// v94. Deletes the tags' rows and leaves every note as written. One with
+	/// v98. Deletes the tags' rows and leaves every note as written. One with
 	/// no live row is `NotFound`, and then none is deleted.
 	DeleteTags {
 		tags: Vec<String>,
 	},
-	/// v94. Actual's `tags-discover`: a row for every tag in the notes that
+	/// v98. Actual's `tags-discover`: a row for every tag in the notes that
 	/// has no live one. With none to add it's no change and no undo step.
 	DiscoverTags,
 	/// v16. A new what-if (R-FC-2). Its id comes back as the `scenario`

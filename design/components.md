@@ -356,6 +356,18 @@ The system keeps open and save panels, the quit-time prompt and permission promp
 
 `ScreenState(kind: .loading)`: nothing for 250 ms, then a spinner that fades in over `fast`. After `delay-loading-line` a loading line fades in under it and changes every `period-loading-line`. Determinate work shows a linear progress bar on `track` with the line under it. Every sheet and dialog that loads uses this, never a bare `ProgressView`.
 
+Every other wait goes through `busyGate`: nothing for 250 ms, then shown for at least 400 ms.
+
+| Component | What it is |
+|---|---|
+| `WorkingMark` | The small spinner for fields, rows and card headers |
+| `WhenBusy` | Content that appears only once a wait is noticeable |
+| `BusyButton` | A button whose title gives way to a spinner |
+| `ProgressBar` | Determinate progress on `track` |
+| `.dimsWhileReloading` | After 400 ms, old figures dim to 55% with a spinner at the top. Never blank a figure |
+
+A `SearchField` with `isSearching` swaps its magnifier for a spinner. A confirm made with `waitingFor:` stays up until its work is done.
+
 ### When figures can't load
 
 `ScreenState(kind: .failed(message, retry:, details:))`, for a page or a card.

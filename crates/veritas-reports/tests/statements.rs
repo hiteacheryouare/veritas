@@ -7,7 +7,9 @@
 mod support;
 
 use support::*;
-use veritas_domain::{AccountId, AccountKind, AccountMeta, Money, YearMonth};
+use veritas_domain::{
+	AccountId, AccountKind, AccountMeta, Card, CardId, CardKind, Money, YearMonth,
+};
 use veritas_reports::Period;
 use veritas_reports::{
 	AccountGroupSection, BalanceSheet, IncomeStatement, OwnersEquity, Side, TypeHeading,
@@ -927,4 +929,52 @@ fn st7_s6_income_statement_for_an_empty_period_is_all_zero() {
 	let statement = income(&book, month("2027-06"));
 	assert!(statement.revenue.is_empty() && statement.expenses.is_empty());
 	assert_eq!(statement.net_income.total, Money::ZERO);
+}
+
+/// A card is a face on an account or an account of its own, and no report asks.
+#[test]
+fn no_report_looks_at_whether_an_account_is_a_card() {
+	let mut book = master();
+	let figures = |book: &Book| {
+		let classification = book.classify();
+		let (budget, both) = (&book.budget, period("2027-01-01", "2027-02-28"));
+		let on = date("2027-02-28");
+		format!(
+			"{:?}",
+			(
+				balance_sheet(budget, &classification, on).unwrap(),
+				income_statement(budget, &classification, both).unwrap(),
+				owners_equity(budget, &classification, both).unwrap(),
+				cash_flow(budget, &classification, both).unwrap(),
+				account_balances(budget, &classification, on).unwrap(),
+				net_worth(&classification, on).unwrap(),
+			)
+		)
+	};
+	let without = figures(&book);
+	for (account, kind) in [
+		("CHK", CardKind::Debit),
+		("VISA", CardKind::Credit),
+		("SAV", CardKind::Gift),
+		("CD", CardKind::Transit),
+	] {
+		let card = Card {
+			id: CardId::new(account),
+			kind,
+			account: Some(AccountId::new(account)),
+			name: None,
+			design: "plain".to_owned(),
+			colorway: 0,
+			picture: None,
+			expiry: None,
+			sort_order: 0.0,
+			envelope: None,
+			follows_purchases: false,
+			last_four: None,
+			name_on_card: None,
+			put_away_on: None,
+		};
+		book.budget.cards.insert(card.id.clone(), card);
+	}
+	assert_eq!(figures(&book), without);
 }

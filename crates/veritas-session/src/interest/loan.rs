@@ -13,7 +13,7 @@ use super::redo::{Reworked, Setups, Stays, Typed, is_ours, ours};
 use super::spans::{
 	Removed, begin_before, covers_first_due, first_due_after, from_first_due, inside, let_go,
 	moved_start, never_paid_start, paid_none, rebuilt, removed_ends, spans_after, start_after,
-	start_included, start_inside, without_interest,
+	start_after_earlier, start_included, start_inside, without_interest,
 };
 use super::unpaid::Figures;
 use super::{
@@ -1259,7 +1259,12 @@ fn starts(
 ) -> Result<CivilDate, CoreError> {
 	let builds = (wanted.method, day);
 	if let Some(paid) = last_paid {
-		return start_after(&current.facts, paid, builds, spans);
+		return match not_paid_since(wanted, spans) {
+			Some(since) if last_paid != wanted.last_payment => {
+				start_after_earlier(&current.facts, paid, builds, spans, since)
+			}
+			_ => start_after(&current.facts, paid, builds, spans),
+		};
 	}
 	if let Some(since) = not_paid_since(wanted, spans) {
 		return Ok(since);

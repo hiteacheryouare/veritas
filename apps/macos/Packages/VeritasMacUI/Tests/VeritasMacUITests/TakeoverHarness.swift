@@ -63,7 +63,7 @@ final class TakeoverWindow {
 	}
 
 	enum Key {
-		case escape, `return`, space, down, right, pageDown, home, end, tab, backtab
+		case escape, `return`, space, down, right, up, left, pageDown, home, end, tab, backtab
 
 		var characters: String {
 			switch self {
@@ -72,6 +72,8 @@ final class TakeoverWindow {
 			case .space: " "
 			case .down: "\u{F701}"
 			case .right: "\u{F703}"
+			case .up: "\u{F700}"
+			case .left: "\u{F702}"
 			case .pageDown: "\u{F72D}"
 			case .home: "\u{F729}"
 			case .end: "\u{F72B}"
@@ -87,6 +89,8 @@ final class TakeoverWindow {
 			case .space: 49
 			case .down: 125
 			case .right: 124
+			case .up: 126
+			case .left: 123
 			case .pageDown: 121
 			case .home: 115
 			case .end: 119
@@ -171,7 +175,7 @@ final class TakeoverWindow {
 			} else {
 				await pressNow(key)
 			}
-		case .space, .down, .right, .pageDown, .home, .end, .tab, .backtab: await pressNow(key)
+		case .space, .down, .right, .up, .left, .pageDown, .home, .end, .tab, .backtab: await pressNow(key)
 		}
 	}
 
@@ -325,6 +329,10 @@ final class TakeoverWindow {
 /// focused lost its focus to the window.
 final class KeyWindow: NSWindow {
 	var dropsClicks = false
+	private(set) var unhandledKeys = 0
+	override func noResponder(for eventSelector: Selector) {
+		if eventSelector == #selector(keyDown(with:)) { unhandledKeys += 1 } else { super.noResponder(for: eventSelector) }
+	}
 	override func sendEvent(_ event: NSEvent) { if !dropsClicks || event.type != .leftMouseDown { super.sendEvent(event) } }
 	override var isKeyWindow: Bool { true }
 	override var canBecomeKey: Bool { false }

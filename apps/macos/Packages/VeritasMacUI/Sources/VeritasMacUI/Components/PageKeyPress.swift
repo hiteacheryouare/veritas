@@ -24,6 +24,12 @@ private struct PageKeyPress: ViewModifier {
 }
 
 extension View {
+	func pageSwallowsArrows() -> some View {
+		pageKeyPress(keys: [.upArrow, .downArrow, .leftArrow, .rightArrow]) { press in
+			press.modifiers.isDisjoint(with: BudgetKeys.chordKeys) ? .handled : .ignored
+		}
+	}
+
 	/// A page's own key handler. A dialog over the page disables it, and then the handler lets every key
 	/// pass, so the dialog gets Return while the page keeps its focus and its place.
 	func pageKeyPress(keys: Set<KeyEquivalent>, phases: KeyPress.Phases = [.down, .repeat], action: @escaping (KeyPress) -> KeyPress.Result) -> some View {

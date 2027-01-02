@@ -301,7 +301,7 @@ struct EventSheet: View {
 		} footer: {
 			Button("Cancel") { dismiss() }
 				.buttonStyle(.secondary)
-			Button(editing.event == nil ? "Add Event" : "Save", action: save)
+			BusyButton(editing.event == nil ? "Add Event" : "Save", isBusy: isSaving, action: save)
 				.buttonStyle(.primary)
 				.keyboardShortcut(.defaultAction)
 				.accessibilityIdentifier("whatIf.save")
@@ -371,7 +371,7 @@ struct NewWhatIfSheet: View {
 		} footer: {
 			Button("Cancel") { dismiss() }
 				.buttonStyle(.secondary)
-			Button("Add What-If", action: save)
+			BusyButton("Add What-If", isBusy: isSaving, action: save)
 				.buttonStyle(.primary)
 				.keyboardShortcut(.defaultAction)
 				.disabled(newWhatIf.trimmedName.isEmpty)

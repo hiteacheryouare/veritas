@@ -71,7 +71,7 @@ struct SnapshotCard: View {
 			.buttonStyle(isPrimary ? .primary : .secondary)
 			.disabled(snapshot.current == nil)
 			.accessibilityIdentifier("shareWithAI.copyMarkdown")
-			Button(MagicMoneyWords.pasteReply, action: pasteReply)
+			BusyButton(MagicMoneyWords.pasteReply, isBusy: proposals.isImporting, action: pasteReply)
 				.buttonStyle(.secondary)
 				.disabled(workspace.readOnly != nil)
 				.accessibilityIdentifier("shareWithAI.pasteReply")
