@@ -8,7 +8,7 @@ import VeritasDesign
 /// at build time.
 struct AboutView: View {
 	static let windowID = "about"
-	static let copyright = "© 2026 Lattice & Company, and Ryan Mullin"
+	static let copyright = "© 2026 Lattice & Company, Ryan Mullin, and contributors"
 
 	var icon = NSApp?.applicationIconImage ?? NSImage()
 	var version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String

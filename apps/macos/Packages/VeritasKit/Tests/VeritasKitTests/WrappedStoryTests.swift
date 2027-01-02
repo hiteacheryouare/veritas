@@ -160,7 +160,7 @@ struct WrappedStoryTests {
 		let ledger = Self.moment(.ledger)
 		#expect(ledger?.figure == "$1,000.00")
 		#expect(ledger?.line == "came in.")
-		#expect(ledger?.detail == "You spent $1,150.00. That came up $150.00 short.")
+		#expect(ledger?.detail == "You spent $1,150.00. That's $150.00 more than came in.")
 		#expect(ledger?.chart == nil, "out is more than in, so there is no bar to split")
 		#expect(Self.moment(.category)?.figure == "Groceries")
 		#expect(Self.moment(.category)?.line == "took the largest share.")
@@ -188,12 +188,12 @@ struct WrappedStoryTests {
 		report.net = 30_000
 		report.shares.outVsIn = 700
 		report.shares.net = 300
-		#expect(Self.moment(.ledger, report)?.detail == "You spent $1,150.00. That left $300.00, 150% more than in 2026.")
+		#expect(Self.moment(.ledger, report)?.detail == "You spent $1,150.00. Net profit was $300.00, 150% more than in 2026.")
 		if case .proportion(let segments)? = Self.moment(.ledger, report)?.chart {
-			#expect(segments.map(\.label) == ["spent 70.0%", "left over 30.0%"])
+			#expect(segments.map(\.label) == ["spent 70.0%", "net profit 30.0%"])
 		} else { Issue.record("a proportion bar") }
 		report.priorYear.net = .basisPoints(value: -320)
-		#expect(Self.moment(.ledger, report)?.detail == "You spent $1,150.00. That left $300.00, 3.2% less than in 2026.")
+		#expect(Self.moment(.ledger, report)?.detail == "You spent $1,150.00. Net profit was $300.00, 3.2% less than in 2026.")
 	}
 
 	@Test func w9c_aPriorYearThatCameUpShortIsNotCalledLess() {
@@ -202,12 +202,12 @@ struct WrappedStoryTests {
 		report.shares.net = 500
 		report.priorYear.net = .basisPoints(value: 2_500)
 		report.priorYear.priorNet = 40_000
-		#expect(Self.moment(.ledger, report)?.detail?.contains("That left $500.00, 25% more than in 2026.") == true)
+		#expect(Self.moment(.ledger, report)?.detail?.contains("Net profit was $500.00, 25% more than in 2026.") == true)
 		report.net = 10_000
 		report.priorYear.net = .basisPoints(value: 15_000)
 		report.priorYear.priorNet = -20_000
 		let detail = Self.moment(.ledger, report)?.detail ?? ""
-		#expect(detail.contains("That left $100.00.") && !detail.contains("more than") && !detail.contains("less than"), "\(detail)")
+		#expect(detail.contains("Net profit was $100.00.") && !detail.contains("more than") && !detail.contains("less than"), "\(detail)")
 		report.priorYear.priorNet = 0
 		let zero = Self.moment(.ledger, report)?.detail ?? ""
 		#expect(!zero.contains("than in 2026"), "\(zero)")
@@ -354,9 +354,9 @@ struct WrappedStoryTests {
 		report.noSpend = WrappedNoSpend(first: "2027-01-05", last: "2027-01-05", days: 1, evaluatedDays: 1, longest: nil, current: nil, dates: ["2027-01-05"])
 		report.funFacts = [.noSpendShare(days: 1, evaluatedDays: 1, tenths: 1_000)]
 		#expect(Self.moment(.quietDays, report)?.figure == "1")
-		#expect(Self.moment(.quietDays, report)?.detail == "100.0% of the 1 day on the books, January 5.")
+		#expect(Self.moment(.quietDays, report)?.detail == "100.0% of the 1 day in your budget, January 5.")
 		report.funFacts = []
-		#expect(Self.moment(.quietDays, report)?.detail == "That's out of the 1 day on the books, January 5.")
+		#expect(Self.moment(.quietDays, report)?.detail == "That's out of the 1 day in your budget, January 5.")
 	}
 
 	@Test func quietDaysUseTheCoresDates() {
@@ -420,7 +420,7 @@ struct WrappedStoryTests {
 		let ledger = Self.moment(.ledger, redacted: true)
 		#expect(ledger?.figure == "115.0%")
 		#expect(ledger?.line == "of what came in was spent.")
-		#expect(ledger?.detail == "That came up 15.0% short.")
+		#expect(ledger?.detail == "That's 15.0% more than came in.")
 		let category = Self.moment(.category, redacted: true)
 		#expect(category?.detail == "37.4% of all spending in envelopes.")
 		if case .ranking(let rows)? = category?.chart, case .ranking(let shownRows)? = Self.moment(.category)?.chart {
@@ -437,7 +437,7 @@ struct WrappedStoryTests {
 		let ledger = Self.moment(.ledger, report, redacted: true)
 		#expect(ledger?.figure == "\u{2212}0.3%")
 		#expect(ledger?.line == "Spent, as a share of what came in.")
-		#expect(ledger?.detail == "100.3% was left over.")
+		#expect(ledger?.detail == "Net profit was 100.3% of what came in.")
 	}
 
 	@Test func aShareTheCoreLeavesOutReadsNAInItsOwnSlot() {
@@ -447,7 +447,7 @@ struct WrappedStoryTests {
 		let ledger = Self.moment(.ledger, report, redacted: true)
 		#expect(ledger?.figure == "n/a")
 		#expect(ledger?.line == "Spent, as a share of what came in.", "never a sentence that says a figure is n/a")
-		#expect(ledger?.detail == "That came up short.")
+		#expect(ledger?.detail == "You spent more than came in.")
 	}
 
 	@Test func aGoalWhoseCategoryIsGoneSaysSo() {
@@ -514,7 +514,7 @@ struct WrappedStoryTests {
 	@Test func w37_aZeroNetIsCoveredInBothModes() {
 		let covered = "What came in covered what was spent."
 		for redacted in [false, true] {
-			#expect(Self.moment(.ledger, Self.zeroNet(), redacted: redacted)?.detail?.contains(covered) == true, "not \"That left $0.00\" or \"0.0% was left over.\"")
+			#expect(Self.moment(.ledger, Self.zeroNet(), redacted: redacted)?.detail?.contains(covered) == true, "not \"Net profit was $0.00\" or \"Net profit was 0.0% of what came in.\"")
 		}
 		var reversed = Self.zeroNet(totalIn: -20_000)
 		reversed.shares.outVsIn = nil
@@ -770,7 +770,7 @@ struct WrappedStoryTests {
 		report.funFacts = []
 		report.topPayees = [WrappedPayee(payeeId: "market", name: "Market", total: 40_000, count: 1, share: 1_000)]
 		report.noSpend = WrappedNoSpend(first: "2027-01-05", last: "2027-01-05", days: 1, evaluatedDays: 1, longest: WrappedStreak(start: "2027-01-05", days: 1), current: nil, dates: ["2027-01-05"])
-		#expect(Self.moment(.quietDays, report)?.detail == "That's out of the 1 day on the books, January 5. The longest run was 1 day, from January 5.")
+		#expect(Self.moment(.quietDays, report)?.detail == "That's out of the 1 day in your budget, January 5. The longest run was 1 day, from January 5.")
 		for redacted in [false, true] {
 			let text = Self.story(report, redacted: redacted).text.joined(separator: " ")
 			let plural = text.firstRange(of: /\b1 [a-z-]+s\b/)

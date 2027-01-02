@@ -349,7 +349,7 @@ extension MonteCarloRunWords {
 				case .none:
 					return earlier
 						? "Guardrails: the withdrawal rate (\(current)) stayed close to the planned rate (\(reference)), so there's no new change, but earlier adjustments still apply: \(adjusted) instead of the planned \(planned)."
-						: "Guardrails: the withdrawal rate (\(current)) stayed close to the planned rate (\(reference)), so there's no change, taking the planned \(planned)."
+						: "Guardrails: the withdrawal rate (\(current)) stayed close to the planned rate (\(reference)), so withdrawals stayed at the planned \(planned)."
 				}
 			case .ratcheting:
 				let years = CardWords.number(rule.consecutiveYears)
@@ -358,12 +358,12 @@ extension MonteCarloRunWords {
 				}
 				if let streak, streak > 0 {
 					return earlier
-						? "Ratcheting: balance above \(multiple) its starting level for \(streak) of \(years) years, so there's no raise yet, but earlier raises still apply: \(adjusted) instead of the planned \(planned)."
-						: "Ratcheting: balance above \(multiple) its starting level for \(streak) of \(years) years, so there's no raise yet, taking the planned \(planned)."
+						? "Ratcheting: no new raise yet, with the balance above \(multiple) its starting level for \(streak) of \(years) years. Earlier raises still apply: \(adjusted) instead of \(planned)."
+						: "Ratcheting: no raise yet, with the balance above \(multiple) its starting level for \(streak) of \(years) years. Withdrawals stayed at \(planned)."
 				}
 				return earlier
 					? "Ratcheting: balance below \(multiple) its starting level, so the streak reset, but earlier raises still apply: \(adjusted) instead of the planned \(planned)."
-					: "Ratcheting: balance below \(multiple) its starting level, so the streak reset, taking the planned \(planned)."
+					: "Ratcheting: balance below \(multiple) its starting level, so the streak reset and withdrawals stayed at the planned \(planned)."
 			case .boundaries:
 				let upper = rate(rule.upperRateThreshold)
 				let lower = rate(rule.lowerRateThreshold)
@@ -373,7 +373,7 @@ extension MonteCarloRunWords {
 				case .none:
 					return earlier
 						? "Boundaries: the withdrawal rate (\(current)) stayed between \(lower) and \(upper), so there's no new change, but earlier adjustments still apply: \(adjusted) instead of the planned \(planned)."
-						: "Boundaries: the withdrawal rate (\(current)) stayed between \(lower) and \(upper), so there's no change, taking the planned \(planned)."
+						: "Boundaries: the withdrawal rate (\(current)) stayed between \(lower) and \(upper), so withdrawals stayed at the planned \(planned)."
 				}
 			}
 		}

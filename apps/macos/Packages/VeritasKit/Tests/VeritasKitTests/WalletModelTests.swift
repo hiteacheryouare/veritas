@@ -318,8 +318,6 @@ struct WalletModelTests {
 		let wallet = await model([card("t", .transit), card("d", .debit), card("g", .gift), card("old", .gift, putAway: away), card("c", .credit)])
 		#expect(wallet.sections.map(\.kind) == [.gift, .credit, .debit, .transit])
 		#expect(wallet.usedUp.map(\.id) == ["old"])
-		#expect(wallet.explainsSetAsides)
-		#expect(await !model([card("c", .credit), card("old", .gift, putAway: away)]).explainsSetAsides)
 		#expect(wallet.figures.map(\.amount) == [1_840], "only a figure with a card behind it")
 	}
 

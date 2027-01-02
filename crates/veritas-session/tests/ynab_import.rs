@@ -766,7 +766,7 @@ fn ynab_e12_categorized_rows_in_an_off_budget_account() {
 	assert_eq!(count(&prepared.losses, LossKind::CategoriesLeftOff), 1);
 	assert!(
 		message(&prepared, LossKind::CategoriesLeftOff)
-			.starts_with("1 row goes into TRK, which is off budget and doesn't use categories.")
+			.starts_with("1 row goes into TRK, which is off budget, so its envelope was left off.")
 	);
 	assert_eq!(count(&prepared.losses, LossKind::YnabStartingCategory), 1);
 	assert_eq!(prepared.finding_count, 2);

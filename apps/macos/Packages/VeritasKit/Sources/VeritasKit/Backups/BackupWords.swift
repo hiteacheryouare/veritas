@@ -18,7 +18,7 @@ public enum BackupWords {
 		public static let remove = "Remove from This Mac"
 		public static let removeConfirm = "Remove"
 		public static let watchTitle = "Watch the budget's folder"
-		public static let watchDetail = "For a budget you open on more than one Mac. We can then tell when it's open on another Mac, pick up changes saved there and find the copies made when two Macs save at once."
+		public static let watchDetail = "Use this for a budget you open on more than one Mac, so this Mac picks up changes saved on the others."
 		public static let watchChoose = "Choose Folder…"
 
 		public static func watching(_ folder: String) -> String {

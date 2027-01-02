@@ -60,16 +60,29 @@ public struct Notice: View {
 	let kind: Kind
 	let message: String
 	let action: Action?
+	let link: Link?
 	let lineLimit: Int?
 	let dismiss: () -> Void
 	@Environment(\.colorSchemeContrast) private var contrast
+	@Environment(\.openURL) private var openURL
+
+	public struct Link {
+		let title: String
+		let url: URL
+
+		public init(_ title: String, url: URL) {
+			self.title = title
+			self.url = url
+		}
+	}
 
 	/// Every notice can be closed, so `dismiss` is required. `NoticeDismissals` keeps what was closed.
 	/// A dialog's own notice passes no limit, since nothing under it has to stay put.
-	public init(_ kind: Kind, _ message: String, action: Action? = nil, lineLimit: Int? = 2, dismiss: @escaping () -> Void) {
+	public init(_ kind: Kind, _ message: String, action: Action? = nil, link: Link? = nil, lineLimit: Int? = 2, dismiss: @escaping () -> Void) {
 		self.kind = kind
 		self.message = message
 		self.action = action
+		self.link = link
 		self.lineLimit = lineLimit
 		self.dismiss = dismiss
 	}
@@ -86,6 +99,12 @@ public struct Notice: View {
 				.lineLimit(lineLimit)
 				.fixedSize(horizontal: false, vertical: true)
 				.frame(maxWidth: .infinity, alignment: .leading)
+			if let link {
+				Button(link.title) { openURL(link.url) }
+					.buttonStyle(.ghost)
+					.controlSize(.small)
+					.accessibilityIdentifier("notice.link")
+			}
 			if let action {
 				Button(action.title, action: action.run)
 					.buttonStyle(.secondary)
@@ -129,17 +148,19 @@ public struct NoticeItem: Identifiable {
 	let isJustDone: Bool
 	let message: String
 	let action: Notice.Action?
+	let link: Notice.Link?
 	let dismiss: () -> Void
 
 	var rank: Notice.Rank { Notice.Rank(kind, isJustDone: isJustDone) }
 
 	/// `id` is also the notice's accessibility identifier.
-	public init(id: String, kind: Notice.Kind, isJustDone: Bool = false, message: String, action: Notice.Action? = nil, dismiss: @escaping () -> Void) {
+	public init(id: String, kind: Notice.Kind, isJustDone: Bool = false, message: String, action: Notice.Action? = nil, link: Notice.Link? = nil, dismiss: @escaping () -> Void) {
 		self.id = id
 		self.kind = kind
 		self.isJustDone = isJustDone
 		self.message = message
 		self.action = action
+		self.link = link
 		self.dismiss = dismiss
 	}
 }
@@ -172,7 +193,7 @@ public struct NoticeStack: View {
 		let shown = Self.shown(items, above: above, below: below)
 		VStack(spacing: Spacing.s2) {
 			ForEach(shown) { item in
-				Notice(item.kind, item.message, action: item.action, dismiss: item.dismiss)
+				Notice(item.kind, item.message, action: item.action, link: item.link, dismiss: item.dismiss)
 					.accessibilityIdentifier(item.id)
 					.motionTransition(.reveal)
 			}

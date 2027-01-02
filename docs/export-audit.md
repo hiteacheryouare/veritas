@@ -251,7 +251,7 @@ Built in `vp/contents.rs` (`actual_export_review`). A paragraph shows only when 
 
 **In the file, but Actual doesn't show it** (`LossKind::NotShownInActual`), with everything there:
 
-> Actual won't show goal targets, dates, icons and colors, tax buckets, which envelopes are for savings or debt paydown, loan details, account types, what-ifs, Veritas's own report cards, statement packets, what you pinned to the sidebar, bill names and icons, what you chose under File As, emoji and bank logos, cards in your Wallet, and the name on your statements. All of it stays in the file and comes back when you import it into Veritas.
+> Because Veritas and Actual have different features, Actual won't show goal targets, dates, icons and colors, tax buckets, which envelopes are for savings or debt paydown, loan details, account types, what-ifs, Veritas's own report cards, statement packets, what you pinned to the sidebar, bill names and icons, what you chose under File As, emoji and bank logos, cards in your Wallet, and the name on your statements. It all comes back when you import the file into Veritas.
 
 The goal item names only the targets, dates, icons, colors and history some goal has, as in "goal dates and history" or "goal history". History is a goal reached or closed in some month, with what it released. A target is named when Actual doesn't show an open goal's own amount (EXP-6.6): its envelope has no single `#goal` line with that amount and, with no such line at all, its latest long-term goal is another amount or none. Turn into Goal leaves it that way unless "Also show this target in Actual" is on. "Bill names and icons" and "emoji and bank logos" name only the half that's there. "What you chose under File As" shows when a bill, paycheck or scheduled transaction has a stored choice (`filed_as`, `docs/finance/bills.md` BL-7). Report cards are named once one is stored and not removed. The first page's own five aren't stored until a card or a page is changed, and every budget has those.
 
@@ -265,7 +265,7 @@ Veritas can't open a JSON export as a budget (gap 9), so that one says only:
 
 With the note lines switched on (4.3), what they say, such as goal dates, loan details and tax buckets, moves out of that sentence and into this one, which names only what gets a line. The switch is on by default, for this export only, and turning it off puts those details back in the sentence above. An automatic backup writes no note lines.
 
-> We add a line starting with "Veritas:" to the notes on goals, savings and debt paydown envelopes, envelopes in a tax bucket and loans, so you can read those details in Actual. If the file comes back to Veritas untouched, we take the line out again, and if you edit it in Actual, it becomes your own text and we stop adding one to that note.
+> We add a line to the notes on goals, savings and debt paydown envelopes, envelopes in a tax bucket and loans so you can read those details in Actual.
 
 **In the file, but Actual reads it another way** (`ReadsDifferentlyInActual`), each its own paragraph:
 
@@ -275,9 +275,9 @@ It names only the kinds some envelope has. Actual counts what leaves the budget 
 
 > Actual shows a bill, paycheck or scheduled transaction you've paused as completed, as if it had ended. It comes back paused when you import the file into Veritas.
 
-> We skip a transfer that posts by itself while the account on its other side is closed or deleted, but Actual doesn't. It adds both sides when that account is closed and only one side when it's deleted, on the transfer's date, or as soon as it opens the file if that date has passed.
+> Actual still posts an automatic transfer to a closed or deleted account: both sides when it's closed, and only one side when it's deleted. It does that on the transfer's date, or as soon as it opens the file if the date has passed.
 
-That one is for a transfer BL-6 rule 11 skips. It has a form for each account alone: "We skip a transfer that posts by itself while the account on its other side is closed, but Actual adds both sides, one of them in the closed account. It does that on the transfer's date, or as soon as it opens the file if that date has passed." and "We skip a transfer that posts by itself once the account on its other side is deleted, but Actual adds only one side, so money leaves or enters an account with nothing on the other side. It does that on the transfer's date, or as soon as it opens the file if that date has passed."
+That one is for a transfer BL-6 rule 11 skips. It has a form for each account alone: "Actual still posts an automatic transfer to a closed account, with one side in the closed account. It does that on the transfer's date, or as soon as it opens the file if the date has passed." and "Actual still posts one side of an automatic transfer to a deleted account, so money leaves or arrives with nothing on the other side. It does that on the transfer's date, or as soon as it opens the file if the date has passed."
 
 > Actual shows {n} of your bills, paychecks and scheduled transactions without a name, because another one there already has that name or a budget template uses it.
 
@@ -301,7 +301,7 @@ Pictures are those of accounts, of bills and of credit and debit cards. With onl
 
 **Not in the file** (`StaysOnThisMac`), only when this Mac still keeps statement packets for the budget. Opening a budget moves them into it (7.1), so that's one we could only open read-only:
 
-> Your statement packets aren't in the file, and neither are the settings kept on this Mac, like the backup folder and what your AI app can see.
+> Your statement packets aren't in the file, and neither are app settings like the backup folder and what your AI app can see.
 
 ### 6.2 The others
 

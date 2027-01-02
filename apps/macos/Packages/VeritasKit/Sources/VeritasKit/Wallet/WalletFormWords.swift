@@ -98,7 +98,7 @@ public enum WalletFormWords {
 	public static let countTheMoney = "Count the money"
 	public static let whenLoaded = "When you load it"
 	public static let asYouRide = "As you ride"
-	public static let countTheMoneyHelp = "When you load it counts each reload as spent, so it's never off by more than what's left on the card. As you ride keeps a balance that's right as of your last update, and rides you didn't record count as spent in the month you update."
+	public static let countTheMoneyHelp = "“When you load it” counts each reload as spent right away. “As you ride” keeps a balance. Any rides you didn't record count as spent when you update the balance."
 	public static let reloadEnvelope = "Envelope for reloads"
 
 	public static let switchToRiding = "What does the card say?"
@@ -170,7 +170,7 @@ public enum WalletFormWords {
 	public static let newPassword = "New password"
 
 	public static let setTitle = "Set a card password"
-	public static let setMessage = "It locks the numbers and PINs on your gift and transit cards. Use at least 8 characters: a few words together work well and are easy to remember."
+	public static let setMessage = "This password protects the numbers and PINs on your gift and transit cards. Use at least 8 characters."
 	public static let setWarning = "If you forget it, the numbers and PINs are gone, because we can't reset it or get them back."
 	public static let setButton = "Set Password"
 

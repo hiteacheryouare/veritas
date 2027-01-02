@@ -51,9 +51,6 @@ public final class WalletModel {
 		}
 	}
 
-	/// Newcomers learn what a gift card's envelope is for once they have one.
-	public var explainsSetAsides: Bool { sections.contains { $0.kind == .gift } }
-
 	public var usedUp: [WalletCard] { page?.cards.filter { $0.putAway != nil } ?? [] }
 
 	/// Only the figures with a card behind them (WAL-2.2).

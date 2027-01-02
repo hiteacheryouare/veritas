@@ -886,18 +886,17 @@ fn losses(
 		LossKind::TransfersAsOrdinary,
 		transfers,
 		format!(
-			"{} marked as {} in the file. {} imported as {}. Select both legs and choose Make transfer to link them.",
+			"{} marked as {} in the file. {}. To link a pair, select both and choose Mark as Move Money.",
 			plural(transfers, "row is", "rows are"),
 			if transfers == 1 {
 				"a transfer"
 			} else {
 				"transfers"
 			},
-			if transfers == 1 { "It's" } else { "They're" },
 			if transfers == 1 {
-				"an ordinary row"
+				"It's imported without a link to its other side"
 			} else {
-				"ordinary rows"
+				"They're imported without links to their other sides"
 			}
 		),
 	);

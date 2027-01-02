@@ -14,6 +14,7 @@ struct BillEditor: View {
 	@State private var low: AmountFieldModel
 	@State private var high: AmountFieldModel
 	@State private var showsMore: Bool
+	@State private var showsHowWeMatch = false
 	@State private var showsExtras: Bool
 	@State private var counts = AmountSlots()
 	@State private var picksIcon = false
@@ -57,6 +58,14 @@ struct BillEditor: View {
 				if let id = editing.id, let bill = model.bill(id), BillsModel.warnsOfDoubleCount(bill), !model.dismissedCountedTwice.contains(id) {
 					Notice(.info, BillWords.countedTwice(bill), lineLimit: nil) { model.dismissedCountedTwice.insert(id) }
 						.accessibilityIdentifier("billEditor.countedTwice")
+					if let how = BillWords.howWeMatch(bill) {
+						MoreOptions(BillWords.how, identifier: "billEditor.howWeMatch", isExpanded: $showsHowWeMatch) {
+							Text(how)
+								.font(.text(.caption))
+								.foregroundStyle(.textSecondary)
+								.fixedSize(horizontal: false, vertical: true)
+						}
+					}
 				}
 				if editing.fixedParts {
 					Text(BillWords.customParts)

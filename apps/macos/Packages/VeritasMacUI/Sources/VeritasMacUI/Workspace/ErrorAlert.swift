@@ -11,6 +11,7 @@ extension View {
 
 private struct ErrorAlertModifier: ViewModifier {
 	@Bindable var model: WorkspaceModel
+	@Environment(\.openURL) private var openURL
 
 	func body(content: Content) -> some View {
 		content.takeoverConfirm(
@@ -25,6 +26,10 @@ private struct ErrorAlertModifier: ViewModifier {
 			} else if let details = alert.details {
 				ConfirmButton(ErrorAlertWords.copyDetails) { ErrorAlertWords.copy(details) }
 					.confirmSecondary()
+				if let page = ProblemReport.page {
+					ConfirmButton(ProblemReport.title) { openURL(page) }
+						.confirmSecondary()
+				}
 				ConfirmButton("Close", role: .cancel) {}
 			} else {
 				ConfirmButton("Close", role: .cancel) {}

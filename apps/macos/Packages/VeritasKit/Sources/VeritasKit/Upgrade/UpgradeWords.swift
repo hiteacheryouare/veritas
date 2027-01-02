@@ -26,7 +26,7 @@ public enum UpgradeWords {
 	public static let exportsTarget = "Put this target in exports to Actual"
 	public static let countAs = "Count it as"
 	public static let accounts = "What each account is"
-	public static let billExports = "An export to Actual leaves the icons out, and takes a new name only where Actual had none."
+	public static let billExports = "Actual doesn't show the icons, but they stay in an export and come back when you import it. A bill takes a new name in Actual only where it had none."
 	public static let nameTaken = "Another envelope you picked as a goal has this name too. Rename one of them first."
 
 	/// `filings` are the kinds in the Bills group, which its heading names.
@@ -135,7 +135,7 @@ public enum UpgradeWords {
 			: "Becomes the Net worth card, with the same figures."
 	}
 
-	public static let reportChange = "The Net worth card takes its place on Reports. Actual still shows the report."
+	public static let reportChange = "The Net worth card replaces it on Reports."
 
 	// MARK: Already set up
 
@@ -237,7 +237,7 @@ public enum UpgradeWords {
 			return ["The Goals screen lists it with \(pace).", "Wrapped counts it as a goal reached in \(month)."]
 		}
 		let goals = pace.map { "The Goals screen lists it with \($0)." }
-			?? "The Goals screen lists it. Once it has a pace, the screen also shows the month you'd reach it."
+			?? "The Goals screen lists it."
 		return [goals, "Wrapped counts it in the year it's reached."]
 	}
 

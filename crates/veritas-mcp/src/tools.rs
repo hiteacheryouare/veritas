@@ -53,7 +53,7 @@ pub fn list() -> Vec<Tool> {
 		},
 		Tool {
 			name: "goals",
-			description: "Savings goals with their target, progress and pace.",
+			description: "Goals, each with its target, progress and pace.",
 			read_only: true,
 			input: no_input(),
 		},

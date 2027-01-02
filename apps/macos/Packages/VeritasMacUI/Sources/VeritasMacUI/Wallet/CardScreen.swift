@@ -114,7 +114,7 @@ struct CardScreen: View {
 		if !register.hasLoaded {
 			EmptyView()
 		} else if isEmpty {
-			EmptyState(WalletWords.emptyRegisterTitle, symbol: "tray", message: WalletWords.emptyRegisterMessage(card.card?.kind ?? .gift)) { EmptyView() }
+			EmptyState(WalletWords.emptyRegisterTitle, symbol: "tray") { EmptyView() }
 				.frame(maxWidth: .infinity, maxHeight: .infinity)
 				.accessibilityIdentifier("card.empty")
 		} else if register.matchesNothing {

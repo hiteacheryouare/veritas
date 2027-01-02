@@ -174,8 +174,8 @@ Strings the app shows where a person assigns a bucket to an envelope. They follo
 **Dialog.** Button on the Tax screen: "Choose Envelopes and Tags…". Dialog title: "Tax buckets for envelopes and tags". One Save writes the envelope and tag changes as one undo step.
 
 - Section "Envelopes", intro: "Pick a bucket for each envelope. It counts every year, and a tag in a transaction's note overrides it." (Every year, because the bucket sits on the envelope, TAX-1, TAX-3.7. There is no envelope editor, so this intro is where the line lives, and the checked item in the envelope's "Tax Bucket" submenu is the other place the bucket shows.)
-- Note under the envelopes: "A bucket counts everything in the envelope. If one envelope mixes both, like doctor bills and gym fees in Health, leave it without a bucket and tag the transactions that belong, or give the others their own envelope." (TAX-3.2, TAX-3.3.5)
-- Section "Tags", intro: "A tag in a transaction's note, like #medical, counts the transaction in the bucket you pick. Leave out removes it from every total, and a transaction tagged for two buckets isn't counted until you keep one." (TAX-3.3.1, 3.3.2, 3.3.5)
+- Note under the envelopes: "A bucket counts everything in its envelope. If only some of an envelope belongs in a bucket, leave the envelope without one and tag the transactions that belong." (TAX-3.2, TAX-3.3.5)
+- Section "Tags", intro: "A tag in a transaction's note, like #medical, counts that transaction in the bucket you pick, and Leave out removes it from every total." (TAX-3.3.1, 3.3.2, 3.3.5)
 
 **Opposite direction** (shown when set, never a refusal, TAX-9): "{Bucket} counts money {in|out}. This envelope is {kind}, so its transactions count as negative." {Bucket} is the TAX-2 label. Inflow buckets say "in", outflow buckets say "out". {kind} is "income", "spending", "savings" or "debt paydown". Example: "Charitable giving counts money out. This envelope is income, so its transactions count as negative."
 

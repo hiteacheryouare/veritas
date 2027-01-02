@@ -11,7 +11,7 @@ struct BasicsStep: View {
 	var body: some View {
 		@Bindable var setup = flow.setup
 		StepScroll {
-			StepHeading(title: OnboardingWords.Basics.title, line: OnboardingWords.Basics.line)
+			StepHeading(title: OnboardingWords.Basics.title)
 			VStack(alignment: .leading, spacing: Spacing.s4) {
 				TextField(OnboardingWords.Basics.namePlaceholder, text: $setup.name)
 					.veritasField()

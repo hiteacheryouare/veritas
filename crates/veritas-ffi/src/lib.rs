@@ -340,7 +340,7 @@ pub(crate) fn guard<T>(call: impl FnOnce() -> Result<T, CoreError>) -> Result<T,
 				.or_else(|| payload.downcast_ref::<String>().cloned())
 				.unwrap_or_else(|| "unknown panic".to_owned());
 			Err(FfiError::Internal {
-				message: format!("the core hit a bug: {detail}"),
+				message: format!("Something went wrong: {detail}"),
 			})
 		}
 	}

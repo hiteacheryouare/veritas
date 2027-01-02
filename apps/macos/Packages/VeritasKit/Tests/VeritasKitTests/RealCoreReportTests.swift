@@ -343,7 +343,7 @@ struct RealCoreReportTests {
 			}
 			let cards = model.sheet?.cards ?? []
 			for card in cards {
-				if case .problem(let message) = card.content { Issue.record("\(card.rawKind) is a problem card: \(message)") }
+				if case .problem(let message, _) = card.content { Issue.record("\(card.rawKind) is a problem card: \(message)") }
 			}
 			let forecast = try #require(cards.last { $0.kind == .balanceForecast })
 			#expect(forecast.title == "Balance with bills")

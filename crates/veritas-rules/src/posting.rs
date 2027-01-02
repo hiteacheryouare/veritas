@@ -3517,7 +3517,7 @@ mod tests {
 			assert!(
 				matches!(
 					refused,
-					Err(CoreError::Invalid(ref note)) if note == "Its account was deleted. Choose another one, so we know where the transaction goes."
+					Err(CoreError::Invalid(ref note)) if note == "Its account was deleted, so choose another one."
 				),
 				"deleted: {gone}: {refused:?}"
 			);

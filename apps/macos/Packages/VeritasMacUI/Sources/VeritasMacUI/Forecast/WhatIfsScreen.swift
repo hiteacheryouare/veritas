@@ -108,7 +108,7 @@ private struct WhatIfCard: View {
 
 	private var summary: String {
 		guard let first = scenario.events.first(where: { !$0.inThePast }) ?? scenario.events.first else {
-			return "Add an event, like a purchase or a raise, to see how it changes the forecast."
+			return "No events yet."
 		}
 		let sentence = model.words.sentence(first.change)
 		return scenario.events.count > 1 ? "\(sentence), \(ForecastWords.more(scenario.events.count - 1))" : sentence
@@ -187,7 +187,7 @@ private struct WhatIfEventsSheet: View {
 			GroupedRows {
 				if let scenario {
 					if scenario.events.isEmpty {
-						Text("Add an event, like a purchase or a raise, to see how it changes the forecast.")
+						Text("No events yet.")
 							.foregroundStyle(.textSecondary)
 							.fixedSize(horizontal: false, vertical: true)
 							.frame(maxWidth: .infinity, minHeight: 40, alignment: .leading)

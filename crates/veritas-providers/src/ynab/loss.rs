@@ -90,8 +90,8 @@ pub fn unpaired_transfers(n: usize) -> Loss {
 		n,
 		pick(
 			n,
-			"1 transfer row couldn't be paired and is imported as an ordinary row. After the import you can link obvious pairs with Make transfer.".to_owned(),
-			format!("{n} transfer rows couldn't be paired and are imported as ordinary rows. After the import you can link obvious pairs with Make transfer."),
+			"1 transfer couldn't be paired, so it's imported without a link to its other side. To link them, select both sides and choose Mark as Move Money.".to_owned(),
+			format!("{n} transfers couldn't be paired, so they're imported without links to their other sides. To link a pair, select both sides and choose Mark as Move Money."),
 		),
 	)
 }
@@ -306,10 +306,10 @@ pub fn rows_reduce_spending(n: usize, category: &str) -> Loss {
 		pick(
 			n,
 			format!(
-				"1 row enters an account and will reduce spending in {category}. Choose an income category if this is income."
+				"1 row enters an account and will reduce spending in {category}. If it's income, choose an income envelope."
 			),
 			format!(
-				"{n} rows enter an account and will reduce spending in {category}. Choose an income category if this is income."
+				"{n} rows enter an account and will reduce spending in {category}. If it's income, choose an income envelope."
 			),
 		),
 	)
@@ -395,7 +395,7 @@ mod tests {
 		);
 		assert_eq!(
 			rows_reduce_spending(1, "Side jobs").message,
-			"1 row enters an account and will reduce spending in Side jobs. Choose an income category if this is income."
+			"1 row enters an account and will reduce spending in Side jobs. If it's income, choose an income envelope."
 		);
 		assert_eq!(
 			accounts_open(1).message,
