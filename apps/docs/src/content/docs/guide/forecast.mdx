@@ -25,17 +25,17 @@ The chart draws up to 12 past months as a solid line, marks today, and carries o
 
 <Screenshot name="forecast" alt="The Forecast page at 12 months, with net worth at the horizon and a likely range beside it, a chart with past months as a solid line and a dashed projection from Today inside a thin shaded band, Compare at 12 months with As things are, and Goals with their estimated finish dates." wide />
 
-Until the budget has one full month of transactions, the page says "No history yet" instead.
+Until the budget has one full month of transactions, the page says "No history yet" instead. The forecast starts once you have that month.
 
 ## How far off it could be
 
-The band comes from checking past forecasts against what really happened in your budget. One month ahead, it's drawn so that 8 in 10 of those past forecasts would have landed inside it. Further out, it widens.
+The band comes from checking past forecasts against what really happened in your budget. One month ahead, it's drawn so that 8 in 10 past forecasts of what your envelopes take in and spend would have landed inside it. Further out, it's widened by estimate, faster than it would be if each month's miss stood alone. The 8 in 10 is only ever measured one month out.
 
-With fewer than 6 past forecasts to check, the band comes from how far your lowest and highest months sat from a usual month instead. That's the **Rough range**, and it has no percentage.
+With fewer than 6 past forecasts to check, the band comes from how far your lowest and highest months sat from a usual month instead. That's the **Rough range**. It has no percentage, because there aren't yet enough past forecasts to measure how often one lands inside it.
 
 Only your envelopes' usual months feed the band. Bills, paychecks and scheduled transactions count at their expected amounts and add no width. A yearly cost like insurance can land outside the band unless a yearly bill covers it.
 
-**Details**, under the figure, says what the range rests on and what the forecast leaves out.
+**Details**, under the figure, starts with what the range rests on, like "8 in 10 one month ahead, from 14 past months" or "Rough range from 4 months of history". Notes about your own budget come next, and it ends with what the forecast leaves out. Whether it starts open depends on your **Explanations and hints** setting.
 
 ## What goes into it
 
@@ -46,15 +46,19 @@ Under the chart, the forecast lists what it used:
 - **Bills and payments ahead** lists your bills, paychecks and scheduled transactions. An About amount counts at the middle of what you've actually paid recently, and a Between amount at the middle of its range. Anything due today or missed counts as **Due now**, and a guessed amount is marked **Estimated**.
 - **Each envelope's typical month** is the middle month of the last six complete months, or of the months a newer envelope has. It leaves out payments linked to a bill or paycheck, because those are counted above. After 13 months of history, an envelope that always runs higher in one month, like gifts in December, is forecast that way.
 
-The typical month also leaves out payments that clearly belong to a bill even though nothing links them, like ones you recorded before you set the bill up. A payment counts as one of those when it's on the same account with the same payee, in the same envelope or none, within 7.5% of the amount, and within 2 days of one of the bill's dates. A payment further off isn't matched, so it can sit in the typical month beside the bill for up to six months.
+The typical month also leaves out payments that clearly belong to a bill even though nothing links them, like ones you recorded before you set the bill up. A payment counts as one of those when it's on the same account with the same payee, in the same envelope or none, within 7.5% of the amount, and within 2 days of one of the bill's dates. A payment further off isn't matched, so it can sit in the typical month beside the bill for up to six months. For a bill that pays a loan, payments made out to the loan's **Lender** count too, in any envelope, within the same 7.5% and 2 days.
+
+When no bill pays a loan, the forecast uses the **Payment** and **Payment day** in Loan Details. Then payments you recorded as spending to the loan's **Lender** stay out of the typical month, in any envelope, when they came from an account that has paid the loan and are within 7.5% of the Payment. The 2 days don't apply. Only one is left out for each due date up to today, and none for a date a payment into the loan already covers.
 
 An income envelope fed by a paycheck has no typical month, because the paycheck covers it.
 
 A few more lists appear only when they have something in them:
 
 - **Not forecast** names anything the forecast couldn't turn into dates and amounts, with the reason.
-- **May be counted twice** names money the forecast may be counting in two places. Most often, it's an envelope whose typical month is at least half of a bill the forecast also counts there, or a loan and a bill that look like the same payment. If the bill is the loan's payment, open it from the row and set **Pay** to the loan.
-- **Payments short of interest and escrow** names a loan payment smaller than what it has to cover.
+- **May be counted twice** names money the forecast may be counting in two places:
+  - An envelope whose typical month, from payments that aren't linked or matched, is at least half of a bill, paycheck or scheduled transaction the forecast also counts there. If the typical month is other money, there's nothing to change.
+  - A loan and a bill that look like the same payment: Loan Details has a payment, and a repeating bill that doesn't pay an account either has a payment that went into the loan or has the loan's **Lender** as its payee. If the bill is the loan's payment, open it from the row and set **Pay** to the loan. On a scheduled transaction, choose **Move money** and pick the loan under **To**. On a bill with split lines, set the line that's the payment to the loan. Payments you've already recorded to the lender stay as they are, and setting the name they use as the loan's **Lender** keeps them from being counted again.
+- **Payments short of interest and escrow** names a loan payment smaller than what it has to cover, like "Car loan, March 10, 2027: the payment is $50.00 short of its interest and escrow, and the difference isn't recorded."
 - **Loans** lists each loan whose payments are split, with a note under any the forecast had to estimate.
 
 <Tip>
@@ -67,18 +71,45 @@ A loan is in the forecast when a [bill pays it](../loan-bills/), or when its **L
 
 The interest comes from the loan's rate on what it still owes, including any new rate you've entered for a later date. Without a rate, each payment repeats the interest from your last full payment. Escrow repeats what your last full payment put toward it.
 
-When a repeating bill pays the loan, the bill's dates and amount win over Loan Details. A loan a bill pays can be forecast before the first payment: the bill sets the amount, the interest comes from the rate, and no escrow is counted until a payment includes some. Those payments are marked Estimated.
+When a repeating bill pays the loan, the bill's dates and amount win over Loan Details. A one-time bill doesn't take the Payment's place. It's forecast on its own date, and counts as that month's payment only when it's exactly the Payment amount. At any other amount it counts as extra, beside that month's Payment.
 
-With no bill, the forecast projects the **Payment** on the **Payment day** each month. Set Payment to the whole monthly payment, escrow included, and [Payment day](../loans-and-assets/#payment-day-and-the-forecast) to the day it's due. A payment you've recorded counts for one due date:
+A repeating bill kept on the loan's own account, bringing money in from a budget account, posts as one whole move of money, so the forecast moves it that way too, with no interest or escrow taken out. If you split those payments when you record them, the loan ends up owing more than the forecast showed, by the interest and escrow.
 
-- While the last due date is unpaid, a payment counts for it, late or not, unless it comes more than 15 days late and within a week of the next date.
-- Once the last due date is paid, a payment counts for the next one.
+A loan a bill pays can be forecast before the first payment: the bill sets the amount, the interest comes from the rate, and no escrow is counted until a payment includes some. Those payments are marked Estimated.
+
+With no bill, the forecast projects the **Payment** on the **Payment day** each month. Set Payment to the whole monthly payment, principal and interest plus any escrow your lender collects, because the forecast takes escrow out of it. Set [Payment day](../loans-and-assets/#payment-day-and-the-forecast) to the day it's due. A payment you've recorded, or entered ahead, counts for one due date:
+
+- While the last due date is unpaid, a payment counts for it, late or not, unless it comes more than 15 days late and within a week of the next date. A payment due January 1 and made January 20 still counts for January, because February 1 is more than a week away.
+- Once the last due date is paid in full, a payment counts for the next one whenever it comes.
+
+A payment counts toward a due date when it has an interest or escrow line, or is exactly the Payment amount. Any other payment of principal alone is extra and leaves the due dates as they are. On a loan whose interest builds by the month, each due date charges its own interest, so a late payment doesn't change the next one's. On one that builds every day, interest runs from the payment before, so paying late leaves fewer days for the next.
 
 So if you skip a due date on purpose and pay early for the next, the forecast shows one payment more than you'll make until the next date passes. A bill avoids this, because each payment pays one of its dates.
 
-A loan you're not paying right now has no payments in the forecast. Its interest is added to what it owes each month instead, marked Estimated.
+A loan you're not paying right now has no payments in the forecast, unless a bill still pays it. Its interest is added to what it owes instead, one line a month under Bills and payments ahead, marked Estimated, so the loan grows and net worth falls by that much.
 
-A loan with a Payment and Payment day but no bill and no recorded payment from a budget account is listed under **Not forecast**, because nothing says which account pays it. Record the first payment or add a bill to bring it in.
+Interest on savings isn't projected on top of your history, because what lands in a budget account is already part of its income envelope's typical month. Interest on an account outside the budget isn't projected either.
+
+A loan whose payments have only ever been interest, like an interest-only loan, is forecast from them too.
+
+### Notes under a loan
+
+The **Loans** list notes what the forecast couldn't take straight from a loan's last payment:
+
+| Note | What it means |
+|---|---|
+| Estimated from the amounts | The last payment doesn't say which part was interest and which was escrow, as when it came from Actual, so this loan's payments are marked Estimated. |
+| No interest recorded on its last payment, so its interest counts as 0 | The loan has no rate and its last payment had no interest. If it does charge interest, give it a rate in Loan Details…. |
+| Interest comes from its rate, since no payment is recorded yet | A bill pays the loan and nothing has been paid to it yet. |
+| Interest counts as 0 until you add a rate, since no payment is recorded yet | The same, on a loan with no rate. |
+| No escrow is counted until a recorded payment includes some… | Shown on a mortgage with either of the two above. Once a payment with escrow is recorded, the forecast repeats it. |
+| Escrow taken from (envelope and amount) | Where the forecast's escrow comes from. It adds "the same envelope as the interest" when the two share one. |
+| Not repeated: (envelope and amount) | A fee on the last payment that the forecast leaves out of the months ahead. |
+
+### Loans under Not forecast
+
+- A loan with a Payment and Payment day, no bill, and no payment from a budget account yet reads "no payment to this loan from a budget account is recorded yet, so we can't tell how its payments split". Record the first payment, or add a bill.
+- A loan you've paid by hand, with no repeating bill and no Payment and Payment day, reads "no repeating bill pays it". Open the bill that pays its lender and set **Pay** to the loan, or add a payment amount and day in Loan Details.
 
 ## What-ifs
 

@@ -23,24 +23,24 @@ Choose a statement at the top of the Statements tab. The ⓘ beside it says what
 
 | Statement | What it shows |
 |---|---|
-| Balance sheet | What you own, what you owe, and the difference, your net worth, on one day. It covers every account, on and off budget. |
+| Balance sheet | What you own (assets), what you owe (liabilities), and the difference, your net worth, on one day. It covers every account, on and off budget. A closed account shows only while it still has a balance. |
 | Income statement | A period's revenue, expenses and the net income between them. It's the same figure as Net profit in [Reports](../reports/), so debt paydown and savings aren't in it. |
-| Owner's equity | How your net worth got from the start of a period to the end: net income, plus changes that aren't income or spending, like **Changes in asset value**, **Interest earned off budget**, **Other changes in loan balances** and **Starting balances**. |
-| Cash flow | How the balance of your budget accounts moved. It starts from Net profit, adds back interest added to loans, and takes out debt paydown and savings to reach Net cash flow. Then it lists anything else that moved the balance. |
+| Owner's equity | How your net worth got from the start of a period to the end. It starts at opening equity, adds net income, and lists the changes that aren't income or spending, like **Changes in asset value**, **Interest earned off budget** in savings kept off budget, **Other changes in loan balances** such as forgiven debt, and **Starting balances**. It ends at closing equity. Click a line to see the transactions behind it. |
+| Cash flow | How the balance of your budget accounts moved. It opens with what they held, starts from Net profit, adds back interest added to loans because no money moved for it, and takes out debt paydown and savings to reach Net cash flow, the same figure the Net profit report shows. Then it lists anything else that moved the balance, such as unreviewed transfers, starting balances and reconciliation adjustments, and ends with what the accounts hold. |
 
 Click the date beside the statement's name to choose the balance sheet's **As of** day, or **Month**, **Quarter**, **Year** or **Custom** for the others. The arrows beside it step back and forward. Quarters and years follow your fiscal year setting.
 
 A few details:
 
 - Interest we added to a loan you're not paying is an expense on the income statement, on its own line, **Interest added to loans**, even though no money moved.
-- A loan you've fallen behind on carries a line on the balance sheet, like "Plus about … of unpaid interest". It's an estimate and it's in no total.
+- A loan you've fallen behind on carries a line on the balance sheet, like "Plus about $120.00 of unpaid interest", when no payment has come in for more than 45 days, or two or more months are unpaid on a loan whose interest builds by the month. It's an estimate as of that day, and it's in no total, on screen or in the PDF.
 - Closing equity is always your net worth on the period's last day. If the lines above don't add up to it, the statement says by how much. **Budget › Check Budget for Problems…** may find the cause.
 
 <Screenshot name="statements" alt="The balance sheet as of one day, with total assets across cash, savings, investments, a house and cards, total liabilities for credit cards, a mortgage and a car loan, and net worth." wide />
 
 ## Export a statement or a packet
 
-Press **Export PDF** in the toolbar. You can save the statement you're looking at, save **All Four Statements…** in one PDF, or open a **Statement Packet…**.
+Press **Export PDF** in the toolbar. The menu saves the statement you're looking at, like **Balance Sheet…**, saves **All Four Statements…** in one PDF, or opens a **Statement Packet…**. Every PDF opens on a cover and ends on a back page with the date you exported it.
 
 A packet is a longer document for one year. It holds the four statements, and any pages you add with **Add Page**:
 
@@ -59,7 +59,7 @@ The **Tax** tab adds up a calendar year of income and spending in ten buckets:
 - Business expenses, Charitable giving, Medical, Education
 - HSA contributions, Retirement contributions withheld, Taxes withheld from pay
 
-Choose the year at the top. Each bucket shows its total and how many transactions went into it. Buckets are never added together, because some count money in and some count money out. Click a bucket to see its transactions.
+Choose the year at the top. A year with nothing in it says "Nothing in a tax bucket in 2026", with a button to choose buckets. Each bucket shows its total and how many transactions went into it. Buckets are never added together, because some count money in and some count money out. Click a bucket to see its transactions.
 
 The summary says nothing about what's deductible, taxable or owed. It adds up what you recorded.
 
@@ -70,7 +70,7 @@ The summary says nothing about what's deductible, taxable or owed. It adds up wh
 
 A transaction with tags for two different buckets isn't counted in either. It's listed under **Needs a decision** until you remove one. A split transaction is counted line by line, by each line's own envelope and notes.
 
-A budget you start in Veritas has buckets on the matching starter envelopes, like Wages on W-2 income and Medical on Medical. Envelopes you add yourself, and budgets imported from Actual or YNAB, start without buckets.
+A budget you start in Veritas has buckets on the matching starter envelopes: Wages is W-2 income, Interest is Interest income, Business Income is Business income, Medical, Education and Charity have theirs, and the paycheck deduction envelopes are Taxes withheld from pay, Retirement contributions withheld and HSA contributions. Envelopes you add yourself, and budgets imported from Actual or YNAB, start without buckets.
 
 <Tip>
   <p>A paycheck recorded as one deposit counts its take-home pay as W-2 income, not the gross, and a note under the total says so. A refund counts in its own envelope's bucket, so tag a medical refund `#medical` if you want it to lower Medical.</p>
@@ -80,12 +80,16 @@ A budget you start in Veritas has buckets on the matching starter envelopes, lik
 
 There are two places to set them:
 
-- Right-click an envelope on the Budget screen and open **Tax Bucket**. Point at a bucket to see what it's for.
+- Right-click an envelope on the Budget screen and open **Tax Bucket**. The ten buckets are listed with **None** at the end, and the checked one is the envelope's bucket now. Point at a bucket to see what it's for, like "Doctor, dentist, pharmacy and other health care costs."
 - On the Tax tab, press **Choose Envelopes and Tags…** to set everything in one sheet.
 
 In the sheet, **Envelopes** lists every envelope by group with a bucket menu beside it, including hidden and archived ones, because their past transactions still count. **Tags** lists the tags your notes use. A tag starts as **No effect**. Choose a bucket to count its transactions there, or **Leave out** to keep them out of every total. Tags are case-sensitive, so `#Medical` and `#medical` are different tags.
 
-Press **Save**. The whole change is one step you can undo.
+Press **Save**. The whole change is one step on **Edit › Undo**.
+
+A bucket can go on any kind of envelope. When it counts money the other way from the envelope, the sheet says so, like "Charitable giving counts money out. This envelope is income, so its transactions count as negative." It's a note, and it doesn't stop you.
+
+When you delete an envelope and move its history into another, those transactions count under the other envelope's bucket from then on, in every year, even when it has a different bucket or none. The delete sheet says so before you press **Delete and Move History**.
 
 <Tip title="One envelope, two kinds of spending">
   <p>A bucket counts everything in the envelope. If an envelope mixes things, like doctor bills and gym fees in Health, leave it without a bucket and tag the doctor bills `#medical`, or give the gym its own envelope.</p>
@@ -95,10 +99,10 @@ Press **Save**. The whole change is one step you can undo.
 
 Interest counts in the calendar year it was credited, so interest credited in January for December counts in January.
 
-- Interest still waiting for you to add or skip isn't counted. A line under the table says so, with a button to go and answer it.
-- While some of the counted interest is still our estimate, the bucket says how much. Your bank's year-end statement has the exact figure.
-- Interest in savings accounts off budget isn't in any bucket. **Details** under the table lists it by account, so you can give that to your tax software too.
-- Loan interest reaches a bucket only as the interest part of a payment you made. Interest we add to a loan you're not paying never does. Your lender's year-end statement has the figure to use.
+- **Interest still waiting** for you to add or skip isn't counted. When it's in an account on budget, a line under the table says so, like "October's interest on Savings is waiting, so it isn't counted yet.", with **Show It** or **Show Them** to go and answer it.
+- **Estimated interest.** While some of the counted interest is still our estimate, the bucket says how much: "Includes $12.00 of estimated interest. Your bank's year-end statement has the exact figure." A bucket that counts money out names your lender's statement instead.
+- **Savings accounts off budget.** Their interest isn't in any bucket. **Details** under the table lists it by account, under "Interest in accounts off budget, not counted above", with a line like "$8.00 of the interest off budget is estimated." while some of it is. Give that list to your tax software or accountant too.
+- **Loan interest** reaches a bucket only as the interest part of a payment whose envelope or tag has one. Interest we add to a loan you're not paying, and unpaid interest, never do. A payment that later pays off added interest counts as principal, so in a year with one, Details shows **Interest you paid on loans** with "Use your lender's year-end statement".
 
 ### Export for taxes
 
@@ -109,3 +113,13 @@ Press **Export** on the Tax tab:
 - **Detail CSV…**, one row per transaction with its bucket.
 
 <Screenshot name="tax-pdf" alt="Pages of the tax summary PDF: a cover, the summary page and the back page." wide />
+
+## When something looks wrong
+
+**Closing equity doesn't match the lines above it.** The statement says by how much. Choose **Budget › Check Budget for Problems…** to look for the cause.
+
+**A bucket's total is missing some transactions.** Look under **Needs a decision** for ones tagged for two buckets, and check that the tag is spelled the same way, since tags are case-sensitive.
+
+**A bucket counts something it shouldn't.** The envelope's bucket counts everything in it. Tag the odd one out with a tag set to **Leave out**, or move it to another envelope.
+
+**W-2 income is lower than your pay stub.** A paycheck recorded as one deposit counts take-home pay. To count the gross, [split](../transactions/#split-a-transaction) the deposit into the gross pay in Wages and each deduction as a line with a minus sign in its Paycheck Deductions envelope.

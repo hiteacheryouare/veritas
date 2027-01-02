@@ -32,8 +32,8 @@ Every budget's first page starts with five cards. They use the same figures as t
 | Where your money went | Everything that left your budget accounts, as **Spending**, **Debt paydown** and **Savings**, with a **Total**. **Unreviewed transfers** appears when there are any. |
 | Net profit | **Income**, **Expenses** and the difference. |
 | Debt paydown | What went toward your loans' principal, and **Owed on loans** at the end of the dates. |
-| Bills this month | What you've paid on bills this month, what's left to pay, and the next one due. Click it to open Bills. |
-| Goal progress | Each open goal against its target, and how many are on track. Click it to open Goals. |
+| Bills this month | What you've paid on bills and scheduled transactions this month, what's left to pay by a date, and the next one due. Near the end of a month, that date falls in the next one. Click it to open Bills. |
+| Goal progress | Each open goal with what it holds against its target, what you've budgeted to goals this month, and how many are on track. Click it to open Goals. |
 
 Paying a credit card isn't in Where your money went, because the purchases already counted. Neither is any other move between two of your budget accounts.
 
@@ -59,13 +59,39 @@ Sort… and Fix… ask what the envelope is for: **Debt paydown**, **Savings** o
 
 ## Add and arrange cards
 
-Press **Add Card** in the toolbar to open the gallery. Cards are grouped by subject, and each shows a preview from your own budget. Choose one and press **Add Card**, or **Customize…** to set it up first.
+Press **Add Card** in the toolbar to open the gallery. Its sidebar groups the cards as **Suggested**, **Spending**, **Money in and out**, **Accounts**, **Bills and goals**, **Looking ahead**, **Notes and numbers** and **Your reports**. Each card shows a preview from your own budget and the question it answers, like "Did you spend what you budgeted, month by month?" for Budget analysis. Choose one and press **Add Card**, or **Customize…** to set it up first. A card that's already there says "Already on this page".
 
-The cards under **From Actual** count the way Actual does, from money moving in and out rather than from what your envelopes say the money was for. The ⓘ on a card says what it counts.
+| Group | Cards |
+|---|---|
+| Spending | Where your money went, Monthly spending, Budget analysis |
+| Money in and out | Net profit, Cash flow, Money flow by envelope, Calendar |
+| Accounts | Debt paydown, Net worth, Age of money |
+| Bills and goals | Bills this month, Goal progress |
+| Looking ahead | Balance with bills, Crossover point, Monte Carlo analysis |
+| Notes and numbers | Text, Summary, Formula |
+| Your reports | Reports you've built |
+
+A few cards count money moving in and out of accounts rather than what your envelopes say it was for, so their totals can differ from Net profit's. Each says what it counts:
+
+- **Cash flow**: "Money in and out of your budget accounts up to today. Transfers between accounts are left out."
+- **Monthly spending**: "Money out of your budget accounts minus money in, leaving out income envelopes. Transfers out of the budget count too."
+- **Calendar**: "Money in and out of every account, with both sides of each transfer counted."
+
+**Monthly spending** compares one month's spending with another month, your budget or an average. For the current month before the 28th, it compares only through the same day of the month.
+
+In Customize… or Edit…, a Net worth card has filters under **More Options**. A card that follows only your home and its mortgage shows [what you own outright](../home-and-mortgage/#see-what-you-own-outright).
+
+### Move, resize and remove
 
 A card's ⋯ menu has **Edit…**, **Duplicate**, **Move to Page** and **Remove**. Drag a card by its handle to move it, or by its corner to resize it. **Edit Layout** in the toolbar's More menu lets you move every card at once, and **Done** ends it.
 
-The More menu also has **New Page…** and **Rename Page…** for more pages of cards. With more than one, a menu with the page's name appears in the toolbar to switch between them.
+**Remove** takes the card off at once, with its settings, and the message that says "Removed" and the card's name has **Undo**.
+
+### Pages of cards
+
+One page of cards is often enough, but you can have several. The More menu has **New Page…** and **Rename Page…**, and once there's more than one page, **Move Page Up**, **Move Page Down** and **Delete Page** too. A menu with the page's name appears in the toolbar to switch between them.
+
+**Delete Page** deletes the page and its cards at once. The message says "Deleted" and the page's name, and **Undo** brings both back.
 
 ## Net profit
 
@@ -111,5 +137,17 @@ For a specific question, like how much went to each grocery store this year, pre
 **More Options** holds the **Chart** type, the **Interval**, **Sort by**, and switches for empty rows, off-budget accounts, hidden envelopes and transactions with no envelope. **Filters** narrow the rows with conditions like a [rule's](../automations/#rules), such as one account or a tag. Name the report and press **Create Report**. It's listed under Your reports and offered in the gallery as a card.
 
 <Tip>
-  <p>Custom reports and the cards from Actual add up rows the way Actual does, so their totals won't always match Net profit's Expenses. When they disagree, Net profit and the five report cards have the answer to how much you spent.</p>
+  <p>Custom reports, and cards like Cash flow and Monthly spending, add up rows the way Actual does, so their totals won't always match Net profit's Expenses. When they disagree, Net profit and the five report cards have the answer to how much you spent.</p>
 </Tip>
+
+## When something looks wrong
+
+**A card and a report disagree.** Check what each counts. Net profit and the five report cards count by what your envelopes say the money was for. Cash flow, Monthly spending, Calendar and custom reports count money moving in and out of accounts.
+
+**A loan payment shows as spending.** Its envelope hasn't been marked as debt paydown. Look for the line under Where your money went and press **Sort…** or **Fix…**, as [When a card asks you to sort something](#when-a-card-asks-you-to-sort-something) describes.
+
+**A credit card payment is missing.** That's on purpose. The purchases on the card already counted when you made them.
+
+**This month looks low next to last month.** This month runs from the 1st through today, and the comparison under each figure uses last month through the same day. A whole past month is under **A past month** in **Edit…**.
+
+**A figure has no comparison.** The budget doesn't have enough history for the period before.
