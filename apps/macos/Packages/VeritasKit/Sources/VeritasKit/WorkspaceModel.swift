@@ -2891,12 +2891,14 @@ public final class WorkspaceModel {
 			do {
 				overview = try await opened.overview()
 				let commits = commits
+				// Quirk: the core calls back on its own threads, which don't carry a test's day.
+				let clock = AppClock.override
 				try await opened.observeChanges { [weak self] in
 					commits.update { $0 += 1 }
-					Task { @MainActor in await self?.showAnnouncedCommits() }
+					Task { @MainActor in await AppClock.$override.withValue(clock) { await self?.showAnnouncedCommits() } }
 				}
 				await opened.observeNotices { [weak self] in
-					Task { @MainActor in await self?.refresh() }
+					Task { @MainActor in await AppClock.$override.withValue(clock) { await self?.refresh() } }
 				}
 			} catch {
 				await opened.close()
