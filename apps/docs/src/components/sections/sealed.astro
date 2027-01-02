@@ -1,0 +1,78 @@
+---
+import { flapWaves, waxSeal } from '../../lib/art/pieces.ts';
+import Drawing from '../art/drawing.astro';
+import Band from './band.astro';
+
+interface Props {
+	id: string;
+	title: string;
+	level?: 2 | 3;
+}
+
+const { id, title, level = 2 } = Astro.props;
+const Heading = `h${level}` as 'h2' | 'h3';
+const fold = 'M-10-20L50 100L110-20';
+const stroke = 'fill="none" stroke="currentColor" stroke-linejoin="round" vector-effect="non-scaling-stroke"';
+const creases = `<path d="${fold}" ${stroke} stroke-width="5"/><path d="${fold}" ${stroke} stroke-width="1.4" transform="translate(0 3.7)"/>`;
+---
+
+<Band class="sealed" labelledby={id}>
+	<div class="flap" aria-hidden="true">
+		<div class="paper"><Drawing markup={flapWaves()} /></div>
+		<Drawing class="creases" markup={creases} viewBox="0 0 100 100" fit="stretch" />
+		<Drawing class="wax" markup={waxSeal()} viewBox="-400 -400 800 800" />
+	</div>
+	<div class="container">
+		<Heading class={level === 2 ? 'headline' : 'section-title'} id={id}>{title}</Heading>
+		<div class="section-text"><slot /></div>
+	</div>
+</Band>
+
+<style lang="scss">
+	@use '../../styles/mixins' as *;
+
+	:global(.sealed) { margin-top: 8rem; padding-bottom: 7rem; text-align: center; }
+
+	.flap {
+		position: relative;
+		left: 50%;
+		width: max(100%, 90rem);
+		height: 26.875rem;
+		margin-bottom: 13.75rem;
+		transform: translateX(-50%);
+
+		:global(svg) { position: absolute; inset: 0; width: 100%; height: 100%; }
+
+		:global(.wax) {
+			--ground: var(--vt-band);
+
+			inset: calc(100% - 0.625rem) auto auto 50%;
+			width: 23rem;
+			height: 23rem;
+			transform: translate(-50%, -50%);
+		}
+	}
+
+	.paper {
+		position: absolute;
+		inset: 0;
+		background: var(--vt-band-sunken);
+		clip-path: polygon(0 0, 100% 0, 50% 100%);
+
+		:global(svg) { opacity: 0.75; }
+	}
+
+	.section-text { max-width: 47.5rem; margin: 1.1rem auto 0; }
+
+	@include below(600px) {
+		:global(.sealed) { margin-top: 5.5rem; padding-bottom: 4.5rem; }
+
+		.flap {
+			width: max(100%, 37.5rem);
+			height: 18.75rem;
+			margin-bottom: 8.1rem;
+
+			:global(.wax) { width: 13.5rem; height: 13.5rem; }
+		}
+	}
+</style>

@@ -1,67 +1,70 @@
 ---
-import { rosette } from '../../lib/engrave.ts';
-import LaceStrip from './laceStrip.astro';
+import { frameEdge, seal } from '../../lib/art/pieces.ts';
+import Drawing from './drawing.astro';
 
 interface Props {
-	id: string;
 	class?: string;
 }
 
-const { id, class: className } = Astro.props;
-const corner = rosette(24, 24, 20, 8);
-const corners = ['top-left', 'top-right', 'bottom-left', 'bottom-right'];
+const { class: className } = Astro.props;
+const thickness = 60;
+const reach = 3840;
+const flat = frameEdge(thickness, false);
+const upright = frameEdge(thickness, true);
+const samePattern = (markup: string) => markup.slice(markup.indexOf('<rect'));
+const corners = ['top-right', 'bottom-left', 'bottom-right'];
 ---
 
-<div class:list={["frame", className]}>
-	<LaceStrip id={`${id}-top`} class="edge top" />
-	<LaceStrip id={`${id}-bottom`} class="edge bottom" />
-	<LaceStrip id={`${id}-left`} class="edge left" vertical />
-	<LaceStrip id={`${id}-right`} class="edge right" vertical />
-	<svg class="ornament" aria-hidden="true" focusable="false">
-		<symbol id={`${id}-corner`} viewBox="0 0 48 48">
-			<circle class="corner-face" cx="24" cy="24" r="23" />
-			<path class="corner-petals" d={corner} />
-		</symbol>
-	</svg>
-	{corners.map((place) => (
-		<svg class:list={["corner", place]} viewBox="0 0 48 48" aria-hidden="true" focusable="false"><use href={`#${id}-corner`} /></svg>
-	))}
+<div class:list={['frame', className]}>
+	<Drawing class="edge top" markup={flat} viewBox={`0 0 ${reach} ${thickness}`} fit="slice" />
+	<Drawing class="edge bottom" markup={samePattern(flat)} viewBox={`0 0 ${reach} ${thickness}`} fit="slice" />
+	<Drawing class="edge left" markup={upright} viewBox={`0 0 ${thickness} ${reach}`} fit="slice" />
+	<Drawing class="edge right" markup={samePattern(upright)} viewBox={`0 0 ${thickness} ${reach}`} fit="slice" />
+	<div class="inner-rule" aria-hidden="true"></div>
+	<Drawing class="corner top-left" markup={`<symbol id="frame-seal" viewBox="-100 -100 200 200">${seal()}</symbol><use href="#frame-seal"/>`} />
+	{corners.map((place) => <Drawing class={`corner ${place}`} markup={'<use href="#frame-seal"/>'} />)}
 	<div class="inside"><slot /></div>
 </div>
 
-<style>
+<style lang="scss">
+	@use '../../styles/mixins' as *;
+
 	.frame {
-		--edge: 24px;
+		--edge: 60px;
+		--ground: var(--vt-sheet);
 
 		position: relative;
-		padding: calc(var(--edge) + 1rem);
-		border: 1.5px solid var(--vt-engrave);
+		padding: calc(var(--edge) + 0.5rem);
+		border: 3px solid var(--vt-engrave);
 		background: var(--vt-sheet);
 		color: var(--vt-engrave);
+
+		@include below(600px) { --edge: 30px; }
+
+		:global(.edge) { position: absolute; overflow: hidden; stroke-width: 1.05; }
+		:global(.top), :global(.bottom) { left: var(--edge); width: calc(100% - 2 * var(--edge)); height: var(--edge); }
+		:global(.left), :global(.right) { top: var(--edge); width: var(--edge); height: calc(100% - 2 * var(--edge)); }
+		:global(.top) { top: 1px; }
+		:global(.bottom) { bottom: 1px; }
+		:global(.left) { left: 1px; }
+		:global(.right) { right: 1px; }
+
+		:global(.corner) {
+			--out: calc(var(--edge) * -0.32);
+
+			position: absolute;
+			width: calc(var(--edge) * 1.75);
+			height: calc(var(--edge) * 1.75);
+		}
+
+		:global(.top-left) { top: var(--out); left: var(--out); }
+		:global(.top-right) { top: var(--out); right: var(--out); }
+		:global(.bottom-left) { bottom: var(--out); left: var(--out); }
+		:global(.bottom-right) { bottom: var(--out); right: var(--out); }
+
+		@include below(600px) { :global(.edge) { stroke-width: 1.6; } }
 	}
 
-	.frame :global(.edge) { position: absolute; opacity: 0.55; }
-	.frame :global(.top), .frame :global(.bottom) { left: var(--edge); width: calc(100% - 2 * var(--edge)); height: var(--edge); }
-	.frame :global(.top) { top: 0.5rem; }
-	.frame :global(.bottom) { bottom: 0.5rem; }
-	.frame :global(.left), .frame :global(.right) { top: var(--edge); height: calc(100% - 2 * var(--edge)); width: var(--edge); }
-	.frame :global(.left) { left: 0.5rem; }
-	.frame :global(.right) { right: 0.5rem; }
-
-	.corner { position: absolute; width: 48px; height: 48px; }
-	.top-left { top: -4px; left: -4px; }
-	.top-right { top: -4px; right: -4px; }
-	.bottom-left { bottom: -4px; left: -4px; }
-	.bottom-right { bottom: -4px; right: -4px; }
-	.ornament { position: absolute; width: 0; height: 0; }
-	.corner-face { fill: var(--vt-sheet); stroke: var(--vt-engrave); stroke-width: 1.5; }
-	.corner-petals { fill: none; stroke: var(--vt-engrave); stroke-width: 1.1; }
-
+	.inner-rule { position: absolute; inset: calc(var(--edge) + 4px); border: 1.5px solid; }
 	.inside { position: relative; }
-
-	@media (max-width: 600px) {
-		.frame { --edge: 14px; padding: calc(var(--edge) + 0.5rem); }
-		.corner { width: 32px; height: 32px; }
-		.frame :global(.edge) { display: none; }
-	}
 </style>

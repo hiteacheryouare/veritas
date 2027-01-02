@@ -43,7 +43,7 @@ const place = (prefix: string, [x, y, w, h]: Region) => [
 	<div class:list={["crop", { "light-only": !dark }]} style={[...place('crop', region), ...place('phone', phoneRegion)].join('; ')}>
 		<ThemedImage light={light} dark={dark} alt={alt} widths={[640, 1000, 1500, 2000]} sizes={sizes} important={important} />
 	</div>
-	{Astro.slots.has('default') && <figcaption><slot /></figcaption>}
+	{Astro.slots.has('default') && <figcaption class="caption"><slot /></figcaption>}
 </figure>
 
 <style lang="scss">
@@ -73,16 +73,5 @@ const place = (prefix: string, [x, y, w, h]: Region) => [
 
 			:global(img) { left: var(--phone-left); top: var(--phone-top); width: var(--phone-width); }
 		}
-	}
-
-	figcaption {
-		max-width: 36em;
-		margin-top: 1rem;
-		color: var(--bs-fg-3);
-		font-size: 1.03rem;
-		line-height: 1.55;
-		text-wrap: pretty;
-
-		:global(strong) { color: var(--bs-fg-body); font-weight: 650; }
 	}
 </style>

@@ -1,16 +1,31 @@
 ---
-import Medallion from '../components/art/medallion.astro';
+import Drawing from '../components/art/drawing.astro';
 import Band from '../components/sections/band.astro';
 import Base from '../layouts/base.astro';
+import { medallion } from '../lib/art/pieces.ts';
 ---
 
 <Base title="Download | Veritas" description="Veritas isn't out yet." current="download" narrow>
-	<Band class="download" labelledby="download-title">
-		<h1 class="display" id="download-title">Veritas isn't out yet</h1>
-		<Medallion slot="art" id="download-medal" />
+	<Band labelledby="download-title">
+		<div class="container download">
+			<h1 class="display" id="download-title">Veritas isn't out yet</h1>
+			<Drawing class="medal" markup={medallion()} viewBox="-400 -400 800 800" />
+		</div>
 	</Band>
 </Base>
 
-<style>
-	:global(.download .art) { width: min(26rem, 78%); margin-inline: auto; }
+<style lang="scss">
+	@use '../styles/mixins' as *;
+
+	.download {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+		gap: 4rem;
+		align-items: center;
+		padding-block: 6rem;
+
+		:global(.medal) { width: min(26rem, 78%); height: auto; margin-inline: auto; }
+
+		@include below(860px) { grid-template-columns: minmax(0, 1fr); gap: 2.5rem; padding-block: 4.5rem; }
+	}
 </style>

@@ -5,23 +5,20 @@ const colors = 6;
 <div class="signature">
 	<div class="blocks" aria-hidden="true">{Array.from({ length: colors }, () => <span />)}</div>
 	<div class="blend" aria-hidden="true"></div>
-	<svg class="wave" viewBox="0 0 1440 90" preserveAspectRatio="none" aria-hidden="true" focusable="false">
-		<path d="M0 0H1440V52C1330 92 1210 88 1090 50S850 2 730 38 490 96 370 58 120 8 0 44Z" />
-	</svg>
-	<p>Made with ❤️ by <a href="https://hiteacheryouare.github.io">Ryan Mullin</a></p>
+	<p>Built with ❤️ in Philadelphia & Boston by <a href="https://hiteacheryouare.github.io">Ryan Mullin</a></p>
 </div>
 
 <script is:inline>
 	(() => {
-		const band = document.querySelector('.signature');
+		const bar = document.querySelector('.signature');
 		if (!('IntersectionObserver' in window) || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-		band.classList.add('waiting');
+		bar.classList.add('waiting');
 		new IntersectionObserver(([entry], observer) => {
 			if (!entry.isIntersecting) return;
 			observer.disconnect();
-			band.classList.replace('waiting', 'landing');
-			band.querySelector('p').addEventListener('animationend', () => band.classList.remove('landing'), { once: true });
-		}, { threshold: 0.45 }).observe(band);
+			bar.classList.replace('waiting', 'landing');
+			bar.querySelector('p').addEventListener('animationend', () => bar.classList.remove('landing'), { once: true });
+		}, { threshold: 0.6 }).observe(bar);
 	})();
 </script>
 
@@ -30,10 +27,10 @@ const colors = 6;
 	@use '../../styles/mixins' as *;
 
 	$colors: #fdb913, #f36f21, #c9234a, #645faa, #0089cf, #0db14b;
-	$step: 110ms;
-	$drop: 520ms;
+	$step: 90ms;
+	$drop: 360ms;
 	$landed: $step * (list.length($colors) - 1) + $drop;
-	$blend: 700ms;
+	$blend: 600ms;
 
 	@function spread($stops) {
 		$pairs: ();
@@ -47,32 +44,20 @@ const colors = 6;
 		--rainbow: #{spread(0% 10% 23% 50% 77% 100%)};
 
 		position: relative;
-		display: grid;
-		place-items: center;
 		overflow: hidden;
-		min-height: clamp(17rem, 27vw, 25rem);
-		padding: clamp(5rem, 8vw, 8rem) 1rem clamp(3rem, 5vw, 5rem);
+		padding: 0.8rem 0.75rem;
 		background: var(--rainbow);
 		color: #fff;
 
-		@include below(900px) { --rainbow: #{spread(-24% -5% 14% 50% 86% 110%)}; }
-	}
-
-	.wave {
-		position: absolute;
-		inset: -1px 0 auto;
-		width: 100%;
-		height: clamp(2.5rem, 6vw, 5.5rem);
-		fill: var(--vt-band-deep);
+		@include below(900px) { --rainbow: #{spread(0% 2% 7% 50% 92% 100%)}; }
 	}
 
 	p {
 		position: relative;
 		margin: 0;
-		font-size: clamp(2.6rem, 4.5vw, 6rem);
-		font-weight: 800;
-		line-height: 1.12;
-		letter-spacing: -0.03em;
+		font-size: clamp(0.8rem, 3.5vw, 1.0625rem);
+		font-weight: 600;
+		line-height: 1.4;
 		text-align: center;
 		text-wrap: balance;
 	}
@@ -81,11 +66,10 @@ const colors = 6;
 		--bs-focus-ring-color: #fff;
 
 		color: inherit;
-		text-decoration-thickness: 0.055em;
-		text-underline-offset: 0.14em;
+		text-decoration: none;
 		white-space: nowrap;
 
-		&:hover { text-decoration-thickness: 0.1em; }
+		&:hover { text-decoration: underline; text-underline-offset: 0.2em; }
 	}
 
 	.blocks, .blend { display: none; position: absolute; inset: 0; }
@@ -113,7 +97,7 @@ const colors = 6;
 			animation: appear $blend ease-in-out $landed both;
 		}
 
-		p { animation: appear 500ms ease-out ($landed + $blend - 150ms) both; }
+		p { animation: appear 400ms ease-out ($landed + $blend - 200ms) both; }
 	}
 
 	@keyframes drop { from { transform: translateY(-101%); } }

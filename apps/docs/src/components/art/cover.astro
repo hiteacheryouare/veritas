@@ -1,56 +1,40 @@
 ---
-import { coverEngraving } from '../../lib/cover.ts';
+import { coverFor, coverHeight, coverWidth } from '../../lib/art/covers.ts';
+import Drawing from './drawing.astro';
 
 interface Props {
-	seed: string;
+	slug: string;
 	class?: string;
 }
 
-const { seed, class: className } = Astro.props;
-const { width, height, tone, dial, wave, waveShifts, ring, ringTurns, petals } = coverEngraving(seed);
-const inset = 18;
+const { slug, class: className } = Astro.props;
+const { tone, markup } = coverFor(slug);
 ---
 
-<svg class:list={['cover', tone, className]} viewBox={`0 0 ${width} ${height}`} aria-hidden="true" focusable="false" data-pagefind-ignore>
-	<rect class="field" width={width} height={height} />
-	<defs>
-		<path id={`wave-${seed}`} d={wave} />
-		<path id={`ring-${seed}`} d={ring} />
-	</defs>
-	<g class="waves">{waveShifts.map(({ x, y }) => <use href={`#wave-${seed}`} x={x} y={y} />)}</g>
-	<circle class="field" cx={dial.x} cy={dial.y} r={dial.radius} />
-	<circle class="rule heavy" cx={dial.x} cy={dial.y} r={dial.radius} />
-	<g class="medal">
-		{ringTurns.map((turn) => <use href={`#ring-${seed}`} transform={`rotate(${turn} ${dial.x} ${dial.y})`} />)}
-		<path class="petals" d={petals} />
-	</g>
-	<circle class="rule" cx={dial.x} cy={dial.y} r={dial.radius - 10} />
-	<circle class="center" cx={dial.x} cy={dial.y} r={dial.radius * 0.1} />
-	<rect class="rule" x={inset} y={inset} width={width - 2 * inset} height={height - 2 * inset} rx="4" />
-	<rect class="rule faint" x={inset + 7} y={inset + 7} width={width - 2 * (inset + 7)} height={height - 2 * (inset + 7)} rx="2" />
-</svg>
+<div class:list={['cover', tone, className]}>
+	<Drawing markup={markup} viewBox={`0 0 ${coverWidth} ${coverHeight}`} fit="slice" />
+</div>
 
 <style>
 	.cover {
-		--cover-field: #23169c;
-		--cover-line: #b9b2f2;
-		--cover-center: var(--vt-mint);
+		--ground: #23169c;
+		--mark: var(--vt-mint);
 
-		display: block;
-		width: 100%;
-		height: auto;
+		aspect-ratio: 8 / 5;
+		overflow: hidden;
+		color: var(--vt-on-band-soft);
 	}
 
-	.blue { --cover-field: #004a65; --cover-line: #ade4ff; --cover-center: #f5f5f7; }
-	.violet { --cover-field: #5a4bc4; --cover-line: #e4e0fa; --cover-center: #f5f5f7; }
+	.cover > :global(svg) { width: 100%; height: 100%; }
 
-	.field { fill: var(--cover-field); }
-	path { fill: none; stroke: var(--cover-line); stroke-width: 0.8; }
-	.waves use { opacity: 0.45; }
-	.medal use { opacity: 0.9; }
-	.petals { stroke-width: 1.1; }
-	.rule { fill: none; stroke: var(--cover-line); stroke-width: 1.2; }
-	.heavy { stroke-width: 2.5; }
-	.faint { opacity: 0.5; }
-	.center { fill: var(--cover-center); }
+	.deep { --ground: #120a52; color: var(--vt-band-line); }
+	.blue { --ground: #004a65; color: #ade4ff; }
+
+	.paper {
+		--ground: light-dark(#e1def4, #242238);
+		--mark: var(--vt-paper-mark);
+		--overlap: light-dark(#170d6e, #12111d);
+
+		color: var(--vt-engrave);
+	}
 </style>

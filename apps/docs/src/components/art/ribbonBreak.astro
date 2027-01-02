@@ -1,0 +1,49 @@
+---
+import { wovenBreak } from '../../lib/art/pieces.ts';
+import Drawing from './drawing.astro';
+
+const height = 132;
+---
+
+<div class="ribbon-break">
+	<Drawing markup={wovenBreak(height)} />
+</div>
+
+<style lang="scss">
+	@use '../../styles/mixins' as *;
+
+	.ribbon-break {
+		--squeeze: 1;
+
+		position: relative;
+		overflow: hidden;
+		height: calc(132px * var(--squeeze));
+		margin-top: 8rem;
+		border-block: 2.5px solid var(--vt-engrave);
+		color: var(--vt-engrave);
+
+		&::after {
+			content: '';
+			position: absolute;
+			inset: 5px 0;
+			border-block: 1px solid;
+		}
+
+		@include below(600px) { --squeeze: 0.64; margin-top: 5.5rem; }
+
+		> :global(svg) {
+			width: 100%;
+			height: 132px;
+			margin-top: -2.5px;
+			stroke-width: 1.15;
+			transform: scaleY(var(--squeeze));
+			transform-origin: 0 0;
+		}
+
+		+ :global(.group) {
+			padding-top: 6rem;
+
+			@include below(600px) { padding-top: 4rem; }
+		}
+	}
+</style>

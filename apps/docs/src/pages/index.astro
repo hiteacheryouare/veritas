@@ -1,14 +1,19 @@
 ---
-import Envelope from '../components/art/envelope.astro';
-import Medallion from '../components/art/medallion.astro';
+import Drawing from '../components/art/drawing.astro';
+import RibbonBreak from '../components/art/ribbonBreak.astro';
 import Band from '../components/sections/band.astro';
+import CardFan from '../components/sections/cardFan.astro';
 import Certificate from '../components/sections/certificate.astro';
 import Closing from '../components/sections/closing.astro';
 import Group from '../components/sections/group.astro';
+import Sealed from '../components/sections/sealed.astro';
 import Shot from '../components/sections/shot.astro';
 import Base from '../layouts/base.astro';
+import { braid, braidWidth, insideTheCoin, linkedRings } from '../lib/art/pieces.ts';
 import { repo } from '../lib/links.ts';
 import { withBase } from '../lib/url.ts';
+
+const forecast = { height: 330, middle: 165, strands: 30, opensAt: 520, openBy: 1700, closed: 26, open: 318, waveLength: 190 };
 ---
 
 <Base
@@ -17,26 +22,27 @@ import { withBase } from '../lib/url.ts';
 	narrow
 >
 	<Band class="hero" labelledby="hero-title">
-		<h1 class="display" id="hero-title">Own Your Finances</h1>
-		<div class="section-text"><p>Veritas is an app for managing your money. It gives you the tools to budget, plan ahead and live your best life financially.</p></div>
-		<div class="actions">
-			<a class="btn-solid btn-lg" href={withBase('/download/')}>Download Veritas</a>
+		<div class="face">
+			<Drawing class="rings" markup={insideTheCoin()} viewBox="-400 -400 800 800" />
+			<div class="container words">
+				<h1 id="hero-title">Own Your Finances</h1>
+				<p class="pitch">Veritas is an app for managing your money. It gives you the tools to budget, plan ahead and live your best life financially.</p>
+				<a class="btn-solid btn-lg" href={withBase('/download/')}>Download Veritas</a>
+			</div>
 		</div>
-		<Medallion slot="art" id="hero-medal" />
+		<div class="window">
+			<div class="container">
+				<Shot
+					name="window"
+					size="full"
+					important
+					region={[0, 0, 2784, 2386]}
+					phoneRegion={[520, 100, 2264, 1750]}
+					alt="The Veritas window on the December 2026 budget, with 410.00 left to budget, two goals, the Home and Everyday envelopes, and every account and its balance in the sidebar."
+				/>
+			</div>
+		</div>
 	</Band>
-
-	<div class="window">
-		<div class="container">
-			<Shot
-				name="window"
-				size="full"
-				important
-				region={[0, 0, 2784, 2386]}
-				phoneRegion={[520, 100, 2264, 1750]}
-				alt="The Veritas window on the December 2026 budget, with 410.00 left to budget, two goals, the Home and Everyday envelopes, and every account and its balance in the sidebar."
-			/>
-		</div>
-	</div>
 
 	<div class="container framed">
 		<Certificate id="figures" title="Down to the cent">
@@ -54,12 +60,7 @@ import { withBase } from '../lib/url.ts';
 			alt="The Checking account, with a balance of 13,879.38, a chart of the balance over time and the transactions from the first half of December."
 		/>
 		<Fragment slot="pair">
-			<Shot
-				name="wallet"
-				size="half"
-				region={[0, 300, 1580, 940]}
-				alt="The Wallet, with gift cards for a bookstore and a cinema showing what's left on each, and two credit cards showing what's owed."
-			><strong>Wallet</strong> keeps track of your cards, including the gift cards you'd otherwise forget about.</Shot>
+			<CardFan><strong>Wallet</strong> keeps track of your cards, including the gift cards you'd otherwise forget about.</CardFan>
 			<Shot
 				name="move-money"
 				size="half"
@@ -68,6 +69,8 @@ import { withBase } from '../lib/url.ts';
 			><strong>Move Money</strong> records a transfer in both accounts at once.</Shot>
 		</Fragment>
 	</Group>
+
+	<RibbonBreak />
 
 	<Group id="due" title="Stay ahead of your bills">
 		<p>See what's due, what you've missed and when you get paid next. Veritas adds up what's left to pay, so you know before you spend it on something else.</p>
@@ -93,6 +96,8 @@ import { withBase } from '../lib/url.ts';
 			><strong>Rules</strong> fix the messy payee names that come from your bank and put each transaction in the envelope you chose.</Shot>
 		</Fragment>
 	</Group>
+
+	<div class="opening-out"><Drawing markup={braid(forecast)} viewBox={`0 0 ${braidWidth} ${forecast.height}`} fit="stretch" /></div>
 
 	<Group id="ahead" title="See where you're headed">
 		<p>The forecast shows where your net worth is headed over the next year if things keep going the way they are. It comes with a range, because a lot can happen in a year.</p>
@@ -145,22 +150,27 @@ import { withBase } from '../lib/url.ts';
 		</Fragment>
 	</Group>
 
-	<Group id="magic" title="Ask the Robots 🤖">
-		<p>Magic Money connects Veritas to an AI app on your device. Ask how much you spent on groceries last month, and it answers from your own budget.</p>
-		<Shot
-			slot="lead"
-			name="magic-money-suggestions"
-			size="full"
-			region={[0, 0, 1424, 860]}
-			alt="Two changes an AI app suggested for December, raising Groceries from 560.00 to 600.00 and lowering Home Repairs from 150.00 to 100.00, each with the app's reason and buttons to approve or dismiss them."
-		/>
-	</Group>
+	<section class="magic" aria-labelledby="magic">
+		<Band>
+			<Drawing class="links" markup={linkedRings()} viewBox="0 0 1000 640" />
+			<div class="container words">
+				<h2 class="headline" id="magic">Ask the Robots 🤖</h2>
+				<div class="section-text"><p>Magic Money connects Veritas to an AI app on your device. Ask how much you spent on groceries last month, and it answers from your own budget.</p></div>
+			</div>
+		</Band>
+		<div class="container">
+			<Shot
+				name="magic-money-suggestions"
+				size="full"
+				region={[0, 0, 1424, 860]}
+				alt="Two changes an AI app suggested for December, raising Groceries from 560.00 to 600.00 and lowering Home Repairs from 150.00 to 100.00, each with the app's reason and buttons to approve or dismiss them."
+			/>
+		</div>
+	</section>
 
-	<Band class="file" labelledby="file">
-		<h2 class="section-title" id="file">Your budget is yours</h2>
-		<div class="section-text"><p>Bring your budget over from wherever it is now. Veritas can <a href={withBase('/guide/#group-data')}>import it from another app</a>, from a spreadsheet, or from the transaction files your bank lets you download in OFX, QFX, QIF or CSV. When you need it somewhere else, export it as CSV, JSON, OFX or a file another budgeting app can open.</p></div>
-		<Envelope slot="art" id="file-envelope" />
-	</Band>
+	<Sealed id="file" title="Your budget is yours">
+		<p>Bring your budget over from wherever it is now. Veritas can <a href={withBase('/guide/#group-data')}>import it from another app</a>, from a spreadsheet, or from the transaction files your bank lets you download in OFX, QFX, QIF or CSV. When you need it somewhere else, export it as CSV, JSON, OFX or a file another budgeting app can open.</p>
+	</Sealed>
 
 	<Closing id="start" title="Start with what you've got">
 		<div class="actions">
@@ -173,40 +183,125 @@ import { withBase } from '../lib/url.ts';
 <style lang="scss">
 	@use '../styles/mixins' as *;
 
-	:global(.hero) .section-text { margin-top: 1.5rem; font-size: 1.3rem; line-height: 1.5; }
+	.face {
+		--clear: 24.25rem;
 
-	:global(.hero .split) {
-		grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr);
-		gap: 3rem;
-		padding-block: 3.5rem 0;
+		position: relative;
+		display: grid;
+		align-content: center;
+		min-height: calc(2 * var(--clear));
+		margin-top: -2.5rem;
+		padding-top: 1.5rem;
+
+		@include below(600px) { --clear: 62vw; margin-top: 5.25rem; padding-top: 0; }
+
+		:global(.rings) {
+			position: absolute;
+			top: 50%;
+			left: 50%;
+			width: calc(var(--clear) * 2.062);
+			max-width: none;
+			height: auto;
+			transform: translate(-50%, -50%);
+		}
+
+		@include motion {
+			:global(.turns) { --from: 30deg; animation: turn-into-place 2.6s cubic-bezier(.15, .7, .2, 1) both; }
+			:global(.turns.back) { --from: -30deg; }
+		}
 	}
 
-	:global(.hero .split > :first-child) { padding-bottom: 5.5rem; }
-	:global(.hero .art) { margin-bottom: -9.5rem; }
+	@keyframes turn-into-place { from { transform: rotate(var(--from)); } }
+
+	.face .words { position: relative; text-align: center; }
+
+	h1 {
+		max-width: 5em;
+		margin: 0 auto;
+		font-size: clamp(3.6rem, 18.4vw, 8.25rem);
+		font-weight: 850;
+		line-height: 0.9;
+		letter-spacing: -0.045em;
+	}
+
+	.pitch {
+		max-width: 24em;
+		margin: 1.9rem auto 2rem;
+		font-size: 1.3125rem;
+		line-height: 1.5;
+		text-wrap: pretty;
+
+		@include below(600px) { margin-block: 1.4rem 1.6rem; font-size: 1.15rem; }
+	}
 
 	.window {
+		--shadow-room: 4.25rem;
+
 		position: relative;
-		z-index: 1;
+		margin-top: -1.3rem;
+		padding-bottom: var(--shadow-room);
 
 		&::before {
 			content: '';
 			position: absolute;
-			inset: 0 0 50%;
-			z-index: -1;
-			background: var(--vt-band);
+			inset: calc((100% - var(--shadow-room)) / 2) 0 0;
+			background: var(--bs-bg-body);
+		}
+
+		.container { position: relative; }
+
+		@include below(600px) { margin-top: 7rem; }
+	}
+
+	.framed { margin-top: 2.75rem; }
+
+	.opening-out {
+		position: relative;
+		overflow: hidden;
+		height: 330px;
+		margin-top: 8rem;
+		color: var(--vt-engrave);
+		stroke-width: 1.25;
+
+		> :global(svg) { position: relative; left: 50%; width: max(100%, 120rem); height: 100%; transform: translateX(-50%); }
+		+ :global(.group) { padding-top: 4rem; }
+
+		@include below(600px) {
+			height: 189px;
+			margin-top: 5.5rem;
+			stroke-width: 0.8;
+
+			> :global(svg) { width: 68.75rem; }
+			+ :global(.group) { padding-top: 2.5rem; }
 		}
 	}
 
-	.framed { margin-top: 6rem; }
-	:global(.file) { margin-top: 8rem; }
-	:global(.file) .section-text { margin-top: 1.25rem; }
+	.magic {
+		margin-top: 9rem;
 
-	@include below(860px) {
-		:global(.hero .split) { grid-template-columns: minmax(0, 1fr); gap: 0.5rem; padding-top: 1.75rem; }
-		:global(.hero .split > :first-child) { padding-bottom: 0; }
-		:global(.hero .art) { width: 78%; margin: 1rem auto -7rem; }
-		:global(.hero) .section-text { font-size: 1.15rem; }
-		.framed { margin-top: 4rem; }
-		:global(.file) { margin-top: 6rem; }
+		> :global(.band) { --vt-band: var(--vt-band-deep); padding-block: 7.5rem 26rem; }
+		> .container { position: relative; margin-top: -20.5rem; }
+
+		:global(.links) {
+			position: absolute;
+			top: -2.5rem;
+			left: max(50% + 1.25rem, 29rem);
+			width: 62.5rem;
+			height: 40rem;
+		}
+
+		.words { position: relative; }
+		.headline, .section-text { max-width: 29.5rem; }
+		.section-text { margin-top: 1.1rem; }
+
+		@include below(760px) {
+			margin-top: 6rem;
+
+			> :global(.band) { padding-block: 4.5rem 14.5rem; }
+			> .container { margin-top: -11.25rem; }
+			:global(.links) { display: none; }
+		}
 	}
+
+	@include below(600px) { .framed { margin-top: 0.75rem; } }
 </style>

@@ -1,23 +1,28 @@
 ---
-import Envelope from '../components/art/envelope.astro';
-import Medallion from '../components/art/medallion.astro';
+import Drawing from '../components/art/drawing.astro';
+import RibbonBreak from '../components/art/ribbonBreak.astro';
 import Band from '../components/sections/band.astro';
 import Certificate from '../components/sections/certificate.astro';
-import Closing from '../components/sections/closing.astro';
+import Sealed from '../components/sections/sealed.astro';
 import Shot from '../components/sections/shot.astro';
 import Base from '../layouts/base.astro';
+import { braid, braidWidth, dial } from '../lib/art/pieces.ts';
 import { repo } from '../lib/links.ts';
+
+const gathering = { height: 520, middle: 330, strands: 12, opensAt: 1080, openBy: 1650, closed: 34, open: 470, waveLength: 170, rise: -70, backwards: true };
 ---
 
 <Base title="About | Veritas" description="Who makes Veritas and what we care about." current="about" narrow>
 	<Band class="opening" labelledby="about-title">
-		<h1 class="display" id="about-title">Know Where You Stand</h1>
-		<div class="section-text">
-			<p>Veritas is an app that puts your budget, accounts, bills, loans, goals, cards, reports and forecasts together, so you can see everything at once and decide what to do next.</p>
-			<p>Veritas is made by Ryan Mullin. It's a Lattice & Company project.</p>
-			<p>It was designed as an envelope budget anyone can pick up, with every feature you could want built in.</p>
+		<div class="container words">
+			<h1 id="about-title">Know Where You Stand</h1>
+			<div class="pitch">
+				<p>Veritas is an app that puts your budget, accounts, bills, loans, goals, cards, reports and forecasts together, so you can see everything at once and decide what to do next.</p>
+				<p>Veritas is made by Ryan Mullin. It's a Lattice & Company project.</p>
+				<p>The idea behind Veritas was simple. Envelope budgeting should feel easy from the first day, and one app should have everything you need to do it well.</p>
+			</div>
 		</div>
-		<Medallion slot="art" id="about-medal" />
+		<div class="rising"><Drawing markup={dial()} viewBox="-560 -560 1120 1120" /></div>
 	</Band>
 
 	<section class="container problem" aria-labelledby="apps">
@@ -28,9 +33,10 @@ import { repo } from '../lib/links.ts';
 		</div>
 	</section>
 
-	<section class="answer">
-		<div class="container"><p class="display">Veritas keeps it all in one place.</p></div>
-	</section>
+	<Band class="answer">
+		<Drawing class="gathering" markup={braid(gathering)} viewBox={`0 0 ${braidWidth} ${gathering.height}`} fit="stretch" />
+		<div class="container"><p>Veritas keeps it all in one place.</p></div>
+	</Band>
 
 	<section class="container care" aria-labelledby="care">
 		<h2 class="section-title" id="care">What we care about</h2>
@@ -38,16 +44,14 @@ import { repo } from '../lib/links.ts';
 		<Certificate id="numbers" title="Getting the numbers right" level={3}>
 			<p>"Veritas" is Latin for truth. An app that helps you decide things about money is only useful if you can trust what it tells you, so every figure is worked out to the cent from what you enter or import. When a number is an estimate, like the range on the forecast, it's labeled as one.</p>
 		</Certificate>
+	</section>
 
+	<Sealed id="business" title="Your money is your business" level={3}>
+		<p>There's no account to sign up for, and we don't collect anything about you. Veritas works offline and doesn't send your budget anywhere. The code is open source under the ISC License, and anyone can <a href={repo}>read it on GitHub</a>.</p>
+	</Sealed>
+
+	<div class="container">
 		<div class="beside">
-			<Envelope id="about-envelope" />
-			<div>
-				<h3 class="section-title">Your money is your business</h3>
-				<div class="section-text"><p>There's no account to sign up for, and we don't collect anything about you. Veritas works offline and doesn't send your budget anywhere. The code is open source under the ISC License, and anyone can <a href={repo}>read it on GitHub</a>.</p></div>
-			</div>
-		</div>
-
-		<div class="beside picture-last">
 			<div>
 				<h3 class="section-title">Making it nice to use</h3>
 				<div class="section-text"><p>You'll be opening Veritas a lot, so we've tried to make it pleasant. A goal you reach gets a medal, frost grows under your budget's name in December, and your budget gets a postage stamp on its birthday. If decorations aren't your thing, you can turn them off in Settings.</p></div>
@@ -59,7 +63,7 @@ import { repo } from '../lib/links.ts';
 				alt="Goals: Japan Trip at 64% and not on track, needing 580.00 a month, New Laptop at 75% and on track for March, Winter Tires reached, and Vet Bill in the archive."
 			/>
 		</div>
-	</section>
+	</div>
 
 	<section class="container headed" aria-labelledby="headed">
 		<h2 class="section-title" id="headed">Built in the open</h2>
@@ -68,14 +72,41 @@ import { repo } from '../lib/links.ts';
 		</div>
 	</section>
 
-	<Closing id="own" title="Own your finances." heading={false} />
+	<RibbonBreak />
+	<p class="own">Own your finances.</p>
 </Base>
 
 <style lang="scss">
 	@use '../styles/mixins' as *;
 
-	:global(.opening) .section-text { margin-top: 1.5rem; font-size: 1.3rem; }
-	:global(.opening .art) { width: min(26rem, 78%); margin-inline: auto; }
+	.words { padding-top: 5.25rem; text-align: center; }
+
+	h1 {
+		max-width: 7em;
+		margin: 0 auto;
+		font-size: clamp(3rem, 15.4vw, 7rem);
+		font-weight: 850;
+		line-height: 0.9;
+		letter-spacing: -0.045em;
+	}
+
+	.pitch {
+		max-width: 33em;
+		margin: 1.9rem auto 0;
+		font-size: 1.3125rem;
+		line-height: 1.5;
+
+		p { margin: 0; text-wrap: balance; }
+		p + p { margin-top: 0.75rem; }
+	}
+
+	.rising {
+		overflow: hidden;
+		height: 30.25rem;
+		margin-top: 3.75rem;
+
+		:global(svg) { position: relative; left: 50%; width: 70rem; height: 70rem; transform: translateX(-50%); }
+	}
 
 	.problem, .headed {
 		display: grid;
@@ -83,37 +114,85 @@ import { repo } from '../lib/links.ts';
 		gap: 1rem 3rem;
 	}
 
-	.problem { padding-block: 7rem; }
+	.problem { padding-block: 8rem 7rem; }
 
-	.headed {
-		padding-top: 7rem;
+	:global(.answer) {
+		height: 32.5rem;
+
+		:global(.gathering) {
+			position: absolute;
+			top: 0;
+			left: 50%;
+			width: max(100%, 120rem);
+			height: 100%;
+			stroke-width: 2.4;
+			transform: translateX(-50%);
+		}
+
+		p {
+			position: relative;
+			max-width: 8em;
+			margin: 0 0 0 min(35.5%, 25rem);
+			padding-top: 5rem;
+			font-size: clamp(2.75rem, 7.5vw, 5.5rem);
+			font-weight: 820;
+			line-height: 0.98;
+			letter-spacing: -0.03em;
+			text-wrap: balance;
+		}
 	}
 
-	.answer {
-		padding-block: clamp(5rem, 11vw, 9rem);
-		background: var(--vt-band);
-		color: var(--vt-on-band);
-	}
-
-	.care { padding-top: 7rem; }
-	.care > .section-title { margin-bottom: 2.5rem; }
+	.care { padding-top: 8rem; }
+	.care > .section-title { margin-bottom: 3.25rem; }
 
 	.beside {
 		display: grid;
 		grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-		gap: 4rem;
+		gap: 2.5rem;
 		align-items: center;
-		margin-top: 7rem;
+		padding-top: 8rem;
 
-		h3 { font-size: clamp(1.6rem, 2.8vw, 2.2rem); }
+		h3 { font-size: clamp(1.875rem, 2.8vw, 2.5rem); }
 		.section-text { margin-top: 1.1rem; }
 	}
 
+	.headed { padding-top: 8rem; }
+
+	.own {
+		margin: 0;
+		padding: 5.5rem 0.5rem 6.5rem;
+		color: var(--vt-engrave);
+		font-size: clamp(2rem, 10.6vw, 5.5rem);
+		font-weight: 780;
+		line-height: 1.02;
+		letter-spacing: -0.03em;
+		text-align: center;
+	}
+
 	@include below(860px) {
-		.problem, .headed { grid-template-columns: minmax(0, 1fr); }
-		.problem { padding-block: 5rem; }
-		.care, .headed { padding-top: 5rem; }
-		.beside { grid-template-columns: minmax(0, 1fr); gap: 2rem; margin-top: 4.5rem; }
-		.beside:not(.picture-last) > :first-child { order: 1; }
+		.problem, .headed, .beside { grid-template-columns: minmax(0, 1fr); }
+		.problem { padding-block: 5.5rem 4.5rem; }
+		.care, .headed, .beside { padding-top: 5.5rem; }
+	}
+
+	@include below(600px) {
+		.words { padding-top: 3.5rem; }
+		.pitch { margin-top: 1.4rem; font-size: 1.15rem; }
+
+		.rising {
+			height: 16.9rem;
+
+			:global(svg) { width: 41.25rem; height: 41.25rem; }
+		}
+
+		:global(.answer) {
+			height: 26.25rem;
+
+			:global(.gathering) { top: -2.5rem; left: calc(50% + 16.25rem); height: 32.5rem; }
+			p { margin-left: 0; padding-top: 3.75rem; font-size: clamp(2.1rem, 11.3vw, 2.75rem); }
+		}
+
+		.care > .section-title { margin-bottom: 1.75rem; }
+		.own { padding-block: 4rem 4.5rem; }
 	}
 </style>

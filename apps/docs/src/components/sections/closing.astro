@@ -1,46 +1,52 @@
 ---
-import LaceStrip from '../art/laceStrip.astro';
+import { medallion } from '../../lib/art/pieces.ts';
+import Drawing from '../art/drawing.astro';
 
 interface Props {
 	id: string;
 	title: string;
-	heading?: boolean;
 }
 
-const { id, title, heading = true } = Astro.props;
-const Title = heading ? 'h2' : 'p';
+const { id, title } = Astro.props;
 ---
 
-<section class="closing" aria-labelledby={heading ? id : undefined}>
-	<LaceStrip id={`${id}-top`} class="edge" />
+<section class="closing" aria-labelledby={id}>
 	<div class="container">
-		<Title class="section-title" id={id}>{title}</Title>
+		<h2 class="headline" id={id}>{title}</h2>
 		<slot />
 	</div>
-	<LaceStrip id={`${id}-bottom`} class="edge" />
+	<div class="rising"><Drawing markup={medallion()} viewBox="-400 -400 800 800" /></div>
 </section>
 
 <style lang="scss">
 	@use '../../styles/mixins' as *;
 
 	.closing {
-		margin-top: 8rem;
-		padding-block: 0.6rem;
-		border-block: 1.5px solid var(--vt-engrave);
+		--ground: var(--bs-bg-body);
+
+		padding-top: 6rem;
+		border-top: 3px solid var(--vt-engrave);
 		background: var(--vt-sheet);
+		color: var(--vt-engrave);
 		text-align: center;
 
-		@include below(860px) { margin-top: 6rem; }
-
-		:global(.edge) { height: 24px; color: var(--vt-engrave); opacity: 0.5; }
 		:global(.actions) { justify-content: center; }
+
+		@include below(600px) { padding-top: 4rem; }
 	}
 
-	.container { padding-block: clamp(3rem, 5vw, 4.25rem); }
+	.rising {
+		overflow: hidden;
+		height: 37.5rem;
+		margin-top: 5.5rem;
 
-	.section-title {
-		max-width: 18em;
-		margin-inline: auto;
-		color: var(--vt-engrave);
+		:global(svg) { position: relative; left: 50%; width: 50rem; height: 50rem; transform: translateX(-50%); }
+
+		@include below(600px) {
+			height: 18.75rem;
+			margin-top: 2.5rem;
+
+			:global(svg) { width: 23.75rem; height: 23.75rem; }
+		}
 	}
 </style>

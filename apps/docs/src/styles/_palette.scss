@@ -48,25 +48,21 @@ $theme-borders: (
 @mixin veritas-tokens {
 	--vt-band: light-dark(#23169c, #1b107e);
 	--vt-band-deep: light-dark(#170d6e, #0c0739);
-	--vt-band-sunken: light-dark(#160c6a, #120a52);
+	--vt-band-sunken: light-dark(#1c118a, #150b66);
 	--vt-band-line: #b9b2f2;
 	--vt-on-band: #f5f5f7;
 	--vt-on-band-soft: #cfcbf2;
 	--vt-band-rule: rgb(245 245 247 / 0.2);
 	--vt-band-hover: rgb(245 245 247 / 0.12);
 	--vt-mint: #56e39f;
-	--vt-coin: #9be3b5;
-
-	--vt-paper: #f4f2fc;
-	--vt-paper-deep: #e1def4;
-	--vt-paper-ink: #23169c;
+	--vt-coin: #23169c;
+	--vt-footer-line: #8f84e6;
 
 	--vt-sheet: light-dark(#eeedf8, #1a1928);
 	--vt-pane: light-dark(#f3f3f6, #1e1e22);
 	--vt-engrave: light-dark(#23169c, #98acff);
 	--vt-engrave-soft: light-dark(rgb(35 22 156 / 0.25), rgb(152 172 255 / 0.22));
-	--vt-seal: light-dark(#23169c, #3a2ec4);
-	--vt-seal-line: light-dark(#8f84e6, #6f63d6);
+	--vt-paper-mark: light-dark(#1fae6f, #56e39f);
 
 	--vt-chart-blue: light-dark(#007ea7, #3fb4dc);
 	--vt-chart-green: light-dark(#1fae6f, #3fcf8e);

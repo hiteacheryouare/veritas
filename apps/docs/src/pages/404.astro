@@ -1,15 +1,18 @@
 ---
+import Drawing from '../components/art/drawing.astro';
 import Frame from '../components/art/frame.astro';
-import Page from '../layouts/page.astro';
+import Base from '../layouts/base.astro';
+import { fourOhFour } from '../lib/art/pieces.ts';
 import { withBase } from '../lib/url.ts';
 ---
 
-<Page title="Page not found | Veritas" noindex>
-	<div class="notice">
-		<Frame id="notice">
+<Base title="Page not found | Veritas" noindex narrow>
+	<div class="container notice">
+		<Frame>
 			<div class="sheet">
-				<p class="chapter">Chapter 404</p>
-				<h1 class="section-title">This page is bankrupt</h1>
+				<p class="chapter">Chapter <span class="visually-hidden">404</span></p>
+				<Drawing class="number" markup={fourOhFour()} viewBox="0 0 1240 600" />
+				<h1>This page is bankrupt</h1>
 				<div class="section-text"><p>It has closed its doors and won't be reopening. Its remaining assets have been divided among the following:</p></div>
 				<ul>
 					<li><a href={withBase('/')}>The home page</a></li>
@@ -19,32 +22,48 @@ import { withBase } from '../lib/url.ts';
 			</div>
 		</Frame>
 	</div>
-</Page>
+</Base>
 
 <style lang="scss">
 	@use '../styles/mixins' as *;
 
-	.notice { max-width: 54rem; margin-inline: auto; }
+	.notice { padding-block: 4.5rem 7rem; }
 
 	.sheet {
-		padding: clamp(1rem, 4vw, 3rem) clamp(0.5rem, 5vw, 4rem);
+		padding: 2.75rem 1.5rem 3.25rem;
 		color: var(--bs-fg-body);
 		text-align: center;
+
+		:global(.number) { width: 100%; height: auto; color: var(--vt-engrave); }
 	}
 
 	.chapter {
-		margin: 0 0 2rem;
+		margin: 0;
 		color: var(--vt-engrave);
-		font-size: clamp(3rem, 11vw, 7.5rem);
-		font-weight: 800;
-		line-height: 0.95;
-		letter-spacing: -0.045em;
+		font-size: clamp(2.5rem, 6vw, 4.5rem);
+		font-weight: 820;
+		line-height: 1;
+		letter-spacing: -0.035em;
 	}
 
-	.section-text { max-width: 36rem; margin: 1.1rem auto 0; }
+	h1 {
+		margin: 0;
+		font-size: clamp(2.25rem, 5vw, 3.75rem);
+		font-weight: 780;
+		line-height: 1.02;
+		letter-spacing: -0.03em;
+	}
 
-	ul { max-width: 26rem; margin: 2rem auto 0; padding: 0; border-top: 1px solid var(--vt-engrave-soft); list-style: none; }
+	.section-text { max-width: 32em; margin: 1.1rem auto 0; }
+
+	ul { max-width: 26.25rem; margin: 1.75rem auto 0; padding: 0; border-top: 1px solid var(--vt-engrave-soft); list-style: none; }
 	li { border-bottom: 1px solid var(--vt-engrave-soft); }
-	li a { display: block; padding: 0.8rem 0; font-size: 1.1rem; font-weight: 650; text-decoration: none; }
+	li a { display: block; padding: 0.8rem 0; font-size: 1.125rem; font-weight: 650; text-decoration: none; }
 	li a:hover { text-decoration: underline; }
+
+	@include below(600px) {
+		.notice { padding-block: 2.5rem 4rem; }
+		.sheet { padding: 2rem 0.875rem; }
+		.sheet :global(.number) { width: 112%; margin-inline: -6%; }
+	}
 </style>

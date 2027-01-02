@@ -1,0 +1,17 @@
+---
+interface Props {
+	markup: string;
+	viewBox?: string;
+	fit?: 'meet' | 'slice' | 'stretch';
+	class?: string;
+}
+
+const { markup, viewBox, fit = 'meet', class: className } = Astro.props;
+const aspect = { meet: undefined, slice: 'xMidYMid slice', stretch: 'none' }[fit];
+---
+
+<svg class:list={['drawing', className]} viewBox={viewBox} preserveAspectRatio={aspect} aria-hidden="true" focusable="false" data-pagefind-ignore set:html={markup} />
+
+<style>
+	.drawing { display: block; overflow: visible; pointer-events: none; }
+</style>

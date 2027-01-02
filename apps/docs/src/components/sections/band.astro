@@ -8,23 +8,22 @@ const { labelledby, class: className } = Astro.props;
 ---
 
 <section class:list={["band", className]} aria-labelledby={labelledby}>
-	<div class="container split">
-		<div><slot /></div>
-		<div class="art"><slot name="art" /></div>
-	</div>
+	<slot />
 </section>
 
 <style lang="scss">
-	@use '../../styles/mixins' as *;
-
 	.band {
 		--bs-focus-ring-color: var(--vt-mint);
+		--ground: var(--vt-band-sunken);
 
+		position: relative;
+		overflow: hidden;
 		background: var(--vt-band);
 		color: var(--vt-on-band);
 
 		:global(.section-text) { color: var(--vt-on-band-soft); }
 		:global(a:not([class])) { color: var(--vt-on-band); }
+		:global(.drawing) { color: var(--vt-band-line); }
 
 		:global(.btn-solid) {
 			--bs-btn-bg: var(--vt-on-band);
@@ -32,15 +31,5 @@ const { labelledby, class: className } = Astro.props;
 
 			&:hover { --bs-btn-bg: var(--bs-white); }
 		}
-	}
-
-	.split {
-		display: grid;
-		grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-		gap: 4rem;
-		align-items: center;
-		padding-block: 6rem;
-
-		@include below(860px) { grid-template-columns: minmax(0, 1fr); gap: 2.5rem; padding-block: 4.5rem; }
 	}
 </style>

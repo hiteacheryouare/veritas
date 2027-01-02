@@ -24,7 +24,7 @@ export default defineConfig({
 			fallbacks: ['system-ui', 'sans-serif'],
 			options: {
 				variants: [
-					{ src: ['./src/assets/fonts/hanken-grotesk-latin-variable.woff2'], weight: '400 800', style: 'normal' },
+					{ src: ['./src/assets/fonts/hanken-grotesk-latin-variable.woff2'], weight: '400 900', style: 'normal' },
 				],
 			},
 		},
