@@ -587,6 +587,7 @@ pub(crate) fn csv_import(
 	mark_cleared: bool,
 	batch: &str,
 	value: Option<&crate::ImportValue>,
+	cancel: &veritas_session::CancelToken,
 ) -> Result<CsvImport, CoreError> {
 	if batch.trim().is_empty() {
 		return Err(CoreError::Invalid(
@@ -603,6 +604,7 @@ pub(crate) fn csv_import(
 		now_ms: crate::commands::now_ms(),
 		batch: batch.to_owned(),
 		value: crate::imports::value_of(value)?,
+		cancel: cancel.clone(),
 	})
 }
 

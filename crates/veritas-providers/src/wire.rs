@@ -8,10 +8,10 @@ use std::collections::BTreeMap;
 
 use serde_json::{Map, Number, Value};
 use veritas_domain::{
-	AccountGroupId, AccountId, CardId, CategoryGroupId, CategoryId, CivilDate, CoreError,
-	CustomReportId, DashboardPageId, GoalId, LoanPaymentPartId, Money, PayeeId, ProposalId,
-	ReportCardId, RuleId, ScenarioEventId, ScenarioId, ScheduleId, TagId, TransactionId,
-	UnpaidFigureId, ValuationId, WidgetId, YearMonth,
+	AccountGroupId, AccountId, CancelToken, CardId, CategoryGroupId, CategoryId, CivilDate,
+	CoreError, CustomReportId, DashboardPageId, GoalId, LoanPaymentPartId, Money, PayeeId,
+	ProposalId, ReportCardId, RuleId, ScenarioEventId, ScenarioId, ScheduleId, TagId,
+	TransactionId, UnpaidFigureId, ValuationId, WidgetId, YearMonth,
 };
 
 use crate::ImportError;
@@ -315,9 +315,14 @@ impl Wire for Bytes {
 
 /// A list of rows each holding its map key under `key_name` next to the
 /// value's own fields.
-pub(crate) fn keyed_put<K: Wire, V: Wire>(map: &BTreeMap<K, V>, key_name: &str) -> Put {
+pub(crate) fn keyed_put<K: Wire, V: Wire>(
+	map: &BTreeMap<K, V>,
+	key_name: &str,
+	cancel: &CancelToken,
+) -> Put {
 	let mut rows = Vec::with_capacity(map.len());
 	for (k, v) in map {
+		cancel.advance(1)?;
 		let mut row = Map::new();
 		row.insert(key_name.to_owned(), k.put()?);
 		match v.put()? {
@@ -355,9 +360,15 @@ pub(crate) fn keyed_get<K: Wire + Ord + Clone, V: Wire>(
 }
 
 /// A list of rows that carry their own key.
-pub(crate) fn values_put<'a, V: Wire + 'a>(values: impl Iterator<Item = &'a V>) -> Put {
+pub(crate) fn values_put<'a, V: Wire + 'a>(
+	values: impl Iterator<Item = &'a V>,
+	cancel: &CancelToken,
+) -> Put {
 	values
-		.map(Wire::put)
+		.map(|value| {
+			cancel.advance(1)?;
+			value.put()
+		})
 		.collect::<Result<Vec<_>, _>>()
 		.map(Value::Array)
 }

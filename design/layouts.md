@@ -654,7 +654,7 @@ Under the toolbar, inset from the page edges, colored by meaning.
 
 `PageScaffold(summary:explainer:sections:)` in `VeritasMacUI/Components` holds the scroll view, the paddings and the order, so a page can't drift.
 
-- **Room for the undo toast.** The first toast on a page adds 84 pt under its last row (`size-control-large` and `space-5` twice), so the end of the page can scroll clear of it. The room stays until the person leaves the page, because taking it back would move the rows under the pointer. A page that hasn't shown a toast doesn't have it.
+- **Room for the undo toast.** The first toast on a page adds 84 pt under its last row (`size-control-large` and `space-5` twice), so the end of the page can scroll clear of it. The room stays until the person leaves the page, because taking it back would move the rows under the pointer. A page that hasn't shown a toast doesn't have it. The working strip adds its own height the same way, and both together when both show.
 
 Words in these wireframes are placeholders that show each string's job. The content-writer writes the real ones.
 

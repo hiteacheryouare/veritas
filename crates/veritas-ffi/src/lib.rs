@@ -89,7 +89,7 @@ pub use bills_page::{
 	AutomationsOverview, BillCard, BillFigure, BillFlow, BillPartPaid, BillsOverview, PaidBillCard,
 	ScheduledPaid, ScheduledPart,
 };
-pub use blocking::CancelToken;
+pub use blocking::{CancelToken, ProgressListener};
 pub use bridge::{
 	BridgeAccessEntry, BridgePresence, bridge_access, bridge_config_snippet, hold_bridge_presence,
 	remove_bridge_folder, remove_bridge_view,

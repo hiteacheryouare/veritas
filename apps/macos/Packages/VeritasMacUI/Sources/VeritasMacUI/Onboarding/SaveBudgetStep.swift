@@ -6,7 +6,6 @@ import VeritasKit
 struct SaveBudgetStep: View {
 	let flow: OnboardingFlow
 	let advance: () -> Void
-	@State private var isSlow = false
 
 	var body: some View {
 		StepScroll {
@@ -14,8 +13,9 @@ struct SaveBudgetStep: View {
 			VStack(alignment: .leading, spacing: Spacing.s4) {
 				if !flow.isReading {
 					BudgetFileCard(name: flow.budgetName, found: found)
-				} else if isSlow {
-					ReadingLine()
+				} else {
+					WaitView(line: OnboardingWords.Import.working, isFullPage: true, progress: flow.meter.amount?.fraction)
+						.frame(maxWidth: .infinity)
 				}
 				if let failure = flow.saveFailure {
 					SaveFailureNote(failure: failure) { Task { await flow.retrySave() } }
@@ -28,7 +28,6 @@ struct SaveBudgetStep: View {
 				.disabled(!flow.canContinue)
 				.accessibilityIdentifier("onboarding.save")
 		}
-		.busyGate(flow.isReading, shows: $isSlow)
 		.onChange(of: flow.saveFailure) { _, failure in failure?.announce() }
 	}
 
@@ -94,12 +93,20 @@ private struct SaveFailureNote: View {
 }
 
 struct ReadingLine: View {
+	let meter: WorkMeter
+
 	var body: some View {
-		HStack(spacing: Spacing.s2) {
-			WorkingMark()
-			Text(OnboardingWords.Import.working)
-				.font(.text(.body))
-				.foregroundStyle(.textSecondary)
+		VStack(spacing: Spacing.s3) {
+			HStack(spacing: Spacing.s2) {
+				if meter.amount == nil { WorkingMark() }
+				Text(OnboardingWords.Import.working)
+					.font(.text(.body))
+					.foregroundStyle(.textSecondary)
+			}
+			if let fraction = meter.amount?.fraction {
+				ProgressBar(fraction)
+					.frame(maxWidth: Size.popover)
+			}
 		}
 	}
 }

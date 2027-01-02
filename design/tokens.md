@@ -82,7 +82,7 @@ Every tone fills the same nine slots (`system.md` §2): `fill`, `on-fill`, `ink`
 
 The accent is the person's choice; the default is Amethyst, Ryan's primary #23169c (D80). As text, a ring or a link in dark mode it is #98acff: the same OKLCH hue, lightened until it reads at 4.5:1 on every dark surface, including rows tinted with `color-accent-soft`. As a fill in dark mode it is #3b2fc0 with #f5f5f7 text. It marks what can be acted on: selection, focus, primary buttons, links. Money keeps its own colors, so the accent never sits on an amount.
 
-**The tint rule.** The app's root tint is `color-accent-ink`. System links, tinted symbols, text buttons, progress bars and sliders read the tint, so they draw as ink and read on dark. Controls that put a white glyph on the tint (the prominent button, checkboxes, switches, the selected segment) take `color-accent-fill` locally. The AccentColor asset holds the ink pair. The old tint was the fill, which drew #3b2fc0 text on #1e1e22 at about 1.9:1.
+**The tint rule.** The app's root tint is `color-accent-ink`. System links, tinted symbols, text buttons, progress bars and sliders read the tint, so they draw as ink and read on dark. Controls that put a white glyph on the tint (the prominent button, checkboxes, switches, the selected segment) take `color-accent-fill` locally. The AccentColor asset is a neutral gray, for what macOS draws before the chosen accent applies. The old tint was the fill, which drew #3b2fc0 text on #1e1e22 at about 1.9:1.
 
 **Fill under glass.** `color-accent-fill-glass` and `color-danger-fill-glass` tint the primary and destructive prominent glass buttons. `.glassProminent` lifts its tint by about 20/255 on every channel, so these are the fill darkened along its hue only as far as the lifted glass needs to keep `on-fill` at 4.5:1 (system.md §7). Amethyst's fill already reads, so its glass fill is the fill: #23169c / #3b2fc0. Danger's is #c40125 in both modes. Every accent preset and custom accent derives its own.
 
@@ -254,6 +254,8 @@ Glass buttons keep the system's border shape. Nested shapes are concentric: inne
 | `duration-snow-settle` | 45000 ms | settled | The settling snow's time constant: the coin's cap and the header's drift reach 1 − e^(−t / this) |
 | `delay-loading-line` | 1200 ms | same | When a loading line appears under the spinner |
 | `period-loading-line` | 3500 ms | swaps at once | How long each loading line stays |
+| `duration-seal` | 400 ms | nothing | The seal coming down on a saved statement, after 150 ms |
+| `period-wait-rosette` | 6000 ms | nothing | One trip round the rosette while a wait's size isn't known |
 | `spring-settle` | 320 ms, bounce 0 | 0 | Layout moves: reorder, drop, collapse, the coach mark |
 | `spring-morph` | 400 ms, bounce 0 | 150 ms fade | A card growing into its page |
 | `spring-push` | 320 ms, bounce 0 | 150 ms fade | A row's page pushing in |

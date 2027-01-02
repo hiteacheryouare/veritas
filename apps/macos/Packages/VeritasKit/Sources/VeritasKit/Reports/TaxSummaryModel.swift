@@ -140,6 +140,7 @@ public final class TaxSummaryModel {
 		guard let csv = csv(export) else { return false }
 		do {
 			try Self.write(csv, to: url)
+			workspace.working.show(WorkingJobs.Saved(url))
 			return true
 		} catch {
 			workspace.present(FfiError.Io(message: error.localizedDescription), during: .export)

@@ -19,37 +19,37 @@ enum TaxPDF {
 	static let columns: [CGFloat] = [52, 124, 136, 100]
 
 	static func data(_ document: TaxDocument) -> Data {
+		pages(document).data() ?? Data()
+	}
+
+	static func pages(_ document: TaxDocument) -> PagedPDF {
 		let pages = paginate(blocks(document))
-		let data = NSMutableData()
-		var box = CGRect(x: 0, y: 0, width: width, height: height)
-		let info: [CFString: Any] = [
-			kCGPDFContextTitle: "\(document.entity) \(TaxDocument.title) \(document.year)",
-			kCGPDFContextCreator: "Veritas"
-		]
-		guard let consumer = CGDataConsumer(data: data as CFMutableData),
-			let context = CGContext(consumer: consumer, mediaBox: &box, info as CFDictionary)
-		else { return Data() }
 		let cover = ReportCover(report: TaxDocument.title, period: document.basis, budget: document.entity, footnote: TaxDocument.footer)
 		let size = CGSize(width: width, height: height)
-		ReportCoverPages.drawCover(cover, in: context, size: size)
-		for (index, blocks) in pages.enumerated() {
-			context.beginPDFPage(nil)
-			context.translateBy(x: 0, y: height)
-			context.scaleBy(x: 1, y: -1)
-			NSGraphicsContext.saveGraphicsState()
-			NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: true)
-			var y = drawHeader(document)
-			for block in blocks {
-				block.draw(y)
-				y += block.height
-			}
-			drawFooter(page: index + 1, of: pages.count)
-			NSGraphicsContext.restoreGraphicsState()
-			context.endPDFPage()
+		let drawn: [PagedPDF.Page] = pages.enumerated().map { index, blocks in
+			{ draw(blocks, of: document, page: index + 1, of: pages.count, in: $0) }
 		}
-		ReportCoverPages.drawBackPage(cover, in: context, size: size)
-		context.closePDF()
-		return data as Data
+		return PagedPDF(
+			size: size,
+			info: [kCGPDFContextTitle: "\(document.entity) \(TaxDocument.title) \(document.year)", kCGPDFContextCreator: "Veritas"],
+			pages: [{ ReportCoverPages.drawCover(cover, in: $0, size: size) }] + drawn + [{ ReportCoverPages.drawBackPage(cover, in: $0, size: size) }]
+		)
+	}
+
+	private static func draw(_ blocks: [Block], of document: TaxDocument, page: Int, of count: Int, in context: CGContext) {
+		context.beginPDFPage(nil)
+		context.translateBy(x: 0, y: height)
+		context.scaleBy(x: 1, y: -1)
+		NSGraphicsContext.saveGraphicsState()
+		NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: true)
+		var y = drawHeader(document)
+		for block in blocks {
+			block.draw(y)
+			y += block.height
+		}
+		drawFooter(page: page, of: count)
+		NSGraphicsContext.restoreGraphicsState()
+		context.endPDFPage()
 	}
 
 	struct Block {

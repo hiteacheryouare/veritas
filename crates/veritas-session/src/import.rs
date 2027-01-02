@@ -6,8 +6,8 @@
 use std::collections::BTreeSet;
 
 use veritas_domain::{
-	AccountId, BudgetData, CategoryId, Change, CivilDate, CoreError, ImportSource, ImportSourceRow,
-	Money, NewAccountKind, PayeeId, Row, Transaction, TransactionId,
+	AccountId, BudgetData, CancelToken, CategoryId, Change, CivilDate, CoreError, ImportSource,
+	ImportSourceRow, Money, NewAccountKind, PayeeId, Row, Transaction, TransactionId,
 };
 use veritas_providers::{
 	ImportInput, ImportOptions, ImportPlan, PlanContent, ProviderId, Review, ReviewContext,
@@ -306,6 +306,8 @@ pub struct TransactionImport {
 	pub batch: String,
 	/// The statement's value as the user left it in the review (VAL-10.1).
 	pub value: Option<(CivilDate, Money)>,
+	/// Stops the import, and hears how many of its rows are done.
+	pub cancel: CancelToken,
 }
 
 pub(crate) const CHANGED: &str =
@@ -630,7 +632,9 @@ impl Command for TransactionImport {
 				false => (true, None),
 			}
 		});
+		self.cancel.expect(picked.len() as u64 * 2);
 		for (reviewed, action, at) in picked {
+			self.cancel.advance(1)?;
 			let Some(row) = staged.transactions.get(reviewed.index) else {
 				return Err(CoreError::Invalid(CHANGED.to_owned()));
 			};
@@ -702,5 +706,9 @@ impl Command for TransactionImport {
 
 	fn undo_name(&self, _: &BudgetData) -> Option<UndoName> {
 		Some(UndoName::ImportTransactions)
+	}
+
+	fn cancel(&self) -> Option<&CancelToken> {
+		Some(&self.cancel)
 	}
 }

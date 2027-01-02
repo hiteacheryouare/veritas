@@ -401,6 +401,8 @@
 	--duration-goal-reached: 1000ms;
 	--delay-loading-line: 1200ms;
 	--period-loading-line: 3500ms;
+	--duration-seal: 400ms;
+	--period-wait-rosette: 6000ms;
 	--spring-settle: 320ms;
 	--spring-morph: 400ms;
 	--spring-push: 320ms;
@@ -431,6 +433,8 @@
 		--duration-confetti: 0ms;
 		--duration-fireworks: 0ms;
 		--duration-goal-reached: 0ms;
+		--duration-seal: 0ms;
+		--period-wait-rosette: 0ms;
 		--duration-leaves: 0ms;
 		--period-snowfall-far: 0ms;
 		--period-snowfall-mid: 0ms;

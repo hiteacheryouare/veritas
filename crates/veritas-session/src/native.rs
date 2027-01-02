@@ -17,7 +17,7 @@ use veritas_domain::{
 };
 use veritas_store::{Checked, DocumentHeader, OriginFile, WorkingCopy};
 
-use crate::cancel::CancelToken;
+use crate::CancelToken;
 use crate::from_actual::{FromActual, apply_actual_edits};
 use crate::fsio::{budget_error, io_error};
 use crate::session::{Backend, DB_FILE, METADATA_FILE, Session, SessionOptions, build_aside};
@@ -94,6 +94,7 @@ impl Backend for WorkingCopy {
 		to: &Path,
 		choices: &ActualExportChoices,
 		today: CivilDate,
+		cancel: &CancelToken,
 	) -> Result<ExportOutcome, CoreError> {
 		let name = metadata
 			.parent()
@@ -101,7 +102,7 @@ impl Backend for WorkingCopy {
 			.transpose()?
 			.flatten();
 		let additions = additions(&WorkingCopy::load(self)?, choices, name, today);
-		match veritas_actual::export_document_to_actual_zip_with(self, to, &additions)? {
+		match veritas_actual::export_document_to_actual_zip_until(self, to, &additions, cancel)? {
 			DocumentExport::Exported(report) => Ok(ExportOutcome::Exported(report)),
 			DocumentExport::Refused(report) => Ok(ExportOutcome::Refused(report)),
 			DocumentExport::Mismatch { .. } => Err(CoreError::Invalid(EXPORT_MISMATCH.to_owned())),
@@ -117,9 +118,15 @@ impl Backend for WorkingCopy {
 		zip: &Path,
 		dir: &Path,
 		today: CivilDate,
+		cancel: &CancelToken,
 	) -> Result<FromActual, CoreError> {
 		std::fs::create_dir(dir).map_err(budget_error("import"))?;
-		match veritas_actual::import_actual_zip_as_document(zip, &dir.join(DB_FILE), today)? {
+		match veritas_actual::import_actual_zip_as_document_until(
+			zip,
+			&dir.join(DB_FILE),
+			today,
+			cancel,
+		)? {
 			DocumentImport::Imported(mut imported) => {
 				let (rows, edits) = apply_actual_edits(&imported.data, &imported.marks, today)?;
 				if !rows.is_empty() {
