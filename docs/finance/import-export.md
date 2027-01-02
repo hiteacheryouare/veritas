@@ -2,7 +2,7 @@
 
 Status: draft for D86 Phase 2, for the code in `veritas-providers`. Owner: Fred. Builds on classification.md (CLS-n), statements.md (ST-n), debt.md (DEBT-n) and valuations.md (VAL-n), and on `docs/adr/D86-import-export-providers.md` sections 2 and 3. Amounts are integers with 2 implied decimals in every currency (CLS-12.15). Examples use USD and made-up numbers unless they say yen. Nothing here divides, so nothing here rounds. A number that cannot be stored exactly is refused, never rounded.
 
-Built in this PR: IMP-1 to IMP-7, IMP-8.1 to IMP-8.3, the off-budget and loan warnings of IMP-8.4 (shown, not acknowledged), IMP-9, IMP-12 (Make transfer, decided as option A of IMP-D4 by Ryan) and EXP-1 to EXP-5. EXP-6 (edits made in Actual, coming back) and IMP-6.9 are built too. Not built: IMP-8.4's valued-account warning (needs VAL-1) and IMP-D1 (the reverse-sign switch). IMP-D1 is an open decision for Ryan. IMP-D2 and IMP-D3 are built as specified.
+Built in this PR: IMP-1 to IMP-7, IMP-8.1 to IMP-8.3, the warnings of IMP-8.4 (shown, not acknowledged), IMP-9, IMP-12 (Make transfer, decided as option A of IMP-D4 by Ryan) and EXP-1 to EXP-5. EXP-6 (edits made in Actual, coming back) and IMP-6.9 are built too. Not built: IMP-D1 (the reverse-sign switch). IMP-D1 is an open decision for Ryan. IMP-D2 and IMP-D3 are built as specified.
 
 Scope: OFX/QFX and QIF transaction import into one existing account (IMP), and the Veritas JSON and plain CSV exports (EXP). Bank CSV, the column mapper, saved mappings and the app CSVs (Mint, Monarch, Copilot) are specified in csv-import.md (CSV-n, built in PR #192). YNAB import and the YNAB-compatible CSV and OFX exports are specified in ynab-import-export.md (YNAB-n, YEX-n, OEX-n, built in PRs #200 and #201). Investment statements and onboarding are out of scope and need their own sections.
 
@@ -78,7 +78,7 @@ Scope: OFX/QFX and QIF transaction import into one existing account (IMP), and t
   |---|---|---|
   | Off-budget account (savings, brokerage, property, loan) | "Rows imported into an off-budget account count as changes in its value, not as income or spending." | CLS-4 row 11 (`adjustment`); interest earned inside an off-budget account is an adjustment (CLS-4, "Row 11") |
   | A loan (an off-budget account that ST-9.1 places as a liability, DEBT-1) | "This account is a loan, and payments you made from another account already show here as principal. Importing the lender's rows can count a payment or its interest twice." | DEBT-6 writes the principal as a transfer leg in the loan, and DEBT-2.6 says interest is counted when paid, or added to the balance (INT-4.1). The warning replaces "no warning". See IMP-E9 |
-  | A valued account (VAL-1) | "This account has a value history. The next value update absorbs rows added before its date." | VAL-3.3 and VAL-4.4: rows stay real rows and the balance on a valuation date stays the valued figure |
+  | A valued account (VAL-1) | "Rows dated after this account's latest value change its balance until you update the value." | VAL-3.3 and VAL-4.4: rows stay real rows and the balance on a valuation date stays the valued figure |
 
   An account's type never decides any row's kind (CLS-3.5): the warnings are about what `classify` will do with the rows, and the importer sets no kind.
 

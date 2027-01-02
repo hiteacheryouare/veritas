@@ -67,7 +67,8 @@ struct RealCoreAccountsTests {
 			let opening = try #require(rows.first { $0.date <= "2026-08-01" }?.runningBalance)
 			#expect(points.first?.balance == opening, "the chart opens on the end of the range's first day")
 			let change = try #require(history.change)
-			#expect(change == Double(closing - opening) / Double(abs(opening)), "the change is (last − first) / |first|: \(change)")
+			let tenths = (Double(closing - opening) * 1000 / Double(abs(opening))).rounded()
+			#expect(change.tenths == Int64(tenths), "the change is (last − first) / |first| in tenths of a percent: \(change)")
 		}
 	}
 

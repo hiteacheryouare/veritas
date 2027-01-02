@@ -38,28 +38,29 @@ struct ChartColorTests {
 
 	/// ST-9.10's worked examples.
 	@MainActor @Test(arguments: [
-		(-3_000_000, -2_500_000, "16.7%", "less owed"),
-		(-2_500_000, -3_000_000, "20.0%", "more owed"),
-		(-3_000_000, 0, "100.0%", "less owed"),
-		(-3_000_000, -1_000, "99.9%", "less owed"),
-		(-3_000_000, -1, "99.9%", "less owed"),
-		(-1_000_000, -2_000_000, "100.0%", "more owed"),
-		(-3_000_000, -3_000_100, "0.0%", nil),
-		(-3_000_000, -3_000_000, "0.0%", nil),
-		(-100_000, 5_000, nil, nil),
-		(100_000, -5_000, nil, nil)
-	] as [(Int64, Int64, String?, String?)])
-	func aLoansChangeSaysWhichWayTheDebtWent(first: Int64, last: Int64, figure: String?, direction: String?) {
+		(167, DebtChange(tenths: 167, way: .less), "16.7%", "less owed"),
+		(-200, DebtChange(tenths: 200, way: .more), "20.0%", "more owed"),
+		(1_000, DebtChange(tenths: 1_000, way: .less), "100.0%", "less owed"),
+		(0, DebtChange(tenths: 0, way: .same), "0.0%", nil),
+		(1_050, nil, nil, nil)
+	] as [(Int64, DebtChange?, String?, String?)])
+	func aLoansChangeSaysWhichWayTheDebtWent(tenths: Int64, debt: DebtChange?, figure: String?, direction: String?) {
 		let format = MoneyFormat(locale: Locale(identifier: "en_US"))
 		let history = BalanceHistory(
-			points: [BalancePoint(date: "2026-03-04", balance: first), BalancePoint(date: "2026-12-26", balance: last)],
-			change: Double(last - first) / Double(abs(first))
+			points: [BalancePoint(date: "2026-03-04", balance: -3_000_000), BalancePoint(date: "2026-12-26", balance: -2_500_000)],
+			change: BalanceChange(tenths: tenths, debt: debt)
 		)
 		let shown = BalanceGraph.shownChange(history, isLoan: true)
 		#expect(shown?.figure == figure && shown?.direction == direction)
 		let clause = [figure, direction].compactMap(\.self).joined(separator: " ")
-		#expect(BalanceGraph.spokenRange(history, format: format, isLoan: true) == InterestWords.spokenOwed(from: ("Mar 4", first), to: ("Dec 26", last), change: clause.isEmpty ? nil : clause, format: format))
+		#expect(BalanceGraph.spokenRange(history, format: format, isLoan: true) == InterestWords.spokenOwed(from: ("Mar 4", -3_000_000), to: ("Dec 26", -2_500_000), change: clause.isEmpty ? nil : clause, format: format))
 		#expect(BalanceGraph.shownChange(history, isLoan: false)?.direction == nil && BalanceGraph.shownChange(history, isLoan: false) != nil, "every other account keeps its signed figure")
+	}
+
+	@MainActor @Test(arguments: [(1_014, "+101.4%"), (-5, "-0.5%"), (0, "0.0%")] as [(Int64, String)])
+	func theChangeFigureCarriesItsSignUnlessItIsZero(tenths: Int64, figure: String) {
+		let history = BalanceHistory(points: [], change: BalanceChange(tenths: tenths, debt: nil))
+		#expect(BalanceGraph.shownChange(history, isLoan: false)?.figure == figure)
 	}
 
 	/// ST-9.8's graph can start years ago, so "Mar 4" alone would read as this year.
@@ -67,7 +68,7 @@ struct ChartColorTests {
 		let format = MoneyFormat(locale: Locale(identifier: "en_US"))
 		#expect(BalanceGraph.ends(from: "2021-03-04", to: "2026-12-26") == ("Mar 4, 2021", "Dec 26, 2026"))
 		#expect(BalanceGraph.ends(from: "2026-03-04", to: "2026-12-26") == ("Mar 4", "Dec 26"))
-		let history = BalanceHistory(points: [BalancePoint(date: "2021-03-04", balance: 100_000), BalancePoint(date: "2026-12-26", balance: 75_000)], change: -0.25)
+		let history = BalanceHistory(points: [BalancePoint(date: "2021-03-04", balance: 100_000), BalancePoint(date: "2026-12-26", balance: 75_000)], change: BalanceChange(tenths: -250, debt: nil))
 		#expect(BalanceGraph.spokenRange(history, format: format) == "Balance from Mar 4, 2021, \(format.amount(100_000)), to Dec 26, 2026, \(format.amount(75_000)), -25.0%")
 	}
 

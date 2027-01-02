@@ -556,10 +556,13 @@ fn bill_figures(
 				BillAmountKind::About => "about",
 				BillAmountKind::Between => "between",
 			}),
-			direction: if occurrence.scheduled_amount.is_some_and(|amount| amount > 0) {
-				"in"
-			} else {
-				"out"
+			direction: match veritas_rules::direction(
+				data,
+				&veritas_domain::ScheduleId::new(occurrence.bill_id.as_str()),
+			) {
+				veritas_rules::Direction::Out => "out",
+				veritas_rules::Direction::In => "in",
+				veritas_rules::Direction::Move => "move",
 			},
 			filed_as: Filing::from(occurrence.filing).stored(),
 			account_id: occurrence.account_id,
