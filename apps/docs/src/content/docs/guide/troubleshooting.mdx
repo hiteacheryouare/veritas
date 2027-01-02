@@ -4,18 +4,7 @@ description: What each notice at the top of the window means, what to do when a 
 section: guide
 group: help
 order: 4
-updated: 2026-12-28
-faq:
-  - q: Why doesn't my account balance match my bank?
-    a: Usually because of a transaction that's missing, typed with a different amount, or still pending at the bank. Reconcile the account against your latest statement to find it. The reconcile article lists the common causes.
-  - q: Why is To Budget negative?
-    a: You've budgeted more than you have, or last month ended overbudgeted or with an envelope overspent. Move budget from an envelope back to To Budget until it reads All assigned.
-  - q: I deleted something by mistake. Can I get it back?
-    a: If the budget is still open, Edit › Undo takes it back. If you've closed it since, restore a snapshot from before the change with File › Restore from Snapshot….
-  - q: Does Veritas collect any data about me?
-    a: No. Veritas has no sign-in, no analytics and no crash reporting, and it can't connect to the internet. The privacy page has the details.
-  - q: Where do I report a problem?
-    a: Choose Help › Report a Problem… to open the project's issues page on GitHub. Describe what you did and what you saw, and leave out your real amounts and names, because anyone can read it.
+updated: 2027-01-01
 related:
   - guide/backups
   - guide/reconcile
@@ -23,7 +12,7 @@ related:
   - guide/move-budget
 ---
 
-When something gets in the way of opening or saving a budget, Veritas puts a notice at the top of the window or shows a message that says what happened and what to do. Each one is below, with what it means, followed by the questions that come up most often. The examples use a budget called Household.
+When something gets in the way of opening or saving a budget, a notice at the top of the window or a message says what happened. This page lists each one with what to do, then the questions that come up most. The examples use a budget called Household.
 
 ## A notice says the budget is read-only
 
@@ -40,7 +29,7 @@ If you close the notice, the sidebar keeps a short line under the budget's name 
 
 ## The integrity check found problems
 
-Every time a budget opens, Veritas checks it in the background: every transfer has both sides, every split adds up, nothing points to something that isn't there. These problems are rare and almost always come from a file edited by another tool. If the check finds one, Veritas makes the budget read-only rather than guess at a fix, because a wrong guess would quietly change your numbers.
+Every time a budget opens, Veritas checks it in the background: every transfer has both sides, every split adds up, nothing points to something that isn't there. Problems are rare and usually come from a file edited by another tool. If the check finds one, the budget opens read-only, because guessing at a fix could quietly change your figures.
 
 Press **Show Report** on the notice. The Budget check lists each problem and where it was found, such as In transactions or In envelopes. You can run the same check any time with Budget › **Check Budget for Problems…**. From there:
 
@@ -105,18 +94,26 @@ To tell us about it, press **Copy Details**, which puts the technical descriptio
 
 ## Common questions
 
-**My envelope's Available is more than I budgeted this month.** Available includes money left from earlier months. An envelope you budget 50 a month and don't spend from keeps growing. That's how saving for irregular costs works.
+**Available is more than you budgeted this month.** Available includes money left from earlier months. An envelope you budget every month and don't spend from keeps growing. That's how saving for irregular costs works.
 
-**I spent from an envelope and To Budget didn't change.** That's expected. Spending lowers the envelope, not To Budget. [Budget a month](../budget-a-month/) explains how To Budget works.
+**You spent from an envelope and To Budget didn't change.** That's expected. Spending lowers the envelope, not To Budget. [Budget a month](../budget-a-month/) explains how To Budget works.
 
-**Next month's To Budget is lower than my income.** Last month ended with an envelope overspent, or with more budgeted than you had, and Veritas carried that into this month, as Actual does. Overspending shows on the To Budget card as **Overspent in** and last month's name. Budgeting more than you had lowers what carries over from last month instead. [Move budget and cover overspending](../move-budget/) explains how to cover it, or roll it over instead.
+**To Budget is negative.** You've budgeted more than you have, or last month ended overbudgeted. [Move budget](../move-budget/) from an envelope back to To Budget until it reads zero.
 
-**Net profit says I spent less than my card statement.** Net profit counts spending when it happens, by envelope, and leaves out card payments, transfers and loan principal. A card statement mixes purchases from two months and includes payments. The two measure different things.
+**Next month's To Budget is lower than your income.** Last month ended with an envelope overspent, or with more budgeted than you had, and that carried into this month, as it does in Actual. Overspending shows on the To Budget card as **Overspent in** and last month's name. [Move budget and cover overspending](../move-budget/) explains how to cover it or roll it over.
 
-**A transaction I typed showed up twice after importing.** The import found your typed transaction but you chose Add as new, or the dates were more than four days apart. Delete one, or undo the import and choose Link to your entry.
+**An account's balance doesn't match your bank.** Usually a transaction is missing, typed with a different amount, or still pending at the bank. [Reconcile](../reconcile/) the account against your latest statement to find it.
 
-**A transaction showed up twice after importing two files.** The second file's row was offered as a match and Add as new was chosen, as it is from the start when the transaction already there is dated outside the file's first and last dates. Or it wasn't offered at all, because the amount or the bank's id changed or the dates were more than four days apart. Delete one, or undo the import and choose Link to the imported one.
+**Net profit shows less spending than your card statement.** Net profit counts spending by envelope when it happens, and leaves out card payments, transfers and loan principal. A card statement mixes purchases from two months and includes payments.
+
+**A transaction you typed showed up twice after importing.** The import found your transaction but **Add as new** was chosen, or the dates were more than four days apart. Delete one, or undo the import and choose **Link to your entry**.
+
+**A transaction showed up twice after importing two files.** The second file's row was offered as a match and Add as new was chosen, or it wasn't offered at all because the amount or the bank's id changed or the dates were more than four days apart. Delete one, or undo the import and choose **Link to the imported one**.
+
+**You deleted something by mistake.** While the budget is open, Edit › **Undo** brings it back. After you've closed it, restore a snapshot from before the change with File › **Restore from Snapshot…**.
+
+**Veritas collects nothing about you.** There's no sign-in, no analytics and no crash reporting, and the app can't connect to the internet. The [privacy page](../../privacy/) has the details.
 
 <Tip title="Before you report a problem">
-Undo, snapshots and backups can get almost anything back, so try those first if your data looks wrong. When you open an issue, describe the steps and what you saw. Never attach your budget file or a screenshot with real amounts, names or account numbers.
+  <p>Undo, snapshots and backups can get almost anything back, so try those first. When you open an issue, describe the steps and what you saw. Never attach your budget file or a screenshot with real amounts, names or account numbers.</p>
 </Tip>
