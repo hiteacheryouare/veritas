@@ -75,6 +75,19 @@ public final class ToastCenter {
 	}
 }
 
+struct ToastMessage: View {
+	let text: String
+
+	var body: some View {
+		HugLayout(limit: Size.dialogSmall) {
+			Text(text)
+				.font(.text(.body))
+				.foregroundStyle(.textPrimary)
+				.fixedSize(horizontal: false, vertical: true)
+		}
+	}
+}
+
 /// Mounted once over the content area: the toast sits in the bottom safe area and pushes nothing.
 /// `lift` is the room the working strip takes under it.
 public struct ToastOverlay: View {
@@ -90,10 +103,7 @@ public struct ToastOverlay: View {
 		ZStack {
 			if let toast = center.current {
 				HStack(spacing: Spacing.s3) {
-					Text(toast.message)
-						.font(.text(.body))
-						.foregroundStyle(.textPrimary)
-						.fixedSize(horizontal: false, vertical: true)
+					ToastMessage(text: toast.message)
 						.padding(.vertical, Spacing.s2)
 					if toast.undo != nil {
 						Button("Undo") {

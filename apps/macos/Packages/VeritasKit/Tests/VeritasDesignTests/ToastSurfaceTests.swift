@@ -41,11 +41,19 @@ struct ToastSurfaceTests {
 		#expect(long > short && longest > long, "\(short), \(long), \(longest)")
 	}
 
-	private func height(of message: String) -> CGFloat {
+	@Test func aLongMessageStillWrapsInAWideWindow() throws {
+		let message = "Deleted 12 transactions and their matching rows in other accounts, including whole splits. Some of this was reconciled, so 3 accounts may no longer match their statements"
+		let wide = height(of: message, in: 1_800)
+		#expect(wide > Size.controlLarge, "\(wide)")
+		#expect(wide == height(of: message, in: 800), "the window's width doesn't change where it wraps")
+		#expect(height(of: "Deleted the transaction", in: 1_800) == Size.controlLarge)
+	}
+
+	private func height(of message: String, in width: CGFloat = 420) -> CGFloat {
 		let center = ToastCenter()
 		center.show(message) {}
-		let host = NSHostingView(rootView: ToastOverlay(center: center).frame(width: 420, height: 300))
-		host.frame.size = CGSize(width: 420, height: 300)
+		let host = NSHostingView(rootView: ToastOverlay(center: center).frame(width: width, height: 300))
+		host.frame.size = CGSize(width: width, height: 300)
 		let window = NSWindow(contentRect: host.frame, styleMask: [.borderless], backing: .buffered, defer: false)
 		window.isReleasedWhenClosed = false
 		window.contentView = host
