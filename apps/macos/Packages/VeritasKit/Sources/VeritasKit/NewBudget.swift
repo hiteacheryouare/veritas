@@ -3,13 +3,13 @@ import VeritasCore
 public extension NumberStyle {
 	static let allCases: [NumberStyle] = [.commaDot, .dotComma, .spaceComma, .apostropheDot, .commaDotIn]
 
-	/// How 1000.33 reads in this style, as Actual labels it.
+	/// How 1000.33 reads in this style.
 	var sample: String {
 		switch self {
 		case .commaDot: "1,000.33"
 		case .dotComma: "1.000,33"
 		case .spaceComma: "1\u{202F}000,33"
-		case .apostropheDot: "1'000.33"
+		case .apostropheDot: "1\u{2019}000.33"
 		case .commaDotIn: "1,00,000.33"
 		}
 	}
