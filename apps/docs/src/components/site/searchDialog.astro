@@ -1,0 +1,150 @@
+---
+import { withBase } from '../../lib/url.ts';
+---
+
+<dialog class="dialog md-down:dialog-fullscreen dialog-scrollable search-dialog" id="site-search" aria-label="Search" data-base={withBase('/')}>
+	<form class="search-head" role="search">
+		<input class="form-control" type="search" aria-label="Search the guide and Learn" placeholder="Search the guide and Learn" autocomplete="off" spellcheck="false" autofocus />
+		<button type="button" class="btn-close" data-bs-dismiss="dialog" aria-label="Close"></button>
+	</form>
+	<div class="dialog-body">
+		<p class="status" role="status" data-status></p>
+		<ol data-results></ol>
+	</div>
+	<template data-result>
+		<li><a><span class="title"></span><span class="section"></span><span class="excerpt"></span></a></li>
+	</template>
+</dialog>
+
+<script>
+	import Dialog from 'bootstrap/js/dist/dialog.js';
+	import { prepareSearch, searchPages, type SearchPage } from '../../lib/search.ts';
+
+	const element = document.querySelector<HTMLDialogElement>('#site-search')!;
+	const input = element.querySelector('input')!;
+	const status = element.querySelector<HTMLElement>('[data-status]')!;
+	const list = element.querySelector<HTMLElement>('[data-results]')!;
+	const template = element.querySelector<HTMLTemplateElement>('[data-result]')!;
+	const base = element.dataset.base!;
+	const unavailable = "Search isn't available right now.";
+
+	const row = (page: SearchPage) => {
+		const item = template.content.firstElementChild!.cloneNode(true) as HTMLElement;
+		item.querySelector('a')!.href = page.url;
+		item.querySelector('.title')!.textContent = page.meta.title ?? page.url;
+		item.querySelector('.section')!.textContent = page.meta.section ?? '';
+		item.querySelector('.excerpt')!.innerHTML = page.excerpt;
+		return item;
+	};
+
+	const search = async () => {
+		const query = input.value.trim();
+		if (query === '') {
+			list.replaceChildren();
+			status.textContent = '';
+			return;
+		}
+		try {
+			const pages = await searchPages(base, query);
+			if (!pages || query !== input.value.trim()) return;
+			list.replaceChildren(...pages.map(row));
+			status.textContent = pages.length === 0 ? `No results for “${query}”.` : '';
+		} catch {
+			list.replaceChildren();
+			status.textContent = unavailable;
+		}
+	};
+
+	const open = (trigger?: HTMLElement) => {
+		void Dialog.getOrCreateInstance(element).show(trigger);
+		void prepareSearch(base).catch(() => { status.textContent = unavailable; });
+		input.select();
+	};
+
+	const move = (step: number) => {
+		const stops = [input, ...list.querySelectorAll('a')];
+		const at = stops.indexOf(document.activeElement as HTMLInputElement);
+		stops[Math.min(Math.max(at + step, 0), stops.length - 1)].focus();
+	};
+
+	for (const button of document.querySelectorAll<HTMLElement>('[data-search-open]')) {
+		button.addEventListener('click', () => open(button));
+	}
+
+	document.addEventListener('keydown', (event) => {
+		if (event.key.toLowerCase() !== 'k' || !(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey) return;
+		event.preventDefault();
+		if (!element.open) open();
+	});
+
+	element.addEventListener('keydown', (event) => {
+		if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
+		event.preventDefault();
+		move(event.key === 'ArrowDown' ? 1 : -1);
+	});
+
+	element.querySelector('form')!.addEventListener('submit', (event) => {
+		event.preventDefault();
+		list.querySelector('a')?.click();
+	});
+
+	input.addEventListener('input', () => void search());
+
+	list.addEventListener('click', (event) => {
+		if ((event.target as Element).closest('a')) void Dialog.getOrCreateInstance(element).hide();
+	});
+</script>
+
+<style lang="scss">
+	@use 'bootstrap/scss/layout/breakpoints' as *;
+
+	.search-dialog {
+		--bs-dialog-width: 40rem;
+
+		@include media-breakpoint-up(md) { margin-top: 6rem; }
+	}
+
+	.search-head {
+		display: flex;
+		align-items: center;
+		gap: 0.75rem;
+		padding: 1rem;
+		border-bottom: 1px solid var(--bs-border-color);
+
+		input { flex: 1; min-height: 2.75rem; font-size: 1.05rem; }
+	}
+
+	.dialog-body { padding: 0.5rem; }
+
+	.status {
+		margin: 0;
+		color: var(--bs-fg-3);
+
+		&:not(:empty) { padding: 1rem; }
+	}
+
+	ol { margin: 0; padding: 0; list-style: none; }
+
+	ol :global(a) {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) auto;
+		gap: 0.15rem 1rem;
+		padding: 0.75rem;
+		border-radius: var(--bs-radius-5);
+		color: inherit;
+		text-decoration: none;
+	}
+
+	ol :global(a:is(:hover, :focus-visible)) { background: var(--bs-bg-2); }
+	ol :global(.title) { color: var(--bs-primary-fg); font-weight: 700; }
+	ol :global(.section) { color: var(--bs-fg-3); font-size: 0.875rem; }
+
+	ol :global(.excerpt) {
+		grid-column: 1 / -1;
+		color: var(--bs-fg-3);
+		font-size: 0.925rem;
+		line-height: 1.45;
+	}
+
+	ol :global(mark) { padding: 0; background: none; color: var(--bs-fg-body); font-weight: 700; }
+</style>

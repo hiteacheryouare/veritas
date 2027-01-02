@@ -1,0 +1,184 @@
+---
+import Menu from 'bootstrap-icons/icons/list.svg';
+import Search from 'bootstrap-icons/icons/search.svg';
+import lockup from '../../../../../design/brand/svg/lockup-horizontal.svg?raw';
+import { siteLinks, type PageId } from '../../lib/links.ts';
+import { inlineSvg } from '../../lib/svg.ts';
+import { withBase } from '../../lib/url.ts';
+import ThemeToggle from './themeToggle.astro';
+
+interface Props {
+	current?: PageId;
+}
+
+const { current } = Astro.props;
+const logo = inlineSvg(lockup, { 'aria-hidden': 'true' }, { coin: 'coin' });
+const currentFor = (id: PageId) => (id === current ? 'page' : undefined);
+---
+
+<header class="site-bar">
+	<div class="container row-of-tools">
+		<a class="logo" href={withBase('/')} aria-label="Veritas home" set:html={logo} />
+		<nav class="links" aria-label="Site">
+			{siteLinks.map((link) => <a href={link.href} aria-current={currentFor(link.id)}>{link.label}</a>)}
+		</nav>
+		<div class="tools">
+			<button type="button" class="bar-button search-button" data-search-open aria-keyshortcuts="Meta+K Control+K">
+				<Search aria-hidden="true" /><span class="search-label">Search</span>
+			</button>
+			<ThemeToggle />
+			<a class="btn-solid download" href={withBase('/download/')} aria-current={currentFor('download')}>Download</a>
+			<button type="button" class="bar-button menu-button" aria-label="Menu" aria-controls="site-menu" aria-expanded="false" data-bs-toggle="drawer" data-bs-target="#site-menu">
+				<Menu aria-hidden="true" />
+			</button>
+		</div>
+	</div>
+</header>
+
+<dialog class="drawer drawer-end site-menu" id="site-menu" aria-labelledby="site-menu-title">
+	<div class="drawer-header">
+		<h2 class="drawer-title" id="site-menu-title">Menu</h2>
+		<button type="button" class="btn-close" data-bs-dismiss="drawer" aria-label="Close"></button>
+	</div>
+	<div class="drawer-body">
+		<ul>
+			{siteLinks.map((link) => <li><a href={link.href} aria-current={currentFor(link.id)}>{link.label}</a></li>)}
+			<li><a href={withBase('/faq/')} aria-current={currentFor('faq')}>Questions and answers</a></li>
+		</ul>
+		<a class="btn-solid theme-primary" href={withBase('/download/')}>Download</a>
+	</div>
+</dialog>
+
+<script>
+	import 'bootstrap/js/dist/drawer.js';
+
+	const menu = document.getElementById('site-menu');
+	const button = document.querySelector('.menu-button');
+	menu?.addEventListener('show.bs.drawer', () => button?.setAttribute('aria-expanded', 'true'));
+	menu?.addEventListener('hide.bs.drawer', () => button?.setAttribute('aria-expanded', 'false'));
+</script>
+
+<style lang="scss">
+	@use 'bootstrap/scss/layout/breakpoints' as *;
+	@use '../../styles/mixins' as *;
+
+	.site-bar {
+		--bs-focus-ring-color: var(--vt-mint);
+
+		position: sticky;
+		top: 0;
+		z-index: var(--bs-z-sticky);
+		background: var(--vt-band);
+		color: var(--vt-on-band);
+	}
+
+	.row-of-tools {
+		display: flex;
+		align-items: center;
+		gap: 2rem;
+		height: var(--vt-bar-height);
+	}
+
+	.logo {
+		color: inherit;
+		line-height: 0;
+
+		:global(svg) { width: auto; height: 1.6rem; overflow: visible; }
+
+		@include motion {
+			:global(.coin) {
+				animation: coin-in 900ms cubic-bezier(.2, .9, .25, 1) both;
+				transform-box: fill-box;
+				transform-origin: center;
+			}
+		}
+	}
+
+	.links {
+		display: none;
+		gap: 0.25rem;
+		font-weight: 600;
+
+		@include media-breakpoint-up(md) { display: flex; }
+
+		a {
+			padding: 0.4rem 0.75rem;
+			border-radius: var(--bs-radius-5);
+			color: var(--vt-on-band-soft);
+			text-decoration: none;
+
+			&:hover { color: var(--vt-on-band); background: var(--vt-band-hover); }
+
+			&[aria-current] {
+				color: var(--vt-on-band);
+				text-decoration: underline;
+				text-decoration-thickness: 2px;
+				text-underline-offset: 0.45em;
+			}
+		}
+	}
+
+	.tools {
+		display: flex;
+		align-items: center;
+		gap: 0.25rem;
+		margin-left: auto;
+	}
+
+	.tools :global(.bar-button) {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		gap: 0.5rem;
+		min-width: 2.5rem;
+		height: 2.5rem;
+		padding: 0 0.6rem;
+		border: 0;
+		border-radius: var(--bs-radius-5);
+		background: none;
+		color: var(--vt-on-band-soft);
+		font-weight: 600;
+
+		&:hover { color: var(--vt-on-band); background: var(--vt-band-hover); }
+	}
+
+	.tools :global(svg) { width: 1.1rem; height: 1.1rem; }
+	.tools .menu-button :global(svg) { width: 1.5rem; height: 1.5rem; }
+
+	.search-label { @include media-breakpoint-down(md) { display: none; } }
+
+	.download {
+		--bs-btn-bg: var(--vt-on-band);
+		--bs-btn-color: var(--vt-band);
+
+		margin-left: 0.5rem;
+
+		&:hover { --bs-btn-bg: var(--bs-white); }
+
+		@include media-breakpoint-down(md) { display: none; }
+	}
+
+	.tools .menu-button { @include media-breakpoint-up(md) { display: none; } }
+
+	.site-menu {
+		--bs-drawer-width: 20rem;
+
+		ul { margin: 0; padding: 0; list-style: none; }
+		li { border-bottom: 1px solid var(--bs-border-color); }
+
+		li a {
+			display: block;
+			padding: 0.85rem 0;
+			color: var(--bs-fg-body);
+			font-size: 1.1rem;
+			font-weight: 600;
+			text-decoration: none;
+
+			&[aria-current] { color: var(--bs-primary-fg); }
+		}
+	}
+
+	@keyframes coin-in {
+		from { transform: rotate(-160deg) scale(0.4); opacity: 0; }
+	}
+</style>

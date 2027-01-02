@@ -87,7 +87,7 @@ struct BalanceGraphTimeAxisTests {
 			BalancePoint(date: "2026-12-01", balance: -100_000),
 			BalancePoint(date: "2026-12-15", balance: -60_000),
 			BalancePoint(date: "2026-12-31", balance: -60_000)
-		], change: 0.4)
+		], change: BalanceChange(tenths: 400, debt: DebtChange(tenths: 400, way: .less)))
 		let plot = try #require(BalanceGraph.Plot(history, reversed: true))
 		#expect(plot.days.map(\.y) == [1000, 600, 600])
 		#expect(plot.days.map(\.point.balance) == [-100_000, -60_000, -60_000], "what hover reads keeps its sign")

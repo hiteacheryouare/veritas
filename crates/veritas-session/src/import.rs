@@ -22,10 +22,12 @@ use crate::interest;
 use crate::snapshot::SnapshotReason;
 use crate::transactions::{self, Draft, Line, Planned};
 use crate::undo_name::UndoName;
-use crate::valuations::{StatementReview, set_statement_value, statement_review};
+use crate::valuations::{StatementReview, has_valuations, set_statement_value, statement_review};
 
 pub const OFF_BUDGET_WARNING: &str = "Rows imported into an off-budget account count as changes in its value, not as income or spending.";
 pub const LOAN_WARNING: &str = "This account is a loan, and payments you made from another account already show here as principal. Importing the lender's rows can count a payment or its interest twice.";
+pub const VALUED_WARNING: &str =
+	"Rows dated after this account's latest value change its balance until you update the value.";
 
 #[derive(Clone, Copy, Debug)]
 pub struct Source<'a> {
@@ -183,6 +185,8 @@ pub(crate) fn warnings(
 	let mut out = vec![OFF_BUDGET_WARNING.to_owned()];
 	if is_liability(data, account, today)? {
 		out.push(LOAN_WARNING.to_owned());
+	} else if has_valuations(data, account) {
+		out.push(VALUED_WARNING.to_owned());
 	}
 	Ok(out)
 }

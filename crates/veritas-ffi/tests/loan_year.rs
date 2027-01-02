@@ -1460,9 +1460,12 @@ fn balance_history_tags_and_the_exact_tag_filter_follow_the_register() {
 	for point in &history.points {
 		assert_eq!(point.balance, end_of(&point.date), "{}", point.date);
 	}
-	let first = history.points.first().unwrap().balance as f64;
-	let last = history.points.last().unwrap().balance as f64;
-	assert_eq!(history.change, Some((last - first) / first.abs()));
+	let first = history.points.first().unwrap().balance;
+	let last = history.points.last().unwrap().balance;
+	// Rounded to the nearest tenth of a percent, a half away from zero.
+	let moved = (last - first) * 1000;
+	let tenths = moved.signum() * ((2 * moved.abs() + first.abs()) / (2 * first.abs()));
+	assert_eq!(history.change.map(|change| change.tenths), Some(tenths));
 	let empty = session
 		.balance_history(
 			checking.clone(),

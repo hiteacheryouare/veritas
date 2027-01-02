@@ -1,0 +1,118 @@
+---
+import { cardCycle, cardEvents, cardExample as ex } from '../../data/learn.ts';
+import { plainCents, showCents } from '../../scripts/learn/cents.ts';
+import Widget from './widget.astro';
+
+const cycle = cardCycle(ex.startCents, cardEvents(ex.paymentDay), ex.days, ex.aprPercent);
+const top = 160000;
+const days = Array.from({ length: ex.days }, (_, i) => i + 1);
+---
+
+<Widget kind="card-interest" title="One billing cycle, day by day">
+	<p slot="fallback" class="widget-note">Paying {showCents(ex.paymentCents)} on day {ex.paymentDay}, the average daily balance is {showCents(Math.round(cycle.averageCents))} and the interest for the cycle is {showCents(cycle.interestCents)}.</p>
+
+	<div class="card-cycle" style={`--top: ${top}`}>
+		<fieldset class="inputs">
+			<legend class="visually-hidden">The payment</legend>
+			<label>Pay on day <output data-out="day">{ex.paymentDay}</output><input class="form-range" type="range" min="1" max={ex.days} step="1" value={ex.paymentDay} data-field="day" /></label>
+			<label>Payment<input class="form-control" type="text" inputmode="decimal" autocomplete="off" value={plainCents(ex.paymentCents)} data-field="amount" /></label>
+		</fieldset>
+
+		<div class="plot" aria-hidden="true">
+			<span class="average" data-average style={`bottom: ${(cycle.averageCents / top) * 100}%`}></span>
+			{cycle.daily.map((b, i) => <span class="day" data-day={i} style={`height: ${(b / top) * 100}%`}></span>)}
+		</div>
+		<div class="axis" aria-hidden="true">{days.map((d) => <span>{d % 5 === 1 ? d : ""}</span>)}</div>
+		<p class="key" aria-hidden="true"><span class="swatch"></span>Balance each day <span class="dash"></span>Average daily balance</p>
+
+		<dl class="results">
+			<div><dt>Average daily balance</dt><dd data-out="average">{showCents(Math.round(cycle.averageCents))}</dd></div>
+			<div><dt>Balance at the end</dt><dd data-out="end">{showCents(cycle.endCents)}</dd></div>
+			<div class="main"><dt>Interest for the cycle</dt><dd data-out="interest">{showCents(cycle.interestCents)}</dd></div>
+		</dl>
+		<p class="visually-hidden" aria-live="polite" data-announce></p>
+	</div>
+</Widget>
+
+<script>
+	import { cardCycle, cardEvents, cardExample as ex } from '../../data/learn.ts';
+	import { announcer } from '../../scripts/learn/announce.ts';
+	import { enhance, plainCents, readCents, showCents } from '../../scripts/learn/cents.ts';
+
+	document.querySelectorAll<HTMLElement>('[data-widget="card-interest"]').forEach((widget) => {
+		const field = (name: string) => widget.querySelector<HTMLInputElement>(`[data-field="${name}"]`)!;
+		const out = (name: string) => widget.querySelector<HTMLElement>(`[data-out="${name}"]`)!;
+		const bars = [...widget.querySelectorAll<HTMLElement>('[data-day]')];
+		const average = widget.querySelector<HTMLElement>('[data-average]')!;
+		const say = announcer(widget.querySelector<HTMLElement>('[data-announce]')!);
+
+		const update = () => {
+			const day = Number(field('day').value);
+			const cycle = cardCycle(ex.startCents, cardEvents(day, readCents(field('amount'), 10000000)), ex.days, ex.aprPercent);
+			const top = Math.max(160000, ...cycle.daily);
+			cycle.daily.forEach((b, i) => {
+				bars[i].style.height = `${(Math.max(0, b) / top) * 100}%`;
+			});
+			average.style.bottom = `${(Math.max(0, cycle.averageCents) / top) * 100}%`;
+			out('day').textContent = String(day);
+			out('average').textContent = showCents(Math.round(cycle.averageCents));
+			out('end').textContent = showCents(cycle.endCents);
+			out('interest').textContent = showCents(cycle.interestCents);
+			say(`Paying on day ${day}: interest ${showCents(cycle.interestCents)}.`);
+		};
+
+		widget.addEventListener('input', update);
+		widget.addEventListener('focusout', (event) => {
+			const input = event.target as HTMLInputElement;
+			if (input.dataset.field === 'amount') input.value = plainCents(readCents(input, 10000000));
+		});
+		enhance(widget);
+	});
+</script>
+
+<style lang="scss">
+	.card-cycle { display: grid; gap: 0.75rem; font-variant-numeric: tabular-nums; }
+
+	output { font-weight: 800; color: var(--bs-fg-body); }
+
+	.plot {
+		position: relative;
+		display: grid;
+		grid-template-columns: repeat(31, minmax(0, 1fr));
+		gap: 2px;
+		align-items: end;
+		height: 10rem;
+		margin-top: 0.5rem;
+		border-bottom: 1px solid var(--bs-fg-3);
+	}
+
+	.day { border-radius: 2px 2px 0 0; background: var(--vt-chart-blue); }
+
+	.average {
+		position: absolute;
+		left: -0.25rem;
+		right: -0.25rem;
+		border-top: 2px dashed var(--bs-fg-body);
+	}
+
+	.axis {
+		display: grid;
+		grid-template-columns: repeat(31, minmax(0, 1fr));
+		gap: 2px;
+
+		span { font-size: 0.75rem; color: var(--bs-fg-3); white-space: nowrap; }
+	}
+
+	.key {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.5rem;
+		margin: 0;
+		font-size: 0.85rem;
+		color: var(--bs-fg-3);
+	}
+
+	.swatch { width: 0.9rem; height: 0.9rem; border-radius: 2px; background: var(--vt-chart-blue); }
+	.dash { width: 1.5rem; margin-left: 1rem; border-top: 2px dashed var(--bs-fg-body); }
+</style>

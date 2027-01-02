@@ -1,0 +1,59 @@
+---
+import { Font } from 'astro:assets';
+import socialCard from '../../../../design/brand/social/og.png';
+import Footer from '../components/site/footer.astro';
+import Header from '../components/site/header.astro';
+import SearchDialog from '../components/site/searchDialog.astro';
+import type { PageId } from '../lib/links.ts';
+import themeBoot from '../lib/themeBoot.js?raw';
+import { withBase } from '../lib/url.ts';
+import '../styles/site.scss';
+
+interface Props {
+	title: string;
+	description: string;
+	current?: PageId;
+	ogType?: 'website' | 'article';
+	noindex?: boolean;
+}
+
+const { title, description, current, ogType = 'website', noindex = false } = Astro.props;
+const canonical = Astro.site ? new URL(Astro.url.pathname, Astro.site).href : undefined;
+const ogImage = Astro.site ? new URL(socialCard.src, Astro.site).href : undefined;
+---
+
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<script is:inline set:html={themeBoot} />
+		<title>{title}</title>
+		<meta name="description" content={description} />
+		<meta name="theme-color" content="#23169c" />
+		{noindex && <meta name="robots" content="noindex" />}
+		{canonical && !noindex && <link rel="canonical" href={canonical} />}
+		<meta property="og:type" content={ogType} />
+		<meta property="og:title" content={title} />
+		<meta property="og:description" content={description} />
+		<meta property="og:site_name" content="Veritas" />
+		{canonical && !noindex && <meta property="og:url" content={canonical} />}
+		{ogImage && <meta property="og:image" content={ogImage} />}
+		{ogImage && <meta property="og:image:width" content={String(socialCard.width)} />}
+		{ogImage && <meta property="og:image:height" content={String(socialCard.height)} />}
+		<meta property="og:image:alt" content="The Veritas logo" />
+		<meta name="twitter:card" content="summary_large_image" />
+		<link rel="icon" href={withBase('/favicon.svg')} type="image/svg+xml" />
+		<Font cssVariable="--font-hanken" preload />
+		<slot name="head" />
+	</head>
+	<body>
+		<a class="skip-link" href="#content">Skip to content</a>
+		<Header current={current} />
+		<main id="content" tabindex="-1">
+			<slot />
+		</main>
+		<Footer />
+		<SearchDialog />
+	</body>
+</html>

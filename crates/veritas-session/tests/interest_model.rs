@@ -2653,8 +2653,8 @@ fn a_loan_changed_to_daily_and_back_after_its_earlier_payment_is_deleted_comes_t
 }
 
 /// INT-4.1g: saying later that a balance includes the interest puts back the
-/// start a payment it includes had moved. Jan 25 is for Jan 19 to 24, 6 of 31
-/// days.
+/// start a payment it includes had moved. Jan 25 is then for Jan 19 to 24, 6 of
+/// 31 days, and the whole month otherwise, which neither payment paid.
 #[test]
 fn a_balance_said_later_to_include_a_payment_starts_where_saying_it_first_would() {
 	let setup = AddedLoan {
@@ -2665,14 +2665,15 @@ fn a_balance_said_later_to_include_a_payment_starts_where_saying_it_first_would(
 		unpaid_since: Some(6),
 	};
 	let january = ("2027-01-25", -1_316);
+	let whole = ("2027-01-25", -6_800);
 	let february = ("2027-02-25", -6_687);
 	for (first, later, rows) in [
 		(true, vec![], vec![january, february]),
 		(false, vec![true], vec![january, february]),
 		(true, vec![false, true], vec![january, february]),
-		(false, vec![], vec![february]),
-		(true, vec![false], vec![february]),
-		(false, vec![true, false], vec![february]),
+		(false, vec![], vec![whole, february]),
+		(true, vec![false], vec![whole, february]),
+		(false, vec![true, false], vec![whole, february]),
 	] {
 		let mut book = add(&setup, first);
 		for back in [7, 6] {

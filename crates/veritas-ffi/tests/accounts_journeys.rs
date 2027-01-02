@@ -1710,7 +1710,8 @@ fn the_register_charts_balances_counts_tags_and_keeps_running_balances_over_a_da
 			"2026-11-18".to_owned(),
 		)
 		.unwrap();
-	assert_eq!(week.change, Some(0.03));
+	let week_change = week.change.unwrap();
+	assert_eq!((week_change.tenths, week_change.debt), (30, None));
 	assert!(
 		session
 			.balance_history(
