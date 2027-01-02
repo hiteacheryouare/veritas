@@ -8,7 +8,7 @@ export const sectionIds = Object.keys(sections) as [SectionId, ...SectionId[]];
 
 export const guideGroups = {
 	start: 'Start here',
-	bring: 'Bring your money over',
+	data: 'Bring your money over',
 	budget: 'Budgeting',
 	accounts: 'Accounts and transactions',
 	plan: 'Bills, paychecks and automations',
