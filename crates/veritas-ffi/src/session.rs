@@ -479,6 +479,16 @@ impl<B: Backend> Core<B> {
 	}
 
 	pub(crate) fn perform(&self, command: Command) -> Result<Change, FfiError> {
+		self.perform_until(command, &CancelToken::default())
+	}
+
+	/// `cancel` stops an import of a file, with the budget as it was. Any
+	/// other command runs as `perform` runs it.
+	pub(crate) fn perform_until(
+		&self,
+		command: Command,
+		cancel: &CancelToken,
+	) -> Result<Change, FfiError> {
 		self.call(|session| {
 			if let Some(today) = command.local_today() {
 				session.set_today(crate::budget::civil_date(today)?);
@@ -488,7 +498,11 @@ impl<B: Backend> Core<B> {
 				_ => None,
 			};
 			let starts = LoanStarts::of(session.data()?);
-			let mut change = Change::from(&session.perform(&command)?);
+			let changed = match command.file_import(cancel)? {
+				Some(import) => session.perform(import.as_ref())?,
+				None => session.perform(&command)?,
+			};
+			let mut change = Change::from(&changed);
 			let data = session.data()?;
 			change.interest_added = match &before {
 				Some(before) => before.added(data),
@@ -977,6 +991,18 @@ impl Session {
 
 	pub fn perform(&self, command: Command) -> Result<Change, FfiError> {
 		self.core.perform(command)
+	}
+
+	/// v94. `perform` for `importTransactions` and `importCsv`, off the main
+	/// thread: it says how many rows it has gone over and it can be cancelled,
+	/// which leaves the budget as it was. Any other command runs to its end.
+	pub async fn perform_import(
+		&self,
+		command: Command,
+		cancel: Arc<CancelHandle>,
+	) -> Result<Change, FfiError> {
+		let core = self.core.clone();
+		run(&cancel, move |cancel| core.perform_until(command, cancel)).await
 	}
 
 	pub fn undo(&self) -> Result<StepTaken, FfiError> {

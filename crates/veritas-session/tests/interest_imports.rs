@@ -145,6 +145,7 @@ fn bring(
 		now_ms: 5.0,
 		batch: "b".to_owned(),
 		value: None,
+		cancel: veritas_session::CancelToken::default(),
 	})
 }
 
@@ -381,6 +382,7 @@ fn imp_e23_interest_another_file_brought_is_matched_and_counted_once() {
 		now_ms: 5.0,
 		batch: "qif".to_owned(),
 		value: None,
+		cancel: veritas_session::CancelToken::default(),
 	};
 	book.import(&command).unwrap();
 	assert_eq!(rows(&book, SAVINGS), [income("2027-01-31", 3671, true)]);

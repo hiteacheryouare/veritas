@@ -7,8 +7,9 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use veritas_domain::{
-	AccountId, BudgetData, CategoryGroupId, CategoryId, CivilDate, CoreError, ImportSource, Money,
-	NewAccount, NewAccountKind, Row, Setting, SettingKey, Transaction, TransactionId,
+	AccountId, BudgetData, CancelToken, CategoryGroupId, CategoryId, CivilDate, CoreError,
+	ImportSource, Money, NewAccount, NewAccountKind, Row, Setting, SettingKey, Transaction,
+	TransactionId,
 };
 use veritas_providers::csv_import::{
 	self, Analysis, Mapping, Options, SavedMapping, loss, parse_saved, stage, write_saved,
@@ -930,6 +931,8 @@ pub struct CsvImport {
 	pub batch: String,
 	/// The value column's value as the user left it in the review (CSV-4.12).
 	pub value: Option<(CivilDate, Money)>,
+	/// Stops the import, and hears how many of its rows are done.
+	pub cancel: CancelToken,
 }
 
 impl Command for CsvImport {
@@ -1002,7 +1005,9 @@ impl Command for CsvImport {
 			}
 		});
 		let mut made: BTreeMap<TransactionId, TransactionId> = BTreeMap::new();
+		self.cancel.expect(picked.len() as u64 * 2);
 		for (target, row, action, at) in picked {
+			self.cancel.advance(1)?;
 			let staged_row = staged
 				.transactions
 				.get(row.index)
@@ -1088,6 +1093,10 @@ impl Command for CsvImport {
 
 	fn undo_name(&self, _: &BudgetData) -> Option<UndoName> {
 		Some(UndoName::ImportTransactions)
+	}
+
+	fn cancel(&self) -> Option<&CancelToken> {
+		Some(&self.cancel)
 	}
 }
 

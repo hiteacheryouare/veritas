@@ -697,6 +697,7 @@ fn import(book: &mut Book, account: &str, amount: i64) -> Result<(), CoreError> 
 		now_ms: 5.0,
 		batch: "b".to_owned(),
 		value: None,
+		cancel: veritas_session::CancelToken::default(),
 	})
 }
 

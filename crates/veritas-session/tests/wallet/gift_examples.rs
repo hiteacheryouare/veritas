@@ -508,6 +508,7 @@ pub fn bank_file(
 		now_ms: 1_000.0,
 		batch: "batch".to_owned(),
 		value: None,
+		cancel: veritas_session::CancelToken::default(),
 	}
 }
 
