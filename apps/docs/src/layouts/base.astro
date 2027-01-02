@@ -11,13 +11,14 @@ import '../styles/site.scss';
 
 interface Props {
 	title: string;
-	description: string;
+	description?: string;
 	current?: PageId;
 	ogType?: 'website' | 'article';
 	noindex?: boolean;
+	narrow?: boolean;
 }
 
-const { title, description, current, ogType = 'website', noindex = false } = Astro.props;
+const { title, description, current, ogType = 'website', noindex = false, narrow = false } = Astro.props;
 const canonical = Astro.site ? new URL(Astro.url.pathname, Astro.site).href : undefined;
 const ogImage = Astro.site ? new URL(socialCard.src, Astro.site).href : undefined;
 ---
@@ -29,13 +30,13 @@ const ogImage = Astro.site ? new URL(socialCard.src, Astro.site).href : undefine
 		<meta name="viewport" content="width=device-width, initial-scale=1" />
 		<script is:inline set:html={themeBoot} />
 		<title>{title}</title>
-		<meta name="description" content={description} />
+		{description && <meta name="description" content={description} />}
 		<meta name="theme-color" content="#23169c" />
 		{noindex && <meta name="robots" content="noindex" />}
 		{canonical && !noindex && <link rel="canonical" href={canonical} />}
 		<meta property="og:type" content={ogType} />
 		<meta property="og:title" content={title} />
-		<meta property="og:description" content={description} />
+		{description && <meta property="og:description" content={description} />}
 		<meta property="og:site_name" content="Veritas" />
 		{canonical && !noindex && <meta property="og:url" content={canonical} />}
 		{ogImage && <meta property="og:image" content={ogImage} />}
@@ -47,7 +48,7 @@ const ogImage = Astro.site ? new URL(socialCard.src, Astro.site).href : undefine
 		<Font cssVariable="--font-hanken" preload />
 		<slot name="head" />
 	</head>
-	<body>
+	<body class:list={[{ narrow }]}>
 		<a class="skip-link" href="#content">Skip to content</a>
 		<Header current={current} />
 		<main id="content" tabindex="-1">

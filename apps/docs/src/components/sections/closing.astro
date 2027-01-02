@@ -1,0 +1,46 @@
+---
+import LaceStrip from '../art/laceStrip.astro';
+
+interface Props {
+	id: string;
+	title: string;
+	heading?: boolean;
+}
+
+const { id, title, heading = true } = Astro.props;
+const Title = heading ? 'h2' : 'p';
+---
+
+<section class="closing" aria-labelledby={heading ? id : undefined}>
+	<LaceStrip id={`${id}-top`} class="edge" />
+	<div class="container">
+		<Title class="section-title" id={id}>{title}</Title>
+		<slot />
+	</div>
+	<LaceStrip id={`${id}-bottom`} class="edge" />
+</section>
+
+<style lang="scss">
+	@use '../../styles/mixins' as *;
+
+	.closing {
+		margin-top: 8rem;
+		padding-block: 0.6rem;
+		border-block: 1.5px solid var(--vt-engrave);
+		background: var(--vt-sheet);
+		text-align: center;
+
+		@include below(860px) { margin-top: 6rem; }
+
+		:global(.edge) { height: 24px; color: var(--vt-engrave); opacity: 0.5; }
+		:global(.actions) { justify-content: center; }
+	}
+
+	.container { padding-block: clamp(3rem, 5vw, 4.25rem); }
+
+	.section-title {
+		max-width: 18em;
+		margin-inline: auto;
+		color: var(--vt-engrave);
+	}
+</style>

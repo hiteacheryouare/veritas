@@ -1,0 +1,48 @@
+---
+interface Props {
+	id: string;
+	title: string;
+}
+
+const { id, title } = Astro.props;
+---
+
+<section class="container group" aria-labelledby={id}>
+	<div class="intro">
+		<h2 class="section-title" id={id}>{title}</h2>
+		<div class="section-text"><slot /></div>
+	</div>
+	<div class="lead-shot"><slot name="lead" /></div>
+	{Astro.slots.has('pair') && <div class="pair"><slot name="pair" /></div>}
+</section>
+
+<style lang="scss">
+	@use '../../styles/mixins' as *;
+
+	.group { padding-top: 8rem; }
+
+	.intro {
+		display: grid;
+		grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+		gap: 3rem;
+		align-items: start;
+	}
+
+	.lead-shot { margin-top: 3rem; }
+
+	.pair {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+		gap: 2.5rem;
+		align-items: start;
+		margin-top: 2.5rem;
+	}
+
+	@include below(860px) {
+		.group { padding-top: 5.5rem; }
+		.intro, .pair { grid-template-columns: minmax(0, 1fr); }
+		.intro { gap: 1rem; }
+		.lead-shot { margin-top: 1.75rem; }
+		.pair { gap: 2.25rem; }
+	}
+</style>

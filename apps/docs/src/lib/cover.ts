@@ -1,4 +1,4 @@
-import { guillocheRing, lace, rosette } from './engrave.ts';
+import { lace, laceShifts, ring as engravedRing, ringTurns as turnsOf, rosette } from './engrave.ts';
 
 export const coverTones = ['indigo', 'blue', 'violet'] as const;
 
@@ -23,15 +23,14 @@ export const coverEngraving = (seed: string) => {
 	const period = pick(5, 9) * 32;
 	const rows = 9;
 	const waveStrands = 4;
-	const wave = lace(width + period, 0, swing, period, 1)[0];
+	const wave = lace(width + period, 0, swing, period);
 	const waveShifts = Array.from({ length: rows * waveStrands }, (_, i) => ({
-		x: -((i % waveStrands) / waveStrands) * period,
+		x: laceShifts(period, waveStrands)[i % waveStrands],
 		y: Math.round(((Math.floor(i / waveStrands) + 0.5) / rows) * height * 10) / 10,
 	}));
 	const ringPetals = pick(20, 44);
-	const ringStrands = 7;
-	const ring = guillocheRing(dial.x, dial.y, dial.radius - 24, 11, ringPetals, 1)[0];
-	const ringTurns = Array.from({ length: ringStrands }, (_, i) => Math.round((i / ringStrands) * (360 / ringPetals) * 1000) / 1000);
-	const petals = rosette(dial.x, dial.y, dial.radius - 42, pick(7, 16), 1)[0];
+	const ring = engravedRing(dial.x, dial.y, dial.radius - 24, 11, ringPetals);
+	const ringTurns = turnsOf(ringPetals, 7);
+	const petals = rosette(dial.x, dial.y, dial.radius - 42, pick(7, 16));
 	return { width, height, tone, dial, wave, waveShifts, ring, ringTurns, petals };
 };

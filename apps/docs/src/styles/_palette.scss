@@ -46,25 +46,25 @@ $theme-borders: (
 );
 
 @mixin veritas-tokens {
-	--vt-band: #23169c;
-	--vt-band-deep: light-dark(#1b107e, #120a4e);
-	--vt-band-raised: #2a1db0;
-	--vt-band-sunken: #1c118a;
+	--vt-band: light-dark(#23169c, #1b107e);
+	--vt-band-deep: light-dark(#170d6e, #0c0739);
+	--vt-band-sunken: light-dark(#160c6a, #120a52);
 	--vt-band-line: #b9b2f2;
-	--vt-wrapped: #211796;
 	--vt-on-band: #f5f5f7;
 	--vt-on-band-soft: #cfcbf2;
 	--vt-band-rule: rgb(245 245 247 / 0.2);
 	--vt-band-hover: rgb(245 245 247 / 0.12);
 	--vt-mint: #56e39f;
+	--vt-coin: #9be3b5;
+
+	--vt-paper: #f4f2fc;
+	--vt-paper-deep: #e1def4;
+	--vt-paper-ink: #23169c;
 
 	--vt-sheet: light-dark(#eeedf8, #1a1928);
-	--vt-sheet-deep: light-dark(#e1def4, #242238);
 	--vt-pane: light-dark(#f3f3f6, #1e1e22);
 	--vt-engrave: light-dark(#23169c, #98acff);
 	--vt-engrave-soft: light-dark(rgb(35 22 156 / 0.25), rgb(152 172 255 / 0.22));
-	--vt-ledger-rule: light-dark(rgb(35 22 156 / 0.12), rgb(152 172 255 / 0.1));
-	--vt-ledger-margin: light-dark(rgb(219 22 47 / 0.35), rgb(255 120 140 / 0.35));
 	--vt-seal: light-dark(#23169c, #3a2ec4);
 	--vt-seal-line: light-dark(#8f84e6, #6f63d6);
 
@@ -73,5 +73,6 @@ $theme-borders: (
 	--vt-chart-red: light-dark(#db162f, #ff6b7d);
 
 	--vt-shadow: light-dark(rgb(20 20 60 / 0.45), rgb(0 0 0 / 0.7));
+	--vt-shadow-soft: light-dark(rgb(23 22 60 / 0.14), rgb(0 0 0 / 0.55));
 	--vt-bar-height: 4rem;
 }

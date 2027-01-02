@@ -1,5 +1,3 @@
-$overlap: clamp(6rem, 14vw, 12rem);
-
 @mixin below($width) {
 	@media (max-width: $width) { @content; }
 }

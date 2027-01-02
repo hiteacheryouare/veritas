@@ -1,56 +1,59 @@
-type Point = [number, number];
+type Point = [x: number, y: number];
+type Curve = (t: number) => { at: Point; slope: Point };
 
+const turn = 2 * Math.PI;
 const round = (n: number) => Math.round(n * 10) / 10;
-const path = (points: Point[], close = false) =>
-	'M' + points.map(([x, y]) => `${round(x)} ${round(y)}`).join('L') + (close ? 'Z' : '');
-const steps = (count: number) => Array.from({ length: count }, (_, i) => i);
+const compact = (numbers: number[]) =>
+	numbers
+		.map((n) => String(round(n)).replace(/^(-?)0\./, '$1.'))
+		.reduce((text, n) => (text === '' || n.startsWith('-') ? text + n : `${text} ${n}`), '');
 
-export const guillocheRing = (cx: number, cy: number, radius: number, swing: number, petals: number, strands: number) => {
-	const samples = petals * 24;
-	return steps(strands).map((strand) =>
-		path(
-			steps(samples).map((step) => {
-				const angle = (step / samples) * 2 * Math.PI;
-				const reach = radius + swing * Math.sin(petals * angle + (strand / strands) * 2 * Math.PI);
-				return [cx + reach * Math.cos(angle), cy + reach * Math.sin(angle)];
-			}),
-			true,
-		),
+const trace = (curve: Curve, length: number, segments: number, close = false) => {
+	const reach = length / segments / 3;
+	const start = curve(0);
+	let pen: Point = [round(start.at[0]), round(start.at[1])];
+	const from = (point: Point, slope: Point, step: number): Point => [point[0] + slope[0] * step - pen[0], point[1] + slope[1] * step - pen[1]];
+	let path = `M${compact(pen)}`;
+	for (let i = 1; i <= segments; i++) {
+		const { at, slope } = curve((i / segments) * length);
+		const end: Point = [round(at[0]), round(at[1])];
+		const opening = i === 1 ? from(start.at, start.slope, reach) : [];
+		const command = i === 1 ? 'c' : 's';
+		path += command + compact([...opening, ...from(at, slope, -reach), end[0] - pen[0], end[1] - pen[1]]);
+		pen = end;
+	}
+	return close ? `${path}Z` : path;
+};
+
+const polar = (cx: number, cy: number, radius: (angle: number) => number, growth: (angle: number) => number): Curve => (angle) => {
+	const [cos, sin, r, dr] = [Math.cos(angle), Math.sin(angle), radius(angle), growth(angle)];
+	return { at: [cx + r * cos, cy + r * sin], slope: [dr * cos - r * sin, dr * sin + r * cos] };
+};
+
+export const ring = (cx: number, cy: number, radius: number, swing: number, petals: number) =>
+	trace(
+		polar(cx, cy, (angle) => radius + swing * Math.sin(petals * angle), (angle) => swing * petals * Math.cos(petals * angle)),
+		turn,
+		petals * 4,
+		true,
 	);
-};
 
-export const rosette = (cx: number, cy: number, radius: number, petals: number, strands: number) => {
-	const samples = petals * 32;
-	return steps(strands).map((strand) => {
-		const turn = (strand / strands) * 2 * Math.PI;
-		return path(
-			steps(samples).map((step) => {
-				const angle = (step / samples) * 2 * Math.PI;
-				const reach = radius * (0.55 + 0.45 * Math.cos(petals * angle + turn));
-				return [cx + reach * Math.cos(angle + turn / petals), cy + reach * Math.sin(angle + turn / petals)];
-			}),
-			true,
-		);
-	});
-};
+export const ringTurns = (petals: number, strands: number) =>
+	Array.from({ length: strands }, (_, i) => Math.round((i / strands) * (360 / petals) * 1000) / 1000);
 
-export const lace = (length: number, centre: number, swing: number, period: number, strands: number) => {
-	const samples = Math.ceil(length / 4);
-	return steps(strands).map((strand) =>
-		path(
-			steps(samples + 1).map((step) => {
-				const x = (step / samples) * length;
-				return [x, centre + swing * Math.sin((x / period + strand / strands) * 2 * Math.PI)];
-			}),
-		),
+export const rosette = (cx: number, cy: number, radius: number, petals: number) =>
+	trace(
+		polar(cx, cy, (angle) => radius * (0.55 + 0.45 * Math.cos(petals * angle)), (angle) => -radius * 0.45 * petals * Math.sin(petals * angle)),
+		turn,
+		petals * 8,
+		true,
 	);
-};
 
-export const ticks = (cx: number, cy: number, inner: number, outer: number, count: number) => {
-	return steps(count)
-		.map((i) => {
-			const a = (i / count) * 2 * Math.PI;
-			return `M${round(cx + inner * Math.cos(a))} ${round(cy + inner * Math.sin(a))}L${round(cx + outer * Math.cos(a))} ${round(cy + outer * Math.sin(a))}`;
-		})
-		.join('');
-};
+export const lace = (length: number, centre: number, swing: number, period: number) =>
+	trace(
+		(x) => ({ at: [x, centre + swing * Math.sin((x / period) * turn)], slope: [1, ((swing * turn) / period) * Math.cos((x / period) * turn)] }),
+		length,
+		Math.ceil((length / period) * 4),
+	);
+
+export const laceShifts = (period: number, strands: number) => Array.from({ length: strands }, (_, i) => round((-i / strands) * period));

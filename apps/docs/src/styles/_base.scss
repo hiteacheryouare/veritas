@@ -83,7 +83,10 @@
 
 	@media (prefers-color-scheme: dark) {
 		:root:not([data-bs-theme]) .for-light { display: none !important; }
+		:root:not([data-bs-theme]) .light-only { filter: brightness(0.82); }
 	}
+
+	:root[data-bs-theme='dark'] .light-only { filter: brightness(0.82); }
 }
 
 @media (prefers-reduced-motion: reduce) {

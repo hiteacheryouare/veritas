@@ -1,67 +1,124 @@
 ---
-import { withBase } from '../lib/url.ts';
-import latticeBlack from '../../../../design/brand/lattice/lattice-and-company-horizontal-black.svg?url';
-import latticeWhite from '../../../../design/brand/lattice/lattice-and-company-horizontal-white.svg?url';
-import Plate from '../components/art/plate.astro';
-import Page from '../layouts/page.astro';
-
-const repo = 'https://github.com/hiteacheryouare/veritas';
+import Envelope from '../components/art/envelope.astro';
+import Medallion from '../components/art/medallion.astro';
+import Band from '../components/sections/band.astro';
+import Certificate from '../components/sections/certificate.astro';
+import Closing from '../components/sections/closing.astro';
+import Shot from '../components/sections/shot.astro';
+import Base from '../layouts/base.astro';
+import { repo } from '../lib/links.ts';
 ---
 
-<Page title="About | Veritas" description="Why we make Veritas, a Mac app that keeps one household's books, and what we hold it to." current="about">
-	<div class="about">
-		<header class="page-head">
-			<h1>About Veritas</h1>
-			<p class="lede">Veritas is a Mac app that keeps one household's books. It's a Lattice & Company project, made by Ryan Mullin.</p>
-			<p class="maker">
-				<img class="for-light" src={latticeBlack} alt="Lattice & Company" width="232" height="34" />
-				<img class="for-dark" src={latticeWhite} alt="Lattice & Company" width="232" height="34" />
-			</p>
-		</header>
-
-		<Plate class="art" />
-
-		<div class="prose">
-			<p>We make Veritas for a household that wants to decide what its money is for and then watch that happen. You split each paycheck across your envelopes, you see a bill coming before it's due, you watch a goal fill up, and at the end of the year you can read back where it all went.</p>
-			<p>Veritas is Latin for truth, and we hold the app to it. Every amount is worked out to the cent from what you recorded, even where a screen shows it in whole dollars. Where a figure is an estimate, such as a bill that changes from month to month or a forecast, the screen says so, and the Forecast page shows a likely range once it has a full month of your history to go on.</p>
-
-			<h2 id="care">What we care about</h2>
-			<p>Your books belong to you. Each budget is a file you save where you like, and you can copy it, back it up or delete it. There's no account to make. Veritas has no network access: macOS runs it in the App Sandbox without permission to open an internet connection, so it can't reach your bank, us or anyone else, and we don't collect analytics. Your numbers leave your Mac only in the ways you choose, and the <a href={withBase("/privacy/")}>privacy page</a> covers each of them.</p>
-			<p>A first budget and a tenth should both feel at home. When you set up a budget, Veritas asks whether you've budgeted with envelopes before. If it's new to you, the main parts of each screen carry a short explanation. If it's familiar, the screens leave that out, and you can change the answer any time in Settings. <a href={withBase("/learn/")}>Learn</a> explains the ideas from the beginning, and none of it needs Veritas.</p>
-			<p>The work happens in the open. The code for the Mac app and for the engine that does its math is on <a href={repo}>GitHub</a> under the <a href={withBase("/licenses/#veritas")}>ISC License</a>. If something looks wrong, in the app or on this site, <a href={`${repo}/issues/new`}>open an issue</a> and tell us what you saw.</p>
-
-			<h2 id="when">When you can get it</h2>
-			<p>Veritas isn't out yet. The first release will need a Mac with macOS 27 or later, and the <a href={withBase("/download/")}>download page</a> says what else to have ready.</p>
+<Base title="About | Veritas" description="Who makes Veritas, what we care about and where it's going." current="about" narrow>
+	<Band class="opening" labelledby="about-title">
+		<h1 class="display" id="about-title">Know Where You Stand</h1>
+		<div class="section-text">
+			<p>Veritas is a Mac app that puts your budget, accounts, bills, loans, goals, cards, reports and forecasts together, so you can see everything at once and decide what to do next.</p>
+			<p>Veritas is made by Ryan Mullin. It's a Lattice & Company project.</p>
 		</div>
-	</div>
-</Page>
+		<Medallion slot="art" id="about-medal" />
+	</Band>
 
-<style>
-	.about {
+	<section class="container problem" aria-labelledby="apps">
+		<h2 class="section-title" id="apps">Keeping track of money shouldn't take a dozen apps</h2>
+		<div class="section-text">
+			<p>For most people, money is spread out. There's a budget in one app, a login for every bank and a website for each loan. The bills live on a calendar, and the gift cards live wherever you left them.</p>
+			<p>That works until you need a straight answer, like whether you can afford something this month. Then you're opening all of them and doing the math yourself.</p>
+		</div>
+	</section>
+
+	<section class="answer">
+		<div class="container"><p class="display">Veritas keeps it all in one place.</p></div>
+	</section>
+
+	<section class="container care" aria-labelledby="care">
+		<h2 class="section-title" id="care">What we care about</h2>
+
+		<Certificate id="numbers" title="Getting the numbers right" level={3}>
+			<p>"Veritas" is Latin for truth. An app that helps you decide things about money is only useful if you can trust what it tells you, so every figure is worked out to the cent from what you enter or import. When a number is an estimate, like the range on the forecast, it's labeled as one.</p>
+		</Certificate>
+
+		<div class="beside">
+			<Envelope id="about-envelope" />
+			<div>
+				<h3 class="section-title">Your money is your business</h3>
+				<div class="section-text"><p>There's no account to sign up for, and we don't collect anything about you. Veritas works offline and doesn't send your budget anywhere. The code is open source under the ISC License, and anyone can <a href={repo}>read it on GitHub</a>.</p></div>
+			</div>
+		</div>
+
+		<div class="beside picture-last">
+			<div>
+				<h3 class="section-title">Making it nice to use</h3>
+				<div class="section-text"><p>You'll be opening Veritas a lot, so we've tried to make it pleasant. It snows in December, fireworks go off for the New Year, and your budget gets a little celebration on its birthday. If decorations aren't your thing, you can turn them off in Settings.</p></div>
+			</div>
+			<Shot
+				name="goals"
+				size="half"
+				region={[0, 0, 1720, 780]}
+				alt="Goals: Japan Trip at 64% and not on track, needing 580.00 a month, New Laptop at 75% and on track for March, Winter Tires reached, and Vet Bill in the archive."
+			/>
+		</div>
+	</section>
+
+	<section class="container headed" aria-labelledby="headed">
+		<h2 class="section-title" id="headed">Where we're headed</h2>
+		<div class="section-text">
+			<h3>More places to use it</h3>
+			<p>Veritas is on the Mac first. We're planning versions for Windows, the web and your phone, though we don't have dates for them yet.</p>
+			<h3>Built in the open</h3>
+			<p>Everything happens on GitHub, where you can follow along, <a href={`${repo}/issues`}>report a problem</a> or pitch in.</p>
+		</div>
+	</section>
+
+	<Closing id="own" title="Own your finances." heading={false} />
+</Base>
+
+<style lang="scss">
+	@use '../styles/mixins' as *;
+
+	:global(.opening) .section-text { margin-top: 1.5rem; font-size: 1.3rem; }
+	:global(.opening .art) { width: min(26rem, 78%); margin-inline: auto; }
+
+	.problem, .headed {
 		display: grid;
-		grid-template-columns: minmax(0, 46rem) minmax(0, 1fr);
-		grid-template-areas: "head art" "prose art";
-		column-gap: clamp(3rem, 7vw, 6rem);
-		align-items: start;
+		grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+		gap: 1rem 3rem;
 	}
 
-	.page-head { grid-area: head; }
-	.prose { grid-area: prose; }
+	.problem { padding-block: 7rem; }
 
-	.maker { margin: 1.75rem 0 0; line-height: 0; }
-	.maker img { width: 232px; max-width: 100%; height: auto; }
+	.headed {
+		padding-top: 7rem;
 
-	.about :global(.art) {
-		grid-area: art;
-		position: sticky;
-		top: 6rem;
-		max-width: 22rem;
-		justify-self: end;
-		margin-top: 0.5rem;
+		h3 { margin: 0 0 0.4rem; font-size: 1.4rem; }
+		p + h3 { margin-top: 2rem; }
 	}
 
-	@media (max-width: 960px) {
-		.about { grid-template-columns: minmax(0, 46rem); grid-template-areas: "head" "prose"; }
-		.about :global(.art) { display: none; }
+	.answer {
+		padding-block: clamp(5rem, 11vw, 9rem);
+		background: var(--vt-band);
+		color: var(--vt-on-band);
+	}
+
+	.care { padding-top: 7rem; }
+	.care > .section-title { margin-bottom: 2.5rem; }
+
+	.beside {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+		gap: 4rem;
+		align-items: center;
+		margin-top: 7rem;
+
+		h3 { font-size: clamp(1.6rem, 2.8vw, 2.2rem); }
+		.section-text { margin-top: 1.1rem; }
+	}
+
+	@include below(860px) {
+		.problem, .headed { grid-template-columns: minmax(0, 1fr); }
+		.problem { padding-block: 5rem; }
+		.care, .headed { padding-top: 5rem; }
+		.beside { grid-template-columns: minmax(0, 1fr); gap: 2rem; margin-top: 4.5rem; }
+		.beside:not(.picture-last) > :first-child { order: 1; }
 	}
 </style>

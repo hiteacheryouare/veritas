@@ -1,0 +1,88 @@
+---
+import type { ImageMetadata } from 'astro';
+import { shotFor } from '../../data/screenshots.ts';
+import ThemedImage from '../site/themedImage.astro';
+
+type Region = [x: number, y: number, width: number, height: number];
+
+interface Props {
+	name: string;
+	alt: string;
+	size: 'full' | 'half';
+	region: Region;
+	phoneRegion?: Region;
+	important?: boolean;
+}
+
+const { name, alt, size, region, phoneRegion = region, important = false } = Astro.props;
+const { appearances } = shotFor(name);
+const files = import.meta.glob<{ default: ImageMetadata }>('../../assets/screenshots/*.png', { eager: true });
+const file = (appearance: 'light' | 'dark') => (appearances.includes(appearance) ? files[`../../assets/screenshots/${name}-${appearance}.png`]?.default : undefined);
+const light = file('light');
+const dark = file('dark');
+const image = light ?? dark;
+if (!image) throw new Error(`The page needs a PNG for ${name}`);
+
+const { width } = image;
+const scale = (shown: string, [, , cropWidth]: Region) => `calc(${shown} * ${(width / cropWidth).toFixed(3)})`;
+const sizes = [
+	`(max-width: 600px) ${scale('100vw', phoneRegion)}`,
+	`(max-width: 860px) ${scale('100vw', region)}`,
+	scale(size === 'full' ? '66.5rem' : '32rem', region),
+].join(', ');
+
+const place = (prefix: string, [x, y, w, h]: Region) => [
+	`--${prefix}-ratio: ${w} / ${h}`,
+	`--${prefix}-width: ${(width / w) * 100}%`,
+	`--${prefix}-left: ${(-x / w) * 100}%`,
+	`--${prefix}-top: ${(-y / h) * 100}%`,
+];
+---
+
+<figure class="shot">
+	<div class:list={["crop", { "light-only": !dark }]} style={[...place('crop', region), ...place('phone', phoneRegion)].join('; ')}>
+		<ThemedImage light={light} dark={dark} alt={alt} widths={[640, 1000, 1500, 2000]} sizes={sizes} important={important} />
+	</div>
+	{Astro.slots.has('default') && <figcaption><slot /></figcaption>}
+</figure>
+
+<style lang="scss">
+	@use '../../styles/mixins' as *;
+
+	.shot { margin: 0; }
+
+	.crop {
+		position: relative;
+		overflow: hidden;
+		aspect-ratio: var(--crop-ratio);
+		border-radius: 12px;
+		background: var(--vt-pane);
+		box-shadow: 0 18px 50px var(--vt-shadow-soft), 0 0 0 1px var(--bs-border-color);
+
+		:global(img) {
+			position: absolute;
+			left: var(--crop-left);
+			top: var(--crop-top);
+			width: var(--crop-width);
+			max-width: none;
+			height: auto;
+		}
+
+		@include below(600px) {
+			aspect-ratio: var(--phone-ratio);
+
+			:global(img) { left: var(--phone-left); top: var(--phone-top); width: var(--phone-width); }
+		}
+	}
+
+	figcaption {
+		max-width: 36em;
+		margin-top: 1rem;
+		color: var(--bs-fg-3);
+		font-size: 1.03rem;
+		line-height: 1.55;
+		text-wrap: pretty;
+
+		:global(strong) { color: var(--bs-fg-body); font-weight: 650; }
+	}
+</style>

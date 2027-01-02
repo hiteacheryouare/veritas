@@ -1,29 +1,213 @@
 ---
-import Ask from '../components/home/ask.astro';
-import Closing from '../components/home/closing.astro';
-import Due from '../components/home/due.astro';
-import Flow from '../components/home/flow.astro';
-import Goals from '../components/home/goals.astro';
-import Hero from '../components/home/hero.astro';
-import Wallet from '../components/home/wallet.astro';
-import Spend from '../components/home/spend.astro';
-import WrappedBand from '../components/home/wrappedBand.astro';
-import Yours from '../components/home/yours.astro';
-import Home from '../layouts/home.astro';
+import Envelope from '../components/art/envelope.astro';
+import Medallion from '../components/art/medallion.astro';
+import Band from '../components/sections/band.astro';
+import Certificate from '../components/sections/certificate.astro';
+import Closing from '../components/sections/closing.astro';
+import Group from '../components/sections/group.astro';
+import Shot from '../components/sections/shot.astro';
+import Base from '../layouts/base.astro';
+import { repo } from '../lib/links.ts';
+import { withBase } from '../lib/url.ts';
 ---
 
-<Home
-	title="Veritas for Mac"
-	description="A budgeting app for the Mac that keeps your household's books, so you know what's left to spend, what's due and what you can afford."
+<Base
+	title="Veritas: Own Your Finances"
+	description="Veritas is a Mac app for managing your money. Budget, keep an eye on your accounts and bills, save for goals and see where you're headed."
+	narrow
 >
-	<Hero />
-	<Spend />
-	<Due />
-	<Goals />
-	<Flow />
-	<WrappedBand />
-	<Ask />
-	<Wallet />
-	<Yours />
-	<Closing />
-</Home>
+	<Band class="hero" labelledby="hero-title">
+		<h1 class="display" id="hero-title">Own Your Finances</h1>
+		<div class="section-text"><p>Veritas is a Mac app for managing your money. It gives you the tools to budget, plan ahead and live your best life financially.</p></div>
+		<div class="actions">
+			<a class="btn-solid btn-lg" href={withBase('/download/')}>Download Veritas</a>
+			<span class="aside">Requires macOS 27 or later</span>
+		</div>
+		<Medallion slot="art" id="hero-medal" />
+	</Band>
+
+	<div class="window">
+		<div class="container">
+			<Shot
+				name="window"
+				size="full"
+				important
+				region={[0, 0, 2784, 2386]}
+				phoneRegion={[520, 100, 2264, 1750]}
+				alt="The Veritas window on the December 2026 budget, with 410.00 left to budget, two goals, the Home and Everyday envelopes, and every account and its balance in the sidebar."
+			/>
+		</div>
+	</div>
+
+	<div class="container framed">
+		<Certificate id="figures" title="Down to the cent">
+			<p>Veritas does the math on everything you enter or import. Check an account against your bank statement, and if the two don't match, you'll see exactly how far off they are.</p>
+		</Certificate>
+	</div>
+
+	<Group id="month" title="Know what's left to spend">
+		<p>See what's left for groceries, rent and everything else this month. Plans changed? Take some from one envelope and put it in another. Your accounts are right there too.</p>
+		<Shot
+			slot="lead"
+			name="register"
+			size="full"
+			region={[0, 0, 2278, 1520]}
+			alt="The Checking account, with a balance of 13,879.38, a chart of the balance over time and the transactions from the first half of December."
+		/>
+		<Fragment slot="pair">
+			<Shot
+				name="wallet"
+				size="half"
+				region={[0, 300, 1580, 940]}
+				alt="The Wallet, with gift cards for a bookstore and a cinema, two credit cards, a debit card and a tram card, each showing what's left or owed."
+			><strong>Wallet</strong> keeps track of your cards, including the gift cards you'd otherwise forget about.</Shot>
+			<Shot
+				name="move-money"
+				size="half"
+				region={[0, 0, 1120, 826]}
+				alt="Moving 200.00 from Checking to Savings, with each account's balance now and after."
+			><strong>Move Money</strong> records a transfer in both accounts at once.</Shot>
+		</Fragment>
+	</Group>
+
+	<Group id="due" title="Stay ahead of your bills">
+		<p>See what's due, what you've missed and when you get paid next. Veritas adds up what's left to pay, so you know before you spend it on something else.</p>
+		<Shot
+			slot="lead"
+			name="bills"
+			size="full"
+			region={[0, 0, 2280, 1420]}
+			alt="Bills in mid-December, with 1,892.49 left to pay by December 31, a missed chimney inspection, the phone bill due today, the bills coming up and two paychecks."
+		/>
+		<Fragment slot="pair">
+			<Shot
+				name="bill-loan-pay"
+				size="half"
+				region={[0, 0, 1120, 893]}
+				alt="Marking a 2,447.24 mortgage payment as paid, split into interest, escrow and principal, each going to its own envelope."
+			><strong>Loan payments</strong> can be split into principal, interest and escrow, so you know how much went toward what you owe.</Shot>
+			<Shot
+				name="rule-editor"
+				size="half"
+				region={[0, 0, 1600, 1080]}
+				alt="A rule that changes any imported payee containing MOSSBELL to Mossbell Market and puts the transaction in Groceries."
+			><strong>Rules</strong> fix the messy payee names that come from your bank and put each transaction in the envelope you chose.</Shot>
+		</Fragment>
+	</Group>
+
+	<Group id="ahead" title="See where you're headed">
+		<p>The forecast shows where your net worth is headed over the next year if things keep going the way they are. It comes with a range, because a lot can happen in a year.</p>
+		<p>You can also try something out first, like a raise or a big trip, and see what it would do. Your real budget stays the same.</p>
+		<Shot
+			slot="lead"
+			name="forecast"
+			size="full"
+			region={[0, 0, 2278, 1680]}
+			alt="The forecast, with net worth reaching 261,814.27 by December 2027, a likely range of 260,536.01 to 263,341.79, and when each goal should be reached."
+		/>
+		<Fragment slot="pair">
+			<Shot
+				name="what-ifs"
+				size="half"
+				region={[0, 0, 2278, 1480]}
+				alt="Two what-ifs compared over 12 months. A trip to Japan in September ends the year 15,000.00 lower, and a raise from February ends it 4,378.40 higher."
+			>Compare a few <strong>what-ifs</strong> to see how each one would turn out.</Shot>
+			<Shot
+				name="goals"
+				size="half"
+				region={[0, 0, 1720, 780]}
+				alt="Goals: Japan Trip at 64% and not on track, needing 580.00 a month, New Laptop at 75% and on track for March, Winter Tires reached, and Vet Bill in the archive."
+			>Set a date for a goal, and <strong>Goals</strong> works out how much to save each month to make it.</Shot>
+		</Fragment>
+	</Group>
+
+	<Group id="reports" title="See where your money goes">
+		<p>Reports give you a clear look at your money: what you spend the most on, how much you save each month and how much has gone toward your loans. The dashboard covers the basics, and you can build your own reports for anything else you want to know.</p>
+		<Shot
+			slot="lead"
+			name="dashboard"
+			size="full"
+			region={[0, 0, 2280, 1960]}
+			alt="The Reports dashboard, with cards for where your money went, net profit, debt paydown, bills, goal progress, net worth, money flow and balance with bills, above the list of reports you can open."
+		/>
+		<Fragment slot="pair">
+			<Shot
+				name="statements"
+				size="half"
+				region={[470, 90, 1320, 1500]}
+				alt="A balance sheet as of December 14, 2026, listing assets and liabilities, with a net worth of 201,739.51."
+			><strong>Statements</strong> gives you a balance sheet, an income statement and more, like a business would have. You can save them as a PDF.</Shot>
+			<Shot
+				name="sankey"
+				size="half"
+				region={[0, 0, 2280, 1978]}
+				alt="Money flow for November 2026, with 7,594.00 of income branching out to envelope groups, each envelope, savings, debt paydown and what's unallocated."
+			><strong>Money flow</strong> shows where a month's money went in a single chart.</Shot>
+		</Fragment>
+	</Group>
+
+	<Group id="magic" title="Ask the Robots 🤖">
+		<p>Magic Money connects Veritas to an AI app on your Mac. Ask how much you spent on groceries last month, and it answers from your own budget.</p>
+		<Shot
+			slot="lead"
+			name="magic-money-suggestions"
+			size="full"
+			region={[0, 0, 1424, 860]}
+			alt="Two changes an AI app suggested for December, raising Groceries from 560.00 to 600.00 and lowering Home Repairs from 150.00 to 100.00, each with the app's reason and buttons to approve or dismiss them."
+		/>
+	</Group>
+
+	<Band class="file" labelledby="file">
+		<h2 class="section-title" id="file">Your budget is yours</h2>
+		<div class="section-text"><p>Bring your budget over from wherever it is now. Veritas can <a href={withBase('/guide/#group-data')}>import it from another app</a>, from a spreadsheet, or from the transaction files your bank lets you download in OFX, QFX, QIF or CSV. When you need it somewhere else, export it as CSV, JSON, OFX or a file another budgeting app can open.</p></div>
+		<Envelope slot="art" id="file-envelope" />
+	</Band>
+
+	<Closing id="start" title="Start with what you've got">
+		<div class="actions">
+			<a class="btn-solid btn-lg theme-primary" href={withBase('/download/')}>Download Veritas</a>
+			<a href={repo}>See the code on GitHub</a>
+		</div>
+	</Closing>
+</Base>
+
+<style lang="scss">
+	@use '../styles/mixins' as *;
+
+	:global(.hero) .section-text { margin-top: 1.5rem; font-size: 1.3rem; line-height: 1.5; }
+
+	:global(.hero .split) {
+		grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr);
+		gap: 3rem;
+		padding-block: 3.5rem 0;
+	}
+
+	:global(.hero .split > :first-child) { padding-bottom: 5.5rem; }
+	:global(.hero .art) { margin-bottom: -9.5rem; }
+
+	.window {
+		position: relative;
+		z-index: 1;
+
+		&::before {
+			content: '';
+			position: absolute;
+			inset: 0 0 50%;
+			z-index: -1;
+			background: var(--vt-band);
+		}
+	}
+
+	.framed { margin-top: 6rem; }
+	:global(.file) { margin-top: 8rem; }
+	:global(.file) .section-text { margin-top: 1.25rem; }
+
+	@include below(860px) {
+		:global(.hero .split) { grid-template-columns: minmax(0, 1fr); gap: 0.5rem; padding-top: 1.75rem; }
+		:global(.hero .split > :first-child) { padding-bottom: 0; }
+		:global(.hero .art) { width: 78%; margin: 1rem auto -7rem; }
+		:global(.hero) .section-text { font-size: 1.15rem; }
+		.framed { margin-top: 4rem; }
+		:global(.file) { margin-top: 6rem; }
+	}
+</style>

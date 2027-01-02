@@ -2,6 +2,7 @@
 @use 'palette';
 @use 'base';
 @use 'prose';
+@use 'sections';
 @use 'print';
 
 :root { @include palette.veritas-tokens; }

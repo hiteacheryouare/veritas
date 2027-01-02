@@ -1,45 +1,50 @@
 ---
-import { withBase } from '../lib/url.ts';
+import Frame from '../components/art/frame.astro';
 import Page from '../layouts/page.astro';
+import { withBase } from '../lib/url.ts';
 ---
 
-<Page title="Page not found | Veritas" description="This page isn't on the site." noindex>
-	<div class="missing">
-		<p class="amount" aria-hidden="true"><span>404</span><span class="unit">.00</span></p>
-		<h1>This page doesn't balance.</h1>
-		<p class="lede">We looked through every account and couldn't find it. It may have moved when the guide was reorganized, or the link has a typo.</p>
-		<ul>
-			<li><a href={withBase("/")}>Go to the home page</a></li>
-			<li><a href={withBase("/guide/")}>Browse the guide</a></li>
-			<li><a href={withBase("/learn/")}>Read the Learn articles</a></li>
-		</ul>
+<Page title="Page not found | Veritas" noindex>
+	<div class="notice">
+		<Frame id="notice">
+			<div class="sheet">
+				<p class="chapter">Chapter 404</p>
+				<h1 class="section-title">This page is bankrupt</h1>
+				<div class="section-text"><p>It has closed its doors and won't be reopening. Its remaining assets have been divided among the following:</p></div>
+				<ul>
+					<li><a href={withBase('/')}>The home page</a></li>
+					<li><a href={withBase('/guide/')}>The guide</a></li>
+					<li><a href={withBase('/learn/')}>The articles</a></li>
+				</ul>
+			</div>
+		</Frame>
 	</div>
 </Page>
 
-<style>
-	.missing { max-width: 40rem; padding-block: clamp(1rem, 4vw, 3rem); }
+<style lang="scss">
+	@use '../styles/mixins' as *;
 
-	.amount {
-		margin: 0;
-		font-size: clamp(5rem, 16vw, 10rem);
-		font-weight: 800;
-		letter-spacing: -0.05em;
-		line-height: 0.9;
-		color: var(--bs-danger-fg);
-		font-variant-numeric: tabular-nums;
+	.notice { max-width: 54rem; margin-inline: auto; }
+
+	.sheet {
+		padding: clamp(1rem, 4vw, 3rem) clamp(0.5rem, 5vw, 4rem);
+		color: var(--bs-fg-body);
+		text-align: center;
 	}
 
-	.unit { font-size: 0.45em; letter-spacing: -0.02em; }
-
-	h1 {
-		margin: 1.5rem 0 0;
-		font-size: clamp(2rem, 4.5vw, 3rem);
+	.chapter {
+		margin: 0 0 2rem;
+		color: var(--vt-engrave);
+		font-size: clamp(3rem, 11vw, 7.5rem);
 		font-weight: 800;
-		letter-spacing: -0.03em;
-		line-height: 1.05;
+		line-height: 0.95;
+		letter-spacing: -0.045em;
 	}
 
-	ul { list-style: none; margin: 2rem 0 0; padding: 0; }
-	li + li { margin-top: 0.6rem; }
-	a { font-weight: 700; font-size: 1.1rem; }
+	.section-text { max-width: 36rem; margin: 1.1rem auto 0; }
+
+	ul { max-width: 26rem; margin: 2rem auto 0; padding: 0; border-top: 1px solid var(--vt-engrave-soft); list-style: none; }
+	li { border-bottom: 1px solid var(--vt-engrave-soft); }
+	li a { display: block; padding: 0.8rem 0; font-size: 1.1rem; font-weight: 650; text-decoration: none; }
+	li a:hover { text-decoration: underline; }
 </style>

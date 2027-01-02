@@ -4,7 +4,7 @@ import Base from './base.astro';
 
 interface Props {
 	title: string;
-	description: string;
+	description?: string;
 	current?: PageId;
 	noindex?: boolean;
 }
@@ -12,7 +12,7 @@ interface Props {
 const { title, description, current, noindex } = Astro.props;
 ---
 
-<Base title={title} description={description} current={current} noindex={noindex}>
+<Base title={title} description={description} current={current} noindex={noindex} narrow>
 	<slot name="head" slot="head" />
 	<div class="container page">
 		<slot />

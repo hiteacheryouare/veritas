@@ -1,0 +1,36 @@
+---
+import Frame from '../art/frame.astro';
+
+interface Props {
+	id: string;
+	title: string;
+	level?: 2 | 3;
+}
+
+const { id, title, level = 2 } = Astro.props;
+const Heading = `h${level}` as 'h2' | 'h3';
+---
+
+<Frame id={`${id}-frame`}>
+	<div class="certificate">
+		<Heading class="section-title" id={id}>{title}</Heading>
+		<div class="section-text"><slot /></div>
+	</div>
+</Frame>
+
+<style lang="scss">
+	@use '../../styles/mixins' as *;
+
+	.certificate {
+		max-width: 47.5rem;
+		margin-inline: auto;
+		padding: 1.5rem clamp(0.5rem, 5vw, 3.5rem);
+		color: var(--bs-fg-body);
+		text-align: center;
+
+		@include below(600px) { text-align: left; }
+	}
+
+	.section-title { color: var(--vt-engrave); }
+	.section-text { margin-top: 1.1rem; }
+</style>

@@ -8,7 +8,7 @@ interface Props {
 }
 
 const { id, class: className } = Astro.props;
-const corner = rosette(24, 24, 20, 8, 7);
+const corner = rosette(24, 24, 20, 8);
 const corners = ['top-left', 'top-right', 'bottom-left', 'bottom-right'];
 ---
 
@@ -17,11 +17,14 @@ const corners = ['top-left', 'top-right', 'bottom-left', 'bottom-right'];
 	<LaceStrip id={`${id}-bottom`} class="edge bottom" />
 	<LaceStrip id={`${id}-left`} class="edge left" vertical />
 	<LaceStrip id={`${id}-right`} class="edge right" vertical />
+	<svg class="ornament" aria-hidden="true" focusable="false">
+		<symbol id={`${id}-corner`} viewBox="0 0 48 48">
+			<circle class="corner-face" cx="24" cy="24" r="23" />
+			<path class="corner-petals" d={corner} />
+		</symbol>
+	</svg>
 	{corners.map((place) => (
-		<svg class:list={["corner", place]} viewBox="0 0 48 48" aria-hidden="true" focusable="false">
-			<circle cx="24" cy="24" r="23" />
-			{corner.map((d) => <path d={d} />)}
-		</svg>
+		<svg class:list={["corner", place]} viewBox="0 0 48 48" aria-hidden="true" focusable="false"><use href={`#${id}-corner`} /></svg>
 	))}
 	<div class="inside"><slot /></div>
 </div>
@@ -50,8 +53,9 @@ const corners = ['top-left', 'top-right', 'bottom-left', 'bottom-right'];
 	.top-right { top: -4px; right: -4px; }
 	.bottom-left { bottom: -4px; left: -4px; }
 	.bottom-right { bottom: -4px; right: -4px; }
-	.corner circle { fill: var(--vt-sheet); stroke: var(--vt-engrave); stroke-width: 1.5; }
-	.corner path { fill: none; stroke: var(--vt-engrave); stroke-width: 0.7; }
+	.ornament { position: absolute; width: 0; height: 0; }
+	.corner-face { fill: var(--vt-sheet); stroke: var(--vt-engrave); stroke-width: 1.5; }
+	.corner-petals { fill: none; stroke: var(--vt-engrave); stroke-width: 1.1; }
 
 	.inside { position: relative; }
 
