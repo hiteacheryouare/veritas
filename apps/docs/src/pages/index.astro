@@ -205,13 +205,19 @@ const forecast = { height: 330, middle: 165, strands: 30, opensAt: 520, openBy: 
 			transform: translate(-50%, -50%);
 		}
 
+		@include below(1600px) { :global(.far) { display: none; } }
+
 		@include motion {
-			:global(.turns) { --from: 30deg; animation: turn-into-place 2.6s cubic-bezier(.15, .7, .2, 1) both; }
-			:global(.turns.back) { --from: -30deg; }
+			:global(.turns) { --from: 30deg; --around: -360deg; animation: turn-into-place 2.6s cubic-bezier(.15, .7, .2, 1) both; }
+			:global(.turns.back) { --from: -30deg; --around: 360deg; }
+			:global(.turning) { animation: keep-turning 240s linear infinite; }
 		}
 	}
 
+	:global(.away) .face :global(:is(.turns, .turning)) { animation-play-state: paused; }
+
 	@keyframes turn-into-place { from { transform: rotate(var(--from)); } }
+	@keyframes keep-turning { to { transform: rotate(var(--around)); } }
 
 	.face .words { position: relative; text-align: center; }
 

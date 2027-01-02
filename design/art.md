@@ -121,13 +121,16 @@ The rules that keep density even:
 
 ## Motion
 
-- On the home page, three groups of rings in the hero turn 30 degrees into place, alternating direction, once over 2.6s on `cubic-bezier(.15, .7, .2, 1)`, then stay still. A group opts in with the `turns` class (`turns back` for the other direction); the keyframes live in `pages/index.astro`.
+- On the home page, three groups of rings in the hero never stop turning, alternating direction. They swing 30 degrees as the page opens, over 2.6s on `cubic-bezier(.15, .7, .2, 1)`, and settle into one full turn every 4 minutes. This is the site's only loop.
+- Each group is two nested ones: `turns` (or `turns back`) for the opening swing, and `turning` inside it for the slow turn, which runs from the first frame so the rings never stop between the two. `clockwise()` and `counter()` in `pieces.ts` build both, and the keyframes live in `pages/index.astro`. Keep both on `transform`: Chrome runs that off the main thread, and it doesn't for `rotate` on SVG shapes.
+- The hero's outermost rings are wrapped in `far()` and hidden at 1600px and below, where they fall outside the page. Drawing them there dropped frames for nothing anyone could see.
+- The rings pause while the hero is off screen. `drawInView.js` puts `away` on the hero for that.
 - Every piece draws itself in once. The hero draws as the page loads, from the rim around the headline outward, over 2.2s while its rings turn. Everything else takes 1.2s and starts the first time it scrolls into view. It never draws again on that page.
 - Inside a piece, `layers` sets the order. Lines are drawn with `stroke-dashoffset`, and every shape has a `pathLength`, so nothing is measured in the browser. Fills, ticks and dotted lines fade in, and the microprint appears one OWN YOUR FINANCES at a time around its ring. Ribbons, braids, the flap and the frame's edges are uncovered from one end.
-- The timing and keyframes live in `components/art/drawing.astro`. `lib/drawInView.js` is the one observer, and it adds `seen` to each drawing as it comes into view. Without JavaScript, in print or with reduced motion, the art is there from the start.
+- The timing and keyframes live in `components/art/drawing.astro`. `lib/drawInView.js` is the one observer. It adds `seen` to each drawing as it comes into view. Without JavaScript, in print or with reduced motion, the art is there from the start.
 - Nothing else in the art moves. The coin in the art never turns. The logo coin in the header rolls in once, which belongs to the logo, not the art.
 - All of it sits inside `@include motion`, which only applies when the reader hasn't asked for reduced motion, and `_base.scss` stops every animation under reduced motion as a backstop. With reduced motion on, the art is simply there.
-- New motion follows the same limits: once per page load, short, ending still, and off under reduced motion. No loops, no parallax and nothing that follows the scroll position.
+- New motion follows the same limits: once per page load, short, ending still, and off under reduced motion. No loops beyond the hero's rings, no parallax and nothing that follows the scroll position.
 
 ## Where each piece lives
 
@@ -198,7 +201,7 @@ Those have their own rules, written for small sizes and for sitting beside amoun
 | `apps/docs/src/lib/art/pieces.ts` | The large pieces, the seals, the frame's edges and the footer edge |
 | `apps/docs/src/lib/art/covers.ts` | The Learn covers and `coverFor` |
 | `apps/docs/src/lib/art/*.test.ts` | The tests described under Checking it |
-| `apps/docs/src/lib/drawInView.js` | Starts each drawing the first time it scrolls into view |
+| `apps/docs/src/lib/drawInView.js` | Starts each drawing the first time it scrolls into view, and pauses the hero's rings off screen |
 | `apps/docs/src/components/art/drawing.astro` | Puts a drawing on the page, hidden from screen readers and search, and draws it in |
 | `apps/docs/src/components/art/cover.astro` | A Learn cover and its tones |
 | `apps/docs/src/components/art/frame.astro` | The bordered note |

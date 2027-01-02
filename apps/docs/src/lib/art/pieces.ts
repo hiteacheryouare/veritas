@@ -6,8 +6,10 @@ const coinPath = coinSvg.match(/ d="([^"]+)"/)![1];
 const coin = (size: number, fill: string) =>
 	path(coinPath, `transform="translate(${-size / 2} ${-size / 2}) scale(${Math.round((size / 64) * 100) / 100})" fill="${fill}" stroke="none"`);
 
-const clockwise = (body: string) => group('class="turns"', body);
-const counter = (body: string) => group('class="turns back"', body);
+const turning = (body: string, attrs: string) => group(attrs, group('class="turning"', body));
+const clockwise = (body: string) => turning(body, 'class="turns"');
+const counter = (body: string) => turning(body, 'class="turns back"');
+const far = (body: string) => group('class="far"', body);
 const rule = (radius: number, width: number) => circle(radius, `stroke-width="${width}"`);
 
 export const medallion = () =>
@@ -46,13 +48,13 @@ export const insideTheCoin = () =>
 			rule(908, 5),
 			rule(922, 1.5),
 			lathe({ inner: 932, outer: 1180, lobes: 30, waves: 1, step: 5, outerSwell: 60, attrs: 'stroke-width="1.6"' }),
-			rule(1188, 5),
-			ticks(1206, 18, 480, 3),
-			rule(1224, 1.5),
-			lathe({ inner: 1234, outer: 1560, lobes: 36, waves: 1, step: 6, outerSwell: 70, attrs: 'stroke-width="1.8"' }),
-			rule(1568, 5),
-			rule(1584, 1.5),
-			lathe({ inner: 1594, outer: 2180, lobes: 40, waves: 1, step: 8, outerSwell: 90, attrs: 'stroke-width="2"' }),
+			far(rule(1188, 5)),
+			far(ticks(1206, 18, 480, 3)),
+			far(rule(1224, 1.5)),
+			far(lathe({ inner: 1234, outer: 1560, lobes: 36, waves: 1, step: 6, outerSwell: 70, attrs: 'stroke-width="1.8"' })),
+			far(rule(1568, 5)),
+			far(rule(1584, 1.5)),
+			far(lathe({ inner: 1594, outer: 2180, lobes: 40, waves: 1, step: 8, outerSwell: 90, attrs: 'stroke-width="2"' })),
 		])),
 	);
 
