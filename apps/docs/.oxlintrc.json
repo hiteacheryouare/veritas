@@ -32,6 +32,10 @@
 			"rules": { "unicorn/consistent-function-scoping": "off" }
 		},
 		{
+			"files": ["src/lib/art/marks/*.ts", "src/lib/art/vignettes/*.ts"],
+			"rules": { "unicorn/consistent-function-scoping": "off" }
+		},
+		{
 			"files": ["src/data/screenshots.ts"],
 			"rules": {
 				"eslint/func-style": "off",

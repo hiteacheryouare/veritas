@@ -31,7 +31,7 @@ We take the banknote's line work and size it up. The home page puts its headline
 
 What it isn't, in Ryan's words: "we don't really need to go for the old-timey, Roman-esque type thing. I just wanted that art style we kind of pioneered on the first original website with all the lines and stuff. We're kind of inspired by banknotes, but kind of sized up and on a more grand scale."
 
-So the art is never antique or classical:
+So the large art is never antique or classical. Mint marks and vignettes draw objects and scenes, so they have [their own rules](#mint-marks-and-vignettes); these are for everything else:
 
 - No portraits, people, busts, laurels, columns, eagles, scrolls, crests or scenes.
 - No parchment, aged paper, serif engraving type or Roman numerals.
@@ -169,9 +169,78 @@ Today's covers show what good ideas look like: zero-sum budgeting is a circle wi
 - **Cover sizes.** Look at a cover at card size on the Learn page (about 350px wide) and at article size. Fine lines and small gaps disappear at card size first.
 - **Weight.** Covers run from about 0.6 to 14 KB gzipped. Check the page's HTML size before and after; a piece far heavier than its neighbors needs fewer copies or a `ribbonPattern`.
 
+## Mint marks and vignettes
+
+Two families of small drawings in the same line work, ready to drop into a spot. Ryan asked for them: "a bunch of iconography AND little symbolic pictures (not calling these icons on purpose)". A mint mark is the small sign struck into a coin. A vignette is the little picture engraved on a banknote.
+
+| | Mint marks | Vignettes |
+|---|---|---|
+| What it is | One object, a few strokes and a touch of guilloche | A small scene that stands for an idea |
+| Shown at | 24 to 64px | 96 to 320px |
+| Square | 48 units | 240 units |
+| How many | 79 | 56 |
+| Code | `marks.ts`, `marks/` | `vignettes.ts`, `vignettes/` |
+| On the website | `<Mark name="envelope" size={48} />` | `<Vignette name="homeFree" size={240} />` |
+| Anywhere else | `design/art/marks/` | `design/art/vignettes/` |
+
+Every piece with its name is on the site's `/art/` page, which search engines and the site's own search skip.
+
+### When to use one
+
+- **A mint mark** goes beside a section heading, at the top of a guide page, in an empty state or in a celebration.
+- **A vignette** goes where there is room for a picture: an empty page, an article, an onboarding step, a share card.
+- **Never in place of a native icon.** SF Symbols in the Mac app, Bootstrap Icons on the website and Fluent icons on Windows keep every job they have. A button, menu item, toolbar, sidebar row, tab, table row, field, notice or state never uses one of these.
+- **Never the only way something is said.** They are hidden from screen readers, like the rest of the art.
+- **Never beside an amount**, behind text or in a repeated row.
+- **One per view**, or one per heading on a page where every heading has one. Don't mix the two families in one spot.
+- **No amounts, letters, numbers or currency symbols** inside one. A coin is a flower in a ring, and never the logo coin.
+- **In an app, ask Ryan first.** It is still a new kind of visual element there (`system.md`, Ask Ryan first).
+
+### What holds them together
+
+- **Seen straight on, lit from the top left.** Shade falls on the right and along the bottom. Only round things, such as coins, cups and hat brims, show their top.
+- **Three weights**, `rim`, `line` and `fine`, set once per family and size in `cuts`. A rim is a bit over twice a fine line. A drawing names a weight and never a number.
+- **A fence.** A large flat shape gets a fine line just inside its rim, the heavy and thin pair the big rings use.
+- **One pitch.** Shading lines sit one `gap` apart, or a stated multiple of it.
+- **Lines behind stop short.** Whatever is in front clears a `halo` around itself, so shapes stay apart without a fill behind them. There is no `--ground` to set, and a piece works on any plain color.
+- **One green mark**, the thing the picture is about: the seal, the door that opens, the slice that goes.
+- **Most vignettes stand in a disc** 188 units across, made of ruled sky, night, rays, rings, a woven ring or lathe work, and on a ground line with rules under it that shorten as they go down. A few are their own frame, such as the curtain, the shelves, the vault and the window. `scenery.ts` has the parts.
+
+### Two sizes of each
+
+Each piece is cut twice from the same function. `small` has heavier lines, a wider pitch and fewer details; `large` has the fine work.
+
+| | `small` | `large` |
+|---|---|---|
+| Mint mark | Under 40px | 40px and up |
+| Vignette | Under 150px | 150px and up |
+
+The components choose by `size`. A mint mark under 24px or a vignette under 96px is too small to use.
+
+### Color
+
+Lines are `--vt-engrave` and the mark is `--vt-paper-mark`, in light and dark. On an indigo band, `onBand` switches to `--vt-band-line` and `--vt-mint`. In plain SVG the lines take `currentColor` and the mark takes `--mark`, or the line color if `--mark` isn't set, so a one-color version needs nothing extra.
+
+### Drawing themselves in
+
+Every path has a `pathLength`, the class `ink` and an `--at` from 0 to 1 for its turn. They are the same hooks the site's other drawings use, so a mark or vignette inside `Drawing` draws itself in when they do. Solids fade in.
+
+### The files for other apps
+
+`npm run art` in `apps/docs` writes every piece to `design/art/{marks,vignettes}/{light,dark}/`, with `-small` on the end of the small cut. The colors come from `_palette.scss`. The files hold paths and nothing else (no clip paths, patterns, `<use>`, text or CSS colors), so any SVG reader can show them. Don't edit them by hand: a test fails when they don't match the code.
+
+### Adding one
+
+1. **Write a function** in the group it belongs to. It gets a `Plate` and draws back to front.
+2. **Use the plate's tools.** `body` is a shape in front of what's there, with an optional fill of lines. `fence`, `tone` (even lines) and `shade` (lines on the shadow side) finish it. `mark`, `markBody` and `markSolid` are the green ones. `cover` clears a shape without drawing it.
+3. **Look in `props.ts` and `scenery.ts` first.** Coins, envelopes, leaves, bows, flags, gears, trees, clouds, hills and sea are there. `placed()` sets a whole mint mark into a vignette and re-cuts it at the vignette's line weights.
+4. **Use `p.cut.large`** to leave out what won't survive at small size, and `p.cut.gap` for spacing.
+5. **Run `npm run art`, then `npm test`.** `engravings.test.ts` fails if a piece has no green mark, leaves its square, comes out differently twice, matches another piece or can't draw itself in.
+6. **Look at it on `/art/`** at every size, in light and dark.
+
 ## Where it doesn't go
 
-The line art belongs to the website and other big moments. The app's interface follows `system.md`, whose principles put craft into well-timed details and keep anything read dozens of times a session plain. None of the site's drawing code runs in the app, and no lathe work, guilloche or seal appears in the app's screens or celebrations. Bringing any of it into the app (Wrapped, onboarding, a launch screen) is a new kind of visual element for the app, so ask Ryan first.
+The line art belongs to the website and other big moments. The app's interface follows `system.md`, whose principles put craft into well-timed details and keep anything read dozens of times a session plain. None of the site's drawing code runs in the app. Mint marks and vignettes come as plain SVG files so an app can use them, once Ryan has said where. No other lathe work, guilloche or seal appears in the app's screens or celebrations. Bringing any of it into the app (Wrapped, onboarding, a launch screen) is a new kind of visual element for the app, so ask Ryan first.
 
 The app already shares a few things with the style:
 
@@ -192,6 +261,14 @@ Those have their own rules, written for small sizes and for sitting beside amoun
 | `apps/docs/src/lib/art/shapes.ts` | The shapes and helpers, and `engrave` |
 | `apps/docs/src/lib/art/pieces.ts` | The large pieces, the seals, the frame's edges and the footer edge |
 | `apps/docs/src/lib/art/covers.ts` | The Learn covers and `coverFor` |
+| `apps/docs/src/lib/art/marks.ts`, `marks/` | The mint marks, by group, and their line weights |
+| `apps/docs/src/lib/art/vignettes.ts`, `vignettes/` | The vignettes, by group, and their line weights |
+| `apps/docs/src/lib/art/plate.ts` | The engraver both families draw on: weights, what hides what, and the finished SVG |
+| `apps/docs/src/lib/art/geometry.ts`, `patterns.ts` | Shapes and clipping, and the line patterns that fill them |
+| `apps/docs/src/lib/art/props.ts`, `scenery.ts` | Objects and settings that more than one piece uses |
+| `apps/docs/src/lib/art/exports.ts`, `apps/docs/scripts/exportArt.ts` | `npm run art`, which writes `design/art/` |
+| `apps/docs/src/components/art/mark.astro`, `vignette.astro` | Put one on a page |
+| `apps/docs/src/pages/art/` | Every mint mark and vignette with its name |
 | `apps/docs/src/lib/art/*.test.ts` | The tests described under Checking it |
 | `apps/docs/src/components/art/drawing.astro` | Puts a drawing on the page, hidden from screen readers and search |
 | `apps/docs/src/components/art/cover.astro` | A Learn cover and its tones |

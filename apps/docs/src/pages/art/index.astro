@@ -1,0 +1,73 @@
+---
+import Mark from '../../components/art/mark.astro';
+import Vignette from '../../components/art/vignette.astro';
+import Band from '../../components/sections/band.astro';
+import Base from '../../layouts/base.astro';
+import { markGroups } from '../../lib/art/marks.ts';
+import { vignetteGroups } from '../../lib/art/vignettes.ts';
+
+const titles: Record<string, string> = {
+	money: 'Money',
+	seeing: 'Reports, Wrapped and Magic Money',
+	keeping: 'Keeping your data',
+	seasons: 'Seasons and days',
+	motifs: 'Anything else',
+	scenes: 'Anything else',
+};
+const onBand = ['envelope', 'goal', 'forecast', 'wrapped', 'key', 'lighthouse', 'acorn', 'compass'];
+---
+
+<Base title="Mint marks and vignettes | Veritas" noindex>
+	<div class="container gallery" data-pagefind-ignore="all">
+		<h1>Mint marks and vignettes</h1>
+
+		<h2>Mint marks</h2>
+		{Object.entries(markGroups).map(([group, pieces]) => (
+			<section>
+				<h3>{titles[group]}</h3>
+				<ul class="marks">
+					{Object.keys(pieces).map((name) => (
+						<li>
+							<span class="sizes"><Mark name={name} size={64} /><Mark name={name} size={32} /><Mark name={name} size={24} /></span>
+							<code>{name}</code>
+						</li>
+					))}
+				</ul>
+			</section>
+		))}
+	</div>
+
+	<Band><div class="container on-band">{onBand.map((name) => <Mark name={name} size={64} onBand />)}</div></Band>
+
+	<div class="container gallery" data-pagefind-ignore="all">
+		<h2>Vignettes</h2>
+		{Object.entries(vignetteGroups).map(([group, pieces]) => (
+			<section>
+				<h3>{titles[group]}</h3>
+				<ul class="vignettes">
+					{Object.keys(pieces).map((name) => (
+						<li>
+							<span class="sizes"><Vignette name={name} size={240} /><Vignette name={name} size={96} /></span>
+							<code>{name}</code>
+						</li>
+					))}
+				</ul>
+			</section>
+		))}
+	</div>
+</Base>
+
+<style lang="scss">
+	.gallery { padding-block: 3.5rem; }
+
+	h2 { margin-top: 2.5rem; }
+	h3 { margin: 2.5rem 0 1.25rem; font-size: 1.25rem; }
+
+	ul { display: grid; gap: 2.25rem 1.5rem; margin: 0; padding: 0; list-style: none; }
+	.marks { grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr)); }
+	.vignettes { grid-template-columns: repeat(auto-fill, minmax(min(22rem, 100%), 1fr)); }
+
+	.sizes { display: flex; align-items: flex-end; gap: 0.75rem; margin-bottom: 0.625rem; }
+	.on-band { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 1.5rem; padding-block: 2.5rem; }
+	code { color: var(--bs-fg-2); }
+</style>

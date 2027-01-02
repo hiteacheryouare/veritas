@@ -1,0 +1,31 @@
+---
+import { drawVignette, vignetteSize } from '../../lib/art/vignettes.ts';
+import Drawing from './drawing.astro';
+
+interface Props {
+	name: string;
+	size?: number;
+	onBand?: boolean;
+	class?: string;
+}
+
+const { name, size = 240, onBand = false, class: className } = Astro.props;
+---
+
+<span class:list={['vignette', { 'on-indigo': onBand }, className]} style={`--size: ${size / 16}rem`}>
+	<Drawing markup={drawVignette(name, size < 150 ? 'small' : 'large')} viewBox={`0 0 ${vignetteSize} ${vignetteSize}`} />
+</span>
+
+<style>
+	.vignette {
+		--mark: var(--vt-paper-mark);
+
+		display: inline-block;
+		width: var(--size);
+		height: var(--size);
+		color: var(--vt-engrave);
+	}
+
+	.on-indigo { --mark: var(--vt-mint); color: var(--vt-band-line); }
+	.vignette > :global(svg) { width: 100%; height: 100%; }
+</style>
