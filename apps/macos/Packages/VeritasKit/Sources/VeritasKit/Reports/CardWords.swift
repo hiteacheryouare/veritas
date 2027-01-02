@@ -317,7 +317,7 @@ public enum CardWords {
 
 	/// ST-10.10's sentence on every Monte Carlo card: its words name the
 	/// plan's inputs, not recorded money (Ryan, 2026-12-03).
-	public static let simulationCaption = "It simulates the plan you set, so real results will differ."
+	public static let simulationCaption = "This simulates the plan you set. Real results may vary."
 
 	/// ST-10.10's sentence for a card with one-off withdrawals (PAR-4).
 	public static let lumpSumsCaption = "One-off withdrawals are taken in the year of their age, before that year's spending, from the pot you choose first."

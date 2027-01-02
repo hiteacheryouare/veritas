@@ -90,7 +90,7 @@ public enum OnboardingWords {
 	public enum Experience {
 		public static let title = "Have you budgeted with envelopes before?"
 		public static let line = "It means deciding what your money is for before you spend it, with one amount for rent, another for groceries, and so on."
-		public static let importLine = "In Veritas, your budget categories are called envelopes."
+		public static let importLine = "In Veritas, your budget categories are called \u{201C}envelopes.\u{201D}"
 
 		public static func title(_ experience: OnboardingFlow.Experience) -> String {
 			switch experience {

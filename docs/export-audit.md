@@ -251,7 +251,7 @@ Built in `vp/contents.rs` (`actual_export_review`). A paragraph shows only when 
 
 **In the file, but Actual doesn't show it** (`LossKind::NotShownInActual`), with everything there:
 
-> Actual won't show goal targets, dates, icons and colors, tax buckets, which envelopes are for savings or debt paydown, loan details, account types, what-ifs, Veritas's own report cards, statement packets, what you pinned to the sidebar, bill names and icons, what you chose under File As, emoji and bank logos, cards in your Wallet, and the name on your statements. It all comes back when you import the file into Veritas.
+> Because Veritas and Actual have different features, Actual won't show goal targets, dates, icons and colors, tax buckets, which envelopes are for savings or debt paydown, loan details, account types, what-ifs, Veritas's own report cards, statement packets, what you pinned to the sidebar, bill names and icons, what you chose under File As, emoji and bank logos, cards in your Wallet, and the name on your statements. It all comes back when you import the file into Veritas.
 
 The goal item names only the targets, dates, icons, colors and history some goal has, as in "goal dates and history" or "goal history". History is a goal reached or closed in some month, with what it released. A target is named when Actual doesn't show an open goal's own amount (EXP-6.6): its envelope has no single `#goal` line with that amount and, with no such line at all, its latest long-term goal is another amount or none. Turn into Goal leaves it that way unless "Also show this target in Actual" is on. "Bill names and icons" and "emoji and bank logos" name only the half that's there. "What you chose under File As" shows when a bill, paycheck or scheduled transaction has a stored choice (`filed_as`, `docs/finance/bills.md` BL-7). Report cards are named once one is stored and not removed. The first page's own five aren't stored until a card or a page is changed, and every budget has those.
 
@@ -265,7 +265,7 @@ Veritas can't open a JSON export as a budget (gap 9), so that one says only:
 
 With the note lines switched on (4.3), what they say, such as goal dates, loan details and tax buckets, moves out of that sentence and into this one, which names only what gets a line. The switch is on by default, for this export only, and turning it off puts those details back in the sentence above. An automatic backup writes no note lines.
 
-> The notes on goals, savings and debt paydown envelopes, envelopes in a tax bucket and loans get a line starting with "Veritas:" so you can read those details in Actual. We take it out again when the file comes back, unless you've edited it.
+> We add a line to the notes on goals, savings and debt paydown envelopes, envelopes in a tax bucket and loans so you can read those details in Actual.
 
 **In the file, but Actual reads it another way** (`ReadsDifferentlyInActual`), each its own paragraph:
 

@@ -108,7 +108,7 @@ struct MonteCarloRunTests {
 			rule: .ratcheting, factor: 1, previousFactor: 1, planned: 2_000_000, adjusted: 2_000_000, action: .none,
 			currentRate: nil, referenceRate: nil, ratchetStreak: 2, from: 2_000_000, versusPlan: nil
 		)
-		#expect(words.ruleWorking(streak) == "Ratcheting: balance above 1.5× its starting level for 2 of 3 years, so there's no raise yet and withdrawals stayed at the planned 20,000.00.")
+		#expect(words.ruleWorking(streak) == "Ratcheting: no raise yet, with the balance above 1.5× its starting level for 2 of 3 years. Withdrawals stayed at 20,000.00.")
 		#expect(words.ruleWorking(.anchor(rate: 0.04)) == "Floor & ceiling: the first spending year takes the planned amount and sets the rule's rate at 4% of the accessible balance; future years stay within 15% below and 20% above the planned amount.")
 	}
 

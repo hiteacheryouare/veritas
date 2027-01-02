@@ -158,14 +158,14 @@ public enum ErrorPresentation: Hashable, Sendable {
 
 	private static func bug(details: String, during operation: Operation, saved: Bool?) -> ErrorAlert {
 		let (title, message) = switch (operation, saved) {
-		case (.open, _): (storage(during: operation).title, "A bug stopped us partway.")
-		case (.importing, _), (.importingYnab, _): (storage(during: operation).title, "A bug stopped us partway, so there's no new budget.")
-		case (.creating, _), (.saving, _): (storage(during: operation).title, "A bug stopped us partway, so no budget was made.")
-		case (.export, _): (storage(during: operation).title, "A bug stopped us before any file was saved.")
-		case (_, true?): ("We couldn't show these figures", "A bug stopped us while we were reading them. Your changes are saved.")
-		case (_, false?): ("We couldn't make that change", "A bug stopped it before it was saved, so nothing in the budget changed.")
-		case (_, nil): ("We ran into a bug", "We can't tell whether your last change was saved, so check it before you carry on.")
+		case (.open, _): (storage(during: operation).title, "Something went wrong partway through.")
+		case (.importing, _), (.importingYnab, _): (storage(during: operation).title, "Something went wrong partway through, so there's no new budget.")
+		case (.creating, _), (.saving, _): (storage(during: operation).title, "Something went wrong partway through, so no budget was made.")
+		case (.export, _): (storage(during: operation).title, "Something went wrong before any file was saved.")
+		case (_, true?): ("We couldn't show these figures", "Something went wrong while we were reading them. Your changes are saved.")
+		case (_, false?): ("We couldn't make that change", "Something went wrong before it was saved, so nothing in the budget changed.")
+		case (_, nil): ("Something went wrong", "We can't tell whether your last change was saved, so check it before you carry on.")
 		}
-		return ErrorAlert(title: title, message: "\(message) You can report the bug from Help › Report a Problem… and paste in the details. Reports there are public, and the details can include names or amounts from your budget.", details: details)
+		return ErrorAlert(title: title, message: "\(message) To report it, copy the details and paste them into your report. Reports are public, and the details can include names or amounts from your budget.", details: details)
 	}
 }

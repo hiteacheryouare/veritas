@@ -92,7 +92,12 @@ struct BillsPageWordsTests {
 			let byHand = notice(filing, autoPost: false)
 			#expect(byHand.contains("Mark Received") && !byHand.localizedCaseInsensitiveContains("auto-post"), "BL-5 rule 7")
 			let adds = notice(filing, autoPost: true)
-			#expect(adds.contains("We add") && !adds.contains("Mark Received"))
+			#expect(adds.contains("auto-added") && !adds.contains("Mark Received"))
+			#expect(byHand.contains("unless we can match it to"))
+			#expect(BillWords.howWeMatch(BillSummary(
+				id: "pay", name: "Pay", payeeId: nil, payeeName: nil, accountId: nil, accountName: nil, categoryId: nil, scheduledAmount: 1_000, isIncome: true, flow: .in,
+				autoPost: false, accountProblem: nil, nextDate: nil, state: .active, status: .scheduled, draft: nil, customRule: false, filing: filing, allowedFilings: [filing]
+			))?.contains("within 2 days") == true, "BL-5 rule 13")
 			#expect(byHand != adds)
 
 			let unchosen = notice(filing, autoPost: true, .notChosen)

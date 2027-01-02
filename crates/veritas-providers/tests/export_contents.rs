@@ -345,7 +345,7 @@ fn every_export_says_what_it_leaves_off_gift_and_transit_cards() {
 		assert_eq!(
 			review(&data),
 			[
-				"Actual won't show cards in your Wallet. It all comes back when you import the file into Veritas.",
+				"Because Veritas and Actual have different features, Actual won't show cards in your Wallet. It all comes back when you import the file into Veritas.",
 				NOT_ON_CARDS,
 			]
 		);
@@ -988,7 +988,7 @@ fn report_cards_are_named_until_theyre_removed() {
 	assert_eq!(
 		review(&live),
 		[
-			"Actual won't show Veritas's own report cards. It all comes back when you import the file into Veritas."
+			"Because Veritas and Actual have different features, Actual won't show Veritas's own report cards. It all comes back when you import the file into Veritas."
 		]
 	);
 	for line in everywhere(&live) {
@@ -1030,7 +1030,7 @@ fn a_full_list_reads_as_sentences() {
 			}
 		),
 		[
-			"Actual won't show goal targets, dates, icons and colors, which tags count toward a tax bucket, which envelopes are for savings or debt paydown, loan details, account types, what-ifs, Veritas's own report cards, statement packets, what you pinned to the sidebar, bill icons, what you chose under File As, emoji and bank logos, cards in your Wallet, and the name on your statements. It all comes back when you import the file into Veritas.",
+			"Because Veritas and Actual have different features, Actual won't show goal targets, dates, icons and colors, which tags count toward a tax bucket, which envelopes are for savings or debt paydown, loan details, account types, what-ifs, Veritas's own report cards, statement packets, what you pinned to the sidebar, bill icons, what you chose under File As, emoji and bank logos, cards in your Wallet, and the name on your statements. It all comes back when you import the file into Veritas.",
 			NOT_ON_CARDS,
 			"Actual counts money you move off budget through a savings or debt paydown envelope as spending.",
 			"Actual shows a bill, paycheck or scheduled transaction you've paused as completed, as if it had ended. It comes back paused when you import the file into Veritas.",
@@ -1061,7 +1061,7 @@ fn what_a_note_line_tells_isnt_listed_as_unseen() {
 		.collect();
 	assert!(
 		said[0].starts_with(
-			"Actual won't show goal icons and colors, which tags count toward a tax bucket, loan details,"
+			"Because Veritas and Actual have different features, Actual won't show goal icons and colors, which tags count toward a tax bucket, loan details,"
 		),
 		"{}",
 		said[0]
@@ -1069,7 +1069,7 @@ fn what_a_note_line_tells_isnt_listed_as_unseen() {
 	assert_eq!(said[1], NOT_ON_CARDS);
 	assert_eq!(
 		said[2],
-		"The notes on goals, and savings and debt paydown envelopes get a line starting with \"Veritas:\" so you can read those details in Actual. We take it out again when the file comes back, unless you've edited it."
+		"We add a line to the notes on goals, and savings and debt paydown envelopes so you can read those details in Actual."
 	);
 }
 

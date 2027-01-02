@@ -745,7 +745,7 @@ pub fn actual_export_review(
 			LossKind::NotShownInActual,
 			unseen.len(),
 			format!(
-				"Actual won't show {}. It all comes back when you import the file into Veritas.",
+				"Because Veritas and Actual have different features, Actual won't show {}. It all comes back when you import the file into Veritas.",
 				joined(&unseen)
 			),
 		));
@@ -783,7 +783,7 @@ pub fn actual_export_review(
 			LossKind::AddedForActual,
 			note_lines.len(),
 			format!(
-				"The notes on {} get a line starting with \"Veritas:\" so you can read those details in Actual. We take it out again when the file comes back, unless you've edited it.",
+				"We add a line to the notes on {} so you can read those details in Actual.",
 				joined(&told)
 			),
 		));

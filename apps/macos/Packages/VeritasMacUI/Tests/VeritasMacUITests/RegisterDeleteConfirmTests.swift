@@ -94,12 +94,12 @@ struct RegisterDeleteConfirmTests {
 		#expect(RegisterDeletion.consequence(of: [checking], payments: []) == "This removes the transaction from Checking.")
 		#expect(RegisterDeletion.consequence(of: sameAccount, payments: []) == "This removes 2 transactions from Checking.")
 		#expect(RegisterDeletion.consequence(of: [checking, elsewhere], payments: []) == "This removes 2 transactions from 2 accounts.")
-		#expect(RegisterDeletion.consequence(of: [transfer], payments: []) == "The matching transaction in the other account goes too.")
-		#expect(RegisterDeletion.consequence(of: [transfer, checking], payments: []) == "The matching transaction in the other account goes too.")
+		#expect(RegisterDeletion.consequence(of: [transfer], payments: []) == "This also deletes the matching transaction in the other account.")
+		#expect(RegisterDeletion.consequence(of: [transfer, checking], payments: []) == "This also deletes the matching transaction in the other account.")
 		#expect(RegisterDeletion.consequence(of: [transfer, otherSide], payments: []).hasPrefix("This removes 2 transactions"), "both sides chosen take nothing extra")
-		#expect(RegisterDeletion.consequence(of: [payment], payments: []) == "The matching transaction in the other account goes too.", "a split's transfer line takes the loan's row with it (debt.md A.2)")
+		#expect(RegisterDeletion.consequence(of: [payment], payments: []) == "This also deletes the matching transaction in the other account.", "a split's transfer line takes the loan's row with it (debt.md A.2)")
 		#expect(RegisterDeletion.consequence(of: [payment, loanSide], payments: []).hasPrefix("This removes 2 transactions"), "unless the loan's row is chosen too")
-		#expect(RegisterDeletion.consequence(of: [checking], payments: ["Checking: To Car loan 331.80, Loan interest 80.20"]) == "The whole payment goes too. Checking: To Car loan 331.80, Loan interest 80.20.")
-		#expect(RegisterDeletion.consequence(of: [checking, elsewhere], payments: ["A", "B"]) == "The 2 payments these transactions belong to go too. A. B.")
+		#expect(RegisterDeletion.consequence(of: [checking], payments: ["Checking: To Car loan 331.80, Loan interest 80.20"]) == "This also deletes the whole payment. Checking: To Car loan 331.80, Loan interest 80.20.")
+		#expect(RegisterDeletion.consequence(of: [checking, elsewhere], payments: ["A", "B"]) == "This also deletes 2 payments from these transactions: A. B.")
 	}
 }

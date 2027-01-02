@@ -719,9 +719,9 @@ A `medium` warning takeover, by PROP-10. It shows each time access goes from off
 ├──────────────────────────────────────────────────────────────────┤
 │ 👁  [It can read balances, transactions and payees]               │ facts, 15 symbols
 │     ▸ [Everything it can read]                                   │ Details, PROP-10.2's list
-│ 🏢  [What it reads may go to the company that runs the app, off   │
-│     this Mac, under that company's terms. We can't take it back. │
-│     Veritas itself sends nothing over the internet]              │
+│ 🏢  [What it reads may go to the company that runs the app,      │
+│     where that company's terms apply and it can't be recalled,   │
+│     while Veritas itself sends nothing over the internet]        │
 │ ✓   [It can't change the budget. Each suggestion waits for you]  │
 │                                                                  │
 │ [What to share]                                     section title │

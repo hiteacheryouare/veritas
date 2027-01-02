@@ -119,7 +119,7 @@ pub fn excluded(n: usize, going_out: Option<&str>, tagged: bool) -> Loss {
 			if tagged {
 				"It's imported with the tag #excluded."
 			} else {
-				"It comes in as an ordinary transaction."
+				"It's imported like any other transaction."
 			},
 		)
 	} else {
@@ -128,7 +128,7 @@ pub fn excluded(n: usize, going_out: Option<&str>, tagged: bool) -> Loss {
 			if tagged {
 				"They're imported with the tag #excluded."
 			} else {
-				"They come in as ordinary transactions."
+				"They're imported like any other transaction."
 			},
 		)
 	};
@@ -178,10 +178,10 @@ pub fn marked_transfers(n: usize) -> Loss {
 		n,
 		one_or(
 			n,
-			"1 row is marked as a transfer in the file. It comes in as an ordinary transaction. After the import, you can link it to its other side with Mark as Move Money."
+			"1 row is marked as a transfer in the file. It's imported without a link to its other side. After the import, you can link the two with Mark as Move Money."
 				.to_owned(),
 			format!(
-				"{n} rows are marked as transfers in the file. They come in as ordinary transactions. After the import, you can link pairs with Mark as Move Money."
+				"{n} rows are marked as transfers in the file. They're imported without links to their other sides. After the import, you can link each pair with Mark as Move Money."
 			),
 		),
 	)
@@ -194,10 +194,10 @@ pub fn starting_balance_rows(n: usize) -> Loss {
 		n,
 		one_or(
 			n,
-			"1 row has the payee Starting Balance. It comes in as an ordinary transaction, so money in lowers your spending, or counts as income in an income envelope."
+			"1 row has the payee Starting Balance. It won't become the account's starting balance, so money in lowers your spending, or counts as income in an income envelope."
 				.to_owned(),
 			format!(
-				"{n} rows have the payee Starting Balance. They come in as ordinary transactions, so money in lowers your spending, or counts as income in an income envelope."
+				"{n} rows have the payee Starting Balance. They won't become starting balances, so money in lowers your spending, or counts as income in an income envelope."
 			),
 		),
 	)

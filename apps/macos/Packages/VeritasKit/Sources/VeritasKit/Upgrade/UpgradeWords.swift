@@ -135,7 +135,7 @@ public enum UpgradeWords {
 			: "Becomes the Net worth card, with the same figures."
 	}
 
-	public static let reportChange = "The Net worth card takes its place on Reports."
+	public static let reportChange = "The Net worth card replaces it on Reports."
 
 	// MARK: Already set up
 

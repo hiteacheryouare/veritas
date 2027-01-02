@@ -83,11 +83,11 @@ struct ErrorPresentationTests {
 	}
 
 	@Test func aBugOffersItsDetailsToCopy() {
-		let presentation = ErrorPresentation(FfiError.Internal(message: "Veritas hit a bug: index out of bounds"))
+		let presentation = ErrorPresentation(FfiError.Internal(message: "Something went wrong: index out of bounds"))
 		#expect(presentation == .alert(ErrorAlert(
-			title: "We ran into a bug",
-			message: "We can't tell whether your last change was saved, so check it before you carry on. You can report the bug from Help › Report a Problem… and paste in the details. Reports there are public, and the details can include names or amounts from your budget.",
-			details: "Veritas hit a bug: index out of bounds"
+			title: "Something went wrong",
+			message: "We can't tell whether your last change was saved, so check it before you carry on. To report it, copy the details and paste them into your report. Reports are public, and the details can include names or amounts from your budget.",
+			details: "Something went wrong: index out of bounds"
 		)))
 	}
 
@@ -96,25 +96,25 @@ struct ErrorPresentationTests {
 			guard case .alert(let alert) = ErrorPresentation(FfiError.Internal(message: "index out of bounds"), saved: saved) else { return "" }
 			return "\(alert.title): \(alert.message ?? "")"
 		}
-		#expect(said(true).hasPrefix("We couldn't show these figures: A bug stopped us while we were reading them. Your changes are saved."))
-		#expect(said(false).hasPrefix("We couldn't make that change: A bug stopped it before it was saved, so nothing in the budget changed."))
-		#expect(said(nil).hasPrefix("We ran into a bug: We can't tell whether your last change was saved"))
+		#expect(said(true).hasPrefix("We couldn't show these figures: Something went wrong while we were reading them. Your changes are saved."))
+		#expect(said(false).hasPrefix("We couldn't make that change: Something went wrong before it was saved, so nothing in the budget changed."))
+		#expect(said(nil).hasPrefix("Something went wrong: We can't tell whether your last change was saved"))
 	}
 
 	@Test func aBugOutsideAnEditSaysWhatWasntMade() {
 		struct Unexpected: Error {}
 		let said: [(Operation, String)] = [
-			(.open, "We couldn't open this budget: A bug stopped us partway."),
-			(.importing, "We couldn't import that budget: A bug stopped us partway, so there's no new budget."),
-			(.creating, "We couldn't create the budget: A bug stopped us partway, so no budget was made."),
-			(.export, "We couldn't export this budget: A bug stopped us before any file was saved.")
+			(.open, "We couldn't open this budget: Something went wrong partway through."),
+			(.importing, "We couldn't import that budget: Something went wrong partway through, so there's no new budget."),
+			(.creating, "We couldn't create the budget: Something went wrong partway through, so no budget was made."),
+			(.export, "We couldn't export this budget: Something went wrong before any file was saved.")
 		]
 		for (operation, words) in said {
 			guard case .alert(let alert) = ErrorPresentation(FfiError.Internal(message: "index out of bounds"), during: operation) else {
 				Issue.record("\(operation) shows no alert")
 				continue
 			}
-			#expect("\(alert.title): \(alert.message ?? "")" == words + " You can report the bug from Help › Report a Problem… and paste in the details. Reports there are public, and the details can include names or amounts from your budget.")
+			#expect("\(alert.title): \(alert.message ?? "")" == words + " To report it, copy the details and paste them into your report. Reports are public, and the details can include names or amounts from your budget.")
 			#expect(alert.details == "index out of bounds")
 			guard case .alert(let other) = ErrorPresentation(Unexpected(), during: operation) else {
 				Issue.record("\(operation) shows no alert for another kind of error")
@@ -133,10 +133,12 @@ struct ErrorPresentationTests {
 		let kinds: [ReadOnlyKind] = [.newerActualVersion, .trackingBudget, .openElsewhere, .auditFailed, .newerVeritasSchema]
 		for kind in kinds {
 			let message = kind.notice.message
-			#expect(message.contains("read-only"), "\(kind)")
+			#expect(message.contains(kind == .auditFailed ? "Edits cannot be made" : "read-only"), "\(kind)")
 			#expect(!message.contains("schema") && !message.contains("migration"), "\(kind)")
 		}
 		#expect(ReadOnlyKind.auditFailed.notice.action == .showIntegrityReport)
+		#expect(ReadOnlyKind.auditFailed.notice.learnMore == GuideLink.integrityProblems)
+		#expect(ReadOnlyKind.openElsewhere.notice.learnMore == nil)
 		#expect(Set(kinds.map(\.notice.message)).count == kinds.count)
 	}
 }

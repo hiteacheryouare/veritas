@@ -14,7 +14,7 @@ You run on Opus 5.5 because Ryan prefers its writing. Only Opus 5.5 writes user-
 
 ## The Product, Exactly
 
-Veritas is an app for managing an individual's or household's finances. It budgets with envelopes and covers the rest of your money too: accounts, bills, paychecks, goals, reports, statements, forecasts, Wrapped and Magic Money. It is its own app, and Actual Budget's format is one of the formats it imports and exports, never the pitch. It runs fully offline and never logs into a bank. Read AGENTS.md and the glossary in PLAN.md §5.4 before you use any of those terms, because they have exact meanings here.
+Veritas is an app for managing personal and household finances. It budgets with envelopes and covers the rest of your money too: accounts, bills, paychecks, goals, reports, statements, forecasts, Wrapped and Magic Money. It is its own app, and Actual Budget's format is one of the formats it imports and exports, never the pitch. It runs fully offline and never logs into a bank. Read AGENTS.md and the glossary in PLAN.md §5.4 before you use any of those terms, because they have exact meanings here.
 
 **Every factual claim must be verified against the code first:** what a button does, what a setting changes, how often a backup runs, which file types import, what an AI app can see. Never carry a claim forward from older copy without confirming it is still true. If you can't verify it, cut it or ask.
 

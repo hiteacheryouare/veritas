@@ -54,10 +54,10 @@ struct RegisterDeletion: ViewModifier {
 		let transfers = transferRows + transferLines
 		let accounts = Set(rows.map(\.accountId)).count
 		return switch (payments.count, transfers) {
-		case (1, _): "The whole payment goes too. \(payments[0])."
-		case (2..., _): "The \(payments.count) payments these transactions belong to go too. \(payments.joined(separator: ". "))."
-		case (_, 1): "The matching transaction in the other account goes too."
-		case (_, 2...): "The matching transactions in the other accounts go too."
+		case (1, _): "This also deletes the whole payment. \(payments[0])."
+		case (2..., _): "This also deletes \(payments.count) payments from these transactions: \(payments.joined(separator: ". "))."
+		case (_, 1): "This also deletes the matching transaction in the other account."
+		case (_, 2...): "This also deletes the matching transactions in the other accounts."
 		default:
 			if rows.count == 1, let row = rows.first {
 				"This removes the transaction from \(row.accountName)."

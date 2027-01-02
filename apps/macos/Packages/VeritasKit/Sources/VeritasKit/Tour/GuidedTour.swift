@@ -2,10 +2,9 @@ import Foundation
 import Observation
 import VeritasCore
 
-/// The tour's stops, in order: three marks on the Budget screen.
+/// The tour's stops, in order: two marks on the Budget screen.
 public enum TourStep: String, CaseIterable, Sendable {
 	case toBudget
-	case month
 	case more
 }
 
@@ -13,13 +12,11 @@ public enum TourStep: String, CaseIterable, Sendable {
 /// to point at is left out.
 public struct TourBudget: Hashable, Sendable {
 	public var hasToBudget: Bool
-	public var hasMonths: Bool
 	/// The toolbar's Move budget, which More points at.
 	public var hasMore: Bool
 
-	public init(hasToBudget: Bool, hasMonths: Bool, hasMore: Bool) {
+	public init(hasToBudget: Bool, hasMore: Bool) {
 		self.hasToBudget = hasToBudget
-		self.hasMonths = hasMonths
 		self.hasMore = hasMore
 	}
 }
@@ -61,7 +58,6 @@ public final class GuidedTour {
 		TourStep.allCases.filter { step in
 			switch step {
 			case .toBudget: budget.hasToBudget
-			case .month: budget.hasMonths
 			case .more: budget.hasMore
 			}
 		}
@@ -121,7 +117,6 @@ extension WorkspaceModel {
 		let sheet = await budgetMonth(BudgetScreenModel.currentMonth())
 		return TourBudget(
 			hasToBudget: sheet != nil && readOnly != .trackingBudget,
-			hasMonths: sheet != nil,
 			hasMore: sheet != nil && readOnly == nil && readOnly != .trackingBudget
 		)
 	}

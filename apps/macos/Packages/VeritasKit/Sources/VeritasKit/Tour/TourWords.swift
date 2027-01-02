@@ -4,8 +4,6 @@ public enum TourWords {
 		switch step {
 		case .toBudget:
 			"To Budget is money that's come into your budget but isn't in an envelope yet. If it goes below zero, move budget out of an envelope to cover it."
-		case .month:
-			"The dot marks this month."
 		case .more:
 			"Move budget shifts money from one envelope to another. Everything else you can do with an envelope, like adding a note or hiding it, is in its right-click menu."
 		}

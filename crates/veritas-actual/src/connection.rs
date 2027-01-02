@@ -54,7 +54,7 @@ impl Store {
 				// SQLite quietly opens a write-protected file read-only.
 				if conn.is_readonly("main").map_err(storage)? {
 					return Err(CoreError::Io(format!(
-						"we don't have permission to write to {}",
+						"Veritas doesn't have permission to write to {}",
 						shown_name(db_path)
 					)));
 				}

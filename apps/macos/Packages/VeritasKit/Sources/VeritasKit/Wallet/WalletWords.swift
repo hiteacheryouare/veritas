@@ -16,7 +16,7 @@ public enum WalletWords {
 	public static let showUsedUp = "Show Used Up"
 	public static let changePassword = "Change Card Password…"
 	public static let lockDetails = "Lock Card Details"
-	public static let emptyTitle = "No cards yet"
+	public static let emptyTitle = "No cards\u{2026} yet"
 	public static let emptyMessage = "You can add credit, debit, gift and transit cards."
 
 	public static func section(_ kind: CardKind) -> String {

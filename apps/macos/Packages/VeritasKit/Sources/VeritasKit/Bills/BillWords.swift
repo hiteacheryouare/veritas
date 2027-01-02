@@ -19,11 +19,19 @@ public enum BillWords {
 			break
 		}
 		if bill.autoPost {
-			return "We add \(paycheck ? "this paycheck" : "this deposit") on its date at the scheduled amount, so don't type it in yourself. If a different amount arrives, change the one we added."
+			return "\(paycheck ? "This paycheck" : "This deposit") is auto-added on its date at the scheduled amount. If a different amount arrives, change the one already added."
 		}
-		let (money, its) = paycheck ? ("this paycheck", "this paycheck's") : ("this money", "this one's")
-		return "Use Mark Received when \(money) arrives. A deposit you type in yourself counts twice in the forecast unless its payer, account, date and amount match \(its)."
+		let (money, it) = paycheck ? ("this paycheck", "this paycheck") : ("this money", "this one")
+		return "Use Mark Received when \(money) arrives. A deposit you type in yourself counts twice in the forecast unless we can match it to \(it)."
 	}
+
+	/// Under the Mark Received notice: what BL-5 rule 13 matches a typed deposit on.
+	public static func howWeMatch(_ bill: BillSummary) -> String? {
+		guard bill.accountProblem == nil, !bill.autoPost else { return nil }
+		let it = bill.filing == .paycheck ? "this paycheck" : "this one"
+		return "We match a deposit you type in when its payer and account are the same as \(it)'s, its date is within 2 days, and its amount is the same, within 7.5% of an about amount, or inside a range."
+	}
+	public static let how = "How?"
 
 	/// docs/finance/bills.md BL-6 rule 11: what saving `editing` does to the dates that passed while a
 	/// closed or deleted account stopped the bill. Nil when it doesn't replace that account.
@@ -742,9 +750,9 @@ public enum BillWords {
 	/// A notice's button to the page it's about.
 	public static func show(_ page: Screen) -> String { "Show \(page.title)" }
 
-	public static let billsExplainer = "A bill is money that leaves your accounts on a repeat, like rent, and marking it paid adds its transaction for you."
-	public static let calendarExplainer = "A payment or deposit shows on the day the money moved, which isn't always the day it was due."
-	public static let automationsExplainer = "A scheduled transaction is one you set up ahead of time, like a payment you'll make once or a weekly move to savings."
+	public static let billsExplainer = "A bill is money that leaves your accounts on a repeat, like rent. Mark it paid and we add the transaction."
+	public static let calendarExplainer = "Payments and deposits show on the day the money moved, not always the day it was due."
+	public static let automationsExplainer = "A scheduled transaction is one you set up ahead of time, like a one-off payment or a weekly move to savings."
 
 	// MARK: The month calendar (BL-8)
 

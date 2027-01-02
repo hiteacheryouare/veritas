@@ -1379,7 +1379,7 @@ fn csv_e15_excluded_and_recurring_rows_are_counted_and_still_imported() {
 	assert!(texts.contains(&"2 rows were marked as recurring. The marker wasn't kept.".to_owned()));
 	assert!(texts.contains(&"1 pending transaction was left out.".to_owned()));
 	assert!(texts.contains(
-		&"2 rows are marked as transfers in the file. They come in as ordinary transactions. After the import, you can link pairs with Mark as Move Money."
+		&"2 rows are marked as transfers in the file. They're imported without links to their other sides. After the import, you can link each pair with Mark as Move Money."
 			.to_owned()
 	));
 }
@@ -1436,14 +1436,14 @@ fn csv_9_7_a_ynab_register_counts_its_starting_balance_and_transfer_rows_and_cha
 	let texts = loss_texts(&prepared);
 	assert!(
 		texts.contains(
-			&"1 row has the payee Starting Balance. It comes in as an ordinary transaction, so money in lowers your spending, or counts as income in an income envelope."
+			&"1 row has the payee Starting Balance. It won't become the account's starting balance, so money in lowers your spending, or counts as income in an income envelope."
 				.to_owned()
 		),
 		"CL18: {texts:#?}"
 	);
 	assert!(
 		texts.contains(
-			&"2 rows are marked as transfers in the file. They come in as ordinary transactions. After the import, you can link pairs with Mark as Move Money."
+			&"2 rows are marked as transfers in the file. They're imported without links to their other sides. After the import, you can link each pair with Mark as Move Money."
 				.to_owned()
 		),
 		"CL11: {texts:#?}"

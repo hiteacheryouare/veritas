@@ -90,8 +90,8 @@ pub fn unpaired_transfers(n: usize) -> Loss {
 		n,
 		pick(
 			n,
-			"1 transfer couldn't be paired, so it comes in as an ordinary transaction. To link it, select both sides and choose Mark as Move Money.".to_owned(),
-			format!("{n} transfers couldn't be paired, so they come in as ordinary transactions. To link a pair, select both sides and choose Mark as Move Money."),
+			"1 transfer couldn't be paired, so it's imported without a link to its other side. To link them, select both sides and choose Mark as Move Money.".to_owned(),
+			format!("{n} transfers couldn't be paired, so they're imported without links to their other sides. To link a pair, select both sides and choose Mark as Move Money."),
 		),
 	)
 }

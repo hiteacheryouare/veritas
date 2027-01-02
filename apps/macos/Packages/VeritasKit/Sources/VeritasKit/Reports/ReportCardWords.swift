@@ -195,7 +195,7 @@ public enum ReportCardWords {
 
 	// MARK: Reports page
 
-	public static let explainer = "Each card answers one question about your money. Most figures open the transactions behind them when you click one, and Add Card puts another question on the page."
+	public static let explainer = "Each card answers one question about your money. Click most figures to see the transactions behind them."
 	public static let yourReports = "Your reports"
 	public static let allReports = "All reports"
 	public static let searchReports = "Search reports"
@@ -220,7 +220,7 @@ public enum ReportCardWords {
 	public static let budgetBalanceEnd = "Budget balance at the end"
 	public static let movedOtherwise = "The balance also changed for reasons that aren't in net cash flow, and the table lists them."
 	public static func endOf(_ month: Month) -> String { "At the end of \(ReportPeriod.monthYear(month))" }
-	public static let sankeyExplainer = "Everything that came in, refunds and earlier balances included, pools in the middle, and the bands to its right show where it went. Unallocated is the part that went nowhere."
+	public static let sankeyExplainer = "Money in, refunds and earlier balances included, pools in the middle, and the bands on the right show where it went. Unallocated is what went nowhere."
 	public static let aboutNetProfit = "Did your income cover your expenses, and which envelopes made the difference?"
 	public static let aboutSankey = "Where did the money that came in end up?"
 
@@ -432,7 +432,7 @@ public enum ReportCardWords {
 		"\(format.amount(Int64(amount.magnitude))) from \(account) on \(DatePreferences.text(civil: date))"
 	}
 	public static let splitLine = "This payment is one line of a split, so choose its envelope in the transaction itself."
-	public static let betweenBudgetAccounts = "This is money moved between two of your budget accounts, and its other side is missing or doesn't match. Choosing an envelope won't fix that."
+	public static let betweenBudgetAccounts = "This is money moved between two of your budget accounts and its other side is missing or doesn't match, so choosing an envelope won't fix it."
 	public static let openTransaction = "Open Transaction…"
 	public static let skip = "Skip"
 	public static let nothingLeft = "Every payment here has an envelope now."
@@ -456,8 +456,8 @@ public enum ReportCardWords {
 	public static func reclassifies(_ count: UInt64) -> String {
 		switch count {
 		case 0: "No past transactions change."
-		case 1: "1 past transaction changes too."
-		default: "\(Int(count).formatted(.number.grouping(.automatic))) past transactions change too."
+		case 1: "1 past transaction changes as well."
+		default: "\(Int(count).formatted(.number.grouping(.automatic))) past transactions change as well."
 		}
 	}
 

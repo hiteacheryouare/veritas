@@ -529,7 +529,7 @@ fn rows_before_the_starting_balance_and_opening_balances_are_held_back_imp_4_3_i
 	);
 	assert_eq!(
 		message(LossKind::TransfersAsOrdinary).unwrap(),
-		"1 row is marked as a transfer in the file. It comes in as an ordinary transaction. To link a pair, select both and choose Mark as Move Money."
+		"1 row is marked as a transfer in the file. It's imported without a link to its other side. To link a pair, select both and choose Mark as Move Money."
 	);
 }
 

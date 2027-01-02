@@ -61,7 +61,7 @@ struct CardWordsTests {
 		)
 		let caption = CardWords.caption(card) ?? ""
 		#expect(caption.hasPrefix("The success rate is the share of 5,000 simulated runs"))
-		#expect(caption.hasSuffix("the money lasts to age 90. It simulates the plan you set, so real results will differ."))
+		#expect(caption.hasSuffix("the money lasts to age 90. This simulates the plan you set. Real results may vary."))
 		#expect(card.title == "Monte Carlo analysis")
 	}
 
@@ -77,10 +77,10 @@ struct CardWordsTests {
 			id: "m", kind: .monteCarlo, rawKind: "monte-carlo-card", x: 0, y: 0, width: 4, height: 2, config: config,
 			content: .monteCarlo(successPercent: 85, startAge: 60, endAge: 90, simulations: 5_000, chart: [])
 		)
-		#expect(CardWords.caption(card)?.hasSuffix("lasts to age 90. It simulates the plan you set, so real results will differ.") == true)
+		#expect(CardWords.caption(card)?.hasSuffix("lasts to age 90. This simulates the plan you set. Real results may vary.") == true)
 		config.monteCarlo?.lumpSums = []
 		let none = DashboardCard(id: "m", kind: .monteCarlo, rawKind: "monte-carlo-card", x: 0, y: 0, width: 4, height: 2, config: config, content: card.content)
-		#expect(CardWords.caption(none)?.hasSuffix("lasts to age 90. It simulates the plan you set, so real results will differ.") == true)
+		#expect(CardWords.caption(none)?.hasSuffix("lasts to age 90. This simulates the plan you set. Real results may vary.") == true)
 	}
 
 	@Test func oneOffWithdrawalsAreNamedAndWarnedAboutAsActualsEditorDoes() {

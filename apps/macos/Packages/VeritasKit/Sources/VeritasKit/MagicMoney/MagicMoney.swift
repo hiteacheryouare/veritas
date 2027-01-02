@@ -25,9 +25,9 @@ public enum MagicMoneyWords {
 	}
 
 	public static let suggestionsTitle = "Suggestions"
-	public static let connectExplainer = "An AI app is a chatbot you ask questions in everyday words, and it answers the way a person would."
+	public static let connectExplainer = "An AI app is a chatbot you can ask about your money in plain words."
 	public static let connectTitle = "Connect an AI app"
-	public static let connectLine = "Ask an AI app on this Mac about your budget. Any change it suggests waits here until you approve or dismiss it."
+	public static let connectLine = "Ask an AI app on this Mac about your budget. Any change it suggests shows up here for you to approve or dismiss."
 	public static let accessToggle = "Let AI apps on this Mac read this budget"
 	public static let turnOffQuestion = "Turn off access for AI apps?"
 	public static let turnOffLine = "AI apps won't be able to read this budget anymore, but they may keep what they've already read."
@@ -69,7 +69,7 @@ public enum MagicMoneyWords {
 			let reads = !choices.includesTransactions ? "your balances" : choices.hidePayees ? "your balances and transactions, without payee names" : "your balances, transactions and payees"
 			return "It can read \(reads), along with your envelopes, goals, bills, paychecks and scheduled transactions."
 		}
-		public static let company = "What it reads may go to the company that runs the app, under that company's terms, and we can't take it back. Veritas itself sends nothing over the internet."
+		public static let company = "What it reads may go to the company that runs the app, where that company's terms apply and it can't be recalled, while Veritas itself sends nothing over the internet."
 		public static let approval = "It can't change your budget, only suggest changes for you to approve or dismiss."
 		public static let everything = "Everything It Can Read"
 		public static func everythingItReads(_ choices: SnapshotChoices) -> [String] {
@@ -152,7 +152,7 @@ public enum MagicMoneyWords {
 	public static let quotedLine = "The AI app's reason"
 	public static let quotedLines = "The AI app's reasons"
 	public static let aiSaysHelp = "These are the AI app's own words, and we don't check them."
-	public static let columnsHelp = "The columns show what approving would change. The reason is in the AI app's own words, and we don't check it."
+	public static let columnsHelp = "The columns show what approving would change. The reason is in the AI app's own words and may contain errors."
 	/// A change in a group, as the arrow keys reach it. The last word is what VoiceOver says for a check box.
 	public static func spoken(_ change: String, isChecked: Bool) -> String { "\(change) \(isChecked ? "Checked." : "Unchecked.")" }
 

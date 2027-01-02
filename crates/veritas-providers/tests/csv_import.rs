@@ -782,7 +782,7 @@ fn csv_e15_copilot_excluded_recurring_pending_and_transfers() {
 	assert_eq!(
 		text(LossKind::MarkedTransfers).as_deref(),
 		Some(
-			"2 rows are marked as transfers in the file. They come in as ordinary transactions. After the import, you can link pairs with Mark as Move Money."
+			"2 rows are marked as transfers in the file. They're imported without links to their other sides. After the import, you can link each pair with Mark as Move Money."
 		)
 	);
 	let untagged =
@@ -790,7 +790,7 @@ fn csv_e15_copilot_excluded_recurring_pending_and_transfers() {
 			format!("${}.{:02}", m / 100, m % 100)
 		});
 	assert!(untagged.iter().any(|l| l.message
-		== "3 rows were marked excluded, with $35.00 going out. They come in as ordinary transactions."));
+		== "3 rows were marked excluded, with $35.00 going out. They're imported like any other transaction."));
 }
 
 #[test]

@@ -44,7 +44,7 @@ Write in full sentences without contractions. Use the same everyday words, and k
 
 ## Lines Ryan picked
 
-- "Own Your Finances. Veritas is an app for managing your money. It gives you the tools to budget, plan ahead and live your best life financially."
+- "Own Your Finances. Veritas is an app for managing your finances. It gives you the tools to budget, plan ahead and live your best life financially."
 - "See what's due, what you've missed and when you get paid next."
 - "The forecast shows where your net worth is headed over the next year if things keep going the way they are. It comes with a range, because a lot can happen in a year."
 

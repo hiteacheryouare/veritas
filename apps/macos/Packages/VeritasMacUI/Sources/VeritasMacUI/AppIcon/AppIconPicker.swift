@@ -4,7 +4,6 @@ import VeritasKit
 
 enum AppIconWords {
 	static let title = "App icon"
-	static let note = "This icon shows in the Dock while Veritas is open. Everywhere else, you'll see the standard one."
 	static let snowCapTitle = "A snow cap on the Dock icon"
 
 	static func name(_ choice: AppIconChoice) -> String {
@@ -104,11 +103,6 @@ struct AppIconPicker: View {
 
 	var body: some View {
 		VStack(alignment: .leading, spacing: 0) {
-			Text(AppIconWords.note)
-				.font(.text(.caption))
-				.foregroundStyle(.textSecondary)
-				.fixedSize(horizontal: false, vertical: true)
-				.padding(.bottom, Spacing.s4)
 			VStack(alignment: .leading, spacing: Spacing.s4) {
 				ForEach(AppIconCategory.allCases) { category in
 					section(category)

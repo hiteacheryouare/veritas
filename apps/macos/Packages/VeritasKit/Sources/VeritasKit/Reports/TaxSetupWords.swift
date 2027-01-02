@@ -10,7 +10,7 @@ public enum TaxSetupWords {
 	public static let noTags = "No transaction has a tag yet."
 	public static let hidden = "Hidden"
 	public static let archived = "Archived"
-	public static let explainer = "Each bucket adds up a year of one kind of transaction, like charitable giving or medical costs, ready to hand to whoever does your taxes. The totals come from your own envelopes and tags, and they aren't tax advice."
+	public static let explainer = "Each bucket adds up a year of one kind of transaction, like medical costs, from your envelopes and tags. It's ready for whoever does your taxes, and it isn't tax advice."
 	public static let undecided = "Needs a decision"
 	public static let undecidedNote = "These transactions are tagged for more than one bucket, so they aren't in any total until each one is tagged for just one."
 	public static let bucket = "Tax bucket"

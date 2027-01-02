@@ -843,6 +843,8 @@ pub enum WidgetView {
 	/// either, or a budgeted Sankey month with no budget.
 	Problem {
 		message: String,
+		/// Something went wrong on our side, so the card offers Report a Problem.
+		reportable: bool,
 	},
 	/// A widget type newer than Veritas. It moves, resizes and deletes, and
 	/// its settings are kept as stored.
@@ -1316,6 +1318,7 @@ fn sankey_or_problem(
 			let month = YearMonth::parse(&id)?.first_day().naive();
 			Ok(WidgetView::Problem {
 				message: format!("There's no budget for {}.", month.format("%B %Y")),
+				reportable: false,
 			})
 		}
 		Err(error) => Err(error),
@@ -1616,6 +1619,16 @@ fn card(inputs: &Inputs, kind: WidgetType, meta: Option<&Json>) -> Result<Widget
 /// A card that can't draw shows why, and the rest of the dashboard still
 /// draws. Only cancelling fails the page.
 fn problem(result: Result<WidgetView, CoreError>) -> Result<WidgetView, CoreError> {
+	let reportable = !matches!(
+		result,
+		Ok(_)
+			| Err(CoreError::Cancelled
+				| CoreError::Invalid(_)
+				| CoreError::Overflow
+				| CoreError::NotFound { .. }
+				| CoreError::Storage(_)
+				| CoreError::Io(_))
+	);
 	let message = match result {
 		Err(CoreError::Cancelled) | Ok(_) => return result,
 		Err(CoreError::Invalid(message)) => message,
@@ -1634,9 +1647,12 @@ fn problem(result: Result<WidgetView, CoreError>) -> Result<WidgetView, CoreErro
 		Err(CoreError::Storage(_) | CoreError::Io(_)) => {
 			"We couldn't show this card, because we couldn't read this budget's file.".to_owned()
 		}
-		Err(_) => "A bug stopped this card from showing. If it keeps happening, report it from Help › Report a Problem…".to_owned(),
+		Err(_) => "Something went wrong, so we couldn't show this card.".to_owned(),
 	};
-	Ok(WidgetView::Problem { message })
+	Ok(WidgetView::Problem {
+		message,
+		reportable,
+	})
 }
 
 fn stored_report(budget: &BudgetData, id: &CustomReportId) -> Option<CustomReport> {
@@ -2718,7 +2734,8 @@ mod tests {
 				.any(|(kind, view)| *kind == WidgetType::CashFlow
 					&& *view
 						== WidgetView::Problem {
-							message: message.clone()
+							message: message.clone(),
+							reportable: false,
 						})
 		);
 		assert!(
@@ -2758,14 +2775,21 @@ mod tests {
 		assert_eq!(
 			missing.ok(),
 			Some(WidgetView::Problem {
-				message: "We couldn't show this card: one of its accounts was deleted.".to_owned()
+				message: "We couldn't show this card: one of its accounts was deleted.".to_owned(),
+				reportable: false,
 			})
 		);
 		let said = |error: CoreError| match problem(Err(error)) {
-			Ok(WidgetView::Problem { message }) => message,
+			Ok(WidgetView::Problem {
+				message,
+				reportable,
+			}) => (message, reportable),
 			other => panic!("{other:?}"),
 		};
-		let unreadable = "We couldn't show this card, because we couldn't read this budget's file.";
+		let unreadable = (
+			"We couldn't show this card, because we couldn't read this budget's file.".to_owned(),
+			false,
+		);
 		assert_eq!(
 			said(CoreError::Storage("disk I/O error".to_owned())),
 			unreadable
@@ -2774,12 +2798,22 @@ mod tests {
 			said(CoreError::Io("permission denied".to_owned())),
 			unreadable
 		);
-		let ours = "A bug stopped this card from showing. If it keeps happening, report it from Help › Report a Problem…";
+		let ours = (
+			"Something went wrong, so we couldn't show this card.".to_owned(),
+			true,
+		);
 		assert_eq!(
 			said(CoreError::Internal("index out of range".to_owned())),
 			ours
 		);
 		assert_eq!(said(CoreError::AuditFailed { violations: 2 }), ours);
+		assert_eq!(
+			said(CoreError::Overflow),
+			(
+				"The amounts on this card are too large to add up.".to_owned(),
+				false
+			)
+		);
 	}
 
 	#[test]
@@ -2823,7 +2857,8 @@ mod tests {
 		assert_eq!(
 			view,
 			WidgetView::Problem {
-				message: "There's no budget for January 2030.".to_owned()
+				message: "There's no budget for January 2030.".to_owned(),
+				reportable: false,
 			}
 		);
 	}

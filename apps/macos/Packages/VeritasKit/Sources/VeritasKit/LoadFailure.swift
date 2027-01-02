@@ -26,6 +26,11 @@ public struct LoadFailure: Hashable, Sendable {
 		attempts = previous?.cause == cause ? (previous?.attempts ?? 0) + 1 : 1
 	}
 
+	/// Something went wrong on our side, not in the file or the budget.
+	public var offersReport: Bool {
+		!["NotFound", "Storage", "Io"].contains { cause.hasPrefix($0) }
+	}
+
 	/// The second time, trying again alone isn't likely to help.
 	public var pointsToBudgetCheck: Bool { attempts > 1 }
 
@@ -96,7 +101,7 @@ public enum LoadWords {
 		switch error as? FfiError {
 		case .Storage, .Io: "We couldn't read this budget from this Mac's drive."
 		case .NotFound: "Something on this page is no longer in the budget."
-		default: "A bug stopped this page from loading."
+		default: "Something went wrong while loading this page."
 		}
 	}
 

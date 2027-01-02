@@ -45,8 +45,8 @@ public struct ForecastWords: Sendable {
 	public static func deleteConsequence(events: Int) -> String {
 		switch events {
 		case 0: "It has no events yet."
-		case 1: "Its event goes too."
-		default: "Its \(events) events go too."
+		case 1: "Its event is also deleted."
+		default: "Its \(events) events are also deleted."
 		}
 	}
 
@@ -114,9 +114,9 @@ public struct ForecastWords: Sendable {
 	/// FC-4.3: a range drawn from the budget's lowest and highest months isn't a measure of past misses.
 	public static func explainer(_ method: ForecastBandMethod) -> String? {
 		switch method {
-		case .residuals: "The line is where your net worth heads if your income, bills and spending carry on as they have. One month ahead, 8 in 10 past forecasts of what your envelopes take in and spend would have landed inside the shaded band. Further out, we widen it by estimate."
+		case .residuals: "The line is where your net worth heads if things carry on as they have. One month out, 8 in 10 past forecasts of your envelopes would have landed in the shaded band, and we widen it by estimate after that."
 		case .noHistory: nil
-		case .range: "The line is where your net worth heads if your income, bills and spending carry on as they have. There aren't enough past months to check it against yet, so the shaded band is only a rough guide, taken from your lowest and highest months, and it widens the further out it goes."
+		case .range: "The line is where your net worth heads if things carry on as they have. There aren't enough past months to check it yet, so the shaded band is a rough guide from your lowest and highest months."
 		}
 	}
 	/// FC-4.3: only a range measured from past misses is a likely one.
@@ -160,7 +160,7 @@ public struct ForecastWords: Sendable {
 	public static let noHistory = "No history yet"
 	public static let noHistoryMessage = "The forecast starts once you have one full month of transactions."
 	public static let addWhatIf = "New What-If"
-	public static let whatIfsExplainer = "A what-if tries out one change, like a raise or a big purchase, against your forecast without touching your budget."
+	public static let whatIfsExplainer = "A what-if tries out one change against your forecast without touching your budget."
 	public static let compare = "Compare"
 	public static let stopComparing = "Stop Comparing"
 	public static let editEvents = "Edit Events…"

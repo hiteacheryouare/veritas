@@ -141,7 +141,7 @@ public enum DocumentWords {
 		}
 		public static func closeMessage(_ notice: DocumentNotice) -> String {
 			if case .deleted = notice { return "Once this budget closes, we can't open it again, because its file is gone. A backup in your backup folder will still open, without the changes made after it." }
-			if case .replaced(let name) = notice { return "Your changes stay on this Mac, and opening \(name).veritas from the same folder brings you back here until you save the budget somewhere else or put its own file back." }
+			if case .replaced(let name) = notice { return "Your changes stay on this Mac. Open \(name).veritas again to get back to them." }
 			return "Your changes stay on this Mac, and we'll save them to the file the next time you open this budget. If the file is missing or in the Trash, put it back first."
 		}
 		public static let clearedTitle = "Saving works again"
