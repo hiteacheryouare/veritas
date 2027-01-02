@@ -10,6 +10,8 @@ import VeritasKit
 @MainActor
 @Suite(.serialized, .processGlobals)
 struct InterestScreenshotTests {
+	static var detaches = false
+	static let shown = NSHashTable<NSObject>.weakObjects()
 	static let output = URL(filePath: #filePath)
 		.deletingLastPathComponent()
 		.appending(path: "../../../../../../target/screenshots/interest")
@@ -203,11 +205,16 @@ struct InterestScreenshotTests {
 		window.ignoresMouseEvents = true
 		window.appearance = NSAppearance(named: .aqua)
 		window.contentView = host
+		Self.shown.add(window)
+		Self.shown.add(host)
 		host.layoutSubtreeIfNeeded()
 		window.orderFront(nil)
 		// A window that opens on a text field puts the keys in it. The app's is already up.
 		window.makeFirstResponder(nil)
-		defer { window.close() }
+		defer {
+			if Self.detaches { window.contentView = nil }
+			window.close()
+		}
 		let end = ContinuousClock.now + .milliseconds(Int(settle * 1_000))
 		while ContinuousClock.now < end {
 			try await Task.sleep(for: .milliseconds(20))

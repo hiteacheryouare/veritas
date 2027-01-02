@@ -1,0 +1,35 @@
+name: Probe
+
+on:
+  push:
+    branches: [ws/accent-hang-probe]
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  probe:
+    runs-on: xcode-27
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: apps/macos/Packages/VeritasMacUI
+    steps:
+      - uses: actions/checkout@v7
+      - name: Toolchains
+        working-directory: .
+        run: |
+          xcode=$(ls -d /Applications/Xcode_27*.app | sort -t. -k2,2n -k3,3n | tail -1)
+          sudo xcode-select -s "$xcode"
+      # The bindings dev's own run built from the same Rust sources.
+      - uses: actions/download-artifact@v8
+        with:
+          name: bindings
+          run-id: 53337746226
+          github-token: ${{ github.token }}
+      - name: Unpack the bindings
+        working-directory: .
+        run: tar -xzmf bindings.tar.gz
+      - name: Probe
+        run: ../../../../.github/scripts/swiftTests.sh 40 "$RUNNER_TEMP/probe.log" 1 --filter '\.LeakProbeTests/'
