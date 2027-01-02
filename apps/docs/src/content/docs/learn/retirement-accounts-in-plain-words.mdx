@@ -4,7 +4,7 @@ description: "What a 401(k), an IRA, a Roth and an employer match are, the 2027 
 section: learn
 group: save
 order: 18
-updated: 2027-01-01
+updated: 2027-01-02
 usOnly: true
 sources:
   - id: irs-401k-limits
@@ -37,6 +37,12 @@ sources:
     url: https://www.irs.gov/retirement-plans/retirement-plans-faqs-on-designated-roth-accounts
     date: n.d.
     note: Read January 2027.
+  - id: irs-2027-adjustments
+    title: IRS releases tax inflation adjustments for tax year 2027
+    publisher: Internal Revenue Service
+    url: https://www.irs.gov/newsroom/irs-releases-tax-inflation-adjustments-for-tax-year-2027-taxpayers-continue-to-benefit-from-the-working-families-tax-cuts
+    date: November 2026
+    note: Standard deduction and tax brackets for 2027.
   - id: irs-iras
     title: Traditional and Roth IRAs
     publisher: Internal Revenue Service
@@ -49,10 +55,40 @@ sources:
     url: https://www.irs.gov/retirement-plans/roth-iras
     date: n.d.
     note: Read January 2027.
+  - id: irs-p590b
+    title: "Publication 590-B (2025), Distributions from Individual Retirement Arrangements (IRAs)"
+    publisher: Internal Revenue Service
+    url: https://www.irs.gov/publications/p590b
+    date: "2025"
+    note: Ordering rules for Roth IRA distributions. Read January 2027.
+  - id: irs-savers-match
+    title: Saver's Match
+    publisher: Internal Revenue Service
+    url: https://www.irs.gov/credits-deductions/savers-match
+    date: n.d.
+    note: Read January 2027.
+  - id: irs-sep
+    title: Simplified Employee Pension plan (SEP)
+    publisher: Internal Revenue Service
+    url: https://www.irs.gov/retirement-plans/plan-sponsor/simplified-employee-pension-plan-sep
+    date: n.d.
+    note: Read January 2027.
+  - id: irs-p560
+    title: "Publication 560 (2025), Retirement Plans for Small Business"
+    publisher: Internal Revenue Service
+    url: https://www.irs.gov/publications/p560
+    date: "2025"
+    note: Read January 2027.
   - id: irs-tc558
     title: "Topic no. 558, Additional tax on early distributions from retirement plans other than IRAs"
     publisher: Internal Revenue Service
     url: https://www.irs.gov/taxtopics/tc558
+    date: n.d.
+    note: Read January 2027.
+  - id: irs-plan-loans
+    title: "Retirement topics: Loans"
+    publisher: Internal Revenue Service
+    url: https://www.irs.gov/retirement-plans/plan-participant-employee/retirement-topics-loans
     date: n.d.
     note: Read January 2027.
   - id: irs-rollovers
@@ -61,10 +97,15 @@ sources:
     url: https://www.irs.gov/retirement-plans/plan-participant-employee/rollovers-of-retirement-plan-and-ira-distributions
     date: n.d.
     note: Read January 2027.
-
+related:
+  - learn/compound-interest-with-real-numbers
+  - learn/reading-your-pay-stub
+  - learn/tax-records-worth-keeping
+  - learn/emergency-fund
+  - guide/loans-and-assets
 ---
 
-Job benefits paperwork is full of words that nobody explains: 401(k), elective deferral, match, vesting, Roth. We'll go through them one at a time using one person's first year at a new job, and finish with the rules for taking money out, which is where most of the surprises are.
+Job benefits paperwork is full of words that nobody explains: 401(k), elective deferral, match, vesting, Roth. We'll go through them one at a time using one person's first year at a new job, then cover IRAs, the 2027 limits, options for the self-employed, and the rules for taking money out, which is where most of the surprises are.
 
 Our example is Casey, whose new job pays $60,000 a year in 24 paychecks of $2,500 before taxes. The employer offers a 401(k) plan and matches half of what Casey puts in, up to 6% of pay. The 2027 numbers come from the IRS's announcement of that year's limits.
 
@@ -91,6 +132,12 @@ At 6%, each paycheck sends $150 of Casey's pay into the account and the employer
 
 Matching formulas vary a lot between employers, and some employers add money whether or not you contribute. Your plan's summary plan description spells out its formula.
 
+### What the match is worth
+
+A 50% match means every dollar Casey defers, up to the cap, turns into $1.50 in the account on the day it goes in. No savings account or investment promises that. Deferring 3% instead of 6% leaves $900 a year of employer money unclaimed, which is why the match is often the first number people look at when choosing how much to put in.
+
+The match only counts as Casey's once it's vested, though, which the next section covers.
+
 ## Vesting
 
 Owning the money in your account is called **vesting**. What you defer from your own pay is always 100% yours from the start. The employer's contributions, including the match, can come with a schedule.<Cite id="irs-vesting" />
@@ -98,6 +145,8 @@ Owning the money in your account is called **vesting**. What you defer from your
 Plans choose their own schedule within federal rules. Some vest right away. Some make you 100% vested after 3 years of service, and until then you own none of the employer's money. Others raise the share you own a little each year. In the IRS's example of a six-year graded schedule, an employee with 5 years of service is 80% vested. Money that isn't vested can be forfeited when you leave the job. Everyone has to be fully vested by the plan's normal retirement age or if the plan ends.<Cite id="irs-vesting" />
 
 Say Casey's plan uses that six-year graded schedule and Casey leaves after 5 years with $9,000 of matching money in the account. Casey keeps all of their own deferrals, plus 80% of the match, or $7,200, and the other $1,800 goes back to the plan. Your annual benefits statement shows how vested you are.
+
+Vesting can matter when you're thinking about changing jobs. Someone a few months short of a vesting date may be leaving a large share of the match behind, and the statement shows exactly how much.
 
 ## Traditional or Roth
 
@@ -107,18 +156,29 @@ A **traditional** deferral goes in before income tax, so it lowers the pay you'r
 
 A **Roth** deferral goes in after income tax: the amount is included in your income for the year, the same as if you'd been paid it. In return, a **qualified distribution** comes out tax-free, earnings included. To be qualified, it generally has to come at least five tax years after your first Roth contribution to that plan, and after you reach age 59½, become disabled or die.<Cite id="irs-roth-faq" />
 
-The difference is when you pay the tax, and the tax rate at each end decides which costs less. Say Casey's tax rate on the last dollars of income is 22%, and whatever goes in doubles by retirement.
+The difference is when you pay the tax, and the tax rate at each end decides which costs less. At Casey's pay, after the 2027 standard deduction, the top rate on their income is 12 percent.<Cite id="irs-2027-adjustments" /> Say whatever goes in doubles by retirement.
 
-- **Traditional:** Casey defers $1,000. Because it isn't taxed now, Casey's take-home pay only drops by $780. The $1,000 doubles to $2,000. If it's taxed at 22% on the way out, Casey keeps $1,560.
-- **Roth:** Casey gives up the same $780 of take-home pay, which buys a $780 Roth deferral after tax. It doubles to $1,560 and comes out tax-free. Casey keeps $1,560.
+- **Traditional:** Casey defers $1,000. Because it isn't taxed now, Casey's take-home pay only drops by $880. The $1,000 doubles to $2,000. If it's taxed at 12% on the way out, Casey keeps $1,760.
+- **Roth:** Casey gives up the same $880 of take-home pay, which buys an $880 Roth deferral after tax. It doubles to $1,760 and comes out tax-free. Casey keeps $1,760.
 
-At the same tax rate on both ends, the two come out exactly even. If Casey's rate in retirement is lower than 22%, traditional leaves more. If it's higher, Roth leaves more. Nobody knows their future tax rate, so some people split their deferrals between the two.
+At the same tax rate on both ends, the two come out exactly even. If Casey's rate in retirement is lower than today's, traditional leaves more. If it's higher, Roth leaves more.
+
+Here's the same $1,000 with different rates at each end.
+
+| Rate now | Rate in retirement | Traditional keeps | Roth keeps |
+| ---: | ---: | ---: | ---: |
+| 12% | 12% | $1,760 | $1,760 |
+| 12% | 22% | $1,560 | $1,760 |
+| 22% | 12% | $1,760 | $1,560 |
+| 22% | 22% | $1,560 | $1,560 |
+
+Nobody knows their future tax rate, so some people split their deferrals between the two. Someone early in their career at a low rate often has less to gain from the traditional deduction today than someone at a higher rate, which is one reason people weigh Roth more heavily when their income is lower.
 
 ## IRAs
 
 An **IRA**, an individual retirement arrangement, is a retirement account you open yourself at a bank or brokerage, without an employer. It comes in the same two kinds, traditional and Roth. You can contribute at any age as long as you, or your spouse if you file jointly, have taxable compensation such as wages.<Cite id="irs-iras" /> A Roth IRA has to be set up as a Roth when you open it, and your traditional and Roth IRAs share one combined limit.<Cite id="irs-roth-iras" />
 
-You can make contributions for a year until that year's tax filing deadline, not counting extensions.<Cite id="irs-iras" />
+You can make contributions for a year until that year's tax filing deadline, not counting extensions.<Cite id="irs-iras" /> So a contribution made in March 2028 can still count for 2027, and the IRA provider will ask which year it's for.
 
 Two income rules apply to IRAs and not to a 401(k).
 
@@ -126,6 +186,12 @@ Two income rules apply to IRAs and not to a 401(k).
 - **Contributing to a Roth IRA** at all phases out at higher incomes. For 2027 the range is $158,000 to $173,000 for single people and heads of household, and $250,000 to $260,000 for married couples filing jointly.<Cite id="irs-2027-limits" />
 
 Casey is single, covered by the 401(k) and earns $60,000, so those ranges don't apply this year. Casey could deduct a traditional IRA contribution or make a Roth IRA contribution on top of the 401(k).
+
+### Taking Roth IRA contributions back out
+
+A Roth IRA has one rule that makes it more flexible than it looks. When money comes out of a Roth IRA before it's a qualified distribution, the IRS treats your regular contributions as coming out first, then money you converted or rolled in, and earnings last.<Cite id="irs-p590b" /> Since you already paid tax on your contributions, taking them back out isn't taxed.
+
+Say Casey puts $3,000 a year into a Roth IRA for three years, and the account grows to $10,200. If Casey needed $9,000 in an emergency, it would all come from contributions, and none of it would be taxed. The last $1,200 is earnings, and taking that out early would bring income tax and possibly the 10% additional tax. Money taken out can't be put back later beyond the usual yearly limit, so the room it used is gone for good.
 
 ## How much can go in for 2027
 
@@ -142,11 +208,27 @@ With the regular catch-up, someone 50 or older can generally defer up to $34,000
 
 Casey, deferring 6%, puts in $3,600, well under the limit.
 
+### Changing jobs partway through the year
+
+Because the limit is per person, someone who changes jobs in the middle of the year has to keep track across both plans. Neither employer knows what the other one took out. Say someone defers $15,000 at their old job by June and starts a new job in July. They can defer only $10,500 more at the new job for 2027. The last pay stub from the old job shows the year-to-date deferrals, and a new employer's plan will usually ask.
+
+## A match from the government
+
+Starting with contributions for 2027, lower- and moderate-income savers can get a Saver's Match, which replaces the older Saver's Credit. The government pays up to 50% of the first $2,000 a person contributes to a workplace plan or IRA, so up to $1,000 a year, straight into the retirement account rather than as a tax credit. It phases out as income rises, you claim it on your 2027 tax return, and the first matches are paid in 2028.<Cite id="irs-savers-match" /> The IRS page has the income ranges for each filing status.
+
+At $60,000 as a single filer, Casey earns too much to qualify. A part-time worker or a couple with a modest income might, and for them, the first $2,000 of contributions comes with a 50% match from the government on top of any employer match.
+
+## If you work for yourself
+
+Self-employed people can set up their own plans. A self-employed person can establish a **SEP**, a simplified employee pension, which works through an IRA the business contributes to.<Cite id="irs-sep" /> A sole proprietor with no employees can also adopt a 401(k) plan for themselves, sometimes called a solo 401(k), and the IRS's guide to small business plans covers how contributions are worked out and the deadlines for setting one up.<Cite id="irs-p560" />
+
+The two differ mainly in how much can go in at a given income and how much paperwork they take. A SEP is simpler. A solo 401(k) lets you contribute both as the employee and as the employer, which can allow more at lower incomes. Either can sit alongside an IRA.
+
 ## Taking money out early
 
 The law adds a 10% additional tax to most withdrawals from a retirement plan before age 59½, charged on the part of the withdrawal that counts as income. That's on top of the regular income tax on a traditional account.<Cite id="irs-tc558" />
 
-Say Casey, at 35, takes $10,000 out of the traditional part of the 401(k) and no exception applies. The whole $10,000 is added to Casey's taxable income, and the additional tax is another $1,000. At a 22% income tax rate, $3,200 of the $10,000 goes to federal tax, before any state tax.
+Say Casey, at 35, takes $10,000 out of the traditional part of the 401(k) and no exception applies. The whole $10,000 is added to Casey's taxable income, and the additional tax is another $1,000. At a 12% income tax rate, $2,200 of the $10,000 goes to federal tax, before any state tax. For someone closer to the top of a bracket, a withdrawal this size can push part of the year's income into the next one, which makes the bill larger.
 
 There are exceptions to the 10% additional tax. For employer plans, they include these, among others:<Cite id="irs-tc558" />
 
@@ -161,6 +243,23 @@ The exceptions for IRAs are similar but not the same, so check the IRS's list fo
 
 Roth money has its own early rule. If you take money out of a Roth 401(k) before it's qualified, the part of the withdrawal that's earnings is taxed as income, and the part that's your own contributions isn't.<Cite id="irs-roth-faq" />
 
+### Borrowing from a 401(k) instead
+
+Some plans let you borrow from your own account. If yours does, the IRS generally allows a loan of up to 50% of your vested balance, with a maximum of $50,000, repaid within five years in roughly equal payments at least every quarter, unless the loan is for buying your main home. A loan that breaks those rules is treated as a taxable distribution.<Cite id="irs-plan-loans" />
+
+Say Casey has $12,000 vested and borrows $4,000. It doesn't count as income, because it's being paid back, usually through payroll. The costs are less obvious: the $4,000 isn't invested while it's out, and the loan is paid back with after-tax pay. Plans can also set their own rules for what happens to an unpaid balance if you leave the job, so it's worth reading the plan's loan terms before borrowing.
+
+### Early withdrawal, loan or something else
+
+| | Early withdrawal | 401(k) loan | Emergency fund |
+| --- | --- | --- | --- |
+| Taxed as income | Yes, on traditional money | No, if repaid on schedule | No |
+| 10% additional tax | Usually, unless an exception applies | No, if repaid on schedule | No |
+| Has to be paid back | No | Yes, usually through payroll | You refill it when you can |
+| Effect on retirement savings | The money is gone for good | Out of the market while it's borrowed | None |
+
+That's one reason [an emergency fund](../emergency-fund/) and a retirement account do different jobs.
+
 ## When you leave the job
 
 The vested money stays yours. Moving it to another employer's plan or to an IRA is called a **rollover**.<Cite id="irs-rollovers" />
@@ -169,12 +268,44 @@ How you move it matters. In a **direct rollover**, the old plan pays the money s
 
 If Casey's account had $20,000 in it and the plan sent Casey a check, the check would be for $16,000. To keep all $20,000 in a retirement account, Casey would have to deposit $20,000 within 60 days and find the missing $4,000 somewhere else.
 
+The usual choices when you leave, and what each one costs:
+
+| Choice | What happens | What to weigh |
+| --- | --- | --- |
+| Leave it in the old plan | The account stays where it is, if the plan allows | The old plan's fees and fund choices, and one more account to keep track of |
+| Roll it into the new plan | It joins your new 401(k) | The new plan's fees and funds, and whether it accepts rollovers |
+| Roll it into an IRA | It moves to an IRA you choose | More investment choices, and the IRA's own fees |
+| Cash it out | The plan pays you, minus 20% withheld | Income tax, usually the 10% additional tax, and the money leaves retirement savings |
+
 ## When the money has to come out
 
 You can't leave money in most retirement accounts forever. From age 73, you generally have to take a **required minimum distribution** each year from traditional IRAs and workplace plans, worked out from your balance and an IRS life expectancy table. Roth IRAs and Roth accounts in a 401(k) or 403(b) have no required withdrawals while the owner is alive.<Cite id="irs-rmd" />
+
+## What the account is invested in
+
+The tax rules decide how the money is taxed. The investments decide how much there is. Most plans offer a short list of funds, and many put you in a default if you don't choose. A common default is a target-date fund, a fund built around the year you expect to retire, which holds more stocks when that year is far off and shifts toward bonds as it gets closer.
+
+Every fund charges a yearly fee, shown as an expense ratio, and the plan may charge its own fees on top. Small percentages add up over decades. [Compound interest with real numbers](../compound-interest-with-real-numbers/#what-a-different-rate-does) shows what a 1% yearly fee does to 30 years of saving. Your plan's fee disclosure lists the fees for each fund.
+
+## Retirement savings in a budget
+
+A 401(k) deferral comes out of your pay before it reaches your account, so it never shows up in an envelope. Your budget starts from the net pay that does arrive. [Reading your pay stub](../reading-your-pay-stub/#raising-the-401k-to-6-percent) shows how a change in the deferral changes take-home pay, so you can plan for it.
+
+An IRA is different. You move the money yourself, so it comes out of the budget like any other savings goal. An envelope that gets $250 a month reaches $3,000 by the end of the year, and the IRA contribution goes out from there.
+
+In Veritas, a retirement account is usually an off-budget account: it counts toward your net worth but stays out of your envelopes, and you update its value from a statement. [Loans and assets](../../guide/loans-and-assets/) covers setting one up.
 
 ## Checking your own plan
 
 Money you put in a 401(k) is meant to stay there until retirement, and taking it out early usually means income tax plus the 10% additional tax. That's the trade for the tax break.
 
 The match, the vesting schedule and the investment choices are different in every plan. To check yours, look at the plan's summary plan description and your benefits statement, which shows what you've put in, what the employer has added and how much of it is vested.
+
+A short list of what to find:
+
+1. **The match formula** and the deferral rate that gets all of it.
+2. **The vesting schedule** and where you are on it.
+3. **Whether the plan offers Roth deferrals** as well as traditional.
+4. **The default investment** and its expense ratio.
+5. **Whether loans are allowed**, and on what terms.
+6. **Your beneficiary**, the person who gets the account if you die, which is worth checking after a marriage, divorce or birth.
