@@ -5,7 +5,7 @@ public enum TagWords {
 	public static let filter = "Search tags"
 	public static let more = "More for tags"
 	public static let showHidden = "Show Hidden Tags"
-	public static let discover = "Discover New Tags"
+	public static let discover = "Find Tags in Notes"
 	public static let nameColumn = "Tag"
 	public static let descriptionColumn = "Description"
 	public static let countColumn = "Transactions"

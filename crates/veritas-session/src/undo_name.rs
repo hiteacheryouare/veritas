@@ -195,7 +195,7 @@ undo_names! {
 	ShowTags => "Show Tags",
 	DeleteTag => "Delete Tag",
 	DeleteTags => "Delete Tags",
-	DiscoverTags => "Discover Tags",
+	DiscoverTags => "Find Tags in Notes",
 
 	AddWhatIf => "Add What-If",
 	RenameWhatIf => "Rename What-If",
@@ -221,7 +221,7 @@ mod tests {
 
 	use super::UndoName;
 
-	const LOWERCASE_WORDS: &[&str] = &["a", "and", "as", "for", "from", "into", "the", "to"];
+	const LOWERCASE_WORDS: &[&str] = &["a", "and", "as", "for", "from", "in", "into", "the", "to"];
 
 	#[test]
 	fn every_title_is_unique() {
@@ -268,13 +268,13 @@ mod tests {
 			"Cover",
 			"Create",
 			"Delete",
-			"Discover",
 			"Dismiss",
 			"Duplicate",
 			"Edit",
 			"End",
 			"Favorite",
 			"File",
+			"Find",
 			"Finish",
 			"Fund",
 			"Hide",

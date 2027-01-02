@@ -12,7 +12,7 @@
   - Every command on a tag takes the exact name of a row that exists, even one a new tag couldn't have, such as "Needs review" from YNAB. Only `addTag`, `createTag`, a rename's `name` and a tag with no row need a name without spaces or `#`.
   - `TagSummary.id: String?` (default `nil`) is the tag's row, which a rename keeps. `nil` for a tag only written in notes.
   - New function `checkTagColor(color:) throws`, which refuses what `setTagColor` and `addTag` would, for a tag that isn't added yet.
-  - Undo names "Rename Tag", "Edit Tag Description", "Hide Tags", "Show Tags", "Delete Tags" and "Discover Tags". "Create Tag" is now "Add Tag".
+  - Undo names "Rename Tag", "Edit Tag Description", "Hide Tags", "Show Tags", "Delete Tags" and "Find Tags in Notes". "Create Tag" is now "Add Tag".
 <!-- v98 end -->
 <!-- v94 begin (register change figure, ws/money-faults). Built on v93. -->
 - **v94:** The core finishes the register's change figure (docs/finance/statements.md ST-9.7, ST-9.10). Breaking.

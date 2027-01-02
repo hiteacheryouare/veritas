@@ -332,7 +332,7 @@ fn renaming_discovering_and_deleting_tags_are_one_undo_step_each() {
 	let start = data(&core);
 
 	core.perform(Command::DiscoverTags).unwrap();
-	assert_eq!(undo_name(&core).as_deref(), Some("Discover Tags"));
+	assert_eq!(undo_name(&core).as_deref(), Some("Find Tags in Notes"));
 	let found = data(&core);
 	let steps = core.perform(Command::DiscoverTags).unwrap();
 	assert!(steps.entities.is_empty(), "nothing is left to discover");
