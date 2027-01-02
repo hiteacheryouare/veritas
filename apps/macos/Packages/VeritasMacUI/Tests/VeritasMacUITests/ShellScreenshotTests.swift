@@ -108,8 +108,8 @@ struct ShellScreenshotTests {
 
 struct SettingsSectionTests {
 	@Test func onlyTheGroupsThatWorkAreShown() {
-		// D69: Tags comes back when it works. Magic Money shows when the app provides its setting.
-		#expect(SettingsGroup.allCases.map(\.title) == ["Appearance", "Sidebar", "Budget screen", "Dates & numbers", "Celebrations & nudges", "Backups", "Import & export", "Magic Money"])
+		// Magic Money shows when the app provides its setting.
+		#expect(SettingsGroup.allCases.map(\.title) == ["Appearance", "Sidebar", "Budget screen", "Dates & numbers", "Tags", "Celebrations & nudges", "Backups", "Import & export", "Magic Money"])
 	}
 }
 
