@@ -26,6 +26,8 @@ When you return something, record the refund in the account it went back to, wit
 
 The envelope's **Spent** goes down by the refund and its **Available** goes up, so you can spend that money again from the same envelope. To Budget doesn't change.
 
+For example, you budget $150 in Clothing and buy $95 of shoes, so Clothing shows Spent $95.00 and Available $55.00. You return them, and the $95 refund lands back on your card. Record it with Clothing as the envelope, and Clothing shows Spent $0.00 and Available $150.00.
+
 In reports, the refund lowers spending in that envelope. It doesn't count as income, so your income for the month stays what you actually earned.
 
 If you only returned part of a purchase, record just the amount you got back. If a refund covers things from more than one envelope, split it, the same way you'd split a purchase. [Record transactions](../transactions/) shows how.
@@ -54,6 +56,8 @@ This keeps your budget whole the whole time. The cost is that the money is tied 
 
 If you can't spare the money up front, leave the envelope empty and let the spending take it below zero. To keep that negative balance in the envelope instead of taking it out of next month's To Budget, right-click the envelope and turn on **Roll Over Overspending**. When the reimbursement arrives, record it in the same envelope and the envelope comes back to zero.
 
+For example, you pay a $240.00 hotel for work in March, from an empty Work Expenses envelope with Roll Over Overspending on. Work Expenses reads −$240.00 and stays there into April without touching April's To Budget. Your employer pays you back $240 on April 10. Record it in Work Expenses, and the envelope is back at zero. In reports, March shows $240 of spending and April shows $240 less.
+
 This lets you budget your other envelopes normally. The catch is that the money was spent without a plan behind it. If you paid with a credit card and the reimbursement is late, you'll owe that money on the card before you get it back.
 
 ## Money you lend or borrow
@@ -68,3 +72,17 @@ In reports, money you lend this way counts as spending in the month you lend it,
 ## Shared bills
 
 When you pay a bill and someone pays you back their share, that's a reimbursement too. [Shared money](../shared-money/) goes through setting up shared costs with a partner or housemates.
+
+## When something looks wrong
+
+### Income looks too high in reports
+
+A refund or a reimbursement was filed in an income envelope. Open it in the register and change the envelope to the one the money left from. Income drops back to what you earned, and the envelope's Spent goes down instead.
+
+### To Budget jumped after a refund
+
+Same cause: the refund went to an income envelope, so it landed in To Budget. Changing its envelope moves the money back into the envelope it came from.
+
+### An envelope is stuck negative waiting for a reimbursement
+
+That's expected with Roll Over Overspending on. If the money isn't coming after all, cover the envelope from another one with [Cover Overspending…](../move-budget/#cover-an-overspent-envelope), and turn Roll Over Overspending off.
