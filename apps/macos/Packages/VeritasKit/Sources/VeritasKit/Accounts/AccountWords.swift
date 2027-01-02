@@ -23,11 +23,11 @@ public enum AccountWords {
 		let its = count == 1 ? "its" : "their"
 		return switch also {
 		case nil: Deleted(rows)
-		case .payment(let account): Deleted("\(rows) and the whole payment from \(account)", saysMore: true)
+		case .split(let account): Deleted("\(rows) and the whole transaction in \(account) that it belonged to", saysMore: true)
 		case .rows(let account, 1): Deleted("\(rows) and its matching row in \(account)", saysMore: true)
 		case .rows(let account, let others): Deleted("\(rows) and its \(others) matching rows in \(account)", saysMore: true)
-		case .several(payments: false): Deleted("\(rows) and \(its) matching rows in other accounts", saysMore: true)
-		case .several(payments: true): Deleted("\(rows), \(its) matching rows in other accounts and the whole payments they belong to", saysMore: true)
+		case .several(splits: false): Deleted("\(rows) and \(its) matching rows in other accounts", saysMore: true)
+		case .several(splits: true): Deleted("\(rows), \(its) matching rows in other accounts and the whole transactions those belonged to", saysMore: true)
 		}
 	}
 

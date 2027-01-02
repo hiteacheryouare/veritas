@@ -7,9 +7,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use chrono::Days;
 use serde_json::Value;
 use veritas_domain::{
-	AccountId, AccountKind, AccountLabel, BudgetData, CategoryId, CivilDate, CoreError, Money,
-	Payee, PayeeId, PayeeMapping, Row, Rule, RuleId, RuleStage, SplitRole, Transaction,
-	TransactionId, TransactionMeta, TransactionMetaRow,
+	AccountId, BudgetData, CategoryId, CivilDate, CoreError, Money, Payee, PayeeId, PayeeMapping,
+	Row, Rule, RuleId, RuleStage, SplitRole, Transaction, TransactionId, TransactionMeta,
+	TransactionMetaRow,
 };
 use veritas_engine::MAX_SAFE_MINOR;
 use veritas_rules::{
@@ -952,12 +952,12 @@ pub fn delete_many(data: &BudgetData, ids: &[TransactionId]) -> Result<Vec<Row>,
 /// What a delete takes beyond the rows chosen, for its toast (DEBT-6 A.5).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum AlsoDeleted {
-	/// The whole payment a loan's row came from, and the account that paid it.
-	Payment { paid_from: AccountId },
+	/// The whole split one of whose lines is the other side, and its account.
+	Split { account: AccountId },
 	/// A transfer's rows in one other account.
 	Rows { account: AccountId, rows: usize },
-	/// Rows in other accounts, and whether whole loan payments went with them.
-	Several { payments: bool },
+	/// Rows in other accounts, and whether whole splits went with them.
+	Several { splits: bool },
 }
 
 /// What [`delete_many`] would do that the rows chosen don't show.
@@ -1005,61 +1005,26 @@ fn also_deleted(
 			others.insert(row.id, row.account);
 		}
 	}
-	let mut paid_from = None;
+	let mut split = None;
 	for id in &chosen {
-		if let Some(payment) = loan_payment(data, top_level(data, id)?)? {
-			paid_from = paid_from.or_else(|| others.get(&payment).cloned());
+		if let Some(parent) = counterpart_parent(data, top_level(data, id)?) {
+			split = split.or_else(|| others.get(&parent).cloned());
 		}
 	}
 	let accounts: BTreeSet<&AccountId> = others.values().collect();
 	let Some(account) = accounts.first().map(|account| (*account).clone()) else {
 		return Ok(None);
 	};
-	Ok(Some(match paid_from {
-		Some(paid_from) if chosen.len() == 1 => AlsoDeleted::Payment { paid_from },
+	Ok(Some(match split {
+		Some(account) if chosen.len() == 1 => AlsoDeleted::Split { account },
 		None if chosen.len() == 1 && accounts.len() == 1 => AlsoDeleted::Rows {
 			account,
 			rows: others.len(),
 		},
-		paid_from => AlsoDeleted::Several {
-			payments: paid_from.is_some(),
+		split => AlsoDeleted::Several {
+			splits: split.is_some(),
 		},
 	}))
-}
-
-/// The split payment that `row`, money paid to a loan, is one part of.
-fn loan_payment(data: &BudgetData, row: &Transaction) -> Result<Option<TransactionId>, CoreError> {
-	let payment = counterpart_parent(data, row).filter(|_| row.amount > Money::ZERO);
-	Ok(if payment.is_some() && is_loan_before(data, row)? {
-		payment
-	} else {
-		None
-	})
-}
-
-/// Whether the row's account is a loan. An account with no type is one if it owed money just before the row.
-fn is_loan_before(data: &BudgetData, row: &Transaction) -> Result<bool, CoreError> {
-	let account = &row.account;
-	let meta = data.account_meta.get(account);
-	let label = meta
-		.and_then(|meta| meta.label.as_deref())
-		.and_then(AccountLabel::from_code);
-	if label == Some(AccountLabel::CreditCard) {
-		return Ok(false);
-	}
-	if meta.is_some_and(|meta| {
-		meta.kind != Some(AccountKind::Asset)
-			&& (meta.loan_payment.is_some()
-				|| meta.loan_payment_day.is_some()
-				|| meta.lender.is_some())
-	}) {
-		return Ok(true);
-	}
-	if !data.accounts.get(account).is_some_and(|it| it.off_budget) {
-		return Ok(label.is_some_and(|label| label.kind() == AccountKind::Liability));
-	}
-	let owed = crate::loans::balance_on(data, account, row.date)?.checked_sub(row.amount)?;
-	Ok(veritas_reports::placement(data, account, owed).liability)
 }
 
 /// The split a row's transfer counterpart is a line of, if it is one.

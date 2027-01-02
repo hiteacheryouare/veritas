@@ -11,16 +11,17 @@ struct DeletedWordsTests {
 	}
 
 	@Test func aDeleteThatTookMoreNamesIt() {
-		let payment = AccountWords.deleted(1, with: .payment(paidFrom: "Joint checking"))
-		#expect(payment.saysMore && payment.message.contains("whole payment from Joint checking"))
+		let split = AccountWords.deleted(1, with: .split(accountName: "Joint checking"))
+		#expect(split.saysMore && split.message.contains("whole transaction in Joint checking"))
 		let other = AccountWords.deleted(1, with: .rows(accountName: "Rainy day", rows: 1))
 		#expect(other.saysMore && other.message.contains("matching row in Rainy day"))
 		let two = AccountWords.deleted(1, with: .rows(accountName: "Rainy day", rows: 2))
 		#expect(two.saysMore && two.message.contains("2 matching rows in Rainy day"))
-		let several = AccountWords.deleted(4, with: .several(payments: false))
-		#expect(several.saysMore && several.message.contains("4 transactions") && several.message.contains("other accounts") && !several.message.contains("payment"))
-		let payments = AccountWords.deleted(4, with: .several(payments: true))
-		#expect(payments.saysMore && payments.message.contains("other accounts") && payments.message.contains("whole payments"))
+		let several = AccountWords.deleted(4, with: .several(splits: false))
+		#expect(several.saysMore && several.message.contains("4 transactions") && several.message.contains("other accounts") && !several.message.contains("whole"))
+		let splits = AccountWords.deleted(4, with: .several(splits: true))
+		#expect(splits.saysMore && splits.message.contains("other accounts") && splits.message.contains("whole transactions"))
+		#expect(![split, several, splits].contains { $0.message.contains("payment") }, "the other side may be a paycheck or a card, not a loan's payment")
 	}
 
 	@Test func aReconciledRowAddsToWhateverElseTheDeleteSays() {

@@ -8,8 +8,8 @@
 - **v97:** The undo toast after a delete can say what else went. Breaking.
   - New `Session.deletePreview(transactionIds:) throws -> DeletePreview { also, reconciledAccounts }`, read before `deleteTransactions` runs.
   - `also: AlsoDeleted?` (docs/finance/debt.md DEBT-6 A.5) is what goes beyond the rows given, `nil` when nothing else does. A row that was itself given is never counted.
-  - `reconciledAccounts: [String]` names each account losing a reconciled row, whether the row was given or went with one. Actual asks first in the same cases (`useTransactionBatchActions.ts:456-478` for the rows chosen, `:481-515` for their other sides). A loan payment that goes with its loan's row counts too, since Actual wouldn't delete it.
-  - `AlsoDeleted` is `payment(paidFrom:)` for one loan row whose payment goes with it, `rows(accountName:rows:)` for one transaction's other side in a single account, or `several(payments:)`, where `payments` says whether whole loan payments went too.
+  - `reconciledAccounts: [String]` names each account losing a reconciled row, whether the row was given or went with one. Actual asks first in the same cases (`useTransactionBatchActions.ts:456-478` for the rows chosen, `:481-515` for their other sides). A split that goes with its other side counts too. Actual asks here too, though it only unlinks the line.
+  - `AlsoDeleted` is `split(accountName:)` for one row whose other side is a line of a split, since the whole split goes, `rows(accountName:rows:)` for one transaction's other side in a single account, or `several(splits:)`, where `splits` says whether whole splits went too. What kind of account it is plays no part.
   - `AssetValueDelete.prompt` is replaced by `startingBalance: Int64?` (VAL-3.4), the amount that stays as the account's starting balance.
 <!-- v97 end -->
 <!-- v96 begin (progress and cancel, ws/working-strip). Built on v93; v94 is ws/money-faults and v95 is ws/decorations. -->

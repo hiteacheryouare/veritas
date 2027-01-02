@@ -166,12 +166,12 @@ pub struct RegisterTotals {
 /// What deleting transactions takes beyond the rows chosen (v97, DEBT-6 A.5).
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
 pub enum AlsoDeleted {
-	/// The whole payment a loan's row came from.
-	Payment { paid_from: String },
+	/// The whole split one of whose lines is the other side.
+	Split { account_name: String },
 	/// A transfer's rows in one other account.
 	Rows { account_name: String, rows: u32 },
-	/// Rows in other accounts, and whether whole loan payments went too.
-	Several { payments: bool },
+	/// Rows in other accounts, and whether whole splits went too.
+	Several { splits: bool },
 }
 
 /// What a delete does that the rows chosen don't show (v97).
@@ -196,14 +196,14 @@ pub(crate) fn delete_preview(
 	Ok(DeletePreview {
 		reconciled_accounts: preview.reconciled.iter().map(name).collect(),
 		also: preview.also.map(|found| match found {
-			Found::Payment { paid_from } => AlsoDeleted::Payment {
-				paid_from: name(&paid_from),
+			Found::Split { account } => AlsoDeleted::Split {
+				account_name: name(&account),
 			},
 			Found::Rows { account, rows } => AlsoDeleted::Rows {
 				account_name: name(&account),
 				rows: u32::try_from(rows).unwrap_or(u32::MAX),
 			},
-			Found::Several { payments } => AlsoDeleted::Several { payments },
+			Found::Several { splits } => AlsoDeleted::Several { splits },
 		}),
 	})
 }

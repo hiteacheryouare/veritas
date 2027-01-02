@@ -390,7 +390,7 @@ struct RealCoreAccountsTests {
 			async let first = register.delete([loanSide.id])
 			async let second = register.delete([loanSide.id])
 			let checking = try #require(before[Self.checking]?.name)
-			#expect(await [first, second].compactMap(\.self) == [AccountWords.deleted(1, with: .payment(paidFrom: checking))], "a double press deletes it once, and says the whole payment went")
+			#expect(await [first, second].compactMap(\.self) == [AccountWords.deleted(1, with: .split(accountName: checking))], "a double press deletes it once, and says the whole split went")
 			#expect(workspace.stepCount == steps + 1)
 			#expect(try await !Self.allRows(workspace, .account(accountId: Self.checking)).contains { $0.id == payment.id }, "the payment it came from goes too")
 

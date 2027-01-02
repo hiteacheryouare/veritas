@@ -455,6 +455,9 @@ fn a_delete_says_what_else_goes_and_never_counts_a_chosen_row() {
 			rows,
 		})
 	};
+	let whole_split = Some(AlsoDeleted::Split {
+		account_name: "Joint checking".to_owned(),
+	});
 
 	add(&session, entry("plain", &checking, "2026-11-02", -500));
 	add(&session, entry("other", &savings, "2026-11-02", 700));
@@ -477,7 +480,7 @@ fn a_delete_says_what_else_goes_and_never_counts_a_chosen_row() {
 	assert_eq!(also(&["save", &saved, "plain"]), None);
 	assert_eq!(
 		also(&["save", "plain"]),
-		Some(AlsoDeleted::Several { payments: false })
+		Some(AlsoDeleted::Several { splits: false })
 	);
 
 	let payment = split_payment(&session, &checking, &loan, "2026-11-04");
@@ -485,12 +488,7 @@ fn a_delete_says_what_else_goes_and_never_counts_a_chosen_row() {
 		.counterpart_id
 		.clone()
 		.unwrap();
-	assert_eq!(
-		also(&[&loan_side]),
-		Some(AlsoDeleted::Payment {
-			paid_from: "Joint checking".to_owned()
-		})
-	);
+	assert_eq!(also(&[&loan_side]), whole_split.clone());
 	assert_eq!(
 		also(&[&payment]),
 		Some(AlsoDeleted::Rows {
@@ -502,23 +500,31 @@ fn a_delete_says_what_else_goes_and_never_counts_a_chosen_row() {
 	assert_eq!(also(&[&loan_side, &payment]), None);
 	assert_eq!(
 		also(&[&loan_side, "plain"]),
-		Some(AlsoDeleted::Several { payments: true })
+		Some(AlsoDeleted::Several { splits: true })
 	);
 	assert_eq!(
 		also(&[&loan_side, &payment, "save"]),
-		Some(AlsoDeleted::Several { payments: false })
+		Some(AlsoDeleted::Several { splits: false })
 	);
 
-	let mut paycheck = entry("paycheck", &checking, "2026-11-05", -9_000);
-	let mut kept = line(-4_000, None);
+	let mut paycheck = entry("paycheck", &checking, "2026-11-05", 280_000);
+	let mut kept = line(-20_000, None);
 	kept.payee_id = Some(transfer_payee(&session, &savings));
-	paycheck.splits = vec![kept, line(-5_000, Some(&category(&session, "Groceries")))];
+	paycheck.splits = vec![
+		kept,
+		line(400_000, Some(&category(&session, "Income"))),
+		line(-100_000, Some(&category(&session, "Utilities"))),
+	];
 	add(&session, paycheck);
 	let kept = shown(&session, "paycheck").lines[0]
 		.counterpart_id
 		.clone()
 		.unwrap();
-	assert_eq!(also(&[&kept]), from_checking(1), "savings isn't a loan");
+	assert_eq!(
+		also(&[&kept]),
+		whole_split,
+		"the whole paycheck goes, though savings isn't a loan"
+	);
 
 	let groceries = category(&session, "Groceries");
 	let mut both = entry("both", &checking, "2026-11-06", -3_000);
@@ -532,22 +538,26 @@ fn a_delete_says_what_else_goes_and_never_counts_a_chosen_row() {
 	add(&session, both);
 	assert_eq!(
 		also(&["both"]),
-		Some(AlsoDeleted::Several { payments: false })
+		Some(AlsoDeleted::Several { splits: false })
 	);
 	let car_side = shown(&session, "both").lines[0]
 		.counterpart_id
 		.clone()
 		.unwrap();
-	assert_eq!(
-		also(&[&car_side]),
-		Some(AlsoDeleted::Payment {
-			paid_from: "Joint checking".to_owned()
-		})
-	);
+	assert_eq!(also(&[&car_side]), whole_split.clone());
 
 	let before = total(&session, &checking);
 	assert!(session.delete_preview(vec!["nope".to_owned()]).is_err());
 	assert_eq!(total(&session, &checking), before, "asking writes nothing");
+	let saved_before = total(&session, &savings);
+	perform(
+		&session,
+		Command::DeleteTransactions {
+			transaction_ids: vec![kept],
+		},
+	);
+	assert_eq!(total(&session, &checking), before - 280_000);
+	assert_eq!(total(&session, &savings), saved_before - 20_000);
 }
 
 #[test]
@@ -599,6 +609,13 @@ fn a_delete_names_each_account_that_loses_a_reconciled_row() {
 	add(&session, paid);
 	assert!(named(&["shop", "save", &loan_side]).is_empty());
 
+	perform(
+		&session,
+		Command::SetCleared {
+			transaction_ids: vec![payment],
+			cleared: true,
+		},
+	);
 	reconcile(&checking);
 	add(&session, entry("plain", &checking, "2026-11-06", -500));
 	let open = move_to_savings("open", false);
@@ -610,6 +627,8 @@ fn a_delete_names_each_account_that_loses_a_reconciled_row() {
 	assert_eq!(named(&["shop"]), ["Joint checking"]);
 	assert_eq!(named(&["save"]), ["Joint checking"]);
 	assert_eq!(named(&[&saved]), ["Joint checking"], "only the other side");
+	assert!(!shown(&session, &loan_side).reconciled);
+	assert_eq!(named(&[&loan_side]), ["Joint checking"], "only its payment");
 	assert_eq!(named(&["plain", "shop", "paid"]), ["Joint checking"]);
 	assert_eq!(named(&["plain", &saved]), ["Joint checking"]);
 
