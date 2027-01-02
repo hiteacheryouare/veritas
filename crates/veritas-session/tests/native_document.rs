@@ -19,7 +19,7 @@ use veritas_session::native::{
 	DocumentCheck, document_transaction_count, read_document_header, set_aside_document,
 };
 use veritas_session::{CancelToken, Session, SessionOptions, SnapshotReason};
-use veritas_store::{DocumentHeader, WorkingCopy};
+use veritas_store::{DocumentHeader, LINEAGE_LEN, WorkingCopy};
 
 type NativeSession = Session<WorkingCopy>;
 
@@ -481,17 +481,24 @@ fn a_version_set_aside_is_a_separate_budget_that_descends_from_nothing_shared() 
 }
 
 #[test]
-fn a_lineage_set_aside_stays_at_64_generations() {
+fn a_full_lineage_set_aside_stays_full() {
 	let root = TempDir::new("native-set-aside-long");
 	let mut source = imported(&root, "source-wc");
 	let document = root.path().join("Household.veritas");
-	for _ in 0..70 {
-		save(&mut source, &document);
-	}
+	save(&mut source, &document);
 	drop(source);
+	let mut lineage = on_disk(&document).lineage;
+	lineage.resize_with(LINEAGE_LEN, veritas_store::new_id);
+	let conn = rusqlite::Connection::open(&document).unwrap();
+	conn.execute(
+		"UPDATE document SET lineage = ?1",
+		[serde_json::to_string(&lineage).unwrap()],
+	)
+	.unwrap();
+	conn.close().unwrap();
 	let header = set_aside_document(&document, &root.path().join("Aside.veritas"), "Mac").unwrap();
-	assert_eq!(header.lineage.len(), 64);
-	assert_eq!(header.lineage[1], on_disk(&document).generation);
+	assert_eq!(header.lineage.len(), LINEAGE_LEN);
+	assert_eq!(header.lineage[1..], lineage[..LINEAGE_LEN - 1]);
 }
 
 #[test]

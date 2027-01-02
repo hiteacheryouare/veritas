@@ -53,7 +53,7 @@ Exactly one row.
 | `id` | INTEGER, key | Always 1 |
 | `budget_id` | TEXT | A UUIDv4, new for every new budget, import, Save As, Duplicate and version set aside from a conflict. A copy made outside Veritas keeps it. |
 | `generation` | TEXT | A UUIDv4 minted by every save. Generations are random, never counted. |
-| `lineage` | TEXT | A JSON array of the last 64 generations this file carried, newest first, `generation` first |
+| `lineage` | TEXT | A JSON array of the last 1,024 generations this file carried, newest first, `generation` first. A longer one still reads |
 | `saved_by` | TEXT | The name of the device that last saved it, or NULL before the first save |
 | `saved_at` | INTEGER | When, in Unix milliseconds, or NULL |
 

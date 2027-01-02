@@ -21,7 +21,7 @@ pub struct DocumentHeader {
 	pub budget_id: String,
 	/// A UUIDv4 minted by every save, never counted.
 	pub generation: String,
-	/// The last 64 generations the file carried, newest first, `generation`
+	/// The last 1,024 generations the file carried, newest first, `generation`
 	/// first.
 	pub lineage: Vec<String>,
 	/// The device that last saved it.
