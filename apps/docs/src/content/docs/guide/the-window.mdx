@@ -40,7 +40,7 @@ Right-click an account to change its type with **Account Type…** or to pin it.
 
 ### Rearrange or hide sections
 
-Any of these moves a section, and they all change the same order:
+There are four ways to move a section, and they all change the same order:
 
 - Drag the section up or down the sidebar.
 - Right-click it and choose **Move Up** or **Move Down**.
@@ -59,71 +59,190 @@ Anything you check often can be pinned below the sections, under a Pinned headin
 - a report or a dashboard card, with the pin button when it's open full size, or by right-clicking it on the dashboard;
 - a goal, by right-clicking its card on the Goals screen.
 
-Drag pinned items to reorder them, or right-click one and choose **Unpin**.
+The Pinned heading appears once something is pinned. Drag pinned items to reorder them, or right-click one to **Unpin** it or move it up or down the list.
 
 ## The budget switcher
 
-The budget's name at the top of the sidebar opens a menu for your budget files. Recent budgets are listed first, so switching takes one click. Below them you can rename, open, create, import or delete a budget.
+The budget's name at the top of the sidebar is the budget switcher. Click it for a menu of everything you can do with budget files:
 
-Each budget is its own `.veritas` file, and opening another one replaces the one in the window. To have two open side by side, use File › **New Window**.
+- Your recent budgets, at the top, so switching takes one click.
+- **Rename…**, to change this budget's name.
+- **Open…**, to open a `.veritas` file from anywhere.
+- **New Budget…**, which starts setup for a new budget.
+- **Import**, with From Actual…, From YNAB…, Bank File… and CSV from Another App….
+- **Delete Budget**, a submenu listing your budgets. Deleting one asks first, because it removes the file and Undo can't bring it back.
+
+Each budget is its own file ending in `.veritas`. Opening another one replaces the one in the window. To see two budgets at once, open a second window with File › **New Window** and open the other budget there.
+
+### The File menu
+
+The File menu has the same things plus the rest of what you can do with the file:
+
+| Item | What it does |
+|---|---|
+| **New Budget…** (<kbd>⇧</kbd><kbd>⌘</kbd><kbd>N</kbd>) | Starts setup for a new budget |
+| **New Window** (<kbd>⌥</kbd><kbd>⌘</kbd><kbd>N</kbd>) | Opens another window |
+| **Open Budget…** (<kbd>⌘</kbd><kbd>O</kbd>) and **Open Recent** | Opens a budget file |
+| **Import** | From Actual…, From YNAB…, Bank File (OFX, QFX, QIF, CSV)…, CSV from Another App… and Saved CSV Mappings… |
+| **Export** | To Actual…, JSON…, CSV…, YNAB CSV… and OFX… |
+| **Watch Budget Folder…** | Keeps an eye on a folder you share between computers, for a budget you keep there |
+| **Back Up Now** and **Restore from Snapshot…** | Makes a backup, or puts an earlier one back |
+| **Rename Budget…**, **Show Budget in Finder**, **Close Budget** and **Delete Budget** | Renames, finds, closes or deletes the file |
+
+[Backups](../backups/) covers snapshots and shared folders, and [export](../export/) covers each export format.
 
 ## Pages inside a section
 
-Three sections have more than one page. A switcher in the middle of the toolbar moves between them:
+Three sections hold more than one page. When you're in one of them, a switcher in the middle of the toolbar moves between its pages:
 
-- Automations: **Scheduled** and **Rules**
-- Forecast: **Forecast** and **What-ifs**
-- Reports: **Dashboard**, **Statements**, **Tax** and **Wrapped**
+- **Automations** switches between **Scheduled** and **Rules**.
+- **Forecast** switches between **Forecast** and **What-ifs**.
+- **Reports** switches between **Dashboard**, **Statements**, **Tax** and **Wrapped**. Opening Reports takes you back to whichever of these you used last.
 
-Net profit, Money flow and any dashboard card open full size from the Reports dashboard. Bills has a **List** and **Calendar** switch in its toolbar, which shows the same bills two ways.
+Net profit, Money flow and any dashboard card open full size from the Reports dashboard, each with a way back. Bills has a **List** and **Calendar** switch in its toolbar, but both show the same bills, laid out two ways. Magic Money is one page from top to bottom.
 
 ## The toolbar
 
-The toolbar changes with the screen. Each one has a button for Go to Anything, and the screen's main actions sit beside it. On the Budget screen, the month you're looking at is on the left with arrows to step through months, and a **Today** button appears when you're away from this month. If the window is too narrow for every button, the rest move into a » menu at the end.
+The toolbar changes with the screen. Every toolbar has a Go to Anything button, and each screen's main actions sit beside it.
+
+On the Budget screen, the month and its arrows are on the left, with a **Today** button that appears when you're looking at another month. On the right are **Add Transaction**, **Move Budget**, and a More menu with two view options:
+
+- **Dense Rows** fits more envelopes on screen in a tighter table. View › Dense Rows, or <kbd>⇧</kbd><kbd>⌘</kbd><kbd>D</kbd>, does the same.
+- **Show Hidden Envelopes** brings back envelopes you've hidden, so you can edit or unhide them. View › Show Hidden Envelopes, or <kbd>⇧</kbd><kbd>⌘</kbd><kbd>H</kbd>, does the same.
+
+If the window is too narrow for every button, the extra ones move into a » menu at the end of the toolbar. Nothing is lost: widen the window and they come back.
 
 ## The menus
 
-Alongside the usual File, Edit, View and Help menus, Veritas has Go, Budget, Transactions and Magic Money. Items that don't apply to the screen you're on are dimmed.
+Besides File, Edit, View, Go and Help, Veritas has three menus of its own: Budget, Transactions and Magic Money. Items that don't apply to the screen you're on are dimmed.
 
-| Menu | What's in it |
-|---|---|
-| File | New, open and close budgets, Import, Export, Back Up Now, Restore from Snapshot…, Rename Budget…, Show Budget in Finder and Delete Budget |
-| Edit | Undo and Redo, which name the change they'll undo, and Find… |
-| View | Dense Rows, Show Hidden Envelopes, Months and Sidebar |
-| Go | Every section with its number, Back, Forward, Previous Month, Next Month and Go to Anything… |
-| Budget | Move Budget…, Add Envelope…, Add Group…, Close Envelope…, the Goal submenu, Collapse All Groups, Expand All Groups, Check Budget for Problems… and Upgrade to Veritas Features… |
-| Transactions | Add Transaction…, Move Money…, Mark as Move Money, Add Card…, the open card's actions, and Import Bank File… |
-| Magic Money | Connect an AI App, Copy a Snapshot for an AI App…, Paste an AI Reply, Review Suggestions and Magic Money Settings… |
-| Help | Replay the Budgeting Lesson, Show the Tour Again, Assign This Month's Money… and Report a Problem… |
+### Budget
+
+- **Move Budget…**, the same as the toolbar button. See [moving budget](../move-budget/).
+- **Add Envelope…**, which adds an envelope to the group of the one you've selected. With nothing selected, it asks for a name and a group, starting with the first spending group.
+- **Add Group…**, which asks for the group's name.
+- **Close Envelope…**, for the envelope you've selected.
+- The **Goal** submenu, for the goal you're looking at: Close Goal…, Change Target…, Change Icon… and Reopen Goal.
+- **Collapse All Groups** and **Expand All Groups**.
+- **Check Budget for Problems…**, which looks through the file and reports anything that doesn't add up. [Troubleshooting](../troubleshooting/) says what to do with what it finds.
+- **Upgrade to Veritas Features…**, for a budget that came from Actual. See [working with Actual](../working-with-actual/).
+
+### Transactions
+
+- **Add Transaction…** (<kbd>⌘</kbd><kbd>N</kbd>), from any screen.
+- **Move Money…**, for a transfer between two accounts. See [moving money](../move-money/).
+- **Mark as Move Money**, for the transaction you've selected in a register.
+- **Add Card…**, for the [Wallet](../wallet/).
+- The open card's actions, when a card is open or selected, such as Record a Purchase…, Add Money… or Reload…, and Update Balance….
+- **Import Bank File…**, for the account you have open. See [importing a bank file](../import-bank-file/).
+
+### Magic Money
+
+**Connect an AI App**, **Copy a Snapshot for an AI App…**, **Paste an AI Reply**, **Review Suggestions**, which shows how many are waiting, and **Magic Money Settings…**. [Magic Money](../magic-money/) explains each one.
+
+### Go
+
+Every section, hidden ones included, with its <kbd>⌘</kbd> number. Then Back and Forward, Previous Month and Next Month, and **Go to Anything…**.
+
+### Help
+
+- **Replay the Budgeting Lesson**, the six short steps from setup.
+- **Show the Tour Again**, which points out the main parts of the Budget screen.
+- **Assign This Month's Money…**, which opens the same fill step you saw at the end of setup.
+- **Read About Zero-Sum Budgeting**, which opens the [article on this site](../../learn/zero-sum-budgeting/) in your browser.
+- **Report a Problem…**, which opens the project's issues page on GitHub. [Troubleshooting](../troubleshooting/) says what to put in a report.
 
 ## Go to Anything
 
-Press <kbd>⌘</kbd><kbd>K</kbd> to open Go to Anything, a search box for every screen, account and card, plus actions like Add Transaction, Move Money, New Bill and the imports. Type a few letters and press <kbd>Return</kbd>. Matches at the start of a name come first, then matches at the start of any word, so "sav" finds Savings, and "mo mo" finds Move Money.
+Press <kbd>⌘</kbd><kbd>K</kbd> to open Go to Anything, a search box for every screen, every account, every card in your Wallet and the app's actions, like Add Transaction, Move Money, New Bill, New Paycheck, Manage Tags, Connect an AI App and the imports. Type a few letters and press <kbd>Return</kbd>.
 
-Accounts show their balance in the results, which makes <kbd>⌘</kbd><kbd>K</kbd> a quick way to check one without leaving the screen you're on.
+Results come in this order:
+
+1. Names that start with what you typed. "che" finds Checking.
+2. Names with a word that starts with it. "sav" finds Savings and Joint Savings.
+3. Names that contain it anywhere.
+
+Typing the start of each word works too, so "mo mo" finds Move Money. The letters have to sit together inside a word, so "chk" finds nothing.
+
+Accounts show their balance in the results, which makes <kbd>⌘</kbd><kbd>K</kbd> a quick way to check one without leaving the screen you're on. Hidden sections show up here too.
 
 <Screenshot name="palette" alt="Go to Anything with sav typed and the Savings account highlighted, its balance beside it." />
 
+A few other keys work everywhere:
+
+- <kbd>⌘</kbd><kbd>N</kbd> opens Add Transaction.
+- <kbd>⌘</kbd><kbd>←</kbd> and <kbd>⌘</kbd><kbd>→</kbd> step the budget back and forward a month. Inside a text field they move the cursor instead.
+- <kbd>⌘</kbd><kbd>,</kbd> opens Settings.
+- <kbd>⌘</kbd><kbd>Z</kbd> and <kbd>⇧</kbd><kbd>⌘</kbd><kbd>Z</kbd> undo and redo.
+
+[Keyboard shortcuts](../keyboard-shortcuts/) lists every one.
+
 ## Back and Forward
 
-Go › **Back** (<kbd>⌘</kbd><kbd>[</kbd>) returns to the page you were on before, and Go › **Forward** (<kbd>⌘</kbd><kbd>]</kbd>) goes the other way, like a web browser. Each window remembers its last 50 pages. Back steps back inside a page first, so with a report card open full size, Back returns to the dashboard.
+Go › **Back** (<kbd>⌘</kbd><kbd>[</kbd>) returns to the page you were on before, and Go › **Forward** (<kbd>⌘</kbd><kbd>]</kbd>) goes the other way, like a web browser. Each window remembers its last 50 pages.
+
+Back steps back inside a page first. With a report card open full size, Back returns to the dashboard before it leaves Reports.
 
 ## Undo
 
-Every change is one step you can undo, and the Edit menu names it, like Undo Move Budget or Undo Add Transaction. You can go back as far as you like while the budget is open. While you're typing in a field, <kbd>⌘</kbd><kbd>Z</kbd> undoes your typing first.
+Every change is one step you can undo, and the Edit menu names it, like Undo Move Budget, Undo Import from YNAB or Undo Add Transaction. You can go back as far as you like while the budget is open. While you're typing in a field, <kbd>⌘</kbd><kbd>Z</kbd> undoes your typing first.
 
-Some changes also show a message at the bottom of the window with an **Undo** button, such as deleting transactions, closing an envelope or an account, or approving a suggestion. The message goes away after a few seconds. After that, Edit › Undo still takes changes back, newest first.
+### Deleting happens at once
+
+Anything Undo can bring back is deleted as soon as you ask, with no question first. A message appears at the bottom of the window with an **Undo** button. That covers transactions, recorded values and interest rates, rules, bills and scheduled transactions, what-ifs, report cards and pages, cards with no transactions, empty envelopes, and dismissing suggestions.
+
+Other changes show the same message: archiving or closing an envelope, closing an account or a goal, ending a bill, putting a card away, and approving a suggestion. Closing a goal called New Laptop, for example, shows "Closed New Laptop".
+
+The message stays for six seconds, and longer while the pointer is over it or a dialog is open in front of it. Once it's gone, Edit › Undo still takes the change back, newest first.
+
+If you press Delete twice while something is being deleted, the second press does nothing. Holding Delete in a register deletes the selected transactions once, not one after another.
+
+### What still asks first
+
+A few things do ask, either because Undo can't bring them back or because there's a choice to make:
+
+- **Deleting a budget, removing a stored copy, or restoring a backup.** These change files outside the budget, where Undo doesn't reach.
+- **Deleting a saved CSV mapping**, and discarding mappings that can't be read.
+- **Forgetting a card password** in the Wallet. It erases every card number and PIN, from Undo too.
+- **Deleting an envelope with history.** You choose whether to archive it or move its history to another envelope. See [envelopes and groups](../envelopes-and-groups/#close-an-envelope-youre-done-with).
+- **Putting a card away** when it has transactions or money left on it.
+- **Merging payees**, which asks which name to keep.
+- **Closing the card editor** with changes you haven't saved.
 
 ## Sheets, popovers and banners
 
-Adding a bill, moving money, Settings and confirmations open as a sheet over the window. The window waits until you finish or cancel. <kbd>Esc</kbd> cancels, and <kbd>Return</kbd> presses the highlighted button. Small pickers, like the one for choosing an envelope, open as popovers beside what you clicked.
+Adding a bill, moving money, Settings and the questions above open as a sheet over the window. The window waits until you finish or cancel. <kbd>Esc</kbd> cancels, and <kbd>Return</kbd> presses the highlighted button. Small pickers, like the one for choosing an envelope, open as popovers beside what you clicked.
 
-A banner across the top of the window is about the whole budget: backups that can't run until you choose a folder, bills that are due soon or were missed, or a budget that opened read-only. Each one says what happened and has a button when there's something to do.
+A banner across the top of the window is about the whole budget:
+
+- backups that can't run until you choose a folder;
+- bills that are due soon or were missed;
+- a budget that opened read-only;
+- a budget file that changed on disk while it was open.
+
+Each banner says what happened and has a button when there's something to do.
+
+### When you can't edit anything
+
+If nothing responds to your edits, the budget opened read-only, and the banner says why:
+
+| Reason | What to do |
+|---|---|
+| A newer version of Actual saved it | Update Veritas |
+| A newer version of Veritas changed it | Update Veritas |
+| It's a tracking budget | Veritas edits envelope budgets only, so it stays read-only |
+| It's open in another window | Close it there |
+| It's open on another computer | Close it there |
+| The integrity check found problems | Open the report from the banner |
+
+[Troubleshooting](../troubleshooting/) goes through each one in more detail.
 
 ## More than one window
 
-File › **New Window** (<kbd>⌥</kbd><kbd>⌘</kbd><kbd>N</kbd>) opens another window, and each window keeps its own place. A budget can only be edited in one window at a time, so if you open the same budget in a second window, it opens read-only there.
+File › **New Window** (<kbd>⌥</kbd><kbd>⌘</kbd><kbd>N</kbd>) opens another window. Each window keeps its own place, so you can keep a register open in one while you budget in the other, or open a different budget in each.
+
+A budget can only be edited in one window at a time. If you open the same budget in a second window, it opens read-only there. A window can't be smaller than 927 by 560 points, which leaves room for the sidebar and one month of the Budget screen.
 
 ## Help on screen
 
-Depending on your answer during setup, screens show short explanations under their main parts, small ⓘ buttons beside terms you might not know, or neither. Every control has a tooltip when you rest the pointer on it. Settings › Celebrations & nudges › **Explanations and hints** changes the level.
+Depending on how you answered the experience question in setup, screens show short explanations under their main parts, small ⓘ buttons beside terms you might not know, or neither. A budget you started with an import begins at the middle level. Every control has a tooltip when you rest the pointer on it. Settings › Celebrations & nudges › **Explanations and hints** changes the level whenever you like.

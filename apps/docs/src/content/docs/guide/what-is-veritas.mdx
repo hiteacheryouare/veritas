@@ -16,6 +16,14 @@ Veritas is an app for managing your money. At its center is an envelope budget: 
 
 This guide covers how to use each part of the app. If you're new to envelope budgeting itself, [What is zero-sum budgeting?](../../learn/zero-sum-budgeting/) explains the method from the start.
 
+## Envelope budgeting in one example
+
+Say you have $2,000 in checking and nothing in envelopes yet. To Budget reads $2,000.00. You put $1,100 in Rent, $400 in Groceries, $150 in Electricity and $350 in Savings, and To Budget reads All assigned. The money is still in checking; the envelopes only say what it's for.
+
+You buy $62 of groceries. The transaction comes out of checking and out of Groceries, which now has $338.00 available. Nothing else changes. When your next paycheck arrives, it lands in To Budget, and you put it into envelopes the same way.
+
+If Groceries runs short, you move budget into it from an envelope that has room, like taking $40 from Electricity. That's a change to the plan, not a transaction, so your accounts don't change at all. [Move budget and cover overspending](../move-budget/) goes through it.
+
 ## How a budget is laid out
 
 Everything lives in one window, with a sidebar down the left. Each section of the sidebar is one part of your budget:
@@ -37,6 +45,13 @@ Everything lives in one window, with a sidebar down the left. Each section of th
 Each budget is a single file that ends in `.veritas`. You choose where it goes when you create it, and you can move it, copy it or back it up like any other file. Veritas also copies each budget to a backup folder once a day and keeps snapshots you can go back to, as [Backups and snapshots](../backups/) explains.
 
 Veritas doesn't connect to the internet, so it can't log in to your bank. Transactions get into your budget three ways: you type them in, you import a file your bank gives you, or Veritas adds them for you on the dates of bills, paychecks and scheduled transactions.
+
+## What Veritas doesn't do
+
+- **It doesn't log in to your bank.** Nothing leaves your computer, so transactions come from you, from a file your bank gives you, or from bills and scheduled transactions.
+- **It doesn't sync through a server.** To use one budget on more than one computer, you keep the file in a folder you share, as [Backups](../backups/#using-more-than-one-device) explains.
+- **It doesn't guess at figures.** Every figure on screen is worked out from the exact cents, the same way Actual works it out. With Hide decimal places turned on, the screen rounds what it shows, but never what it stores or adds up.
+- **It doesn't edit tracking budgets.** Actual has a second kind of budget, called tracking. Veritas opens one read-only, so you can look but not change it.
 
 ## Veritas and Actual Budget
 

@@ -14,87 +14,119 @@ related:
   - learn/zero-sum-budgeting
 ---
 
-The first time you open Veritas, it walks you through making a budget. Questions sit on the left of the window, and a preview of your budget on the right fills in as you answer. Setup ends with you putting the money you have today into envelopes.
+The first time you open Veritas, it walks you through making a budget. Questions sit on the left of the window, and a preview of your budget on the right fills in as you answer. Setup builds a budget from your answers and ends with you putting the money you have today into envelopes. You can leave at any point.
 
-This page follows a new budget from start to finish. If you're bringing a budget over from another app, setup is shorter, and the [Coming from another app](#coming-from-another-app) section below covers it.
+This page follows a new budget from start to finish. If you're bringing a budget over from another app, setup is shorter, and [Coming from another app](#coming-from-another-app) covers it.
 
-Veritas isn't out yet. The [download page](../../download/) will have it when it is.
+Veritas isn't out yet. The [download page](../../download/) will have it, and what you need to run it, when it is.
 
 ## Before you start
 
-Have today's balance for each account you want to track. Veritas doesn't connect to your bank, so your banking app or a recent statement is where to read them from. If you're moving from another app, have its export file ready too.
+Have two things nearby:
 
-Start with today's balances and this month's money. Importing months of old transactions into a new budget means budgeting all of them too, or your envelopes won't add up.
+- **Today's balance for each account you want to track.** Veritas never connects to a bank, so it can't look balances up for you. Your banking app or a recent statement is where to read them.
+- **Your old app's export file**, if you're moving from one.
+
+Start with today's balances and this month's money. If you import months of old transactions into a brand-new budget, every one of them needs budgeting too, or your envelopes won't add up. [Your first month](../first-month/#old-transactions-in-a-new-budget) explains the trap.
 
 ## Choose how to start
 
-Press **Start Setup**, or <kbd>Return</kbd>, on the first screen. The next screen asks **How do you want to start?** and gives you six choices:
+The first screen reads "Let's set up your budget". Press **Start Setup**, or <kbd>Return</kbd>. The next screen asks **How do you want to start?** and gives you six choices:
 
-| Choice | What it uses |
-|---|---|
-| **New budget** | Today's balances, which you type in |
-| **Actual** | The .zip from Export data in Actual's settings |
-| **YNAB** | The .zip or the CSV files from YNAB's export |
-| **Bank file** | An OFX, QFX or QIF file you downloaded from your bank |
-| **Another app's CSV** | A CSV from Mint, Monarch or Copilot, or any CSV with a column for the account |
-| **A Veritas budget** | A `.veritas` file you already have |
+| Choice | What it uses | What happens next |
+|---|---|---|
+| **New budget** | Today's balances, which you type in | Every step on this page |
+| **Actual** | The .zip from Export data in Actual's settings | The short path in [Coming from another app](#coming-from-another-app) |
+| **YNAB** | The .zip, or the two CSV files inside it, from YNAB's export | The short path |
+| **Bank file** | An OFX, QFX or QIF file you downloaded from your bank | Every step on this page, plus a step for the file |
+| **Another app's CSV** | A CSV from Mint, Monarch or Copilot, or any CSV with a column for the account | Leaves setup and asks for the file. The CSV becomes a new budget of its own, which asks where to save it once the import is done. |
+| **A Veritas budget** | A `.veritas` file you already have, on this device or a shared drive | Leaves setup and opens the budget as it is |
 
-Pick one and press **Continue**. As you move between choices, the preview shows what each one gives you, using a sample budget with made-up names.
-
-New budget and Bank file go through every step on this page. Another app's CSV and A Veritas budget leave setup and ask for the file right away: a CSV becomes a new budget of its own, and a Veritas budget opens as it is.
+Pick one and press **Continue**. As you move between choices, the preview shows what each one gives you, using a sample budget with made-up names and amounts.
 
 <Screenshot name="onboarding-source" alt="The setup screen How do you want to start?, with six choices and New budget picked. The preview beside it shows a sample budget with six empty envelopes." wide />
 
 ## Say whether envelopes are new to you
 
-Setup asks **Have you budgeted with envelopes before?** The answer sets how much help the app shows from now on:
+Setup asks **Have you budgeted with envelopes before?** There are three answers, and each sets how much help the app shows from then on:
 
-- **Yes, it's familiar** skips the lesson, and screens show no extra help beyond each control's tooltip.
-- **A little** shows a short lesson next, then puts an ⓘ button beside terms you might not know.
-- **No, it's new** shows the lesson, then adds short explanations under the main parts of each screen as well as the ⓘ buttons.
+| Answer | The lesson | Help on screen afterward |
+|---|---|---|
+| **Yes, it's familiar** | Skipped | None beyond each control's tooltip |
+| **A little** | Shown | An ⓘ beside terms you might not know. Click it for a short explanation. |
+| **No, it's new** | Shown | Short explanations under the main parts of each screen, plus the ⓘ |
 
-You can change the level later in Settings › Celebrations & nudges › **Explanations and hints**.
+Opening a Veritas budget you already have asks this question too, the first time on each device, but it never shows the lesson. An import from Actual or YNAB doesn't ask at all, because you've budgeted this way before.
+
+You can change the level any time in Settings › Celebrations & nudges › **Explanations and hints**.
 
 ## The lesson
 
-The lesson follows one made-up month in six steps: a payday, a bill, a grocery trip that goes over, a second payday, a car repair and the end of the month. At each step you pick what to do, and a sample budget beside the choices shows what happened. Click a different choice to compare. The budget goes back to where the step began and plays your new choice instead.
+The lesson follows a made-up month, from the first paycheck in May to the start of June, in six steps. In each one something happens, you decide what to do about it, and a sample budget beside the choices shows what came of it.
 
-None of this touches your budget. **Skip the Lesson** ends it early, and **Read More** on the last step opens the longer [zero-sum budgeting](../../learn/zero-sum-budgeting/) article. You can replay the lesson any time from Help › **Replay the Budgeting Lesson**.
+1. **Say it's May 1 and you just got paid.** Checking has $1,400.00. $900.00 of it is for rent on the 3rd, so it's kept in the Rent envelope. The other $500.00 is in To Budget, waiting for you to decide what it's for. You choose how to share it out.
+2. **The electric bill is here.** It's $90.00, due on the 12th, three days before the next paycheck. If Utilities doesn't have enough, you choose where the rest comes from.
+3. **The grocery run went over.** It cost more than Groceries had left, so that envelope is below zero. You choose what covers it, or leave it short for now.
+4. **It's the 15th, and you got paid again.** Another $1,400.00 arrives. Anything below zero is covered first. Then you choose whether to budget all of June's rent, half of it, or take care of May and let the rest wait.
+5. **The car needs a repair.** It costs $240.00, more than Car Repairs has. You choose whether savings, fun money or To Budget covers it, or leave the envelope short.
+6. **May is over, and you didn't spend it all.** What's left in an envelope stays there for June unless you move it. You choose to leave it or move it to savings.
 
-<Screenshot name="onboarding-lesson" alt="The lesson's first payday, with one choice picked and a sentence under it saying what it did. The sample budget beside it has every dollar in an envelope." wide />
+Click a choice and a sentence under it says what it did and what it cost. No choice is the right one. Click another to compare: the budget goes back to where the step began and plays that choice instead. What you pick carries into the next step, and **Back** returns to a step with your choice still made. On the first step you can also drag the amount beside To Budget onto an envelope. The last step lists what you chose in May.
+
+The same habit runs your own budget. When money comes in, you decide which envelopes it goes to until To Budget reaches zero. Zero means every dollar has a job, and it's all still in your account until you spend it. When you spend, the money comes out of the envelope you choose. If you spend more than an envelope has and don't cover it by the end of the month, next month's To Budget starts lower by that much, unless you've turned on Roll Over Overspending for that envelope. [Move budget and cover overspending](../move-budget/) shows how to cover it.
+
+None of the lesson's money touches your budget. **Skip the Lesson** ends it early. **Continue** on the last step moves on to your own budget, and **Read More** there opens [What is zero-sum budgeting?](../../learn/zero-sum-budgeting/), with examples you can play with. You can replay the lesson any time from Help › **Replay the Budgeting Lesson**.
+
+<Screenshot name="onboarding-lesson" alt="The lesson's first step, Say it's May 1 and you just got paid, with Give every envelope a share chosen and a sentence under it saying what it did. The sample budget shows every dollar of Checking in an envelope." wide />
 
 ## Name the budget and pick a currency
 
-Type a name for the budget. It's also the name of the file, so it shows in the sidebar and wherever you keep the file.
+Type a name for the budget. Most people use something like Household or their family name. The name is also the file's name, so it shows in the sidebar and wherever you keep the file.
 
-The currency starts as the one your device uses, and choosing one also sets how numbers are written, like 1,234.56 or 1.234,56. Pick the currency your accounts are in. Veritas doesn't convert between currencies.
+The currency starts as the one your device uses. Choosing a currency also sets how numbers are written, like 1,234.56 or 1.234,56, which you can change later in Settings › Dates & numbers. Pick the currency your accounts are in. Veritas never converts between currencies.
 
 ## Your paycheck
 
-**Your paycheck** asks for your **Take-home pay**, the amount that reaches your bank account after taxes and deductions, and **How often?** it comes: **Weekly**, **Every two weeks**, **Twice a month**, **Monthly** or **It varies**. The field accepts arithmetic, so two jobs that pay into the same account can be typed as `1450+380`.
+**Your paycheck** asks two things:
 
-This step is optional. If you fill it in, we add a paycheck called Paycheck to Bills, paid into the first checking account you add on the accounts screen. It doesn't add anything to To Budget yet. When the money arrives, you mark the paycheck received in Bills, change the amount to what actually came in, and that's when it lands in To Budget. [Bills and paychecks](../bills/#mark-a-paycheck-received) shows how.
+- **Take-home pay**: the amount that reaches your bank account from a typical paycheck, after taxes and other deductions. Not your gross pay.
+- **How often?**: **Weekly**, **Every two weeks**, **Twice a month**, **Monthly** or **It varies**.
 
-With **It varies**, there's no date to expect it on, so no paycheck is added. The [Pay that changes](../pay-that-changes/) page covers budgeting that kind of income.
+The field accepts arithmetic, so if two jobs pay into the same account, you can type `1450 + 380`. If your pay moves around, type a typical figure. You can change the paycheck to a range later in Bills.
+
+This step is optional. If you fill it in, we add a paycheck called Paycheck to Bills, expected at about that amount, paid into the first checking account you keep on the accounts step, in your Wages envelope. Without a checking account, no paycheck is added.
+
+A paycheck adds nothing to To Budget on its own. It's a reminder of money you expect. When the money arrives, press **Mark Received…** on its card in Bills, change the amount to what your bank actually shows, and press **Mark Received**. That records the deposit, and the money lands in To Budget. [Mark a paycheck received](../bills/#mark-a-paycheck-received) has the details. The preview on the right shows the paycheck as expected, apart from To Budget.
+
+With **It varies**, there's no date to expect it on, so no paycheck is added. The forecast learns your income from the deposits you record instead. [Pay that changes](../pay-that-changes/) covers budgeting that kind of income.
 
 ### The next payday
 
-Unless your pay varies, a second question asks **When's the next payday?** Turn on **Pick the date** and choose the day the money reaches your account. Setup reads back when the first paycheck is expected and how it repeats.
+Unless your pay varies, a second, optional question asks **When's the next payday?**: the day the money reaches your account. Turn on **Pick the date** and choose it. Setup reads back when the paycheck is first expected and how it repeats, such as "Your next paycheck is expected Friday, January 15, then every two weeks."
 
-- A payday on a weekend is expected the Friday before, and the read-back says so.
-- Twice a month uses your day and a second day about half a month later. Picking the 15th or the last day gives you the 15th and the last day.
-- A 29th or 30th becomes the last day of each month, because not every month has one.
-- The date has to be today or later and within the next pay period. If it isn't, setup says what to pick instead.
+- **Weekends.** A payday on a weekend is expected the Friday before, and the read-back says so.
+- **Twice a month.** The paycheck uses your day and a second one about half a month later, like the 5th and the 20th, and the read-back names both. Picking the 15th or the last day gives you the 15th and the last day. A 14th can't be paired, so setup asks for another date.
+- **The 29th or 30th** becomes the last day of each month, because not every month has one.
+- **Allowed dates.** The date has to be today or later and within the next pay period. A weekend date whose Friday before has already passed is refused too. If a date isn't allowed, setup says what to pick instead.
 
-If you leave the date off, we choose one: a week out for weekly pay, two weeks out for every two weeks, the 15th and the last day for twice a month, and the last day for monthly. You can change it in Bills later.
+If you leave the date off, we choose one for you:
+
+| How often | First expected date |
+|---|---|
+| Weekly | A week from today |
+| Every two weeks | Two weeks from today |
+| Twice a month | The 15th and the last day of the month |
+| Monthly | The last day of the month |
+
+A weekly or every-two-weeks date that lands on a weekend moves to the Monday. You can change any of it in Bills later.
 
 ## Retirement and health savings
 
-If part of your paycheck goes into **A 401(k)** or **An HSA**, pick it. We add an off-budget account for each one you pick, so what goes in counts as savings. If neither applies, press **Continue**.
+If part of your paycheck goes into **A 401(k)** or **An HSA**, a health savings account, pick it. We add an off-budget account for each one you pick, so what goes in counts as savings rather than spending. If neither applies, leave both unpicked and press **Continue**.
 
 ## Your accounts
 
-You start with four rows: Checking and Savings ticked, Credit Card and Cash unticked. Tick the accounts you have, rename them to match your bank, and type today's balance into each. For a credit card or a loan, type what you owe in **Amount owed**. An empty balance counts as zero.
+You start with four rows: Checking and Savings ticked, and Credit Card and Cash unticked. Tick the accounts you have, rename them to match what your bank calls them, like "Joint Checking" or "Rainy Day Savings", and type today's balance into each. For a credit card or a loan, type what you owe in **Amount owed**, as a positive number. Balances accept arithmetic, and an empty balance counts as zero.
 
 **Add Another Account** adds a row, where you choose the kind of account:
 
@@ -104,67 +136,91 @@ You start with four rows: Checking and Savings ticked, Credit Card and Cash unti
 | Investments and other assets | Brokerage, Retirement, House, Vehicle, Other asset | Off budget |
 | Loans | Student loan, Mortgage, Auto loan, Personal loan, Other loan | Off budget |
 
-Money in on-budget accounts is what you budget with, so it makes up To Budget. Off-budget accounts count toward your net worth but not toward To Budget. [Accounts](../accounts/#on-budget-and-off-budget) goes into the difference.
+Money in on-budget accounts is the money you budget with, so it makes up To Budget. Off-budget accounts count toward your net worth, but their money isn't part of To Budget. [On budget and off budget](../accounts/#on-budget-and-off-budget) goes into the difference.
 
-If you add a loan, the next screen picks the Loan Principal and Interest and Fees envelopes for you, and Mortgage Escrow too for a mortgage. Each loan payment is split into those parts, so the principal counts as debt paydown and the interest counts as spending. [Loans, assets and their values](../loans-and-assets/) explains how.
+Say you have $2,300.00 in checking, $4,000.00 in savings and $450.00 owed on a credit card. To Budget on the last step starts at $5,850.00: the two balances less what you owe on the card. A $12,000.00 car loan would count toward net worth, but not toward To Budget.
+
+### Adding a loan
+
+If you add a loan, the envelopes step picks the Loan Principal and Interest and Fees envelopes for you, and Mortgage Escrow too if one of the loans is a mortgage. Each loan payment is split into those parts, so the principal you pay down counts as debt paydown and the interest counts as spending. [Loans, assets and their values](../loans-and-assets/) explains how.
 
 ## Save the budget
 
-**Save your new budget** shows the budget's name and how many accounts it has. Press **Save…** and choose where the file goes. The save panel starts in your Documents folder with the name filled in.
+**Save your new budget** shows a card with the budget's name and how many accounts it has. Press **Save…** and choose where the file goes. The save panel starts in your Documents folder with the name filled in.
 
 Saving creates the budget, so **Back** can't reach the steps before this one anymore. If you entered a paycheck, this is when it's added to Bills.
 
 ## Your envelopes
 
-A new budget comes with 35 envelopes in nine groups. This screen shows every group except Income and Paycheck Deductions, with 14 envelopes already picked: Rent, Electricity and Gas, Water and Trash, Internet and Phone, Groceries, Dining Out, Fuel and Transit, Health Insurance, Car Insurance, Medical, Entertainment, Gifts, Miscellaneous and Savings.
+A new budget comes with 35 envelopes in nine groups: Housing, Utilities, Food, Transportation, Health, Personal and Family, Paycheck Deductions, Savings and Debt, and Income. This screen shows every group except Income and Paycheck Deductions, with 14 envelopes already picked: Rent, Electricity and Gas, Water and Trash, Internet and Phone, Groceries, Dining Out, Fuel and Transit, Health Insurance, Car Insurance, Medical, Entertainment, Gifts, Miscellaneous and Savings.
 
-Click an envelope to pick it or leave it out. Envelopes you leave out are hidden rather than deleted, so you can bring them back from the Budget screen later. To add your own, type it in **Envelope name** and press **Add Envelope**. It goes into the Personal and Family group.
+- **Click an envelope** to pick it or leave it out. Envelopes you leave out are hidden rather than deleted, so you can bring them back from the Budget screen later.
+- **To add your own**, type it in **Envelope name** and press **Add Envelope**. It goes into the Personal and Family group, next to Miscellaneous, already picked.
 
-Don't spend long on this. Envelopes are easy to add, rename and move later, as [Envelopes and groups](../envelopes-and-groups/) shows.
+The Paycheck Deductions group isn't shown here. It's for anyone who records a paycheck before taxes, with each deduction on its own line. [Pay that changes](../pay-that-changes/) shows how that works.
 
-<Screenshot name="onboarding-envelopes" alt="The envelope picker, grouped from Housing to Personal and Family, with the fourteen starting envelopes picked and the rest left out. The preview beside it lists the picked envelopes by group." wide />
+Don't spend long on this step. Envelopes are easy to add, rename and move later, as [Envelopes and groups](../envelopes-and-groups/) shows.
+
+<Screenshot name="onboarding-envelopes" alt="The envelope picker, grouped from Housing to Personal and Family, with the fourteen starting envelopes picked and the rest left out. The preview beside it lists the picked envelopes by group under To Budget." wide />
 
 ## Your bank file
 
-This step only appears if you chose Bank file. Pick the account the file belongs to in **Add it to**, then press **Choose a File…**. Before anything is added, you go through the file's transactions in the same review that [importing a bank file](../import-bank-file/) describes.
+This step only appears if you chose Bank file.
 
-Setup takes OFX, QFX and QIF files. For a CSV from your bank, finish setup first, open the account, and choose File › Import › **Bank File (OFX, QFX, QIF, CSV)…**.
+1. Under **Add it to**, pick the account the file belongs to. Setup suggests the checking account your paycheck lands in.
+2. Press **Choose a File…** and pick an OFX, QFX or QIF file.
+3. Go through the file's transactions in the review. Nothing is added until you finish it. [Import a bank file](../import-bank-file/) covers the review in full.
+
+Setup takes statement files only. For a CSV from your bank, finish setup first, open the account, and choose File › Import › **Bank File (OFX, QFX, QIF, CSV)…**, which asks what each column means. An export from Mint, Monarch or Copilot goes through File › Import › **CSV from Another App…**.
 
 ## A folder for backups
 
-The first time you open or save a budget each day, we copy it to a backup folder. **Choose Folder…** suggests a Veritas Backups folder in Documents, and you can pick any folder, including one a cloud drive syncs.
+The first time you open or change a budget each day, we copy it to a backup folder you choose. **Choose Folder…** opens a panel that suggests a Veritas Backups folder in Documents. You can pick any other folder, including one a cloud drive syncs, which protects you if this device is lost.
 
-The folder belongs to this device rather than to one budget, so you only see this step if you haven't chosen one before. **Skip for Now** works, but no backups are made until you choose a folder, and a banner at the top of the window says so. [Backups and snapshots](../backups/) has the details.
+The folder belongs to this device rather than to one budget, so you only see this step if you haven't chosen one before. **Skip for Now** works, but no backups are made until you choose a folder, and a banner at the top of the window says "Backups can't run until you choose a folder for them." If you close the banner, it stays closed in that budget, and you can still choose a folder in Settings › Backups. [Backups and keeping your budget safe](../backups/) explains what goes in the folder and how long it's kept.
 
 ## Fill this month's envelopes
 
-The last screen gives each envelope you picked a field, with To Budget above them. To Budget here is the money in your on-budget accounts today. Type an amount in an envelope and press <kbd>Tab</kbd> or <kbd>Return</kbd> to move to the next one. To Budget goes down as you go.
+The last screen is the lesson's first payday again, with your own money. To Budget shows the money in your on-budget accounts today, and every envelope you picked has a field.
 
-**Put the Rest in Savings** puts whatever is left into your Savings envelope, or into Miscellaneous if you don't have one. If you assign more than you have, To Budget goes below zero and setup asks you to lower an envelope.
+1. Type an amount in an envelope. Amounts accept arithmetic.
+2. Press <kbd>Tab</kbd> or <kbd>Return</kbd> to move to the next one. To Budget goes down as you go.
+3. Keep going until To Budget reads zero.
 
-When To Budget reads zero, press **Open Your Budget**. If you'd rather do this on the Budget screen, press **Assign It Later**. The budget opens with a notice that reads "This month's money isn't assigned yet." and an **Assign It** button. Help › **Assign This Month's Money…** brings the same screen back whenever you want it.
+**Put the Rest in Savings** puts whatever is left into your first savings envelope. The button names Miscellaneous instead if you have no savings envelope. If you assign more than you have, To Budget goes below zero, and setup asks you to lower an envelope until it's back to zero.
 
-<Screenshot name="onboarding-assign" alt="The last setup screen, This month's envelopes, with amounts typed into Rent, Groceries and Fuel and Transit, To Budget above them, and Put the Rest in Savings below." wide />
+Your paycheck isn't part of this screen. To Budget here is only the money already in your accounts. A paycheck joins it when it arrives and you mark it received, and you assign it the same way.
+
+When To Budget reads zero, press **Open Your Budget**. If you'd rather do this on the Budget screen, press **Assign It Later**. The budget opens with a notice that reads "This month's money isn't assigned yet." and an **Assign It** button to pick up where you left off. If you close that notice, it doesn't come back, but Help › **Assign This Month's Money…** opens the same screen whenever you want it.
+
+<Screenshot name="onboarding-assign" alt="The last setup screen, This month's envelopes, with amounts typed into Rent, Groceries and Fuel and Transit, To Budget above them, and Put the Rest in Savings below, with Back, Assign It Later and Open Your Budget." wide />
 
 <Tip>
-  <p>Money in off-budget accounts isn't part of To Budget, so investments, retirement accounts, homes and loans won't show up on this screen.</p>
+  <p>To Budget only counts money in on-budget accounts. Money in investments, retirement accounts, a house or a car won't show up on this screen, and what you owe on a loan doesn't lower it.</p>
 </Tip>
 
 ## The tour
 
-When the budget opens, a three-step tour points out To Budget, the month you're looking at, and moving budget between envelopes. **Next** moves through it and **Skip** ends it. Help › **Show the Tour Again** brings it back.
+When the budget opens for the first time, a three-step tour points out To Budget, the month switcher, and Move budget. **Next** moves through it, **Done** closes the last step, and **Skip** ends it early. Help › **Show the Tour Again**, or **Show Tour** in Settings › Celebrations & nudges, brings it back.
 
 ## Coming from another app
 
 If you chose Actual or YNAB, setup skips the questions about your pay, accounts and envelopes, because your budget already has them.
 
-1. Drag the export onto the window, or press **Choose a File…** (**Choose Files…** for YNAB) and pick it. For YNAB, a sheet asks what kind of account each one is before anything is read.
-2. We read the whole budget, then show **Save your new budget** with a count of what came across, like accounts, envelopes, bills and paychecks. The preview is the budget as it will open. Make sure it matches your old budget, then press **Save…**. If it's the wrong file, **Back** returns to the drop area.
-3. If this device has no backup folder yet, you're asked for one.
-4. **What we can set up** offers to turn parts of your old budget into Veritas features, like goals and debt paydown envelopes. **Set Up My Budget** sets up the ones that are ticked, and **Skip** leaves them. Either one opens the budget.
+1. **Give it the file.** Drag the export onto the drop area, or press **Choose a File…** (**Choose Files…** for YNAB) and pick it. For YNAB, that's the .zip or the two CSV files inside it, and a sheet asks what kind of account each one is and how to handle categories before anything is read. Its last button, **Import**, reads the files.
+2. **Check what came across.** We read the whole budget before making anything, then show **Save your new budget**. The card gives the budget's name and a count of what came across, such as "7 accounts, 22 envelopes, 9 bills and 2 paychecks", and the preview is the budget as it will open. Make sure it looks like your old budget. If it's the wrong file, **Back** returns to the drop area.
+3. **Save it.** Press **Save…** and choose where to keep it. The budget becomes a Veritas file of its own. Your old app's file isn't changed.
+4. **Choose a backup folder**, if this device doesn't have one yet.
+5. **Choose what to set up.** **What we can set up** offers to turn parts of your old budget into Veritas features, such as goals and debt paydown envelopes. **Set Up My Budget** sets up the ticked ones, and **Skip** leaves them all. Either one opens the budget. When there's nothing to offer, the budget opens straight after the save.
 
-An import doesn't ask whether envelopes are new to you. Settings › Celebrations & nudges › **Explanations and hints** starts at Some experience, which puts an ⓘ beside terms you might not know. [Import a budget from Actual](../import-from-actual/) and [Import a budget from YNAB](../import-from-ynab/) explain what each import keeps and what it leaves behind.
+An import doesn't ask whether envelopes are new to you. Unless you've already answered on this device, **Explanations and hints** starts at Some experience, which puts an ⓘ beside terms you might not know.
+
+[Import a budget from Actual](../import-from-actual/) and [Import a budget from YNAB](../import-from-ynab/) explain what each import keeps, what it leaves behind, and what to do when a file won't open.
+
+## If you stop partway
+
+Until you save the budget, **Back** takes you to any earlier step, and closing the window keeps nothing. Once you've saved, the budget exists. The steps before the save are locked, so you change those things on the Budget and Accounts screens instead. If you close the window after saving, the budget opens as it is next time, and the Budget screen offers to finish putting your money in envelopes.
 
 ## Start another budget
 
-File › **New Budget…** runs setup again for a second budget. It skips the backup folder question if you've already chosen one. Each budget is its own file, and File › **Open Recent** switches between them.
+File › **New Budget…** runs setup again for a second budget, minus the backup folder step if you've already chosen one. You can also start from the window Veritas shows when no budget is open, which offers a new budget, every kind of import, and opening a budget file you already have. Each budget is its own file, and File › **Open Recent** switches between them.
