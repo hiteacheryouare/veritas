@@ -897,7 +897,7 @@ pub fn edit(
 /// (§4.2 `removeTransfer`, §4.3 deleting). When the other side of the row is
 /// a split line, the whole split goes too, rather than Actual's unlink:
 /// deleting the loan side of a payment deletes the payment (R-XFER-3,
-/// DEBT-6 A.5). [`also_deleted`] says what went with it.
+/// DEBT-6 A.5). [`delete_preview`] says what goes with it.
 pub fn delete(data: &BudgetData, id: &TransactionId) -> Result<Vec<Row>, CoreError> {
 	let top = top_level(data, id)?;
 	let mut doomed = vec![top];
@@ -960,14 +960,43 @@ pub enum AlsoDeleted {
 	Several { payments: bool },
 }
 
-/// What [`delete_many`] would delete that isn't in `ids`. `None` when nothing else goes.
-pub fn also_deleted(
+/// What [`delete_many`] would do that the rows chosen don't show.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DeletePreview {
+	/// What isn't in `ids`. `None` when nothing else goes.
+	pub also: Option<AlsoDeleted>,
+	/// Accounts losing a reconciled row, chosen or not. Actual asks first in
+	/// the same cases (useTransactionBatchActions.ts:456-478 for the rows
+	/// chosen, :481-515 for their other sides).
+	pub reconciled: BTreeSet<AccountId>,
+}
+
+pub fn delete_preview(
 	data: &BudgetData,
 	ids: &[TransactionId],
+) -> Result<DeletePreview, CoreError> {
+	let rows = delete_many(data, ids)?;
+	let reconciled = rows
+		.iter()
+		.filter_map(|row| match row {
+			Row::Transaction(row) if row.tombstone && row.reconciled => Some(row.account.clone()),
+			_ => None,
+		})
+		.collect();
+	Ok(DeletePreview {
+		also: also_deleted(data, ids, rows)?,
+		reconciled,
+	})
+}
+
+fn also_deleted(
+	data: &BudgetData,
+	ids: &[TransactionId],
+	deleted: Vec<Row>,
 ) -> Result<Option<AlsoDeleted>, CoreError> {
 	let chosen: BTreeSet<&TransactionId> = ids.iter().collect();
 	let mut others: BTreeMap<TransactionId, AccountId> = BTreeMap::new();
-	for row in delete_many(data, ids)? {
+	for row in deleted {
 		if let Row::Transaction(row) = row
 			&& row.tombstone
 			&& !matches!(row.split, SplitRole::Child { .. })

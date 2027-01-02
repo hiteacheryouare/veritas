@@ -174,17 +174,28 @@ pub enum AlsoDeleted {
 	Several { payments: bool },
 }
 
-pub(crate) fn also_deleted(
+/// What a delete does that the rows chosen don't show (v97).
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct DeletePreview {
+	/// `nil` when nothing but the rows chosen goes.
+	pub also: Option<AlsoDeleted>,
+	/// Names of the accounts losing a reconciled row, by either side.
+	pub reconciled_accounts: Vec<String>,
+}
+
+pub(crate) fn delete_preview(
 	data: &BudgetData,
 	ids: &[TransactionId],
-) -> Result<Option<AlsoDeleted>, CoreError> {
+) -> Result<DeletePreview, CoreError> {
 	use transactions::AlsoDeleted as Found;
 	let name = |id: &AccountId| {
 		let account = data.accounts.get(id);
 		account.map(|it| it.name.clone()).unwrap_or_default()
 	};
-	Ok(
-		transactions::also_deleted(data, ids)?.map(|found| match found {
+	let preview = transactions::delete_preview(data, ids)?;
+	Ok(DeletePreview {
+		reconciled_accounts: preview.reconciled.iter().map(name).collect(),
+		also: preview.also.map(|found| match found {
 			Found::Payment { paid_from } => AlsoDeleted::Payment {
 				paid_from: name(&paid_from),
 			},
@@ -194,7 +205,7 @@ pub(crate) fn also_deleted(
 			},
 			Found::Several { payments } => AlsoDeleted::Several { payments },
 		}),
-	)
+	})
 }
 
 /// A transaction as the register or quick entry edits it. A payee is

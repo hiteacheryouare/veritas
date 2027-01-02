@@ -11,7 +11,14 @@ public enum AccountWords {
 		].compactMap(\.self)
 	}
 
-	public static func deleted(_ count: Int, with also: AlsoDeleted?) -> Deleted {
+	public static func deleted(_ count: Int, with also: AlsoDeleted?, reconciled accounts: [String] = []) -> Deleted {
+		let deleted = deleted(count, with: also)
+		guard let account = accounts.first else { return deleted }
+		let mismatch = accounts.count == 1 ? "\(account) may no longer match your statement" : "\(accounts.count) accounts may no longer match your statements"
+		return Deleted("\(deleted.message). Some of this was already reconciled, so \(mismatch)", saysMore: true)
+	}
+
+	private static func deleted(_ count: Int, with also: AlsoDeleted?) -> Deleted {
 		let rows = count == 1 ? "Deleted the transaction" : "Deleted \(count) transactions"
 		let its = count == 1 ? "its" : "their"
 		return switch also {

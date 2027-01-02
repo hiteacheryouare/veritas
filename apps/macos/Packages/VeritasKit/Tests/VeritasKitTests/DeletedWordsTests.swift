@@ -23,6 +23,18 @@ struct DeletedWordsTests {
 		#expect(payments.saysMore && payments.message.contains("other accounts") && payments.message.contains("whole payments"))
 	}
 
+	@Test func aReconciledRowAddsToWhateverElseTheDeleteSays() {
+		let alone = AccountWords.deleted(1, with: nil, reconciled: ["Joint checking"])
+		#expect(alone.saysMore && alone.message.hasPrefix("Deleted the transaction. "))
+		#expect(alone.message.contains("reconciled") && alone.message.contains("Joint checking"))
+		let transfer = AlsoDeleted.rows(accountName: "Rainy day", rows: 1)
+		let both = AccountWords.deleted(1, with: transfer, reconciled: ["Rainy day"])
+		#expect(both.message.hasPrefix(AccountWords.deleted(1, with: transfer).message) && both.message.contains("reconciled"))
+		let several = AccountWords.deleted(4, with: nil, reconciled: ["Joint checking", "Rainy day"])
+		#expect(several.message.contains("reconciled") && several.message.contains("2 accounts"))
+		#expect(!AccountWords.deleted(4, with: nil, reconciled: []).message.contains("reconciled"))
+	}
+
 	@Test func aKeptValueAndInterestTurnedOffAreNamed() {
 		let value = AccountWords.deletedValue(startingBalance: 30_000_000, format: MoneyFormat())
 		#expect(value.saysMore && value.message.contains(MoneyFormat().currency(30_000_000)) && value.message.contains("starting balance"))

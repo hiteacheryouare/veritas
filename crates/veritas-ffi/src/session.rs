@@ -8,7 +8,7 @@ use veritas_session::{
 };
 
 use crate::accounts::{
-	AccountList, AlsoDeleted, PayeeDetail, PayeeMemory, Reconciliation, RegisterFilter,
+	AccountList, DeletePreview, PayeeDetail, PayeeMemory, Reconciliation, RegisterFilter,
 	RegisterPage, RegisterRow, RegisterScope, RegisterSort, RegisterTotals,
 };
 use crate::blocking::{CancelToken as CancelHandle, run};
@@ -302,12 +302,12 @@ impl<B: Backend> Core<B> {
 		})
 	}
 
-	pub(crate) fn also_deleted(&self, ids: &[String]) -> Result<Option<AlsoDeleted>, FfiError> {
+	pub(crate) fn delete_preview(&self, ids: &[String]) -> Result<DeletePreview, FfiError> {
 		let ids: Vec<veritas_domain::TransactionId> = ids
 			.iter()
 			.map(|id| veritas_domain::TransactionId::new(id.as_str()))
 			.collect();
-		self.call(|session| crate::accounts::also_deleted(session.data()?, &ids))
+		self.call(|session| crate::accounts::delete_preview(session.data()?, &ids))
 	}
 
 	pub(crate) fn payees(&self) -> Result<Vec<PayeeDetail>, FfiError> {
@@ -830,12 +830,9 @@ impl Session {
 	}
 
 	/// v97. What `Command::DeleteTransactions` would delete beyond these rows,
-	/// read before it runs. `nil` when nothing else goes.
-	pub fn also_deleted(
-		&self,
-		transaction_ids: Vec<String>,
-	) -> Result<Option<AlsoDeleted>, FfiError> {
-		self.core.also_deleted(&transaction_ids)
+	/// and whose reconciled rows go, read before it runs.
+	pub fn delete_preview(&self, transaction_ids: Vec<String>) -> Result<DeletePreview, FfiError> {
+		self.core.delete_preview(&transaction_ids)
 	}
 
 	/// Every live payee by name, transfer payees under their account's name.

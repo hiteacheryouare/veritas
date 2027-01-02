@@ -375,7 +375,7 @@ public protocol BudgetSession: AnyObject, Sendable {
 	func registerRow(_ id: String) async throws -> RegisterRow
 	/// Whether Make transfer accepts these rows. The core decides; the app only asks.
 	func canMakeTransfer(_ ids: [String]) async throws -> Bool
-	func alsoDeleted(with ids: [String]) async throws -> AlsoDeleted?
+	func deletePreview(_ ids: [String]) async throws -> DeletePreview
 	/// Every payee by name (R-ACC-5).
 	func payees() async throws -> [PayeeDetail]
 	/// The payee's last category and amount, for quick entry (R-ACC-4).
@@ -929,7 +929,9 @@ public extension BudgetSession {
 		throw FfiError.Invalid(message: "This session has no snapshot.")
 	}
 
-	func alsoDeleted(with ids: [String]) async throws -> AlsoDeleted? { nil }
+	func deletePreview(_ ids: [String]) async throws -> DeletePreview {
+		DeletePreview(also: nil, reconciledAccounts: [])
+	}
 
 	/// Test sessions with no valued accounts value nothing.
 	func assetValues(_ accountID: String) async throws -> [AssetValue] { [] }

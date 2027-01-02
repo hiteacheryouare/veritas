@@ -105,6 +105,18 @@ struct RealCoreAccountsTests {
 			let unlocked = after.filter { $0.cleared && !$0.reconciled }
 			#expect(unlocked.isEmpty, "finishing locks every cleared row")
 			#expect(after.contains { $0.amount == -1_234 && $0.cleared && $0.reconciled })
+
+			let register = RegisterModel(workspace: workspace, scope: .account(accountId: Self.checking))
+			await register.load()
+			let locked = try #require(after.first { $0.reconciled && !$0.isTransfer && $0.lines.isEmpty })
+			let transfer = try #require(after.first { $0.reconciled && $0.isTransfer && $0.counterpartParentId == nil })
+			let pair = try #require(transfer.counterpartId)
+			let other = try await workspace.quietly { try await $0.registerRow(pair) }
+			let open = try #require(after.first { !$0.reconciled && !$0.isTransfer && $0.lines.isEmpty })
+			#expect(await register.delete([open.id])?.message == "Deleted the transaction")
+			#expect(await register.delete([locked.id]) == AccountWords.deleted(1, with: nil, reconciled: [account.name]))
+			let said = try #require(await register.delete([pair]))
+			#expect(said.message.contains("matching row in \(account.name)") && said.message.contains("reconciled"), "the other side of \(other?.accountName ?? "") was locked")
 		}
 	}
 

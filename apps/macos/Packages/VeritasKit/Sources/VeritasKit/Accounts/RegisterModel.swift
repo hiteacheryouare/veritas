@@ -326,10 +326,10 @@ public final class RegisterModel {
 		guard !ids.isEmpty, deleting.isDisjoint(with: ids) else { return nil }
 		deleting.formUnion(ids)
 		defer { deleting.subtract(ids) }
-		let also = try? await workspace.quietly { try await $0.alsoDeleted(with: ids) }
+		let preview = try? await workspace.quietly { try await $0.deletePreview(ids) }
 		guard await workspace.perform(.deleteTransactions(transactionIds: ids)) else { return nil }
 		selection.subtract(ids)
-		return AccountWords.deleted(ids.count, with: also ?? nil)
+		return AccountWords.deleted(ids.count, with: preview?.also, reconciled: preview?.reconciledAccounts ?? [])
 	}
 
 	/// The copy's id is picked here so it can be selected.
