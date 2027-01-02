@@ -31,6 +31,12 @@ sources:
     url: https://www.irs.gov/publications/p15t
     date: "2027"
     note: Worksheet 1A and the 2027 Percentage Method Tables for Automated Payroll Systems.
+  - id: irs-fw4
+    title: "Form W-4, Employee's Withholding Certificate"
+    publisher: Internal Revenue Service
+    url: https://www.irs.gov/pub/irs-pdf/fw4.pdf
+    date: n.d.
+    note: The current form and its instructions, read January 2027.
   - id: irs-penalty
     title: Underpayment of estimated tax by individuals penalty
     publisher: Internal Revenue Service
@@ -43,8 +49,22 @@ sources:
     url: https://www.irs.gov/individuals/tax-withholding-estimator
     date: n.d.
     note: Read January 2027.
+  - id: irs-p15-2027
+    title: "Publication 15 (2027), (Circular E), Employer's Tax Guide"
+    publisher: Internal Revenue Service
+    url: https://www.irs.gov/publications/p15
+    date: "2027"
+    note: Section 7, Supplemental Wages.
+  - id: irs-estimated-tax-faq
+    title: Estimated tax
+    publisher: Internal Revenue Service
+    url: https://www.irs.gov/faqs/estimated-tax
+    date: n.d.
+    note: Read January 2027.
 related:
   - learn/reading-your-pay-stub
+  - learn/budgeting-when-pay-changes
+  - learn/sharing-money-with-someone
   - learn/tax-records-worth-keeping
   - learn/emergency-fund
 ---
@@ -53,7 +73,9 @@ Every spring, some people get money back from the IRS and some people owe more. 
 
 The IRS describes federal income tax as pay-as-you-go: you're expected to pay it during the year as you earn the income, either through withholding from your pay or through estimated payments.<Cite id="irs-tc306" /> Withholding is your employer's estimate of your tax, paycheck by paycheck, and Form W-4 is what the estimate is based on.
 
-We'll follow a married couple through 2027, because two paychecks in one household is where withholding most often goes wrong.
+We'll follow a married couple through 2027, because two paychecks in one household is where withholding most often goes wrong. After that we look at a couple whose pay is far apart, a single person with two jobs, children, bonuses, income nobody withholds from, and what to do when you find a gap partway through the year.
+
+This article covers federal income tax only. Social Security and Medicare come out of every paycheck at fixed rates that a W-4 doesn't change, and [reading your pay stub](../reading-your-pay-stub/#social-security-and-medicare) explains those lines.
 
 ## What the couple owes
 
@@ -64,6 +86,8 @@ For 2027, the standard deduction for a married couple filing jointly is $33,200,
 Their $120,000.00 of wages minus $33,200.00 leaves $86,800.00 of taxable income. The first $25,600.00 is taxed at 10 percent, which is $2,560.00. The remaining $61,200.00 is taxed at 12 percent, which is $7,344.00. Their tax for 2027 is $9,904.00.
 
 That's the number their withholding is trying to hit.
+
+If you want to work out your own target the same way, you need three things: your expected income for the year, your standard deduction (or your itemized deductions, if they're larger), and the brackets for your filing status. For a single filer in 2027, the standard deduction is $16,600, and the 10 percent rate covers taxable income up to $12,800, with 12 percent above that up to $52,025.<Cite id="irs-2027-adjustments" /> Credits, such as the child tax credit, come off the tax at the end.
 
 ## What the W-4 asks
 
@@ -78,6 +102,17 @@ Step 3 is for the child tax credit, the credit for other dependents and any othe
 Step 4 is optional: other income nobody withholds tax from, deductions beyond the standard one, and any extra amount you want withheld from each paycheck.
 
 When there's more than one job, Steps 3 through 4(b) go on only one of the W-4s, and the IRS says withholding is most accurate if that's the one for the highest-paying job.<Cite id="irs-p505-2026" />
+
+The W-4 stays with your employer. You don't send it to the IRS, and your employer uses it to run payroll until you give them a new one. People who last filled one out before 2020 aren't required to give their employer the redesigned form, so an older W-4 with allowances on it can still be the one in use.<Cite id="irs-p15t-2027" /> If you can't remember which version you're on, payroll or your HR portal can tell you.
+
+| Step | Who fills it in | What it changes |
+| --- | --- | --- |
+| 1 | Everyone | The filing status, which sets the deduction and tables payroll uses |
+| 2 | Two or more jobs, or a working spouse | Stops each job from getting the full deduction and low brackets |
+| 3 | People with children or other credits | Takes the year's credits off the withholding |
+| 4(a) | People with income no one withholds from | Adds that income so tax on it comes out of pay |
+| 4(b) | People who itemize or have other deductions | Lowers withholding by the extra deductions |
+| 4(c) | Anyone | Adds a fixed extra amount to every paycheck |
 
 ## When both leave Step 2 blank
 
@@ -97,11 +132,27 @@ Each employer withheld as if its paycheck were the couple's only income. Sam's e
 
 Nothing on either paycheck looked wrong. Each stub showed tax coming out at a reasonable-looking rate. The gap only shows up when you add the two together, which neither employer can do.
 
+You can check this by imagining Sam's job were the only one. On $70,000.00 alone, their tax would be $70,000.00 minus $33,200.00, or $36,800.00 of taxable income: $2,560.00 on the first $25,600.00 plus 12 percent of the other $11,200.00, which is $1,344.00, for $3,904.00. Sam's employer withholds exactly $3,904.00 for the year. A blank married W-4 is built for a household where that job is the only one, and when it is, it lands right on the tax.
+
+## One person with two jobs
+
+The same thing happens to a single person who works two jobs at once. Say Dana earns $40,000.00 at a day job and $20,000.00 at an evening one, both filed as single with the other steps left blank.
+
+For 2027, each employer takes $8,600.00 off the year's wages and uses the single table, which withholds nothing on the first $8,000 and 10 percent up to $20,800.<Cite id="irs-p15t-2027" /> The day job withholds on $31,400.00, which comes to $1,280.00 plus 12 percent of the $10,600.00 over $20,800, for $2,552.00. The evening job withholds on $11,400.00, which is 10 percent of the $3,400.00 over $8,000, or $340.00. That's $2,892.00 for the year.
+
+Dana's actual tax is worked out on all $60,000.00 at once. After the $16,600.00 standard deduction, $43,400.00 is taxable: $1,280.00 on the first $12,800.00 and 12 percent of the remaining $30,600.00, which is $3,672.00, for $4,952.00.<Cite id="irs-2027-adjustments" /> Dana is $2,060.00 short.
+
+Step 2 on the W-4 is for this case too. It asks about "more than one job at a time" whether the other job is yours or your spouse's, and the same three fixes apply.<Cite id="irs-fw4" />
+
 ## Whether owing that much means a penalty
 
 It can. The IRS says most people avoid the penalty for underpaying if they owe less than $1,000 after withholding and refundable credits, or if their withholding and estimated payments came to at least 90 percent of this year's tax or 100 percent of the tax on last year's return, whichever is smaller.<Cite id="irs-tc306" /> If last year's adjusted gross income was more than $150,000, or $75,000 for married filing separately, it's 110 percent instead of 100 percent.<Cite id="irs-penalty" />
 
 Sam and Priya owe $4,319.98, well over $1,000. Ninety percent of $9,904.00 is $8,913.60, and they paid $5,584.02. Whether they owe a penalty comes down to last year. If what they had withheld in 2027 was at least their total tax for 2026, the prior-year test protects them. If they earned about the same last year, their 2026 tax was well above $5,584.02 and the test doesn't help. If their income last year was much lower, it might.
+
+Say Priya only started working in the fall of 2026, and their total tax on the 2026 return was $5,000.00. Their 2026 adjusted gross income was under $150,000, so the prior-year test is 100 percent of that, or $5,000.00.<Cite id="irs-penalty" /> They had $5,584.02 withheld in 2027, which clears it. They'd still owe $4,319.98 in April, but no penalty on top. The test protects them once. For 2028, last year's tax is the full $9,904.00, so the same W-4s would fall short of both tests.
+
+The penalty itself works like interest on the amount you were short, for the time you were short, and the IRS figures it on Form 2210.<Cite id="irs-penalty" />
 
 ## Fixing it with the checkbox
 
@@ -111,7 +162,27 @@ Sam's $70,000.00 falls in the checkbox table's row from $68,625 to $125,725: $5,
 
 Over the year that's $10,041.46 withheld against $9,904.00 of tax, a refund of $137.46.
 
-For this couple, the checkbox gets within $137.46 of their tax. How close it gets for someone else depends on how the two incomes compare, which is why the worksheet and the estimator are there as the other two options.
+For this couple, the checkbox gets within $137.46 of their tax. How close it gets for someone else depends on how the two incomes compare. The form says the checkbox is generally more accurate than the worksheet when the lower-paying job pays more than half as much as the higher-paying one, and the worksheet is more accurate otherwise.<Cite id="irs-fw4" /> Priya's $50,000.00 is well over half of Sam's $70,000.00, which is why it came out close.
+
+The checkbox only works for two jobs in total, and it has to be checked on both W-4s.<Cite id="irs-fw4" /> If only one of you checks it, one paycheck still withholds as if it were the only income.
+
+## When the two incomes are far apart
+
+Alex and Jordan also earn $120,000.00 together, so their 2027 tax with no credits is the same $9,904.00. The split is different: Alex earns $100,000.00 and Jordan earns $20,000.00.
+
+With both W-4s left blank, Alex's employer withholds on $87,100.00, which is $2,560.00 plus 12 percent of the $41,200.00 over $45,900, for $7,504.00. Jordan's employer withholds on $7,100.00, which is below the $20,300 where the married table starts, so it withholds nothing.<Cite id="irs-p15t-2027" /> They're $2,400.00 short.
+
+With the checkbox on both forms, Alex's $100,000.00 falls in the row from $68,625 to $125,725: $5,987.00 plus 22 percent of the $31,375.00 over $68,625, or $12,889.50. Jordan's $20,000.00 falls in the row from $16,600 to $29,400, at 10 percent of the $3,400.00 over $16,600, or $340.00.<Cite id="irs-p15t-2027" /> That's $13,229.50 withheld against $9,904.00 of tax, a refund of $3,325.50.
+
+| Alex and Jordan, 2027 | Withheld | Against $9,904.00 of tax |
+| --- | ---: | --- |
+| Both forms blank | $7,504.00 | $2,400.00 owed |
+| Checkbox on both | $13,229.50 | $3,325.50 refunded |
+| Blank, plus $92.31 extra on Alex's | $9,904.06 | About even |
+
+The checkbox splits the deduction and brackets evenly between the two jobs, and with pay this uneven, Alex's job is taxed at 22 percent on money the real return taxes at 12. For a couple like this, the worksheet in Step 2(b) or the estimator gets closer. Another route is to leave both forms blank and add the $2,400.00 gap to Alex's W-4 in Step 4(c), which is $2,400.00 over 26 paychecks, or $92.31 each.
+
+Both couples earn the same. The best fix for each is different only because of how the pay is split.
 
 ## Fixing it with an extra amount
 
@@ -121,7 +192,41 @@ That works when you know the gap. Midyear, the same idea applies to whatever pay
 
 <WithholdingFix />
 
+The example assumes the gap is known in January. You usually find it later, and the later you find it the more each paycheck has to carry. If Sam and Priya noticed in July, after 13 of their 26 paychecks, they'd have $2,792.01 withheld so far and $4,319.98 still to cover over 13 paychecks. That's $332.31 extra per paycheck, twice the January amount. After the last paycheck, the only options left are paying the IRS directly or waiting for April.
+
 For anything more complicated, such as children, a side business, investment income or itemized deductions, the IRS's Tax Withholding Estimator does the whole calculation and gives you a filled-in W-4 for your employer. It asks for your most recent pay stubs and, if you'll file jointly, your spouse's, and the IRS says it takes about 25 minutes.<Cite id="irs-estimator" />
+
+## Children and other credits
+
+Step 3 takes the credits you expect for the year off your withholding. The form's Step 3 is for people whose total income will be $200,000 or less, or $400,000 or less if married filing jointly, and it asks you to multiply the number of qualifying children under 17 by the credit amount printed on the form, then add other dependents.<Cite id="irs-fw4" /> For 2027, the maximum child tax credit is $2,300 per child.<Cite id="irs-2027-adjustments" />
+
+Say Sam and Priya have two children under 17 in 2027. The credit takes $4,600.00 off their $9,904.00 of tax, which leaves $5,304.00. If they use the checkbox and change nothing else, their employers still withhold $10,041.46, and they'd get $4,737.46 back in spring.
+
+If Sam enters $4,600.00 in Step 3, Sam's employer subtracts it from the year's tentative withholding.<Cite id="irs-p15t-2027" /> Sam's $6,289.50 becomes $1,689.50, or $64.98 a paycheck. Priya's stays at $144.31. Over the year that's $5,441.54 withheld against $5,304.00 of tax, a refund of $137.54.
+
+Step 3 goes on one W-4 only. If Sam and Priya both entered $4,600.00, each employer would subtract it, the credit would count twice, and they'd be back to owing.
+
+A new baby partway through the year works the same way, with fewer paychecks left to spread it over. A new W-4 after the birth lowers withholding for the rest of the year, and whatever it doesn't catch up shows up in the refund.
+
+## Bonuses and other supplemental pay
+
+A bonus often gets different withholding from regular pay. For 2027, an employer can withhold federal income tax from a bonus at a flat 22 percent, and has to use 37 percent on any supplemental pay above $1 million in the year.<Cite id="irs-p15-2027" />
+
+If Sam gets a $5,000.00 bonus, the flat rate withholds $1,100.00. Adding $5,000.00 to the couple's income takes their taxable income to $91,800.00, still inside the 12 percent bracket that runs to $104,050, so the bonus adds $600.00 to their tax.<Cite id="irs-2027-adjustments" /> The extra $500.00 withheld comes back at tax time, or covers part of a gap somewhere else. Someone in the 22 percent bracket or higher would see the flat rate come much closer, or fall short.
+
+[Reading your pay stub](../reading-your-pay-stub/#why-a-bonus-check-looks-so-heavily-taxed) shows what a bonus check looks like line by line.
+
+## Income nobody withholds from
+
+Interest, dividends, a side business and rental income don't come with withholding. There are three ways to pay tax on them during the year.
+
+The first is Step 4(a), where you enter other income you expect. Payroll adds it to your wages, so the tax on it comes out at whatever rate your pay falls in.<Cite id="irs-p505-2026" /> The second is a fixed extra amount in Step 4(c). The third is estimated payments sent straight to the IRS. Estimated tax for a year is generally paid in four parts, due in April, June and September of that year and January of the next.<Cite id="irs-estimated-tax-faq" />
+
+Say Sam and Priya expect $2,000.00 of interest from savings in 2027. In the 12 percent bracket that adds $240.00 of tax. Spread over 26 paychecks in Step 4(c), it's $9.24 each. If Sam entered the $2,000.00 in Step 4(a) instead, Sam's checkbox table would withhold on it at 22 percent, or $440.00, which is $200.00 more than the tax it adds. Either works. One is exact, and the other is simpler to keep up to date if the amount changes.
+
+A side business also carries self-employment tax on top of income tax. [Budgeting when your pay changes](../budgeting-when-pay-changes/#tax-that-nobody-withholds) covers how that tax is figured and how people set money aside for it. If you also have a job, raising your withholding there is one way to cover the business's tax without sending separate payments.
+
+Deductions work the other way. If you'll itemize, or you have deductions such as student loan interest, Step 4(b) lowers your withholding by that amount.<Cite id="irs-p505-2026" />
 
 ## When a new W-4 takes effect
 
@@ -129,7 +234,18 @@ You can give your employer a new W-4 at any time. Your employer has to start usi
 
 Some changes require a new form. If a change in your life means you won't have enough withheld for the rest of the year, such as going from married filing jointly to single, you have to give your employer a new W-4 within 10 days of the change.<Cite id="irs-p505-2026" />
 
-The IRS suggests checking your withholding every January and after any major life change.<Cite id="irs-estimator" />
+The IRS suggests checking your withholding every January and after any major life change.<Cite id="irs-estimator" /> These are the changes that most often move it.
+
+| What changed | What it does to withholding | Step to look at |
+| --- | --- | --- |
+| You married, and you both work | Each job now withholds as if it were the only one | Step 2 on both forms |
+| You married, and one of you works | A married status can lower withholding a lot | Step 1 |
+| A child was born or adopted | The credit lowers your tax | Step 3 |
+| You started a second job | The two jobs double-count the deduction | Step 2 |
+| Your spouse stopped working | A checkbox left on now withholds too much | Step 2 on the remaining form |
+| You divorced or separated | A married status now withholds too little | Step 1, within 10 days |
+| You started a side business | Income with no withholding | Step 4(a) or 4(c), or estimated payments |
+| You got a large raise | Part of the raise may fall in a higher bracket | Usually nothing, but check with the estimator |
 
 ## A refund or a bill
 
@@ -137,13 +253,30 @@ Both have a cost, and either can be the right choice for you.
 
 A refund is your own money coming back. If the couple had ended 2027 with a $2,600.00 refund, that's $100.00 from each of their 26 paychecks sitting with the government, earning nothing for them, until spring. The IRS says on the estimator page that withholding less gives you a bigger paycheck now but a smaller refund later.<Cite id="irs-estimator" /> Some people like a refund as a way to save money they'd rather not see during the year, and nothing in the rules stops you.
 
-A bill means you kept the money during the year. As long as you stay under the penalty thresholds above, the only cost is having the money ready in April. If you go this way, you could put the monthly difference in an envelope so the bill isn't a surprise.
+A bill means you kept the money during the year. As long as you stay under the penalty thresholds above, the only cost is having the money ready in April. If you go this way, you could put the monthly difference in an envelope so the bill isn't a surprise. For Sam and Priya's $4,319.98, that's $360.00 a month from January, the same way you'd save for any bill that comes once a year. [Bills that don't come every month](../bills-that-dont-come-every-month/) walks through that kind of envelope, including how to catch up when you start late.
 
 Landing near zero is in between: no money lent to the government and no bill to save for. It takes a W-4 that closely matches your life, and checking it when your life changes.
+
+| | Big refund | Close to even | A bill in April |
+| --- | --- | --- | --- |
+| Each paycheck | Smaller | In between | Larger |
+| In spring | Money comes back | Little either way | You pay |
+| What it costs | The use of your money all year | A yearly check of your W-4 | Saving for the bill, and a penalty if you're past the thresholds |
+
+When a refund does come, it's money arriving in one month like any other, and it gets assigned to envelopes when it lands. [Zero-sum budgeting](../zero-sum-budgeting/) covers how a lump like that fits into a month's plan.
 
 ## Claiming exempt
 
 This only works for people who owe no income tax at all. You can claim exemption for a year only if you had no tax liability last year and expect none this year, and it only covers income tax, not Social Security or Medicare.<Cite id="irs-p505-2026" /> It also expires: to keep it, you have to give your employer a new W-4 by February 15 each year.<Cite id="irs-p505-2026" />
+
+## Mistakes that come up often
+
+- **Both spouses leaving Step 2 blank.** This is the Sam and Priya case, and it's the most common way a two-income household ends up owing.
+- **Checking the box on one form only.** The checkbox splits the deduction between two jobs, so it needs to be on both.
+- **Entering credits on both forms.** Step 3 and Step 4 belong on one W-4, ideally the highest-paying job's.<Cite id="irs-p505-2026" />
+- **Leaving the checkbox on after a job ends.** If one of you stops working, the other form still withholds as if half the deduction were going to a job that's gone.
+- **Claiming exempt to get a bigger paycheck.** Exempt is only for people with no tax liability last year and none expected this year, and the tax still comes due on the return.
+- **Forgetting state tax.** State income tax, where there is one, is withheld separately, and a federal W-4 change doesn't touch it.
 
 ## Keeping your W-4 up to date
 
