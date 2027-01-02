@@ -334,7 +334,7 @@ fn a_packet_is_stored_as_the_documented_json() {
 }
 
 #[test]
-fn a_packet_from_a_newer_veritas_is_reported_and_never_written_over() {
+fn a_packet_from_a_newer_veritas_is_reported_and_never_replaced_or_removed() {
 	let scratch = Scratch::new("newer");
 	let session = scratch.sample();
 	write(&session, 2025, "last year", false);
@@ -366,6 +366,11 @@ fn a_packet_from_a_newer_veritas_is_reported_and_never_written_over() {
 		Command::SetStatementPacket {
 			year: 2026,
 			packet: Some(words("mine")),
+			is_continuing: false,
+		},
+		Command::SetStatementPacket {
+			year: 2026,
+			packet: None,
 			is_continuing: false,
 		},
 		Command::MoveIntoFile {

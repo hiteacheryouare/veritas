@@ -56,17 +56,15 @@ impl StatementPacket {
 	}
 }
 
-/// Refuses to replace a packet this version can't read. The app shows one as
-/// unread and offers no way to edit it, so asking is a bug.
+/// Refuses to replace or remove a packet this version can't read. The app
+/// shows one as unread and offers no way to edit it, so asking is a bug.
 pub fn set_statement_packet(
 	data: &BudgetData,
 	year: i32,
 	packet: Option<&StatementPacket>,
 ) -> Result<Vec<Row>, CoreError> {
 	let stored = data.statement_packets.get(&year);
-	if packet.is_some()
-		&& stored.is_some_and(|content| StatementPacket::from_stored(content).is_none())
-	{
+	if stored.is_some_and(|content| StatementPacket::from_stored(content).is_none()) {
 		return Err(CoreError::Internal(format!(
 			"a newer Veritas wrote the {year} statement packet"
 		)));

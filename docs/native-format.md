@@ -418,7 +418,7 @@ What-if scenarios. `scenarios`: `id` (TEXT, key), `name`, `sort_order` (REAL), `
   - `sankey`
 - `notes` holds the Markdown under each statement, by the same four names.
 
-A packet with anything else in it was written by a newer Veritas. It is reported as unread and never written over.
+A packet with anything else in it was written by a newer Veritas. It is reported as unread and never replaced or removed.
 
 ### `budget_pins`
 
