@@ -215,7 +215,7 @@ struct TakeoverJourneyTests {
 				let before = try await rows(workspace, .account(accountId: Self.checking))
 				let toasts = ToastCenter.held()
 				await RegisterDeletion.delete(chosen, from: register, in: workspace, toasts: toasts).value
-				#expect(toasts.current?.message == "Deleted 2 transactions")
+				#expect(toasts.current?.message == "Deleted 2 transactions and their matching rows in other accounts", "one is a split with a line to savings")
 				#expect(try await rows(workspace, .account(accountId: Self.checking)).count == before.count - 2)
 				if viaToast {
 					await toasts.undoCurrent()
