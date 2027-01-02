@@ -12,7 +12,7 @@ Write the way you'd explain Veritas to a friend who asked about it. Be clear fir
 - Use headings that say what the section is about, like "Bills and paychecks".
 - Call it what it is: your money, your finances or your budget.
 - Veritas is "we" and the reader is "you". Never "I".
-- Use the glossary's words exactly (AGENTS.md).
+- Use the words in `docs/glossary.md` exactly.
 - Stop when you've said it. Many lines can simply be deleted.
 
 ## Don't

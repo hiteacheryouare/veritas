@@ -13,11 +13,11 @@
 
 ## 0.1 Goal brief (paste into `/goal`)
 
-> Build Veritas as specified in `PLAN.md`, phase by phase (§8), until every P0 acceptance criterion in §10 passes and Gate 3 is reached. Follow the roles and merge bar in §0.2. At each 🚦 gate, notify Ryan and pause only the work that depends on that gate. Everything else continues. Never merge without the merge bar. Never install a dependency outside Appendix B. Stop and ask Ryan when a decision isn't covered by this plan and isn't a pure implementation detail.
+> Build Veritas as specified in `PLAN.md`, phase by phase (§8), until every P0 acceptance criterion in §10 passes and Gate 3 is reached. Follow the roles in §0.2. At each 🚦 gate, notify Ryan and pause only the work that depends on that gate. Everything else continues. Never merge until CI's `done` check passes. Never install a dependency outside Appendix B. Stop and ask Ryan when a decision isn't covered by this plan and isn't a pure implementation detail.
 
 The run is **done** when Phase 3's shadow run passes and Ryan has been asked for the Gate 3 daily-drive decision. Phases 4–6 (iOS, Windows, open source) are separate future goals.
 
-## 0.2 Fleet roles and merge bar
+## 0.2 Fleet roles and merging
 
 | Role | Who | Does | Never |
 |---|---|---|---|
@@ -25,16 +25,11 @@ The run is **done** when Phase 3's shadow run passes and Ryan has been asked for
 | **Code writers** | One per active workstream | Implement their workstream's brief on branch `ws/<id>` in their own worktree; open PRs; write unit tests alongside code | Merge their own PRs; edit outside their ownership |
 | **Code reviewers** | Reviewer pool | Review every PR against this plan, `AGENTS.md`, and the requirement IDs it claims; check Actual citations (`reference/actual/` file:line) for format and math changes | Approve a PR whose CI is red or whose claimed R-IDs lack tests |
 | **Coverage cowboys** | Test-writer pool | For each PR: write or verify tests that prove the claimed behavior in realistic use (journeys, differential tests against the oracle, crash and fuzz harnesses). They own WS-QA in Phase 3 | Write tests that only check mocks or framework behavior |
-| **Fred** | Finance specialist | Owns the finance specs (below) and gives **required sign-off** on any PR touching money semantics. Advisory on everything else; any agent may consult him | Override Actual parity: where Actual's math is the spec, Fred advises on presentation, not on changing results |
+| **Fred** | Finance specialist | Owns the finance specs (below) and reviews any PR touching money semantics. Advisory on everything else; any agent may consult him | Override Actual parity: where Actual's math is the spec, Fred advises on presentation, not on changing results |
 
-**Merge bar for every PR into `dev`** (`mega` is the release branch; only `dev` merges into it):
+**Merging into `dev`** (`mega` is the release branch; only `dev` merges into it): a PR merges when CI's `done` check passes and Ryan, or the agent he put in charge, says so. The merge bar of sign-offs is gone (D97).
 
-1. CI is green, including the oracle differential tests.
-2. A code reviewer approved it.
-3. A coverage cowboy added or verified tests for every requirement ID the PR claims.
-4. **Fred approved it** if it carries the `finance` label.
-
-**`finance` label (Fred sign-off required)** applies to PRs touching:
+**`finance` label (Fred reviews it)** applies to PRs touching:
 
 - the classification layer (R-REP-1)
 - Net Profit and cash flow definitions
@@ -180,7 +175,7 @@ Priority: **P0** = required for the first daily-driver release (v1, end of Phase
 | R-XFER-2 | In registers, transfer rows show `→ To <Account>` (outflow) or `← From <Account>` (inflow) with a glyph. A bare "Transfer: X" payee label never appears. | P0 |
 | R-XFER-3 | Editing either side of a transfer edits the pair atomically (amount, date, accounts). Deleting one side deletes both. Actual itself doesn't sync dates (only amount, account and notes; date sync is an opt-in client preference, `sync-transfer-date`). Veritas does sync them and leaves that preference untouched (see docs/actual-format.md). | P0 |
 | R-XFER-4 | An on-budget → off-budget transfer makes Veritas ask: *Loan/debt payment* (→ R-DEBT-2), *Saving/investing*, or *Other* (pick a category). The answer maps to the category on the on-budget side. Actual doesn't require that category (only its close-account dialog does) and shows the row as uncategorized without one; Veritas still asks (see docs/actual-format.md). | P0 |
-| R-XFER-5 | A consistent glossary throughout the app (see §5.4). | P0 |
+| R-XFER-5 | A consistent glossary throughout the app (see `docs/glossary.md`). | P0 |
 | R-DEBT-1 | Loan account setup (off-budget) with optional metadata in `veritas_*`: rate, payment amount, payment day, lender. | P0 |
 | R-DEBT-2 | Loan payment wizard. One payment from checking = a split: principal as a transfer to the loan account (category kind *debt principal*) + interest as an expense. Pre-fills from the last payment. Actual supports transfers inside split children: the principal child gets a standalone counterpart in the loan account, so no fallback is needed. In Actual that on→off child keeps its category and counts as activity in that category's budget (see docs/actual-format.md). | P0 |
 | R-DEBT-3 | Credit cards stay **on-budget**, Ryan's current setup. Purchases are spending at swipe. Card payments are on→on transfers and never count as spending. | P0 |
@@ -279,26 +274,9 @@ Sidebar:
 
 Before Phase 2 UI work, WS-DESIGN delivers mockups of these screens for Ryan to review and edit: Budget, Register + Move money, Bills, Goal card + close flow, Net Profit, Sankey, Forecast/what-if, one Wrapped card, and a Statement. **No Phase 2 UI work starts without Ryan's sign-off.** Ryan has strong opinions here. Ask him, don't guess.
 
-## 5.4 Glossary (use these words, everywhere, exactly)
+## 5.4 Glossary
 
-| Term | Meaning | Never say |
-|---|---|---|
-| **Move money** (between accounts) | Paired transfer between two accounts | "Transfer: Savings" as a payee |
-| **Move budget** (between envelopes) | Reassigning budgeted dollars between categories; not a transaction | "transfer" |
-| **To / From** | Direction relative to the account you're viewing | "Payee: Checking" |
-| **Envelope** | Category in the budget UI | |
-| **Goal** | Envelope with a target, lifecycle and archive | "long-term template" |
-| **Bill** | Money you expect to leave your accounts on a repeat. A one-time payment is a scheduled transaction unless the person files it as a bill | "schedule", "rule" in the bills flow |
-| **Paycheck** | Income you expect on a repeat. One-time income is a scheduled transaction unless the person files it as a paycheck | "bill", "income bill" |
-| **Automation** | A rule, or a transaction scheduled for later | "bill", unless the person filed it as one |
-| **Archive** | Hide without touching history | "delete" for categories with history |
-| **Debt paydown** | Principal portion of a debt payment | "spending" |
-| **Wallet** | The page for every card you carry | |
-| **Card** | Something in your wallet. It is an account, or a face on one | |
-| **Gift card** | A card with its own balance that you spend down | |
-| **Transit card** | A card you reload and spend with one provider | |
-| **Put away** | Close a used-up card. Its history stays and it can come back | "delete" |
-| **Set aside** | Budget kept for what is on a card. Not a transaction | "transfer" |
+The glossary lives in `docs/glossary.md`. Use its words everywhere, exactly.
 
 ---
 
@@ -482,7 +460,7 @@ Each workstream runs on its own branch (`ws/<id>`), in its own git worktree, and
 
 | Step | What | Where | Done when |
 |---|---|---|---|
-| P0.1 | Create the **private** GitHub repo `veritas`. Scaffold, toolchain pins, `xtask`, CI skeleton, seed `AGENTS.md`, `.gitignore`. Labels `finance`, `contract`, `file-format`; branch protection on `main` that enforces the merge bar (§0.2) | root | CI is green on an empty workspace; a test PR can't merge without review |
+| P0.1 | Create the **private** GitHub repo `veritas`. Scaffold, toolchain pins, `xtask`, CI skeleton, seed `AGENTS.md`, `.gitignore`. Labels `finance`, `contract`, `file-format`; branch protection on `main` that enforces the merge bar (§0.2; dropped by D97) | root | CI is green on an empty workspace; a test PR can't merge without review |
 | P0.2 | Clone Actual at the pinned tag (**v26.12.0** since D82) into `reference/actual/` (read-only) | `reference/` | `xtask reference` reproduces it |
 | P0.3 | Build the oracle with `@actual-app/api` at the pinned version exactly (**26.12.0** since D82; approved, Appendix B): `dump`, `apply`, `generate`; confirm the API works offline and headless | `tools/actual-oracle/` | `dump` on a fresh budget works with no server |
 | P0.4 | **VERIFY spikes** → write `docs/actual-format.md`, each claim citing reference file + line (see the checklist below) | `docs/` | Every VERIFY in this plan resolved or corrected |
@@ -735,7 +713,7 @@ Shared rule: views go in `VeritasMacUI`, view models in `VeritasKit`, and no bus
 | D19 | `cargo xtask` as the task runner; no globally installed build tools. | Ryan's isolation values |
 | D20 | Name: **Veritas**. Pins: Actual v26.11.0 (moved to v26.12.0 by D82), macOS 27, private GitHub repo. | Ryan |
 | D21 | Fleet = Architect, code writers, code reviewers, coverage cowboys, Fred (§0.2). | Ryan |
-| D22 | Merge bar = CI green + reviewer + cowboy tests, and Fred too for `finance` PRs. | Ryan |
+| D22 | Merge bar = CI green + reviewer + cowboy tests, and Fred too for `finance` PRs. Superseded by D97. | Ryan |
 | D23 | Gates pause only the work that depends on them. | Ryan |
 | D24 | Real budget data is allowed locally in `fixtures/private/` and never leaves the machine. | Ryan |
 
@@ -749,7 +727,7 @@ None blocking. Ryan resolved everything on 2026-11-09:
 - dependencies: approved
 - repo: private GitHub
 - gates pause only dependent work
-- merge bar: reviewer + cowboy + CI
+- merge bar: reviewer + cowboy + CI (dropped by D97)
 - Fred: required sign-off on finance
 
 New questions found during the build go to Ryan as they come up (§0.1). Agents don't guess.
@@ -835,7 +813,7 @@ No third-party Swift packages are planned. Anything not on this list needs Ryan'
 - Comments only for genuinely non-obvious code. No prose walls.
 - CSS (design mockups): no BEM.
 - Ported Actual logic gets an entry in THIRD_PARTY_NOTICES.md.
-- Merge bar: CI green + code reviewer approval + coverage-cowboy tests for every claimed R-ID. PRs labeled `finance` also need Fred. On `contract` PRs the reviewer also checks the contract and its consumers; no separate Architect sign-off (Ryan, 2026-12-15).
+- Merging: a PR merges when CI's `done` check passes and Ryan, or the agent he put in charge, says so (D97). PRs labeled `finance` go to Fred, and on `contract` PRs the reviewer checks the contract and its consumers.
 - Unsure about money semantics (what counts as spending, income, debt, equity, tax)? Ask Fred before writing code, and cite docs/finance/ in the PR.
 - fixtures/private/ is Ryan's real money. Never commit it, upload it, or quote it in PRs, issues or logs.
 - At a 🚦 gate: notify Ryan, pause only work that depends on the gate, continue the rest.

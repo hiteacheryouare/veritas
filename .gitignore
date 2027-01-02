@@ -42,3 +42,7 @@ tools/storage-spike/StorageSpike.app/
 
 # Card art for design/mockups/wallet.html. `tools/brand/cards/render.sh mockup design/mockups/wallet-art` draws it.
 /design/mockups/wallet-art/
+
+# Ryan's grievance notes and scratch files at the repo root. Never commit them.
+/grievances.md
+/temporary/

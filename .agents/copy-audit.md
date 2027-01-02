@@ -32,7 +32,7 @@ Reviewed counts are approximate, because each auditor counted literals a little 
 
 ## Glossary misses (26)
 
-These break the AGENTS.md glossary, which is binding, so they're worth fixing first whatever their rank.
+These break the glossary in `docs/glossary.md`, which is binding, so they're worth fixing first whatever their rank.
 
 - `apps/macos/Packages/VeritasKit/Sources/VeritasKit/MagicMoney/MagicMoney.swift:58`: Ask your AI app about your budget, and any change it suggests shows up here for you to approve or decline. → Ask your AI app something about your budget, and anything it wants to change shows up here for you to approve or dismiss.
 - `apps/macos/Packages/VeritasMacUI/Sources/VeritasMacUI/Identity/AccountIdentitySheet.swift:215`: Suggested → Use Suggested Emoji

@@ -162,7 +162,7 @@ Seen in:
 
 ## 13. One name for each thing, and it's the glossary's
 
-A reader who sees "Decline" in one place and "Dismiss" in another assumes they're different actions. The AGENTS.md glossary is binding: envelope, bill, paycheck, automation, move money, move budget, Magic Money, Suggestions (approved or dismissed). Plain words win over finance and developer jargon (ETA, legs, baseline, true/false).
+A reader who sees "Decline" in one place and "Dismiss" in another assumes they're different actions. The glossary in `docs/glossary.md` is binding: envelope, bill, paycheck, automation, move money, move budget, Magic Money, Suggestions (approved or dismissed). Plain words win over finance and developer jargon (ETA, legs, baseline, true/false).
 
 | Before | After |
 |---|---|

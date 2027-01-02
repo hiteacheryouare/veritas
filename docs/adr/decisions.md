@@ -133,12 +133,12 @@ Every decision behind Veritas, so no question gets asked twice. D1–D24 are PLA
 
 ### D26. Which branch do PRs merge into?
 - **Options:** `dev` integration branch / directly into `main` / keep `mega` as trunk
-- **Decision:** `dev`. Workstream PRs merge into `dev` once they meet the merge bar. At each gate a `dev → main` PR is opened for Ryan to merge.
+- **Decision:** `dev`. Workstream PRs merge into `dev` once they meet the merge bar. At each gate a `dev → main` PR is opened for Ryan to merge. The merge bar is superseded by D97, and `main` is now `mega`.
 - **Date:** 2026-11-09
 
 ### D27. How is the merge bar enforced when every agent posts as Ryan?
 - **Options:** sign-off status check / Ryan approves every PR / a separate bot account
-- **Decision:** A `merge-bar` commit status computed from sign-off comments (`merge-bar: <role> <approve|reject> <sha> [R-IDs]`) by trusted accounts, tied to the head commit. See `.github/scripts/mergeBar.ts`.
+- **Decision:** A `merge-bar` commit status computed from sign-off comments (`merge-bar: <role> <approve|reject> <sha> [R-IDs]`) by trusted accounts, tied to the head commit. See `.github/scripts/mergeBar.ts`. Superseded by D97.
 - **Date:** 2026-11-09
 
 ### D28. Private or public repo?
@@ -534,3 +534,10 @@ Ryan, 2026-12-05: Veritas becomes a general-purpose budgeting app with its own i
 - **Options:** keep the Architect line on `contract` PRs / the reviewer checks the contract and its consumers
 - **Decision:** The reviewer checks it. The merge bar no longer requires an `architect` line on any PR (PR #230), so the `architect-authored` label and D42/D48 have nothing left to decide. Work lands in milestone chunks: the Coverage Cowboy tests first, then one fix round, then the reviewer and the cowboy confirm the same head. Only real bugs and data-safety gaps block a merge; other findings go to the next chunk. Fred still signs `finance` PRs.
 - **Date:** 2026-12-16
+- **Superseded by D97** for the merge bar and Fred's sign-off. The reviewer still checks `contract` PRs.
+
+### D97. Is there still a merge bar?
+- **Options:** keep the `merge-bar` sign-off check / drop it and require only CI
+- **Decision:** Drop it. The `merge-bar` workflow, its scripts and the sign-off lines are gone (PR #317), and `done`, the job that sums up CI, is the only required check on `dev` and `mega`. A PR merges when `done` passes and Ryan, or the agent he put in charge, says so. The code reviewer, the Coverage Cowboy and Fred are still there to ask, and nothing waits on their sign-off.
+- **Date:** 2027-01-01 (Ryan)
+- **Supersedes:** D22 and D27, the merge bar in D26, and the merge bar and Fred's sign-off in D90.
