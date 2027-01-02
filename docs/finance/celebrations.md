@@ -2,7 +2,7 @@
 
 Three celebrations in design/system.md section 9 depend on money facts. The core decides them (CEL-1 and CEL-2 hand the shell a signal, CEL-3 hands it a state the shell compares). The shell only draws. No celebration ever shows a figure.
 
-Scope this round (Ryan, 2026-12-21): CEL-2 (budget birthday) and CEL-3 (goal reached) are built. CEL-1 (debt paid off) is **not**: its `paidOff` signal and `AccountSummary.paidOffOn` are a core and contract change and wait for their own PR.
+All three are built. CEL-1's signal is `Change.paidOff` and its header date is `AccountSummary.paidOffOn` (contract v95). Ryan picked what each one looks like on 2027-01-01 (design/system.md section 9).
 
 ## CEL-1 Debt paid off (Fred, 2026-12-21)
 
@@ -16,10 +16,10 @@ Scope this round (Ryan, 2026-12-21): CEL-2 (budget birthday) and CEL-3 (goal rea
 ### Rules
 
 1. **Loans only.** A credit card paid in full each month is ordinary use, and a celebration that fires monthly stops meaning anything. Cards never celebrate. Product question 1 covers a later card rule.
-2. **Who causes it.** The burst plays only when the person's own action brings owed to 0: a transaction added or edited in the register, the loan payment flow, or marking a loan-paying bill Paid. It does not play for import, sync, migration, reconciliation, delete, undo, a daily-run auto-post or a past-dated row opened later. The account is still paid off in those cases, and the header still reads "Paid off.", but nothing bursts.
+2. **Who causes it.** The postmark plays only when the person's own action brings owed to 0: a transaction added or edited in the register, the loan payment flow, or marking a loan-paying bill Paid. It does not play for import, sync, migration, reconciliation, delete, undo, a daily-run auto-post or a past-dated row opened later. The account is still paid off in those cases, and the header still reads "Paid off.", but nothing plays.
 3. **Closed and deleted.** A closed account never celebrates. Closing a loan is allowed only at 0 owed (ST-9.4) and is not an event. A tombstoned account never celebrates.
-4. **Once per event.** The core returns the signal once, on the command that caused the event, as `paidOff: [accountId]` in that command's result. The shell plays the burst and the one-time sidebar check from it and stores nothing. If the app is closed before it plays, it does not replay on the next open.
-5. **The header label is derived, not a signal.** The read `AccountSummary.paidOffOn: Date?` is the date of the row that took owed from above 0 to 0, with no owed balance since, and `nil` otherwise. Order rows by date, then by the register's sort order, then by id, and take the running balance. The header shows "Paid off." while `paidOffOn` is set and owed is 0. It disappears the moment owed is above 0 again. It carries no amount.
+4. **Once per event.** The core returns the signal once, on the command that caused the event, as `paidOff: [accountId]` in that command's result. The shell holds it in memory until the loan's page is on screen, plays it there once, and stores nothing. An undo, a redo or a new balance before then drops it. If the app is closed before it plays, it does not replay on the next open.
+5. **The header label is derived, not a signal.** The read `AccountSummary.paidOffOn: Date?` is the date of the row that took owed from above 0 to 0, with no owed balance since, and `nil` otherwise. Order rows by date, with a starting balance before its day's other rows, then by the register's sort order, then by id, and take the running balance. The header shows "Paid off." while `paidOffOn` is set and owed is 0. It disappears the moment owed is above 0 again. It carries no amount.
 6. **Cents.** Owed is an integer in minor units and the test is exact equality with 0. No rounding, no tolerance.
 
 ### Worked examples (cents)
@@ -28,7 +28,7 @@ Scope this round (Ryan, 2026-12-21): CEL-2 (budget birthday) and CEL-3 (goal rea
 2. Owes 40000, payment of 40100: owed is -100, a credit. Not paid off, no signal.
 3. Owes 40000, payments of 25000 and 15000 on two days. The signal fires on the second add only. `paidOffOn` is the second date.
 4. The person deletes the 15000 payment: owed 15000, header clears. Re-adding it fires a second event.
-5. A bank import brings in the last 15000 payment: owed is 0, header reads "Paid off.", no burst.
+5. A bank import brings in the last 15000 payment: owed is 0, header reads "Paid off.", and no postmark lands.
 6. A credit card owes 80000 and is paid 80000 on its due date: no signal, no label. Every month.
 7. A mortgage with a starting balance of -9000000 and no payments: owed 9000000, nothing. A loan opened at 0 owed: never an event.
 
@@ -50,7 +50,7 @@ Scope this round (Ryan, 2026-12-21): CEL-2 (budget birthday) and CEL-3 (goal rea
 2. **Before the first year.** No transaction yet, or first day less than one year back: `nil`.
 3. **Starting balances do not start the clock.** Opening an account with a balance is setup, not use.
 4. **History is not rewritten.** An import with older rows moves the first day earlier, and so the birthday and age move with it. Deleting the earliest row moves it later. The birthday follows the data on the day it is read.
-5. **Read, not stored.** It is derived every time from the rows and written nowhere, so a budget file in Actual is untouched. The burst plays once per birthday per day, the shell's concern, as for every celebration.
+5. **Read, not stored.** It is derived every time from the rows and written nowhere, so a budget file in Actual is untouched. The stamp arrives once per birthday, the shell's concern, as for every celebration, and stays for the day.
 6. **No figure.** The celebration names an age, never an amount or a count of transactions.
 
 ### Worked examples
@@ -85,8 +85,8 @@ The shell plays this from a state the core already returns, `GoalSummary.state` 
    - A change that follows undo, redo, import, sync, migration, reconciliation, delete, or a daily-run auto-post. After these the shell records the new state as the baseline and plays nothing.
    - A goal not visible. Its card is not drawn, so the event is not played later when the screen opens (the "reopening a screen already in that state" rule of design/system.md section 9).
 3. **Re-target is a new event.** A re-target returns a reached goal to `active` (DEBT-8.2, D71). Reaching the new target afterwards is a new transition and plays again, because the person set a new target and reached it. Wrapped still counts the goal once (`reached_month` is kept).
-4. **Nothing is stored.** If the app closes before the burst plays, it does not replay on the next open. The card simply reads "Reached".
-5. **Under Reduce Motion** the card still changes state and shows the check, and the burst and ring animation are skipped (design/system.md section 9).
+4. **Nothing is stored.** If the app closes before it plays, it does not replay on the next open. The card simply reads "Reached".
+5. **Under Reduce Motion** the card still changes state and shows the medal, and the ring's turn is skipped (design/system.md section 9).
 6. **No figure.** The celebration carries no amount.
 7. **Why the shell may do this.** The money verdict, `available >= target` and the one-way status, is the core's (DEBT-8.2: the status is set in the same SQLite transaction as the change). The shell compares two values the core gave it and decides nothing about money. It does not compare `available` to the target itself.
 

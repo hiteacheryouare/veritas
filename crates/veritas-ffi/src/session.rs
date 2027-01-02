@@ -25,6 +25,7 @@ use crate::records::{
 	Retention, SessionState, SnapshotInfo, StepTaken,
 };
 use crate::{FfiError, Month, guard};
+use veritas_session::payoff::LoansOwing;
 
 /// Implemented in Swift. Called after every commit, undo, redo, restore or
 /// reload, on the thread that made the call, once the session is free again,
@@ -488,7 +489,19 @@ impl<B: Backend> Core<B> {
 				_ => None,
 			};
 			let starts = LoanStarts::of(session.data()?);
+			let owing = if command.can_pay_off_a_loan() {
+				Some(LoansOwing::of(session.data()?, session.today())?)
+			} else {
+				None
+			};
 			let mut change = Change::from(&session.perform(&command)?);
+			if let Some(owing) = owing {
+				change.paid_off = owing
+					.paid_off(session.data()?, session.today())?
+					.iter()
+					.map(ToString::to_string)
+					.collect();
+			}
 			let data = session.data()?;
 			change.interest_added = match &before {
 				Some(before) => before.added(data),

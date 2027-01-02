@@ -1,9 +1,14 @@
-# FFI surface (contract v93)
+# FFI surface (contract v95)
 
 `veritas-ffi` is the only crate the apps link. It exports with UniFFI proc macros, and `cargo xtask bindings` generates the Swift module `VeritasCore`, with its C module `VeritasCoreFFI`, into `apps/macos/Packages/VeritasKit`. Swift never sees SQL, Actual column names or business rules (PLAN §6.1, Appendix C).
 
 ## Changelog
 
+<!-- v95 begin (a loan paid off, ws/decorations). Built on v93; v94 is ws/money-faults. -->
+- **v95:** A payment says when it paid a loan off (docs/finance/celebrations.md CEL-1). Additive.
+  - `Change.paidOff: [String]` (default empty) is the loans a command brought from owing to exactly 0 as of today. Only `addTransaction`, `editTransaction`, `saveTransactionWithEnvelope`, `duplicateTransaction`, `recordLoanPayment`, `payBill` and `postBillNow` set it, so an import, a delete, an undo, a redo and `maintain` never do. Credit cards never count.
+  - `AccountSummary.paidOffOn: String?` (default `nil`) is the day a loan was paid off, while it owes exactly nothing.
+<!-- v95 end -->
 <!-- v93 begin (a loan counted twice, ws/escrow-note). Built on v92. -->
 - **v93:** The forecast says when a loan and a bill may be the same payment (docs/finance/forecasting.md FC-2). Additive.
   - `Forecast.loansCountedTwice: [LoanCountedTwice]` (default empty). `LoanCountedTwice { loanAccountId, loanName, billId, billName, filing, isSplit }` is a loan forecast from its payment in Loan Details and a bill the forecast takes out too. `billName` is empty for a bill with no name and no payee, and the shell fills it in as it does on Bills. `isSplit` is true for one whose payees are on its split lines. It and `filing` say how to make the loan its payee. No figure changes.

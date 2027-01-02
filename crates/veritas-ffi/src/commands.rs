@@ -1672,6 +1672,20 @@ impl Command {
 		}
 	}
 
+	/// The actions that can celebrate a paid-off loan (CEL-1 rule 2).
+	pub(crate) fn can_pay_off_a_loan(&self) -> bool {
+		matches!(
+			self,
+			Command::AddTransaction { .. }
+				| Command::EditTransaction { .. }
+				| Command::SaveTransactionWithEnvelope { .. }
+				| Command::DuplicateTransaction { .. }
+				| Command::RecordLoanPayment { .. }
+				| Command::PayBill { .. }
+				| Command::PostBillNow { .. }
+		)
+	}
+
 	/// Commands that don't read the envelope sheet.
 	fn plan_plain(&self, data: &BudgetData) -> Result<Vec<Row>, CoreError> {
 		let category = |id: &String| CategoryId::new(id.as_str());

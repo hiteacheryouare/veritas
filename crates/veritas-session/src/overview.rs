@@ -30,6 +30,8 @@ pub struct OverviewAccount {
 	/// Placed only by its negative balance, so the shell offers "Set account
 	/// type" (ST-9.5).
 	pub placed_by_balance: bool,
+	/// The day a loan was paid off, while it owes exactly nothing (CEL-1).
+	pub paid_off_on: Option<CivilDate>,
 }
 
 /// What the shell shows when a budget opens: its name and its accounts.
@@ -100,6 +102,11 @@ pub fn account_groups(
 			continue;
 		};
 		group.total = group.total.checked_add(line.balance)?;
+		let paid_off_on = if account.off_budget && line.balance == Money::ZERO {
+			crate::payoff::paid_off_on(data, &account.id, today)?
+		} else {
+			None
+		};
 		group.accounts.push(OverviewAccount {
 			id: account.id.clone(),
 			name: account.name.clone(),
@@ -107,6 +114,7 @@ pub fn account_groups(
 			closed: account.closed,
 			deleted: account.tombstone,
 			placed_by_balance: placed_by_balance && !on_card,
+			paid_off_on,
 		});
 	}
 	// The Wallet's order, so the two agree.
