@@ -111,7 +111,7 @@ struct TagsSettingsView: View {
 			}
 			.frame(maxWidth: .infinity)
 		} else {
-			EmptyState(titles: DelightWords.Empty.tagsTitles, symbol: "number", message: DelightWords.Empty.tagsMessage) {
+			EmptyState(DelightWords.Empty.tagsTitle, symbol: "number", message: DelightWords.Empty.tagsMessage) {
 				Button(TagWords.discover, action: discover)
 					.buttonStyle(.secondary)
 					.disabled(model.isReadOnly)

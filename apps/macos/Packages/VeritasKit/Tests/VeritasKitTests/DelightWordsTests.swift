@@ -14,7 +14,7 @@ struct DelightWordsTests {
 		"register": DelightWords.Empty.registerTitles,
 		"combined register": DelightWords.Empty.combinedRegisterTitles,
 		"rules": DelightWords.Empty.rulesTitles,
-		"tags": DelightWords.Empty.tagsTitles,
+		"tags": [DelightWords.Empty.tagsTitle],
 		"dashboards": DelightWords.Empty.dashboardsTitles,
 		"dashboard": DelightWords.Empty.dashboardTitles("Monthly"),
 		"Wrapped archive": DelightWords.Empty.wrappedArchiveTitles,
