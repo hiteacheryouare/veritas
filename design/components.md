@@ -213,7 +213,7 @@ One tile for bills, paychecks, scheduled transactions, goals and accounts. It re
 | Symbol | SF Symbol at 0.56 of the side (0.46 for the bicycle, sofa and game controller, which are wide), `text-secondary` on `surface-selected`. A goal's symbol keeps its goal color on that color's wash |
 | Emoji | 0.78 of the side, no ground |
 | Image | Fills the tile, cropped to a square, `edge-grouped` hairline so a pale image has an edge |
-| Bank logo | On `surface-paper` in both appearances, as today |
+| Bank logo | On `surface-paper` in both appearances. A logo its bank draws in white (MoneyLion) goes on `text-paper` instead |
 | None chosen | The first letter of the name at 0.42, semibold, on `surface-selected`. So a tile always shows something and the calendar never has a hole |
 
 A tile never carries a state: paid, missed and paused are drawn beside it or at its corner by whoever uses it. It is decoration to VoiceOver, since the name is always next to it.

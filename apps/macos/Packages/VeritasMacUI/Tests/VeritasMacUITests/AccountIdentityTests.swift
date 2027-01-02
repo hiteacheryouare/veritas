@@ -27,6 +27,24 @@ struct AccountIdentityTests {
 		}
 	}
 
+	@Test func onlyLogosDrawnAllInWhiteGoOnTheDarkTile() throws {
+		let white = try searchBankLogosByName(query: "").map(\.id).filter { id in try isDrawnAllInWhite(#require(BankLogoImages.image(id))) }
+		#expect(Set(white) == BankLogoImages.whiteLogos)
+	}
+
+	private func isDrawnAllInWhite(_ image: NSImage) throws -> Bool {
+		let bitmap = try #require(NSBitmapImageRep(
+			bitmapDataPlanes: nil, pixelsWide: 160, pixelsHigh: 80, bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+			colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0
+		))
+		NSGraphicsContext.saveGraphicsState()
+		NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: bitmap)
+		image.draw(in: CGRect(x: 0, y: 0, width: 160, height: 80))
+		NSGraphicsContext.restoreGraphicsState()
+		let solid = (0..<160).flatMap { x in (0..<80).compactMap { y in bitmap.colorAt(x: x, y: y) } }.filter { $0.alphaComponent > 0.9 }
+		return !solid.isEmpty && solid.allSatisfy { min($0.redComponent, $0.greenComponent, $0.blueComponent) > 0.9 }
+	}
+
 	@Test func everyBundledLogoFileBelongsToACatalogBank() throws {
 		let ids = Set(try searchBankLogosByName(query: "").map(\.id))
 		let folder = try #require(Bundle.module.url(forResource: "BankLogos", withExtension: nil))
