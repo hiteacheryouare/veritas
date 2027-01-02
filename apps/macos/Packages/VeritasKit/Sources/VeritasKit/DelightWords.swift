@@ -31,8 +31,8 @@ public enum DelightWords {
 		public static let tagsTitle = "No tags yet"
 		public static let tagsMessage = "Type # and a word in a transaction's note to tag it, and the tag shows up here."
 
-		public static let dashboardsTitle = "No dashboards yet"
-		public static let dashboardsMessage = "Make a dashboard to keep the reports you check most on one page."
+		public static let dashboardsTitle = "No pages yet"
+		public static let dashboardsMessage = "Make a page to keep the reports you check most in one place."
 
 		public static func dashboardTitle(_ name: String) -> String { "No cards on \(name) yet" }
 
