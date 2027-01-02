@@ -61,9 +61,10 @@ pub use account_type::{
 	PendingAccountType,
 };
 pub use accounts::{
-	AccountDetail, AccountGroupDetail, AccountList, ClearedStatus, PayeeDetail, PayeeMemory,
-	Reconciliation, RegisterFilter, RegisterLine, RegisterPage, RegisterRow, RegisterScope,
-	RegisterSort, RegisterSortKey, RegisterTotals, SplitLineDraft, TransactionDraft,
+	AccountDetail, AccountGroupDetail, AccountList, AlsoDeleted, ClearedStatus, DeletePreview,
+	PayeeDetail, PayeeMemory, Reconciliation, RegisterFilter, RegisterLine, RegisterPage,
+	RegisterRow, RegisterScope, RegisterSort, RegisterSortKey, RegisterTotals, SplitLineDraft,
+	TransactionDraft,
 };
 pub use ai_snapshot::{
 	AiSnapshotAmounts, AiSnapshotExport, AiSnapshotOptions, MAX_TRANSACTION_MONTHS,

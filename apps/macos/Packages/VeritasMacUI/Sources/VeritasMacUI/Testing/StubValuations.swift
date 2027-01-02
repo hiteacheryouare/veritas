@@ -64,7 +64,7 @@ final class StubValuations: @unchecked Sendable {
 	}
 
 	func deletion(_ id: String) -> AssetValueDelete {
-		AssetValueDelete(prompt: nil, effect: nil)
+		AssetValueDelete(startingBalance: nil, effect: nil)
 	}
 
 	/// Whether `command` was a value command, applied.

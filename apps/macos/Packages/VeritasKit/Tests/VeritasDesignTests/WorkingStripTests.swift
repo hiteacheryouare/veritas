@@ -17,7 +17,7 @@ struct WorkingStripTests {
 
 	@Test func aToastSitsWhereItAlwaysDidWithNoStrip() throws {
 		let center = ToastCenter()
-		center.show("Deleted the transaction, and something longer to be wide")
+		center.show("Deleted the transaction, and something longer to be wide", icon: .deleted)
 		let rows = try rows(of: ToastOverlay(center: center))
 		#expect(abs(rows.upperBound - (200 - Spacing.s5)) <= 1)
 		#expect(abs(rows.upperBound - rows.lowerBound - Size.controlLarge) <= 2)
@@ -25,7 +25,7 @@ struct WorkingStripTests {
 
 	@Test func aToastStandsClearOfTheStripUnderIt() throws {
 		let center = ToastCenter()
-		center.show("Deleted the transaction, and something longer to be wide")
+		center.show("Deleted the transaction, and something longer to be wide", icon: .deleted)
 		for stage in [WorkingStrip.Stage.working(fraction: nil), .working(fraction: 0.4), .saved(nil), .saved(SealedPage(picture: nil, budget: "Home", year: "2026"))] {
 			let strip = WorkingStrip("Exporting Home Budget, a name long enough to be wide", stage: stage, action: .init("Cancel") {})
 			let under = try rows(of: strip.padding(.bottom, Spacing.s5).frame(maxHeight: .infinity, alignment: .bottom))

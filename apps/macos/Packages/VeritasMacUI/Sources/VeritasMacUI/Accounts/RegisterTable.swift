@@ -17,6 +17,7 @@ struct RegisterTable: NSViewRepresentable {
 	let open: (RegisterRow) -> Void
 	let delete: ([RegisterRow]) -> Void
 	@Environment(\.focusRequest) private var focusRequest
+	@Environment(\.toastRoom) fileprivate var toastRoom
 	@AppStorage(DatePreferences.formatKey, store: AppPreferences.store) private var dateFormat = DatePreferences.Format.system
 
 	func makeCoordinator() -> Coordinator { caption == nil ? Coordinator(self) : CaptionedCoordinator(self) }
@@ -64,6 +65,7 @@ struct RegisterTable: NSViewRepresentable {
 		scroll.hasHorizontalScroller = true
 		scroll.autohidesScrollers = true
 		scroll.drawsBackground = false
+		scroll.automaticallyAdjustsContentInsets = false
 		scroll.contentView.postsFrameChangedNotifications = true
 		scroll.contentView.postsBoundsChangedNotifications = true
 		context.coordinator.scrollObserver = NotificationCenter.default.addObserver(forName: NSView.boundsDidChangeNotification, object: scroll.contentView, queue: nil) { [weak coordinator = context.coordinator] _ in
@@ -72,6 +74,7 @@ struct RegisterTable: NSViewRepresentable {
 		context.coordinator.clipObserver = NotificationCenter.default.addObserver(forName: NSView.frameDidChangeNotification, object: scroll.contentView, queue: nil) { [weak table, weak coordinator = context.coordinator] _ in
 			MainActor.assumeIsolated {
 				table?.fitColumns()
+				coordinator?.leaveRoom()
 				coordinator?.placeFailure()
 			}
 		}
@@ -86,6 +89,7 @@ struct RegisterTable: NSViewRepresentable {
 		let coordinator = context.coordinator
 		coordinator.parent = self
 		guard let table = coordinator.table else { return }
+		coordinator.leaveRoom()
 		let shown: [Column: Bool] = [.balance: model.showsBalance, .account: model.accountID == nil]
 		var columnsChanged = false
 		for (column, isShown) in shown {
@@ -205,6 +209,18 @@ struct RegisterTable: NSViewRepresentable {
 			measure(IndexSet(integersIn: range))
 			restoreSelection(scrolling: false)
 			placeFailure()
+		}
+
+		/// Lets the last row scroll clear of a toast, and never so far that a short table ends on no rows. The scroll bars
+		/// keep their full length.
+		func leaveRoom() {
+			guard let scroll = table?.enclosingScrollView else { return }
+			let rows = scroll.contentView.frame.height - scroll.contentView.contentInsets.top
+			let lastRow = RegisterTable.rowHeight + (parent.caption == nil ? 0 : RegisterTable.captionHeight)
+			let room = min(parent.toastRoom, max(rows - lastRow, 0))
+			guard room != scroll.contentInsets.bottom else { return }
+			scroll.contentInsets.bottom = room
+			scroll.scrollerInsets.bottom = -room
 		}
 
 		/// Says a page couldn't be read where its first row on screen would be.
@@ -728,7 +744,7 @@ final class RegisterNSTable: NSTableView {
 	override func keyDown(with event: NSEvent) {
 		switch event.keyCode {
 		case 36, 76: coordinator?.openSelected()
-		case 51, 117: coordinator?.deleteSelected()
+		case 51, 117: if !event.isARepeat { coordinator?.deleteSelected() }
 		default: super.keyDown(with: event)
 		}
 	}

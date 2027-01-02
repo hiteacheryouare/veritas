@@ -268,9 +268,8 @@ public final class BillsModel {
 	private var pictures: [String: Data] = [:]
 	public private(set) var names = BudgetNames.empty
 	public var editing: BillEditing?
-	/// The bill whose icon picker is open, and the one Delete… asks about.
+	/// The bill whose icon picker is open.
 	public var pickingIcon: String?
-	public var deleting: Doomed?
 	/// The one date whose amount is being changed (LN-5.9).
 	public var amending: Amending?
 	private var problems: [String: (message: String, isFiling: Bool)] = [:]
@@ -362,17 +361,6 @@ public final class BillsModel {
 			self.date = date
 			self.amount = amount
 		}
-	}
-
-	/// What Delete… asks about, as it was when it was asked.
-	public struct Doomed: Equatable, Sendable {
-		public let id: String
-		public let name: String
-		public let filing: BillFiling
-	}
-
-	public func askToDelete(_ billId: String) {
-		deleting = bill(billId).map { Doomed(id: $0.id, name: $0.nameInSentence, filing: $0.filing) }
 	}
 
 	public func bill(_ id: String) -> BillSummary? {
@@ -587,7 +575,7 @@ public final class BillsModel {
 	public func pause(_ billId: String) async -> Bool { await act(billId, .pauseBill(billId: billId)) }
 	@discardableResult
 	public func end(_ billId: String, saved: @escaping SavedStep = { _ in }) async -> Bool { await act(billId, .endBill(billId: billId), saved: saved) }
-	/// Confirmed in a dialog, so it waits its turn where another action would be dropped.
+	/// Waits its turn where another action would be dropped.
 	@discardableResult
 	public func delete(_ billId: String, saved: @escaping SavedStep = { _ in }) async -> Bool {
 		while let running = acting[billId] {

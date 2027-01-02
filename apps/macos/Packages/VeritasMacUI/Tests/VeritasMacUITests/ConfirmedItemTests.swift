@@ -5,38 +5,36 @@ import VeritasDesign
 import VeritasKit
 @testable import VeritasMacUI
 
-/// Asks, then presses the confirm in the real window. The confirm clears the item it
-/// was asked about as it closes, before the action's task runs.
 @MainActor
 @Suite(.serialized, .processGlobals)
 struct ConfirmedItemTests {
-	private func press(_ ask: String, then confirm: String, in window: TakeoverWindow) async throws {
-		try await ConfirmButtonPressTests.press(ask, in: window)
-		try #require(await window.until { window.center.entries.count == 1 }, "\(ask) asks first")
-		try await ConfirmButtonPressTests.press(confirm, in: window)
-		#expect(await window.until { window.center.entries.isEmpty }, "\(confirm) closed the confirm")
-	}
-
 	private func waiting(_ workspace: WorkspaceModel) async -> UInt32? {
 		try? await workspace.quietly { try await $0.proposalPendingChanges() }
 	}
 
-	@Test func dismissAllThenRemoveDoWhatTheyAsked() async throws {
+	@Test func dismissAllThenRemoveActAtOnceAndOfferUndo() async throws {
 		try await withAllFeaturesBudget { workspace in
 			try #require(await workspace.change { try await $0.importProposal(text: try await Self.reply(for: workspace), source: .paste) } != nil)
 			let id = try #require(try await workspace.quietly { try await $0.proposals() }?.first?.id)
-			let window = TakeoverWindow(size: CGSize(width: 1000, height: 1400)) { MagicMoneyScreen(workspace: workspace) }
+			let toasts = ToastCenter.held()
+			let window = TakeoverWindow(size: CGSize(width: 1000, height: 1400)) { MagicMoneyScreen(workspace: workspace).environment(toasts) }
 			defer { window.close() }
 			#expect(await waiting(workspace) == 2)
 
-			try await press("suggestions.dismissAll.\(id)", then: "suggestions.dismissAll.confirm", in: window)
+			try await ConfirmButtonPressTests.press("suggestions.dismissAll.\(id)", in: window)
 			#expect(await window.until { workspace.overview?.undoName == "Dismiss Suggestions" }, "both were dismissed")
 			#expect(await waiting(workspace) == 0)
+			#expect(await window.until { toasts.current?.message == ProposalWords.dismissedAll(2) })
+			#expect(window.center.entries.isEmpty, "nothing was asked")
 
 			try await ConfirmButtonPressTests.press("suggestions.earlier", in: window)
-			try await press("suggestions.remove.\(id)", then: "suggestions.remove.confirm", in: window)
+			try await ConfirmButtonPressTests.press("suggestions.remove.\(id)", in: window)
 			#expect(await window.until { workspace.overview?.undoName == "Remove Suggestion" }, "the reply was removed")
 			#expect(try await workspace.quietly { try await $0.proposals() }?.isEmpty == true)
+			#expect(await window.until { toasts.current?.message == ProposalWords.removed })
+			#expect(window.center.entries.isEmpty, "nothing was asked")
+			await toasts.undoCurrent()
+			#expect(try await workspace.quietly { try await $0.proposals() }?.count == 1, "Undo brings the reply back")
 		}
 	}
 

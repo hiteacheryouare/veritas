@@ -165,9 +165,9 @@ struct InterestRatesSheet: View {
 	@State private var adding: RateEditorModel?
 	@State private var editing: (rate: InterestRate, model: RateEditorModel)?
 	@State private var stretch: InterestRatesModel.StretchEditor?
-	@State private var deletingLast: InterestRate?
 	@State private var opening = OpeningPress()
 	@Environment(\.dismissTakeover) private var dismiss
+	@Environment(ToastCenter.self) private var toasts: ToastCenter?
 
 	private var words: InterestWords { model.words }
 	private func current(of found: InterestRates) -> InterestRate? { found.rates.first { $0.from ?? "" <= WorkspaceModel.today() } }
@@ -214,9 +214,6 @@ struct InterestRatesSheet: View {
 				.keyboardShortcut(.defaultAction)
 				.accessibilityIdentifier("rates.done")
 		}
-		.takeoverConfirm(item: $deletingLast, title: { _ in InterestWords.deleteLastTitle }, message: { _ in InterestWords.deleteLastBody(model.accountName) }) { rate in
-			ConfirmButton(InterestWords.deleteRate, role: .destructive) { Task { await model.delete(rate) } }
-		}
 		.takeover(item: $model.review, size: .medium, onDismiss: reopened) { review in
 			InterestChangesSheet(review: review) {
 				model.forgetReviewed()
@@ -248,15 +245,19 @@ struct InterestRatesSheet: View {
 		Task { await model.load() }
 	}
 
+	private func delete(_ rate: InterestRate) {
+		Task {
+			if let deleted = await model.delete(rate) { toasts?.offerUndo(deleted, in: model.workspace) }
+		}
+	}
+
 	private func row(_ rate: InterestRate, caption: String?) -> some View {
 		let id = "rate.\(rate.from ?? "first")"
 		return HStack(spacing: Spacing.s3) {
 			facts(words.covers(rate), caption: caption, figure: words.rate(rate.rateE8, rate.basis), spoken: words.spokenRate(rate.rateE8, rate.basis))
 			MoreMenu("More for \(words.covers(rate))", identifier: "\(id).more") {
 				Button(InterestWords.editRate) { editing = (rate, model.editor(rate)) }
-				Button(InterestWords.deleteRateMenu, role: .destructive) {
-					if model.rates?.deletingTurnsOff == true { deletingLast = rate } else { Task { await model.delete(rate) } }
-				}
+				Button(InterestWords.deleteRate, role: .destructive) { delete(rate) }
 			}
 			.disabled(model.isReadOnly)
 			.veritasPopover(isPresented: Binding(get: { editing?.rate == rate }, set: { if !$0, editing?.rate == rate { editing = nil } }), arrowEdge: .bottom) {

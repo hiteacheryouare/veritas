@@ -409,10 +409,11 @@ public final class DashboardModel {
 		return CardEditorModel(workspace: workspace, card: card, kind: kind, target: .new)
 	}
 
-	public func remove(_ card: DashboardCard) async {
+	public func remove(_ card: DashboardCard) async -> Bool {
 		let id = card.id
-		await workspace.change { try await $0.removeWidget(id) }
+		let isDone = await workspace.change { try await $0.removeWidget(id) } != nil
 		await load()
+		return isDone
 	}
 
 	public func duplicate(_ card: DashboardCard) async {
@@ -474,11 +475,11 @@ public final class DashboardModel {
 		return sheets.indices.contains(index + step)
 	}
 
-	public func deleteDashboard() async {
-		guard let id = sheet?.id else { return }
-		await workspace.change { try await $0.deleteDashboard(id) }
+	public func deleteDashboard() async -> Bool {
+		guard let id = sheet?.id, await workspace.change({ try await $0.deleteDashboard(id) }) != nil else { return false }
 		pageID = nil
 		await load()
+		return true
 	}
 
 	/// Saved custom reports, for adding one as a widget.

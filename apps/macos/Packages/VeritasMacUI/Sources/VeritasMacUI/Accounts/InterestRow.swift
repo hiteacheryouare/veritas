@@ -288,7 +288,7 @@ extension View {
 
 extension ToastCenter {
 	func offerUndo(_ added: InterestAnswers.Added, in model: WorkspaceModel) {
-		offerUndo(added.message, in: model, step: added.step, spoken: added.spoken)
+		offerUndo(added.message, icon: .added, in: model, step: added.step, spoken: added.spoken)
 	}
 }
 

@@ -26,8 +26,6 @@ struct AccountRegisterScreen: View {
 	@State private var accounts: AccountsModel
 	@State private var editing: TransactionEditorModel?
 	@State private var moving: MoveMoneyModel?
-	@State private var deleting: [RegisterRow] = []
-	@State private var deletingPayments: [RegisterRow] = []
 	@State private var reconcile: ReconcileModel?
 	@State private var search = ""
 	@State private var isChoosingPicture = false
@@ -37,7 +35,6 @@ struct AccountRegisterScreen: View {
 	@State private var isShowingValueHistory = false
 	@State private var wallet: WalletModel
 	@State private var cardForm: CardForm?
-	@State private var deletingValue: (value: AssetValue, words: AssetValueDelete)?
 	@State private var interest: AccountInterestModel
 	@State private var interestSheet: InterestSheet?
 
@@ -117,9 +114,9 @@ struct AccountRegisterScreen: View {
 		}
 	}
 
-	private func askToDelete(_ value: AssetValue) {
+	private func delete(_ value: AssetValue) {
 		Task {
-			if let words = await values.deletion(value) { deletingValue = (value, words) }
+			if let deleted = await values.delete(value) { toasts?.offerUndo(deleted, in: workspace) }
 		}
 	}
 
@@ -260,10 +257,7 @@ struct AccountRegisterScreen: View {
 					open(update)
 					return
 				}
-				Task {
-					deletingPayments = await register.paymentsDeleted(with: rows)
-					deleting = rows
-				}
+				RegisterDeletion.delete(rows, from: register, in: workspace, toasts: toasts)
 			}
 			.overlay {
 				if !register.hasLoaded {
@@ -306,22 +300,16 @@ struct AccountRegisterScreen: View {
 		.interestSheets($interestSheet, in: workspace)
 		.takeover(item: Binding(get: { accounts.flipConfirm }, set: { if $0 == nil { accounts.cancelFlip() } }), size: .medium) { OffBudgetFlipSheet(model: accounts, confirm: $0) }
 		.takeover(item: $valueEditor, size: .medium) { editor in
-			UpdateValueSheet(model: editor, delete: editor.editing.map { value in { valueEditor = nil; askToDelete(value) } })
+			UpdateValueSheet(model: editor, delete: editor.editing.map { value in { valueEditor = nil; delete(value) } })
 		}
 		.takeover(isPresented: $isShowingValueHistory, size: .medium) {
 			ValueHistorySheet(model: values) { value in
 				isShowingValueHistory = false
 				valueEditor = values.editor(value)
 			} delete: { value in
-				askToDelete(value)
+				delete(value)
 			}
 		}
-		.confirmsValueDeletion($deletingValue, format: register.format) { value in
-			Task {
-				if await values.delete(value) { toasts?.offerUndo("Deleted the value", in: workspace) }
-			}
-		}
-		.confirmsDeletion(of: $deleting, payments: deletingPayments, in: register, workspace: workspace)
 		.task(id: workspace.changeCount) {
 			async let waiting: Void = interest.load()
 			await register.load()

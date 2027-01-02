@@ -90,7 +90,7 @@ struct RealCoreMakeTransferTests {
 
 			let before = budget.workspace.stepCount
 			register.selection = Set(ids)
-			await register.delete(ids)
+			#expect(await register.delete(ids) == AccountWords.deleted(3, with: nil), "both sides were chosen, so nothing else went")
 			#expect(budget.workspace.stepCount == before + 1, "one step")
 			await register.load()
 			#expect(ids.allSatisfy { id in !register.loadedRows.contains { $0.id == id } }, "the transfer's other leg went with its row, and nothing stopped early")
@@ -99,6 +99,11 @@ struct RealCoreMakeTransferTests {
 			await budget.workspace.undo()
 			await register.load()
 			#expect(ids.allSatisfy { id in register.loadedRows.contains { $0.id == id } }, "one undo brings back all three")
+
+			#expect(await register.delete([bystander]) == AccountWords.deleted(1, with: nil), "a plain row says only that")
+			#expect(await register.delete([out, into, bystander]) == nil, "nothing is said of a delete the core refuses")
+			let savings = try #require(register.loadedRows.first { $0.id == into }?.accountName)
+			#expect(await register.delete([out]) == AccountWords.deleted(1, with: .rows(accountName: savings, rows: 1)))
 		}
 	}
 }

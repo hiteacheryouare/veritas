@@ -13,16 +13,15 @@ struct DashboardScreen: View {
 	@State private var gallery: CardGalleryModel?
 	@State private var editor: CardEditorModel?
 	@State private var reportEditor: CustomReportsModel?
-	@State private var removing: DashboardCard?
 	@State private var isNaming = false
 	@State private var isRenaming = false
-	@State private var isDeleting = false
 	@State private var isNarrow = false
 	/// The card opened full size, as clicking a card in Actual opens its report.
 	@State private var openedID: String?
 	/// A card a pin asked for, opened once the pages have loaded.
 	@State private var pendingOpening: String?
 	@Namespace private var morphSpace
+	@Environment(ToastCenter.self) private var toasts: ToastCenter?
 
 	init(workspace: WorkspaceModel, model: DashboardModel? = nil, opening: String? = nil) {
 		self.workspace = workspace
@@ -61,13 +60,6 @@ struct DashboardScreen: View {
 			CardEditor(model: editor, reports: reports) { config in await model.add(editor.kind, config: config) }
 		}
 		.takeover(item: $reportEditor, size: .large) { ReportEditor(model: $0) }
-		.takeoverConfirm(
-			item: $removing,
-			title: { ReportCardWords.removeTitle($0.title) },
-			message: { _ in ReportCardWords.removeMessage }
-		) { card in
-			ConfirmButton(ReportCardWords.remove, role: .destructive) { guard !NSEvent.isRepeatClick() else { return }; Task { await model.remove(card) } }
-		}
 		.task(id: workspace.changeCount) { await load() }
 		.onFiscalYearChange { await model.load() }
 		.onChange(of: model.sheet?.id) {
@@ -79,6 +71,19 @@ struct DashboardScreen: View {
 			} else if openedID == nil {
 				workspace.pageBack = nil
 			}
+		}
+	}
+
+	private func remove(_ card: DashboardCard) {
+		Task {
+			if await model.remove(card) { toasts?.offerUndo(ReportCardWords.removed(card.title), icon: .removed, in: workspace) }
+		}
+	}
+
+	private func deletePage() {
+		guard let name = model.sheet?.name else { return }
+		Task {
+			if await model.deleteDashboard() { toasts?.offerUndo(ReportCardWords.deletedPage(name), icon: .deleted, in: workspace) }
 		}
 	}
 
@@ -183,7 +188,7 @@ struct DashboardScreen: View {
 			} else {
 				DashboardGrid(
 					sheet: sheet, model: model, desk: desk, isNarrow: isNarrow, openedID: openedID, morphSpace: morphSpace,
-					actions: CardActions(open: { open($0) }, edit: edit, remove: { removing = $0 })
+					actions: CardActions(open: { open($0) }, edit: edit, remove: remove)
 				)
 				.dimsWhileReloading(model.isLoading)
 			}
@@ -269,7 +274,7 @@ struct DashboardScreen: View {
 					Button(ReportCardWords.movePageDown) { Task { await model.moveDashboard(by: 1) } }
 						.disabled(!model.canMoveDashboard(by: 1))
 						.accessibilityIdentifier("dashboard.moveDown")
-					Button(ReportCardWords.deletePage, role: .destructive) { isDeleting = true }
+					Button(ReportCardWords.deletePage, role: .destructive, action: deletePage)
 				}
 			}
 		}
@@ -284,9 +289,6 @@ struct DashboardScreen: View {
 				await model.renameDashboard(to: name)
 				return true
 			}
-		}
-		.takeoverConfirm(ReportCardWords.deletePageTitle(model.sheet?.name), isPresented: $isDeleting, message: ReportCardWords.deletePageMessage(cards: model.sheet?.cards.count ?? 0)) {
-			ConfirmButton(ReportCardWords.deletePageConfirm, role: .destructive) { guard !NSEvent.isRepeatClick() else { return }; Task { await model.deleteDashboard() } }
 		}
 	}
 }

@@ -43,6 +43,8 @@ struct AccountPage<Title: View, Over: View, Filters: View, Table: View>: View {
 						.frame(width: width)
 						.frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
 				}
+				// The page's room for a toast goes under its last row, and this is above the table.
+				.contentMargins(.bottom, 0, for: .scrollContent)
 				.scrollPosition($position)
 				.scrollBounceBehavior(.basedOnSize)
 				// Shadows fade out past an edge with nothing beyond it.

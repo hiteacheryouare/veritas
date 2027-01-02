@@ -875,6 +875,11 @@ final class CoreBudgetSession: BudgetSession, DocumentWorkingCopy {
 		return try await gated { try session.registerRow(transactionId: id) }
 	}
 
+	func deletePreview(_ ids: [String]) async throws -> DeletePreview {
+		let session = session
+		return try await gated { try session.deletePreview(transactionIds: ids) }
+	}
+
 	func canMakeTransfer(_ ids: [String]) async throws -> Bool {
 		let session = session
 		return try await gated { try session.canMakeTransfer(transactionIds: ids) }

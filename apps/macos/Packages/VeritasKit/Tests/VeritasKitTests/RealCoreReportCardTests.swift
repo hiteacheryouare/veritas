@@ -181,7 +181,7 @@ struct RealCoreReportCardTests {
 			await model.load()
 			await model.move(debt, down: true)
 			await model.duplicate(try #require(model.sheet?.cards.first { $0.id == added }))
-			await model.remove(bills)
+			#expect(await model.remove(bills))
 			await model.move(goals, toPage: try #require(model.otherPages.first).id)
 			await model.moveDashboard(by: 1)
 			await model.load()

@@ -232,18 +232,10 @@ public enum ReportCardWords {
 	public static let renamePage = "Rename Page…"
 	public static let movePageUp = "Move Page Up"
 	public static let movePageDown = "Move Page Down"
-	public static let deletePage = "Delete Page…"
+	public static let deletePage = "Delete Page"
 	public static let newPageTitle = "New page"
 	public static let renamePageTitle = "Rename page"
-	public static let deletePageConfirm = "Delete Page"
-	public static func deletePageTitle(_ name: String?) -> String { "Delete \(name ?? "this page")?" }
-	public static func deletePageMessage(cards: Int) -> String? {
-		switch cards {
-		case 0: nil
-		case 1: "Its 1 card goes with it."
-		default: "Its \(cards) cards go with it."
-		}
-	}
+	public static func deletedPage(_ name: String) -> String { "Deleted \(name)" }
 
 	// MARK: Card menu
 
@@ -255,8 +247,7 @@ public enum ReportCardWords {
 	public static let duplicate = "Duplicate"
 	public static let moveToPage = "Move to Page"
 	public static let remove = "Remove"
-	public static func removeTitle(_ name: String?) -> String { "Remove \(name ?? "this card")?" }
-	public static let removeMessage = "Its settings go with it."
+	public static func removed(_ name: String?) -> String { "Removed \(name ?? "the card")" }
 
 	// MARK: Gallery
 

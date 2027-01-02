@@ -2,8 +2,8 @@
 //! the update sheet's figures, and the cadence and its badge.
 
 use veritas_domain::{
-	AccountId, AssetValuation, BudgetData, CoreError, TransactionId, ValuationCadence, ValuationId,
-	ValuationSource,
+	AccountId, AssetValuation, BudgetData, CoreError, Money, TransactionId, ValuationCadence,
+	ValuationId, ValuationSource,
 };
 use veritas_session::valuations as core;
 
@@ -162,8 +162,8 @@ pub struct AssetValuePreview {
 /// What deleting a value does.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct AssetValueDelete {
-	/// VAL-3.4's prompt when the delete keeps a starting balance.
-	pub prompt: Option<String>,
+	/// VAL-3.4: the amount that stays as the account's starting balance.
+	pub starting_balance: Option<i64>,
 	/// VAL-2.7's line.
 	pub effect: Option<String>,
 }
@@ -479,7 +479,7 @@ impl Session {
 			let data = session.data()?;
 			let id = ValuationId::new(value_id.as_str());
 			Ok(AssetValueDelete {
-				prompt: core::delete_prompt(data, &id)?,
+				starting_balance: core::kept_by_delete(data, &id)?.map(Money::minor),
 				effect: core::delete_effect(data, &id, date(&today)?)?,
 			})
 		})

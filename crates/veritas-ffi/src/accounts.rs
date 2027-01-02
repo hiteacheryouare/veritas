@@ -118,7 +118,7 @@ pub struct RegisterRow {
 	pub transfer_account_id: Option<String>,
 	pub counterpart_id: Option<String>,
 	/// v9. When the other side is a split line, its split's id: deleting this
-	/// row deletes that whole split (DEBT-6 A.5), so confirm first.
+	/// row deletes that whole split (DEBT-6 A.5).
 	pub counterpart_parent_id: Option<String>,
 	pub lines: Vec<RegisterLine>,
 	pub split_difference: Option<i64>,
@@ -161,6 +161,51 @@ pub struct RegisterTotals {
 	pub cleared: i64,
 	pub uncleared: i64,
 	pub filtered: Option<i64>,
+}
+
+/// What deleting transactions takes beyond the rows chosen (v97, DEBT-6 A.5).
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
+pub enum AlsoDeleted {
+	/// The whole split one of whose lines is the other side.
+	Split { account_name: String },
+	/// A transfer's rows in one other account.
+	Rows { account_name: String, rows: u32 },
+	/// Rows in other accounts, and whether whole splits went too.
+	Several { splits: bool },
+}
+
+/// What a delete does that the rows chosen don't show (v97).
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct DeletePreview {
+	/// `nil` when nothing but the rows chosen goes.
+	pub also: Option<AlsoDeleted>,
+	/// Names of the accounts losing a reconciled row, by either side.
+	pub reconciled_accounts: Vec<String>,
+}
+
+pub(crate) fn delete_preview(
+	data: &BudgetData,
+	ids: &[TransactionId],
+) -> Result<DeletePreview, CoreError> {
+	use transactions::AlsoDeleted as Found;
+	let name = |id: &AccountId| {
+		let account = data.accounts.get(id);
+		account.map(|it| it.name.clone()).unwrap_or_default()
+	};
+	let preview = transactions::delete_preview(data, ids)?;
+	Ok(DeletePreview {
+		reconciled_accounts: preview.reconciled.iter().map(name).collect(),
+		also: preview.also.map(|found| match found {
+			Found::Split { account } => AlsoDeleted::Split {
+				account_name: name(&account),
+			},
+			Found::Rows { account, rows } => AlsoDeleted::Rows {
+				account_name: name(&account),
+				rows: u32::try_from(rows).unwrap_or(u32::MAX),
+			},
+			Found::Several { splits } => AlsoDeleted::Several { splits },
+		}),
+	})
 }
 
 /// A transaction as the register or quick entry edits it. A payee is

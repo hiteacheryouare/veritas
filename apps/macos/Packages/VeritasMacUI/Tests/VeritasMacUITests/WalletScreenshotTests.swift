@@ -246,7 +246,7 @@ struct WalletScreenshotTests {
 			}, width: Size.dialogConfirm, named: "put-away-holds-money")
 			let erase = ConfirmOption(WalletFormWords.alsoErase(number: true, pin: true), isOn: .constant(false), identifier: "card.putAway.erase")
 			try draw(TakeoverConfirm(
-				title: WalletWords.putAwayTitle("Corner Coffee", deletes: false), message: WalletWords.putAwayMessage(deletes: false), option: erase, cancelTitle: "Cancel", cancelTakesReturn: false, onCancel: nil
+				title: WalletWords.putAwayTitle("Corner Coffee", deletes: false), message: WalletWords.putAwayMessage, option: erase, cancelTitle: "Cancel", cancelTakesReturn: false, onCancel: nil
 			) {
 				ConfirmButton(WalletWords.putAwayConfirm)
 			}, width: Size.dialogConfirm, named: "put-away-erase")
@@ -444,14 +444,8 @@ struct WalletScreenshotTests {
 			try draw(TakeoverConfirm(title: WalletFormWords.forgotTitle(secrets.cardCount), message: WalletFormWords.forgotMessage, cancelTitle: "Cancel", cancelTakesReturn: true, onCancel: nil) {
 				ConfirmButton(WalletFormWords.forgotButton, role: .destructive)
 			}, width: Size.dialogConfirm, named: "password-forgot")
-			try draw(TakeoverConfirm(title: WalletFormWords.eraseTitle(number: true, pin: false), message: WalletFormWords.eraseMessage, cancelTitle: "Cancel", cancelTakesReturn: false, onCancel: nil) {
-				ConfirmButton(WalletFormWords.eraseConfirm, role: .destructive)
-			}, width: Size.dialogConfirm, named: "number-erase")
-			try draw(TakeoverConfirm(title: WalletWords.removeTitle("Ferry Pass"), message: WalletWords.removeMessage(number: true, pin: true), cancelTitle: "Cancel", cancelTakesReturn: false, onCancel: nil) {
-				ConfirmButton(WalletWords.removeConfirm, role: .destructive)
-			}, width: Size.dialogConfirm, named: "card-remove")
 			let toasts = ToastCenter()
-			toasts.show(WalletFormWords.copied(pin: false))
+			toasts.show(WalletFormWords.copied(pin: false), icon: .copied)
 			try drawAlone(ToastOverlay(center: toasts).frame(width: 674, height: 120).background(.surfaceWindow), named: "toast-copied")
 		}
 	}

@@ -11,7 +11,7 @@ The rules behind these are in `system.md`. Veritas uses Apple's controls and sty
 | `.primary` | `.glassProminent`, `.tint(accent.fill)` | Prominent glass in the accent, `accent.on-fill` label, semibold | The one action a view or dialog is for: Save, Add transaction, Import. One per view |
 | `.secondary` | `.glass` | Clear glass, `text-primary` label, medium | Every other button with a background: Cancel, Choose…, Back Up Now |
 | `.ghost` | Veritas | `accent.ink` label, no fill; `accent.soft` on hover, `accent.wash-strong` pressed | Actions among content: Show all, Clear, a row's Paid. Not `.plain`, which SwiftUI owns |
-| `.destructive` | `.glass` | Clear glass, `danger.ink` label | Delete, Discard, Remove, where a confirm follows |
+| `.destructive` | `.glass` | Clear glass, `danger.ink` label | Delete, Discard, Remove |
 | `.destructiveProminent` | `.glassProminent`, `.tint(danger.fill)` | Prominent glass in red, `danger.on-fill` label | Only the confirming button of a danger confirm |
 | `.icon` | Toolbar: system glass. Content: Veritas | Symbol only; in content `text-secondary`, `surface-hover` on hover, `radius-field` | Row and header buttons: ⓘ, ×, + |
 | `.accentLink` | Veritas | `accent.ink`, no padding, 70% pressed | Inline links inside a sentence |
@@ -213,7 +213,7 @@ One tile for bills, paychecks, scheduled transactions, goals and accounts. It re
 | Symbol | SF Symbol at 0.56 of the side (0.46 for the bicycle, sofa and game controller, which are wide), `text-secondary` on `surface-selected`. A goal's symbol keeps its goal color on that color's wash |
 | Emoji | 0.78 of the side, no ground |
 | Image | Fills the tile, cropped to a square, `edge-grouped` hairline so a pale image has an edge |
-| Bank logo | On `surface-paper` in both appearances, as today |
+| Bank logo | On `surface-paper` in both appearances. A logo its bank draws in white (MoneyLion) goes on `text-paper` instead |
 | None chosen | The first letter of the name at 0.42, semibold, on `surface-selected`. So a tile always shows something and the calendar never has a hole |
 
 A tile never carries a state: paid, missed and paused are drawn beside it or at its corner by whoever uses it. It is decoration to VoiceOver, since the name is always next to it.

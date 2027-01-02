@@ -1978,8 +1978,8 @@ public final class WorkspaceModel {
 
 	/// A card that came back or left with a change to something else says so, on the change's own toast.
 	private func noteCards(_ effects: (step: Int, CardEffects)?) {
-		guard let (step, effects) = effects, step == stepCount, let message = cards.news(of: effects, accounts: overview?.accounts ?? []) else { return }
-		cardNews = CardNews(step: step, message: message)
+		guard let (step, effects) = effects, step == stepCount, let news = cards.news(of: effects, accounts: overview?.accounts ?? [], step: step) else { return }
+		cardNews = news
 	}
 
 	private func askAboutValuesBelowZero(after command: Command) async {
@@ -3124,6 +3124,12 @@ public final class WorkspaceModel {
 		guard let added, added.entries > 0 else { return }
 		stepCount += 1
 		noteInterest(.added(added), step: stepCount)
+	}
+
+	public func message(for deleted: Deleted) -> String {
+		let card = cardNews.flatMap { $0.step == stepCount ? $0.message : nil }
+		let interest = interestNews.flatMap { $0.step == stepCount ? $0.message : nil }
+		return [deleted.message, card, interest].compactMap(\.self).joined(separator: ". ")
 	}
 
 	func noteInterest(_ effect: InterestEffect, step: Int) {

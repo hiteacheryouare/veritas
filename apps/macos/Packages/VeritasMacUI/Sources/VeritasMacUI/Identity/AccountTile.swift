@@ -15,6 +15,8 @@ enum BankLogoImages {
 	static let logoFolder = "BankLogos"
 	static let iconFolder = "BankLogos/Icons"
 
+	static let whiteLogos: Set<String> = ["moneylion"]
+
 	static func image(_ id: String) -> NSImage? {
 		load(id, folder: logoFolder, cache: logos)
 	}
@@ -130,7 +132,7 @@ struct AccountTile: View {
 					Color.clear.frame(width: size)
 				}
 			}
-			.background(Color.surfacePaper)
+			.background(BankLogoImages.whiteLogos.contains(id) ? Color.textPaper : Color.surfacePaper)
 			.overlay(RoundedRectangle(cornerRadius: corner).strokeBorder(Color.edgeControl, lineWidth: 0.5))
 		} else {
 			Group {

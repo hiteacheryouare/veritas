@@ -1906,7 +1906,7 @@ The Architect settled these after the research. They are binding for every works
 
 These came out of the research and aren't settled by PLAN.md or §7:
 
-- **Deleting one side of a transfer whose counterpart is a split child.** Actual unlinks the child instead of deleting it (§4.2). R-XFER-3 says "deleting one side deletes both", which would unbalance the split. This matters for loan payments (R-DEBT-2). Settled in contract v9 by DEBT-6 A.5's recommendation: after the shell confirms, the whole split is deleted with it.
+- **Deleting one side of a transfer whose counterpart is a split child.** Actual unlinks the child instead of deleting it (§4.2). R-XFER-3 says "deleting one side deletes both", which would unbalance the split. This matters for loan payments (R-DEBT-2). Settled in contract v9 by DEBT-6 A.5: the whole split is deleted with it, and the undo toast says so.
 - **Which of the 14 widget types render natively** and which show "Open in Actual" (§6.5, R-REP-4). R-REP-6 and R-FC-1 overlap Actual's own Sankey and forecast cards.
 - **Paid with a date before `next_date`** doesn't count as paid in Actual (§6.3). Constrain the date in R-BILL-3, or advance `schedules_next_date` with the local write. Veritas advances it: Paid before `next_date` moves the bill on at once, as Actual 26.12's Post transaction does (Ryan's ruling on #160), and a payment dated before the window moves it on as well.
 - **`lastScheduleRun` in exports** (R-BILL-2). Actual reruns its auto-post service when the value isn't today; the rerun is harmless only if Veritas posted with the same `schedule` link and a date ≥ `next_date`.

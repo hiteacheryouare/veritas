@@ -288,7 +288,7 @@ fn the_preview_shows_the_pieces_and_the_effect_line_vt35() {
 	let deleting = session
 		.asset_value_delete_preview(v1, TODAY.to_owned())
 		.unwrap();
-	assert_eq!(deleting.prompt, None);
+	assert_eq!(deleting.starting_balance, None);
 	assert_eq!(
 		deleting.effect.as_deref(),
 		Some("This moves 300.00 of change in value from January 2098 to February 2098.")
@@ -1455,11 +1455,8 @@ fn deleting_the_opening_value_keeps_a_starting_balance_vt34() {
 		session
 			.asset_value_delete_preview(opening.clone(), TODAY.to_owned())
 			.unwrap()
-			.prompt
-			.as_deref(),
-		Some(
-			"Deleting the opening value keeps it as the account's starting balance of 300,000.00."
-		)
+			.starting_balance,
+		Some(30_000_000)
 	);
 	let held = balance(&session, &house);
 	perform(&session, Command::DeleteAssetValue { value_id: opening });

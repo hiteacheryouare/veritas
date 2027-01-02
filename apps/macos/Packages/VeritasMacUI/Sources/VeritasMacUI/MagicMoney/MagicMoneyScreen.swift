@@ -60,7 +60,7 @@ struct MagicMoneyScreen: View {
 		}
 		.waits(!model.hasLoaded)
 		.background(.surfaceWindow)
-		.focusable(!waiting.isEmpty)
+		.focusable()
 		.focusEffectDisabled()
 		.focused($hasKeyFocus)
 		.restoresKeyFocus($hasKeyFocus)
@@ -93,27 +93,6 @@ struct MagicMoneyScreen: View {
 			}
 			return .handled
 		}
-		.takeoverConfirm(
-			item: $model.dismissalRequest,
-			title: { MagicMoneyWords.dismissAllQuestion($0.suggestions.count) }
-		) { batch in
-			ConfirmButton(MagicMoneyWords.dismissAll) {
-				let document = workspace.overview?.document
-				Task {
-					let count = await model.confirmDismissal(of: batch) { offerUndo(ProposalWords.dismissedAll($0), step: $1, for: document) }
-					if count == 0, model.problem != nil { showProblem() }
-				}
-			}
-			.accessibilityIdentifier("suggestions.dismissAll.confirm")
-		}
-		.takeoverConfirm(
-			item: $model.removalRequest,
-			title: { _ in MagicMoneyWords.removeQuestion },
-			message: { _ in MagicMoneyWords.removeLine }
-		) { summary in
-			ConfirmButton(MagicMoneyWords.remove, role: .destructive) { Task { await model.confirmRemoval(of: summary) } }
-				.accessibilityIdentifier("suggestions.remove.confirm")
-		}
 		.readsBeforeSaving(model.linesToRead, $press)
 		.task(id: workspace.changeCount) {
 			names = await workspace.budgetNames()
@@ -124,10 +103,8 @@ struct MagicMoneyScreen: View {
 			workspace.isReplyPastePending = false
 			await takeReply { await model.paste() }
 		}
-		.onAppear { Task { @MainActor in hasKeyFocus = !waiting.isEmpty } }
-		.onChange(of: waiting.isEmpty) { _, isEmpty in
-			Task { @MainActor in hasKeyFocus = !isEmpty }
-		}
+		.onAppear { takeKeysIfWaiting() }
+		.onChange(of: waiting.isEmpty) { takeKeysIfWaiting() }
 		.containerIdentifier("screen.magicMoney")
 	}
 
@@ -140,7 +117,7 @@ struct MagicMoneyScreen: View {
 		SnapshotCard(workspace: workspace, names: names, isPrimary: workspace.bridge?.isOn != true, proposals: model, pasteReply: { Task { await takeReply { await model.paste() } } }, openReply: { Task { await openFile() } })
 			.id(MagicMoneyPart.snapshot)
 		if !model.earlier.isEmpty {
-			EarlierSuggestions(model: model, format: model.format)
+			EarlierSuggestions(model: model, format: model.format, remove: remove)
 		}
 	}
 
@@ -165,7 +142,7 @@ struct MagicMoneyScreen: View {
 				VStack(alignment: .leading, spacing: Spacing.s2) {
 					SuggestionBatchHeader(batch: batch) {
 						if batch.suggestions.count > 1 {
-							Button(MagicMoneyWords.dismissAll) { model.dismissalRequest = batch }
+							Button(MagicMoneyWords.dismissAll) { dismissAll(in: batch) }
 								.buttonStyle(.ghost)
 								.disabled(!model.canDismissAll(batch))
 								.accessibilityIdentifier("suggestions.dismissAll.\(batch.id)")
@@ -225,6 +202,12 @@ struct MagicMoneyScreen: View {
 	private var selected: Suggestion? { waiting.first { $0.id == selection } }
 	private var selectedItem: SuggestionItem? { model.items.first { $0.suggestions.contains { $0.id == selection } } }
 
+	// Quirk: when the page lets go of the keys, they go to the window, which beeps at every one.
+	private func takeKeysIfWaiting() {
+		guard !waiting.isEmpty else { return }
+		Task { @MainActor in hasKeyFocus = true }
+	}
+
 	private func moveSelection(by step: Int) {
 		let ids = waiting.map(\.id)
 		guard !ids.isEmpty else { return }
@@ -276,7 +259,7 @@ struct MagicMoneyScreen: View {
 		stops[item.id] = nil
 		Task {
 			if await model.approve(group.id, having: read, decided: { count, step in
-				offerUndo(count == 1 ? ProposalWords.approved(op) : ProposalWords.approvedAll(count), step: step, for: document)
+				offerUndo(count == 1 ? ProposalWords.approved(op) : ProposalWords.approvedAll(count), icon: count == 1 ? .approved(op) : .done, step: step, for: document)
 			}) { return }
 			guard let now = model.group(group.id) else { return }
 			let lines = model.linesToRead(on: now)
@@ -289,7 +272,7 @@ struct MagicMoneyScreen: View {
 		let document = workspace.overview?.document
 		Task {
 			let isDone = await model.dismiss(group.id) { count, step in
-				offerUndo(count == 1 ? ProposalWords.dismissed : ProposalWords.dismissedAll(count), step: step, for: document)
+				offerUndo(count == 1 ? ProposalWords.dismissed : ProposalWords.dismissedAll(count), icon: .removed, step: step, for: document)
 			}
 			if !isDone, let problem = model.groupProblems[group.id] { AccessibilityNotification.Announcement(problem).post() }
 		}
@@ -300,7 +283,7 @@ struct MagicMoneyScreen: View {
 		let document = workspace.overview?.document, id = suggestion.id, item = SuggestionItem.ID.single(id), title = model.approveTitle(suggestion)
 		stops[item] = nil
 		Task {
-			if await model.approve(suggestion, having: read, decided: { offerUndo(ProposalWords.approved(suggestion.card.op), step: $0, for: document) }) { return }
+			if await model.approve(suggestion, having: read, decided: { offerUndo(ProposalWords.approved(suggestion.card.op), icon: .approved(suggestion.card.op), step: $0, for: document) }) { return }
 			let now = model.linesToRead(on: [id])
 			// Approve can be called something else by now.
 			stops[item] = press.held(by: now, since: read, on: model.approveTitle(suggestion) == title ? title : nil, why: model.cardProblems[id] ?? model.changedNotices[id]).map { ($0, now) }
@@ -311,15 +294,33 @@ struct MagicMoneyScreen: View {
 		guard !NSEvent.isRepeatClick(), model.canDismiss(suggestion) else { return }
 		let document = workspace.overview?.document
 		Task {
-			let isDone = await model.dismiss(suggestion) { offerUndo(ProposalWords.dismissed, step: $0, for: document) }
+			let isDone = await model.dismiss(suggestion) { offerUndo(ProposalWords.dismissed, icon: .removed, step: $0, for: document) }
 			if !isDone, let problem = model.cardProblems[suggestion.id] { AccessibilityNotification.Announcement(problem).post() }
 		}
 	}
 
+	private func dismissAll(in batch: SuggestionBatch) {
+		guard !NSEvent.isRepeatClick(), model.canDismissAll(batch) else { return }
+		let document = workspace.overview?.document
+		Task {
+			let count = await model.dismissAll(in: batch) { offerUndo($0 == 1 ? ProposalWords.dismissed : ProposalWords.dismissedAll($0), icon: .removed, step: $1, for: document) }
+			if count == 0, model.problem != nil { showProblem() }
+		}
+	}
+
+	private func remove(_ summary: ProposalSummary) {
+		guard !NSEvent.isRepeatClick() else { return }
+		let document = workspace.overview?.document
+		Task {
+			let isDone = await model.remove(summary) { offerUndo(ProposalWords.removed, icon: .removed, step: $0, for: document) }
+			if !isDone, model.problem != nil { showProblem() }
+		}
+	}
+
 	/// Another budget may have opened while the change was saved, and Undo would act on that one.
-	private func offerUndo(_ message: String, step: Int, for document: URL?) {
+	private func offerUndo(_ message: String, icon: ToastIcon, step: Int, for document: URL?) {
 		guard workspace.overview?.document == document else { return }
-		toasts?.offerUndo(message, in: workspace, step: step)
+		toasts?.offerUndo(message, icon: icon, in: workspace, step: step)
 	}
 
 	/// What comes back, or why it couldn't be read, is at the top of the page.

@@ -8,8 +8,8 @@ use veritas_session::{
 };
 
 use crate::accounts::{
-	AccountList, PayeeDetail, PayeeMemory, Reconciliation, RegisterFilter, RegisterPage,
-	RegisterRow, RegisterScope, RegisterSort, RegisterTotals,
+	AccountList, DeletePreview, PayeeDetail, PayeeMemory, Reconciliation, RegisterFilter,
+	RegisterPage, RegisterRow, RegisterScope, RegisterSort, RegisterTotals,
 };
 use crate::blocking::{CancelToken as CancelHandle, run};
 use crate::budget::BudgetMonth;
@@ -300,6 +300,14 @@ impl<B: Backend> Core<B> {
 				&ids,
 			))
 		})
+	}
+
+	pub(crate) fn delete_preview(&self, ids: &[String]) -> Result<DeletePreview, FfiError> {
+		let ids: Vec<veritas_domain::TransactionId> = ids
+			.iter()
+			.map(|id| veritas_domain::TransactionId::new(id.as_str()))
+			.collect();
+		self.call(|session| crate::accounts::delete_preview(session.data()?, &ids))
 	}
 
 	pub(crate) fn payees(&self) -> Result<Vec<PayeeDetail>, FfiError> {
@@ -819,6 +827,12 @@ impl Session {
 	/// neither already a transfer, in different accounts, amounts that cancel.
 	pub fn can_make_transfer(&self, transaction_ids: Vec<String>) -> Result<bool, FfiError> {
 		self.core.can_make_transfer(&transaction_ids)
+	}
+
+	/// v97. What `Command::DeleteTransactions` would delete beyond these rows,
+	/// and whose reconciled rows go, read before it runs.
+	pub fn delete_preview(&self, transaction_ids: Vec<String>) -> Result<DeletePreview, FfiError> {
+		self.core.delete_preview(&transaction_ids)
 	}
 
 	/// Every live payee by name, transfer payees under their account's name.

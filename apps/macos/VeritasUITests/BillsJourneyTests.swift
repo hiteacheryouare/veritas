@@ -63,23 +63,15 @@ final class BillsJourneyTests: XCTestCase {
 	}
 
 	@MainActor
-	func testDeletingAScheduledTransactionAsksFirst() {
+	func testDeletingAScheduledTransactionOffersUndo() {
 		let app = openAutomations()
-		let confirm = app.buttons["bill.tires.confirmDelete"]
-		let askToDelete = {
-			app.menuButtons["scheduled.tires.more"].click()
-			XCTAssertTrue(app.menuItems["Delete…"].waitForExistence(timeout: 5))
-			app.menuItems["Delete…"].click()
-			XCTAssertTrue(confirm.waitForExistence(timeout: 5))
-		}
-		askToDelete()
-		// The page behind a dialog is hidden from accessibility, so it's read again once the dialog is cancelled.
-		app.buttons["takeover.cancel"].click()
-		XCTAssertTrue(confirm.waitForDisappearance())
-		XCTAssertTrue(element(app, "scheduled.tires").waitForExistence(timeout: 5), "asking deletes nothing")
-		askToDelete()
-		confirm.click()
+		app.menuButtons["scheduled.tires.more"].click()
+		let delete = app.menuItems["bill.tires.delete"]
+		XCTAssertTrue(delete.waitForExistence(timeout: 5))
+		delete.click()
 		XCTAssertTrue(element(app, "scheduled.tires").waitForDisappearance())
+		XCTAssertFalse(app.takeoverConfirm.exists, "nothing is asked")
+		XCTAssertTrue(app.buttons["toast.undo"].waitForExistence(timeout: 5), "the toast offers Undo")
 	}
 
 	@MainActor

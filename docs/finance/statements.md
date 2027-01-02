@@ -528,6 +528,12 @@ Builds on ST-2, ST-9 and CLS-1. Amounts are integer cents, examples are made up.
   - Net worth = On budget + Off budget + `closed` + `deleted` - `later`, to the cent.
   - There is no gap when On budget + Off budget already equals Net worth, even when parts cancel. Only parts other than 0 are shown, each with its sign.
   - Example, in cents, made up. CHK is on budget: +500000 past and -7100 dated later. BRK is off budget: +900000. LOT is closed and valued: +250000. GONE is deleted: +777. On budget is 492900, Off budget is 900000 and Net worth is 1650777. `closed` is 250000, `deleted` is 777 and `later` is -7100, and 492900 + 900000 + 250000 + 777 - (-7100) = 1650777.
+- **ST-12.10 Deleting a reconciled row (Ryan, 2027-01-02).** A reconciled row was part of a balance that matched a statement. Taking it out changes the account's cleared balance, so the next reconcile can start off by that amount.
+  - **When it applies:** a register delete removes at least one row with `reconciled` set. It counts the rows chosen, the other side of a transfer, and every row of a split that goes with them (debt.md DEBT-6 A.5). A row that is only unlinked stays, with its amount, and doesn't count.
+  - **What it says:** the delete happens at once, and the undo toast adds that something deleted was already reconciled and that the account may no longer match its statement. It names the account when there is one and gives the number of accounts when there are more. It says "may", because rows can cancel out. It comes after whatever else the toast says. It never asks first and never changes another row's reconciled mark. Undo restores the rows and their marks.
+  - **Chosen rows count here.** A.5 leaves them out because it lists what went beyond the choice. This is about the statement, which any reconciled row affects.
+  - **Actual warns in the same cases, before the delete** (`reference/actual/packages/desktop-client/src/hooks/useTransactionBatchActions.ts:456-515`): first when a chosen row is reconciled (`:456-478`), then when the row a chosen one is linked to is (`:481-515`). Deleting a loan's side of a split payment is one of them: Actual reads the linked line, which reconciling marks along with its split (`packages/desktop-client/src/accounts/reconciliation.ts:18-44`), and asks, although it then only unlinks that line (`packages/loot-core/src/server/transactions/transfer.ts:103-111`).
+  - **Veritas differs in two ways.** It tells rather than asks, because Undo brings the rows back. And it reads every row the delete removes, where Actual's second check reads only the chosen rows' own links. When only a split in checking is chosen and the row it paid in the loan is reconciled, Actual gives no warning, because the link is on the line and the query leaves split parents out (`packages/loot-core/src/server/aql/schema/executors.ts`, `execTransactionsBasic`), though the loan's row is deleted.
 
 Examples (made up). CHK is on budget and open: salary +100000 cleared, coffee -2500 uncleared, and a split parent -6000 (uncleared) whose lines are -4000 and -2000 (both uncleared). VISA is a credit card, on budget and open: -45000 cleared and -15000 uncleared. BRK is off budget and open: +900000 cleared. MTG is a mortgage, off budget and open: -25000000 cleared. OLD is closed and on budget: +1500 cleared. GONE is deleted: +777 cleared.
 
@@ -542,6 +548,16 @@ Examples (made up). CHK is on budget and open: salary +100000 cleared, coffee -2
 - **ST-12-D Identities.** CHK: 100000 - 2500 - 4000 - 2000 = 91500 (the parent's -6000 is left out). On budget: 91500 - 60000 = 31500 and 55000 - 23500 = 31500. All accounts: 31500 - 24100000 + 1500 = -24067000, and -24043500 - 23500 = -24067000. All = On + Off + closed rows: 31500 - 24100000 + 1500.
 - **ST-12-E Filters.** In All accounts a search for "coffee" lists one row. Balance stays -24067000, Cleared -24043500 and Uncleared -23500, and Filtered balance is -2500. A category filter that only the -4000 split line matches lists the split, and Filtered balance is -4000, never -10000. A filter that matches nothing shows Filtered balance 0 and the same three scope figures.
 - **ST-12-F Reconciled.** A +5000 row that is reconciled and cleared is in Cleared. A +300 row that is reconciled and not cleared is in Uncleared. Hiding reconciled rows changes neither figure.
+- **ST-12-K Deleting a reconciled row.** CHK was reconciled at 100000 and the rows below are in it or linked to it.
+
+  | Deleted | Reconciled | The toast names | Cleared balance of CHK |
+  |---|---|---|---|
+  | -2500 in CHK | yes | CHK | 102500 |
+  | -2500 in CHK | no, uncleared | nothing | 100000 |
+  | +20000 in SAV, not reconciled, whose other side is -20000 in CHK | the CHK side | CHK | 120000 |
+  | +32000 in a loan, not reconciled, paid by a 40000 split in CHK | the split | CHK | 140000 |
+  | The same split, chosen in CHK, neither side reconciled | no, uncleared | nothing | 100000 |
+  | A reconciled row in CHK and one in SAV | both | 2 accounts | changes by the CHK row |
 - **ST-12-G Empty scope.** An open budget with no rows in On budget shows Balance 0, Cleared 0 and Uncleared 0, never blank.
 - **ST-12-H Closing.** While OLD is open, On budget Balance is 33000 (31500 + 1500). Closing OLD takes its +1500 out of On budget, which reads 31500, and leaves it in All accounts, which stays -24067000, and in OLD's own register.
 - **ST-12-I A transfer between scopes.** CHK (on budget) sends 7000 to BRK (off budget): CHK has a -7000 row and BRK has a +7000 row, linked as a transfer. On budget Balance moves by -7000 and Off budget Balance by +7000. All accounts Balance does not move, because its two rows cancel as plain sums. Nothing nets the pair by hand or leaves one leg out: each scope sums its own rows, and a transfer is no different from any other row.

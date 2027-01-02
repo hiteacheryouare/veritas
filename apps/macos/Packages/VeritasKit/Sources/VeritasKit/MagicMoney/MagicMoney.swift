@@ -147,7 +147,6 @@ public enum MagicMoneyWords {
 	public static func spokenApprove(_ count: Int) -> String { "\(approve(count)) \(count == 1 ? "change" : "changes")" }
 	public static func spokenDismiss(_ count: Int) -> String { "\(dismiss(count)) \(count == 1 ? "change" : "changes")" }
 	public static let dismissAll = "Dismiss All"
-	public static func dismissAllQuestion(_ count: Int) -> String { "Dismiss all \(count) suggestions?" }
 	public static let aiSays = "The AI app's reason"
 	public static let quotedLine = "The AI app's reason"
 	public static let quotedLines = "The AI app's reasons"
@@ -192,8 +191,6 @@ public enum MagicMoneyWords {
 	}
 
 	public static let remove = "Remove"
-	public static let removeQuestion = "Remove these suggestions?"
-	public static let removeLine = "They'll be gone from Earlier."
 
 	public static let settingsLink = "Set Up in Magic Money"
 }

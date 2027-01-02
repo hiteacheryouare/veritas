@@ -1,6 +1,6 @@
 # Bank logo provenance
 
-Each logo identifies the institution of an account the user holds. It is shown unmodified except for scaling (icons are downscaled to at most 256 px, and a smaller native icon such as Zelle's 180 px is kept as is) and one recolor noted in its row (MoneyLion), to mark the user's own account. Use is nominative: it does not suggest that the institution endorses, sponsors or is affiliated with Veritas. Every name and logo remains the trademark of its owner.
+Each logo identifies the institution of an account the user holds. It is shown unmodified except for scaling (icons are downscaled to at most 256 px, and a smaller native icon such as Zelle's 180 px is kept as is), to mark the user's own account. Use is nominative: it does not suggest that the institution endorses, sponsors or is affiliated with Veritas. Every name and logo remains the trademark of its owner.
 
 Each institution has two files. The full logo (`BankLogos/<id>`) shows in the account header and the identity picker. The square icon (`BankLogos/Icons/<id>`) shows in the sidebar, account lists and menus. Both are named by the catalog id.
 
@@ -64,7 +64,7 @@ The files were fetched once by hand with curl and bundled. The app never fetches
 | Merrill | `merrill.svg` | <https://en.wikipedia.org/wiki/File:Merrill_Logo_2019.svg> | 2026-11-30 | Non-free (fair use) logo on English Wikipedia; trademark of its owner, nominative use |
 | MetLife | `metlife.svg` | <https://commons.wikimedia.org/wiki/File:MetLife_logo.svg> | 2026-11-30 | Public domain (trademarked) on Wikimedia Commons; logo is a trademark of its owner, nominative use |
 | MoneyGram | `moneygram.svg` | <https://commons.wikimedia.org/wiki/File:MoneyGram_Logo.svg> | 2026-11-30 | Public domain (trademarked) on Wikimedia Commons; logo is a trademark of its owner, nominative use |
-| MoneyLion | `moneylion.svg` | <https://r2.moneylion.com/production-0eb6ea4/_next/static/media/footer-logo.86969239.svg> | 2026-11-30 | Trademark; from the institution's own website; nominative use. The site only publishes a white-on-dark wordmark, so its white fill was changed to black to show on the paper tile |
+| MoneyLion | `moneylion.svg` | <https://r2.moneylion.com/production-0eb6ea4/_next/static/media/footer-logo.86969239.svg> | 2026-11-30 | Trademark; from the institution's own website; nominative use. The site only publishes a white-on-dark wordmark, so it is shown on a dark tile |
 | Morgan Stanley | `morgan-stanley.svg` | <https://commons.wikimedia.org/wiki/File:Morgan_Stanley_Logo_2024.svg> | 2026-11-30 | Public domain (trademarked) on Wikimedia Commons; logo is a trademark of its owner, nominative use |
 | Nationwide | `nationwide.svg` | <https://commons.wikimedia.org/wiki/File:Nationwide_Insurance.svg> | 2026-11-30 | Public domain (trademarked) on Wikimedia Commons; logo is a trademark of its owner, nominative use |
 | Navy Federal Credit Union | `navy-federal.svg` | <https://commons.wikimedia.org/wiki/File:Navy_Federal_Credit_Union_Logo.svg> | 2026-11-30 | Public domain (trademarked) on Wikimedia Commons; logo is a trademark of its owner, nominative use |

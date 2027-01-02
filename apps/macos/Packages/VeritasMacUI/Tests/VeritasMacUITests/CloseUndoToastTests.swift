@@ -59,6 +59,7 @@ struct CloseUndoToastTests {
 			await bills.endOfferingUndo(bill.id, toasts: toasts)
 			#expect(bills.bills.first { $0.id == bill.id }?.state != .active)
 			#expect(toasts.current?.message == "Ended \(name)")
+			#expect(toasts.current?.icon == .archived, "its history stays")
 
 			await toasts.undoCurrent()
 			await bills.load()
@@ -88,27 +89,40 @@ struct CloseUndoToastTests {
 		}
 	}
 
-	/// The confirm closes in the same turn its button runs, so the delete can't read which one was asked about afterwards.
-	@Test func confirmingADeleteDeletesTheOneAskedAboutAndOffersUndo() async throws {
+	@Test func deletingABillDeletesItAtOnceAndUndoBringsBackTheSameOne() async throws {
 		try await withAllFeaturesBudget { workspace in
 			let bills = BillsModel(workspace: workspace)
 			await bills.load()
 			let bill = try #require(bills.bills.first { $0.state == .active })
 			let toasts = ToastCenter.held()
-			let window = TakeoverWindow { Color.clear.modifier(BillDialogs(model: bills)).environment(toasts) }
-			defer { window.close() }
-			bills.askToDelete(bill.id)
-			try #require(await window.until { window.center.isActive })
-			await window.settle(0.5)
 
-			try await ConfirmButtonPressTests.press("bill.\(bill.id).confirmDelete", in: window)
+			await bills.deleteOfferingUndo(bill.id, toasts: toasts)
 
-			#expect(await window.until { toasts.current != nil }, "the toast offers Undo")
 			#expect(bills.bill(bill.id) == nil)
 			#expect(toasts.current?.message.contains(bill.shownName) == true)
 			await toasts.undoCurrent()
 			await bills.load()
-			#expect(bills.bill(bill.id) == bill, "Undo brings back the same one")
+			#expect(bills.bill(bill.id) == bill)
+		}
+	}
+
+	@Test func newsFromTheSameDeleteNeverTakesItsToastsPlace() async throws {
+		try await withAllFeaturesBudget { workspace in
+			let register = RegisterModel(workspace: workspace, scope: .all)
+			await register.load()
+			let transfer = try #require(register.loadedRows.first { $0.isTransfer && !$0.reconciled })
+			let plain = try #require(register.loadedRows.first { !$0.isTransfer && $0.lines.isEmpty && !$0.reconciled })
+			let toasts = ToastCenter.held()
+
+			await RegisterDeletion.delete([transfer], from: register, in: workspace, toasts: toasts).value
+			let said = try #require(toasts.current?.message)
+			#expect(said.hasPrefix("Deleted the transaction and "))
+			#expect(toasts.current?.icon == .deleted)
+			toasts.offerUndo("Brought back Corner Coffee", icon: .added, in: workspace, step: workspace.stepCount)
+			#expect(toasts.current?.message == said)
+
+			await RegisterDeletion.delete([plain], from: register, in: workspace, toasts: toasts).value
+			#expect(toasts.current?.message == "Deleted the transaction", "a later change has its own toast, and a plain row says only that")
 		}
 	}
 

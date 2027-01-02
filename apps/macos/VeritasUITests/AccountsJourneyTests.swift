@@ -265,8 +265,8 @@ final class AccountsJourneyTests: XCTestCase {
 		XCTAssertTrue(waitUntil { self.text(count) == "2 transactions" }, text(count))
 		table.staticTexts["Corner Bistro"].firstMatch.rightClick()
 		app.menuItems["Delete Transaction"].click()
-		app.buttons["Delete Transaction"].click()
 		XCTAssertTrue(waitUntil { self.text(count) == "1 transaction" }, text(count))
+		XCTAssertTrue(app.buttons["toast.undo"].waitForExistence(timeout: 5), "the toast offers Undo")
 	}
 
 	@MainActor

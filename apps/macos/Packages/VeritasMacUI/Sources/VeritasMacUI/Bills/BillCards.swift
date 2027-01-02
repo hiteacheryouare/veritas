@@ -204,7 +204,7 @@ struct BillCardHead<Menu: View>: View {
 	}
 }
 
-/// What every schedule's ⋯ ends with, on both pages and whatever its state: its icon, where it's filed, and Delete….
+/// What every schedule's ⋯ ends with, on both pages and whatever its state: its icon, where it's filed, and Delete.
 struct BillFilingMenu: View {
 	let billId: String
 	let filing: BillFiling
@@ -219,7 +219,8 @@ struct BillFilingMenu: View {
 		}
 		.pickerStyle(.menu)
 		Divider()
-		Button(BillWords.deleteEllipsis, role: .destructive) { model.askToDelete(billId) }
+		Button(BillWords.delete, role: .destructive) { Task { await model.deleteOfferingUndo(billId, toasts: toasts) } }
+			.accessibilityIdentifier("bill.\(billId).delete")
 	}
 
 	private func file(_ chosen: BillFiling) {
@@ -228,7 +229,7 @@ struct BillFilingMenu: View {
 		Task {
 			var step: Int?
 			if await model.file(billId, as: chosen, saved: { step = $0 }) {
-				toasts?.offerUndo(BillWords.moved(name, to: chosen), in: model.workspace, step: step)
+				toasts?.offerUndo(BillWords.moved(name, to: chosen), icon: .moved, in: model.workspace, step: step)
 			}
 		}
 	}

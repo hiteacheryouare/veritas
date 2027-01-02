@@ -199,6 +199,21 @@ struct AccountPageTests {
 		#expect(await window.until { abs(state.table - table) < 0.5 }, "the table is \(state.table) tall")
 	}
 
+	@Test func aToastLeavesTheTableWhereItIs() async throws {
+		let state = Tall()
+		let toasts = ToastCenter.held()
+		toasts.show("Deleted the transaction", icon: .deleted) {}
+		let window = UnshownWindow(size: CGSize(width: 674, height: 748)) {
+			TallPage(state: state, rows: 2).modifier(ToastClearance()).environment(toasts)
+		}
+		defer { window.close() }
+		for _ in 0..<250 where state.table != 560 {
+			window.host.layoutSubtreeIfNeeded()
+			try await Task.sleep(for: .milliseconds(20))
+		}
+		#expect(state.table == 560, "the table is \(state.table) tall, and 560 without a toast")
+	}
+
 	@Test func theKeysBringTheirRowIntoViewAndScroll() async throws {
 		let state = Tall()
 		let window = TakeoverWindow(size: CGSize(width: 674, height: 456)) { TallPage(state: state, rows: 20) }

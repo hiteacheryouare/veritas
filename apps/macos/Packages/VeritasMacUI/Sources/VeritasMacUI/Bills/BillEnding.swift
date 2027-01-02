@@ -8,13 +8,19 @@ extension BillsModel {
 		let name = bill(billId)?.nameInSentence
 		var step: Int?
 		guard await end(billId, saved: { step = $0 }) else { return }
-		toasts?.offerUndo(BillWords.ended(name ?? BillWords.unnamedInSentence(.bill)), in: workspace, step: step)
+		toasts?.offerUndo(BillWords.ended(name ?? BillWords.unnamedInSentence(.bill)), icon: .archived, in: workspace, step: step)
 	}
 
 	func postOfferingUndo(_ card: BillCard, datedToday: Bool, toasts: ToastCenter?) async {
 		var step: Int?
 		guard await post(card, datedToday: datedToday, saved: { step = $0 }) else { return }
-		toasts?.offerUndo(BillWords.posted(card.nameInSentence), in: workspace, step: step)
+		toasts?.offerUndo(BillWords.posted(card.nameInSentence), icon: .done, in: workspace, step: step)
+	}
+
+	func deleteOfferingUndo(_ billId: String, toasts: ToastCenter?) async {
+		guard let name = bill(billId)?.nameInSentence else { return }
+		var step: Int?
+		if await delete(billId, saved: { step = $0 }) { toasts?.offerUndo(BillWords.deleted(name), icon: .deleted, in: workspace, step: step) }
 	}
 
 	func payOfferingUndo(_ pay: BillPayModel, having read: LinesToRead, usingNewInterest: Bool = false, toasts: ToastCenter?) async -> Bool {
@@ -23,12 +29,12 @@ extension BillsModel {
 		let saved = usingNewInterest ? await pay.saveUsingNewInterest(having: read, saved: { step = $0 }) : await pay.save(having: read, saved: { step = $0 })
 		guard saved else { return false }
 		let words = pay.fundingShort.isEmpty ? BillWords.markedPaid(name, isIncome: pay.card.receives) : BillWords.markedPaid(name, short: pay.fundingShort, format: format)
-		toasts?.offerUndo(words, in: workspace, step: step, spoken: read.press?.awaited.map { "\(words). \($0)" })
+		toasts?.offerUndo(words, icon: .done, in: workspace, step: step, spoken: read.press?.awaited.map { "\(words). \($0)" })
 		return true
 	}
 }
 
-/// The dialogs both pages open: the editor, the icon picker and Delete….
+/// The dialogs both pages open: the editor and the icon picker.
 struct BillDialogs: ViewModifier {
 	@Bindable var model: BillsModel
 	@Environment(ToastCenter.self) private var toasts: ToastCenter?
@@ -48,15 +54,6 @@ struct BillDialogs: ViewModifier {
 						return saved ? nil : problem ?? ""
 					}
 				}
-			}
-			.takeoverConfirm(item: $model.deleting, title: { BillWords.confirmDelete($0.name) }, message: { _ in BillWords.deleteMessage }) { doomed in
-				ConfirmButton(BillWords.delete(doomed.filing), role: .destructive) {
-					Task {
-						var step: Int?
-						if await model.delete(doomed.id, saved: { step = $0 }) { toasts?.offerUndo(BillWords.deleted(doomed.name), in: model.workspace, step: step) }
-					}
-				}
-				.accessibilityIdentifier("bill.\(doomed.id).confirmDelete")
 			}
 	}
 }

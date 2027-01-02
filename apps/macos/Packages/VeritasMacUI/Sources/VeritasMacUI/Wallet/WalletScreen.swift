@@ -19,7 +19,6 @@ struct WalletScreen: View {
 	@State private var wallet: WalletModel
 	@State private var width: CGFloat = 0
 	@State private var putAway: WalletCard?
-	@State private var removing: WalletCard?
 	@State private var editing: TransactionEditorModel?
 	@State private var moving: MoveMoneyModel?
 	@State private var form: CardForm?
@@ -79,7 +78,6 @@ struct WalletScreen: View {
 		.toolbar { toolbar }
 		.cardForms($form, in: wallet)
 		.confirmsPuttingAway($putAway, in: wallet, updateBalance: { form = .money($0, .updateBalance) }) { putAway($0) }
-		.confirmsRemoving($removing, secrets: workspace.cardSecrets) { remove($0) }
 		.takeover(item: $editing, size: .medium) { TransactionSheet(model: $0) }
 		.takeover(item: $moving, size: .medium) { MoveMoneySheet(model: $0) }
 		.onChange(of: workspace.cards.justUsedUp, initial: true) { old, new in
@@ -193,12 +191,9 @@ struct WalletScreen: View {
 			changeDesign: { form = .design($0) },
 			edit: { form = .edit($0) },
 			copy: { card, field in Task { await workspace.copyCardDetail(field, of: card.id, toasts: toasts, fromMenu: true) } },
-			putAway: { putAway = $0 },
-			bringBack: { card in Task { if await wallet.bringBack(card) { toasts?.offerUndo(WalletWords.broughtBack(card.name), in: workspace) } } },
-			remove: { card in
-				let secrets = workspace.cardSecrets
-				if secrets.has(.number, on: card.id) || secrets.has(.pin, on: card.id) { removing = card } else { remove(card) }
-			}
+			putAway: { if wallet.asksToPutAway($0) { putAway = $0 } else { putAway($0) } },
+			bringBack: { card in Task { if await wallet.bringBack(card) { toasts?.offerUndo(WalletWords.broughtBack(card.name), icon: .added, in: workspace) } } },
+			remove: { remove($0) }
 		)
 	}
 
@@ -213,12 +208,12 @@ struct WalletScreen: View {
 	}
 
 	private func remove(_ card: WalletCard) {
-		Task { if await wallet.remove(card) { toasts?.offerUndo(WalletWords.removed(card.name), in: workspace) } }
+		Task { if await wallet.remove(card) { toasts?.offerUndo(WalletWords.removed(card.name), icon: .removed, in: workspace) } }
 	}
 
 	private func putAway(_ card: WalletCard) {
 		Task {
-			if await wallet.putAway(card) { toasts?.offerUndo(WalletWords.didPutAway(card.name, deletes: card.isDeletedWhenPutAway), in: workspace) }
+			if await wallet.putAway(card) { toasts?.offerUndo(puttingAway: card, in: workspace) }
 		}
 	}
 

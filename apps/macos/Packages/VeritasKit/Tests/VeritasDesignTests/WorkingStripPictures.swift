@@ -3,7 +3,7 @@ import SwiftUI
 import Testing
 @testable import VeritasDesign
 
-/// The strip and the rosette in each state, light and dark, drawn off screen into the folder VERITAS_STRIP_PICTURES names.
+/// The strip, the undo toast and the rosette in each state, light and dark, drawn off screen into the folder VERITAS_STRIP_PICTURES names.
 @MainActor
 @Suite(.enabled(if: ProcessInfo.processInfo.environment["VERITAS_STRIP_PICTURES"] != nil))
 struct WorkingStripPictures {
@@ -79,6 +79,19 @@ struct WorkingStripPictures {
 			ToastPicture()
 			WorkingStrip("Saved Income statement 2026.pdf", stage: .saved(sealed), action: show)
 		})
+	}
+
+	@Test func theUndoToast() throws {
+		let messages = [
+			"plain": "Deleted the transaction",
+			"two-lines": "Deleted the transaction and the whole split it matched in Joint checking",
+			"longest": "Deleted 12 transactions and their matching rows in other accounts, including whole splits. Some of this was reconciled, so 3 accounts may no longer match their statements"
+		]
+		for (name, message) in messages {
+			let center = ToastCenter()
+			center.show(message, icon: .deleted) {}
+			try save("toast-\(name)", ToastOverlay(center: center).frame(width: 560, height: 150).background(.surfaceWindow))
+		}
 	}
 
 	@Test func theSealComingDown() throws {

@@ -9,7 +9,9 @@ public final class ToastCenter {
 	public struct Toast: Identifiable {
 		public let id = UUID()
 		public let message: String
+		public let icon: ToastIcon
 		public let tag: Int?
+		let holdsPlace: Bool
 		let undo: (() async -> Void)?
 	}
 
@@ -17,6 +19,10 @@ public final class ToastCenter {
 	var isHovered = false {
 		didSet { if !isHovered { schedule() } }
 	}
+	public var isCovered = false {
+		didSet { if oldValue, !isCovered { schedule() } }
+	}
+	public internal(set) var height: CGFloat = 0
 	private(set) var expiry: Task<Void, Never>?
 	private let clock: any Clock<Duration>
 
@@ -32,10 +38,15 @@ public final class ToastCenter {
 	/// `tag` names the change the toast can take back, so `clear(unlessTagged:)` can retire it once another change lands.
 	/// Without `undo` it only says what happened.
 	/// VoiceOver says `spoken` in place of the message.
-	public func show(_ message: String, tag: Int? = nil, spoken: String? = nil, undo: (() async -> Void)? = nil) {
-		current = Toast(message: message, tag: tag, undo: undo)
+	public func show(_ message: String, icon: ToastIcon, tag: Int? = nil, spoken: String? = nil, holdsPlace: Bool = false, undo: (() async -> Void)? = nil) {
+		height = 0
+		current = Toast(message: message, icon: icon, tag: tag, holdsPlace: holdsPlace, undo: undo)
 		AccessibilityNotification.Announcement(spoken ?? message).post()
 		schedule()
+	}
+
+	public func isHeld(for tag: Int) -> Bool {
+		current?.holdsPlace == true && current?.tag == tag
 	}
 
 	public func undoCurrent() async {
@@ -59,9 +70,51 @@ public final class ToastCenter {
 		let clock = clock
 		expiry = Task { [weak self] in
 			try? await clock.sleep(for: .seconds(Motion.Duration.toast))
-			guard let self, !Task.isCancelled, !self.isHovered, self.current?.id == id else { return }
+			guard let self, !Task.isCancelled, !self.isHovered, !self.isCovered, self.current?.id == id else { return }
 			self.current = nil
 		}
+	}
+}
+
+struct ToastMessage: View {
+	let text: String
+
+	var body: some View {
+		HugLayout(limit: Size.dialogSmall) {
+			Text(text)
+				.font(.text(.body))
+				.foregroundStyle(.textPrimary)
+				.fixedSize(horizontal: false, vertical: true)
+		}
+	}
+}
+
+struct ToastRow: View {
+	let toast: ToastCenter.Toast
+	let undo: () -> Void
+	@Environment(\.colorSchemeContrast) private var contrast
+
+	var body: some View {
+		HStack(spacing: Spacing.s3) {
+			HStack(alignment: .firstTextBaseline, spacing: Spacing.s2) {
+				Image(systemName: toast.icon.symbol)
+					.font(.text(.body))
+					.foregroundStyle(toast.icon.tone.map { Color.tone($0, contrast == .increased ? .inkStrong : .ink) } ?? .textSecondary)
+					.frame(width: Size.symbol)
+					.accessibilityHidden(true)
+				ToastMessage(text: toast.message)
+			}
+			.padding(.vertical, Spacing.s2)
+			if toast.undo != nil {
+				Button("Undo", action: undo)
+					.buttonStyle(.ghost)
+					.controlSize(.small)
+					.fixedSize()
+					.accessibilityIdentifier("toast.undo")
+			}
+		}
+		.padding(.leading, Spacing.s3)
+		.padding(.trailing, toast.undo == nil ? Spacing.s4 : Spacing.s2)
 	}
 }
 
@@ -79,30 +132,17 @@ public struct ToastOverlay: View {
 	public var body: some View {
 		ZStack {
 			if let toast = center.current {
-				HStack(spacing: Spacing.s3) {
-					Text(toast.message)
-						.font(.text(.body))
-						.foregroundStyle(.textPrimary)
-						.lineLimit(1)
-					if toast.undo != nil {
-						Button("Undo") {
-							Task { await center.undoCurrent() }
-						}
-						.buttonStyle(.ghost)
-						.controlSize(.small)
-						.accessibilityIdentifier("toast.undo")
-					}
-				}
-				.padding(.leading, Spacing.s4)
-				.padding(.trailing, toast.undo == nil ? Spacing.s4 : Spacing.s2)
-				.floatingBar()
-				.onHover { center.isHovered = $0 }
-				.accessibilityElement(children: .contain)
-				.accessibilityIdentifier("toast")
-				.id(toast.id)
-				.motionTransition(.rise)
+				ToastRow(toast: toast) { Task { await center.undoCurrent() } }
+					.floatingBar()
+					.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { center.height = $0 }
+					.onHover { center.isHovered = $0 }
+					.accessibilityElement(children: .contain)
+					.accessibilityIdentifier("toast")
+					.id(toast.id)
+					.motionTransition(.rise)
 			}
 		}
+		.padding(.horizontal, Spacing.s5)
 		.padding(.bottom, Spacing.s5 + lift)
 		.motion(.settle, value: lift)
 		.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)

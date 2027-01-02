@@ -106,6 +106,18 @@ struct RealCoreAccountsTests {
 			let unlocked = after.filter { $0.cleared && !$0.reconciled }
 			#expect(unlocked.isEmpty, "finishing locks every cleared row")
 			#expect(after.contains { $0.amount == -1_234 && $0.cleared && $0.reconciled })
+
+			let register = RegisterModel(workspace: workspace, scope: .account(accountId: Self.checking))
+			await register.load()
+			let locked = try #require(after.first { $0.reconciled && !$0.isTransfer && $0.lines.isEmpty })
+			let transfer = try #require(after.first { $0.reconciled && $0.isTransfer && $0.counterpartParentId == nil })
+			let pair = try #require(transfer.counterpartId)
+			let other = try await workspace.quietly { try await $0.registerRow(pair) }
+			let open = try #require(after.first { !$0.reconciled && !$0.isTransfer && $0.lines.isEmpty })
+			#expect(await register.delete([open.id])?.message == "Deleted the transaction")
+			#expect(await register.delete([locked.id]) == AccountWords.deleted(1, with: nil, reconciled: [account.name]))
+			let said = try #require(await register.delete([pair]))
+			#expect(said.message.contains("matching row in \(account.name)") && said.message.contains("reconciled"), "the other side of \(other?.accountName ?? "") was locked")
 		}
 	}
 
@@ -375,13 +387,20 @@ struct RealCoreAccountsTests {
 			let register = RegisterModel(workspace: workspace, scope: .account(accountId: Self.carLoan))
 			await register.load()
 			let loanSide = try #require(register.loadedRows.first { $0.counterpartParentId == payment.id })
-			let deleted = await register.paymentsDeleted(with: [loanSide])
-			#expect(deleted.map(\.id) == [payment.id])
-			let words = register.describe(try #require(deleted.first))
-			for line in payment.lines {
-				let amount = workspace.format.amount(abs(line.amount))
-				#expect(words.contains(amount), "the confirmation names \(amount): \(words)")
-			}
+			let steps = workspace.stepCount
+			async let first = register.delete([loanSide.id])
+			async let second = register.delete([loanSide.id])
+			let checking = try #require(before[Self.checking]?.name)
+			#expect(await [first, second].compactMap(\.self) == [AccountWords.deleted(1, with: .split(accountName: checking))], "a double press deletes it once, and says the whole split went")
+			#expect(workspace.stepCount == steps + 1)
+			#expect(try await !Self.allRows(workspace, .account(accountId: Self.checking)).contains { $0.id == payment.id }, "the payment it came from goes too")
+
+			await workspace.undo()
+			#expect(try await Self.allRows(workspace, .account(accountId: Self.checking)).first { $0.id == payment.id } == payment, "one undo brings back every line")
+			#expect(try await Self.allRows(workspace, .account(accountId: Self.carLoan)).contains { $0.id == loanSide.id })
+
+			let loan = try #require(before[Self.carLoan]?.name)
+			#expect(await register.delete([payment.id]) == AccountWords.deleted(1, with: .rows(accountName: loan, rows: 1)), "from checking, the payment is the row that was chosen")
 		}
 	}
 

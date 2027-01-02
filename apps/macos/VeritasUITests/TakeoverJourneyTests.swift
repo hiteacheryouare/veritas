@@ -209,27 +209,15 @@ final class TakeoverJourneyTests: XCTestCase {
 		XCTAssertTrue(setup.waitForNonExistence(timeout: 5), "Return turns it off")
 	}
 
-	// MARK: Destructive confirms
+	// MARK: Deletes
 
 	@MainActor
-	func testDeletingARuleAsksFirstAndEscKeepsIt() {
+	func testDeletingARuleAsksNothingAndUndoFromTheToastBringsItBack() {
 		let app = openRules()
 		let rule = element(app, "rule.amazon")
-		openRuleMenu(app, item: "Delete…")
-		XCTAssertTrue(app.takeoverConfirm.waitForExistence(timeout: 5), "the delete asks first")
-		app.typeKey(.escape, modifierFlags: [])
-		XCTAssertTrue(app.takeoverConfirm.waitForNonExistence(timeout: 5))
-		XCTAssertTrue(rule.exists, "Esc keeps the rule")
-	}
-
-	@MainActor
-	func testDeletingARuleWithReturnThenUndoingFromTheToastBringsItBack() {
-		let app = openRules()
-		let rule = element(app, "rule.amazon")
-		openRuleMenu(app, item: "Delete…")
-		XCTAssertTrue(app.takeoverConfirm.waitForExistence(timeout: 5))
-		app.typeKey(.return, modifierFlags: [])
-		XCTAssertTrue(rule.waitForNonExistence(timeout: 5), "Return confirms the delete")
+		deleteRule(app)
+		XCTAssertTrue(rule.waitForNonExistence(timeout: 5))
+		XCTAssertFalse(app.takeoverConfirm.exists, "nothing is asked")
 		let undo = app.buttons["toast.undo"]
 		XCTAssertTrue(undo.waitForExistence(timeout: 5), "the toast offers Undo")
 		undo.click()
@@ -241,9 +229,7 @@ final class TakeoverJourneyTests: XCTestCase {
 	func testCommandZWhileTheToastShowsUndoesOnceAndRetiresTheToast() {
 		let app = openRules()
 		let rule = element(app, "rule.amazon")
-		openRuleMenu(app, item: "Delete…")
-		XCTAssertTrue(app.takeoverConfirm.waitForExistence(timeout: 5))
-		app.takeoverConfirm.buttons["rule.amazon.confirmDelete"].click()
+		deleteRule(app)
 		XCTAssertTrue(rule.waitForNonExistence(timeout: 5))
 		XCTAssertTrue(app.buttons["toast.undo"].waitForExistence(timeout: 5))
 		app.typeKey("z", modifierFlags: .command)
@@ -318,13 +304,13 @@ final class TakeoverJourneyTests: XCTestCase {
 	}
 
 	@MainActor
-	private func openRuleMenu(_ app: XCUIApplication, item: String) {
+	private func deleteRule(_ app: XCUIApplication) {
 		let menu = app.menuButtons["rule.amazon.menu"]
 		XCTAssertTrue(menu.waitForExistence(timeout: 5))
 		menu.click()
-		let items = app.menuItems.matching(NSPredicate(format: "title == %@", item))
-		_ = items.firstMatch.waitForExistence(timeout: 5)
-		items.allElementsBoundByIndex.first { $0.isHittable }?.click()
+		let delete = app.menuItems["rule.amazon.delete"]
+		XCTAssertTrue(delete.waitForExistence(timeout: 5))
+		delete.click()
 	}
 
 	@MainActor

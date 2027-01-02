@@ -98,7 +98,6 @@ private struct RuleRow: View {
 	let workspace: WorkspaceModel
 	let rule: RuleSentence
 	@State private var showsReasons = false
-	@State private var confirmsDelete = false
 	@Environment(ToastCenter.self) private var toasts: ToastCenter?
 
 	private var schedule: BillDate? {
@@ -139,16 +138,6 @@ private struct RuleRow: View {
 		.containerMenu {
 			if case .editable = rule.access { editableMenu }
 		}
-		.takeoverConfirm("Delete this rule?", isPresented: $confirmsDelete) {
-			ConfirmButton("Delete Rule", role: .destructive) {
-				Task {
-					if await model.delete(rule.id) {
-						toasts?.offerUndo("Deleted the rule", in: workspace)
-					}
-				}
-			}
-			.accessibilityIdentifier("rule.\(rule.id).confirmDelete")
-		}
 		.accessibilityIdentifier("rule.\(rule.id)")
 	}
 
@@ -188,8 +177,15 @@ private struct RuleRow: View {
 		Button("Apply to Existing…") { Task { await model.preview(.saved(ruleId: rule.id)) } }
 			.disabled(model.isReadOnly)
 		Divider()
-		Button("Delete…", role: .destructive) { confirmsDelete = true }
+		Button("Delete", role: .destructive, action: delete)
 			.disabled(model.isReadOnly)
+			.accessibilityIdentifier("rule.\(rule.id).delete")
+	}
+
+	private func delete() {
+		Task {
+			if await model.delete(rule.id) { toasts?.offerUndo("Deleted the rule", icon: .deleted, in: workspace) }
+		}
 	}
 
 	private func open() {

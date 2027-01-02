@@ -59,6 +59,7 @@ struct WorkspaceWindow: View {
 		.overlay { WorkingStripHost(jobs: model.working, room: stripRoom) }
 		.onChange(of: takeovers.isActive, initial: true) { _, active in
 			model.isTakeoverShown = active
+			toasts.isCovered = active
 		}
 		.keepsNoWindowPicture()
 		.environment(toasts)
@@ -242,6 +243,7 @@ struct WorkspaceWindow: View {
 		.offersUpgradeThenTour(model, tour: tour)
 		.reloadsWaitForEditors(model)
 		.background(WindowReader(window: ownWindow))
+		.onBecomingKey { $0.silenceHeldKeys() }
 		.task {
 			Signposts.firstFrame()
 			OpenWorkspaces.shared.add(model, in: ownWindow)

@@ -106,10 +106,10 @@ struct WorkspaceView: View {
 				toasts?.clear(unlessTagged: step)
 			}
 			.onChange(of: model.cardNews) { _, news in
-				if let news { toasts?.offerUndo(news.message, in: model, step: news.step) }
+				if let news { toasts?.offerUndo(news.message, icon: news.icon, in: model, step: news.step) }
 			}
 			.onChange(of: model.interestNews) { _, news in
-				if let news { toasts?.offerUndo(news.message, in: model, step: news.step) }
+				if let news { toasts?.offerUndo(news.message, icon: news.icon, in: model, step: news.step) }
 			}
 			.holdsWorkingStrip()
 			.navigationTitle(model.title(of: model.destination))
@@ -297,13 +297,13 @@ private struct PageID: Hashable {
 
 /// Room for the undo toast and the working strip under a page's last row. It stays once either has shown, until the page
 /// is left, or the rows would move under the pointer as they go.
-private struct ToastClearance: ViewModifier {
+struct ToastClearance: ViewModifier {
 	@Environment(ToastCenter.self) private var toasts: ToastCenter?
 	@Environment(StripRoom.self) private var stripRoom: StripRoom?
 	@State private var kept: CGFloat = 0
 
 	private var room: CGFloat {
-		let toast = toasts?.current == nil ? 0 : Size.controlLarge
+		let toast = toasts.map { $0.current == nil ? 0 : max($0.height, Size.controlLarge) } ?? 0
 		let (strip, lift) = (stripRoom?.height ?? 0, stripRoom?.lift ?? 0)
 		let bars = toast > 0 ? toast + lift : strip
 		return bars > 0 ? bars + 2 * Spacing.s5 : 0
@@ -312,6 +312,12 @@ private struct ToastClearance: ViewModifier {
 	func body(content: Content) -> some View {
 		content
 			.contentMargins(.bottom, max(room, kept), for: .scrollContent)
+			.environment(\.toastRoom, max(room, kept))
 			.onChange(of: room, initial: true) { kept = max(kept, $1) }
 	}
+}
+
+extension EnvironmentValues {
+	/// The same room, for an AppKit scroll view: content margins don't reach one.
+	@Entry var toastRoom: CGFloat = 0
 }

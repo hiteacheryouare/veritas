@@ -117,7 +117,7 @@ pub struct RegisterRow {
 	pub transfer_account: Option<AccountId>,
 	pub counterpart: Option<TransactionId>,
 	/// When the other side is a split line, its split: deleting this row
-	/// deletes that whole split, so the shell confirms first (DEBT-6 A.5).
+	/// deletes that whole split (DEBT-6 A.5).
 	pub counterpart_parent: Option<TransactionId>,
 	pub lines: Vec<Line>,
 	/// A split whose lines don't add up to it, as some imported files hold:

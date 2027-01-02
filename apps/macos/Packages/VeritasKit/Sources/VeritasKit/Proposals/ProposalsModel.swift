@@ -52,9 +52,8 @@ public final class ProposalsModel {
 	public private(set) var groupProblems: [SuggestionGroup.ID: String] = [:]
 	public private(set) var names = BudgetNames.empty
 	public private(set) var goals: [GoalSummary] = []
-	public var dismissalRequest: SuggestionBatch?
-	public var removalRequest: ProposalSummary?
 
+	@ObservationIgnored private var removing: Set<String> = []
 	@ObservationIgnored private let workspace: WorkspaceModel
 	@ObservationIgnored private let pasteboard: any TextPasteboard
 	@ObservationIgnored private let approvePause: Duration
@@ -344,11 +343,10 @@ public final class ProposalsModel {
 		return done != nil
 	}
 
-	/// Everything still waiting in `request`, the reply the person was asked about, as one step.
+	/// Everything still waiting in the reply, as one step.
 	/// Returns how many were dismissed.
 	@discardableResult
-	public func confirmDismissal(of request: SuggestionBatch, decided: (_ count: Int, _ step: Int) -> Void = { _, _ in }) async -> Int {
-		dismissalRequest = nil
+	public func dismissAll(in request: SuggestionBatch, decided: (_ count: Int, _ step: Int) -> Void = { _, _ in }) async -> Int {
 		guard let batch = waiting.first(where: { $0.id == request.id }), canDismissAll(batch) else { return 0 }
 		let ids = batch.suggestions.map(\.id)
 		working.formUnion(ids)
@@ -368,11 +366,15 @@ public final class ProposalsModel {
 		return done == nil ? 0 : ids.count
 	}
 
-	public func confirmRemoval(of request: ProposalSummary) async {
-		removalRequest = nil
+	public func remove(_ summary: ProposalSummary, removed: (_ step: Int) -> Void = { _ in }) async -> Bool {
+		guard removing.insert(summary.id).inserted else { return false }
+		defer { removing.remove(summary.id) }
 		problem = nil
-		await workspace.change(inline: { problem = $0 }, { try await $0.removeProposal(id: request.id) })
+		var step: Int?
+		let done: Void? = await workspace.change(inline: { problem = $0 }, recorded: { step = $0 }, { try await $0.removeProposal(id: summary.id) })
+		if done != nil, let step { removed(step) }
 		await load()
+		return done != nil
 	}
 
 	public func pick(_ choice: String, for slot: String, in suggestion: Suggestion) async {

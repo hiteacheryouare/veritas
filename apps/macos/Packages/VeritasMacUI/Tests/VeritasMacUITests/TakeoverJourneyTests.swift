@@ -182,42 +182,17 @@ struct TakeoverJourneyTests {
 
 	// MARK: Deleting from a register, and the undo toast
 
-	@Test func escOnTheDeleteConfirmKeepsTheTransaction() async throws {
-		try await withBudget { workspace in
-			let register = RegisterModel(workspace: workspace, scope: .account(accountId: Self.checking))
-			await register.load()
-			let row = try #require(register.loadedRows.first { !$0.isTransfer && !$0.reconciled })
-			let deleting = Deleting(rows: [row])
-			let toasts = ToastCenter()
-			let window = TakeoverWindow { DeletionHost(deleting: deleting, register: register, workspace: workspace).environment(toasts) }
-			defer { window.close() }
-			try #require(await window.until { window.center.isActive }, "the confirm shows first")
-
-			await window.press(.escape)
-
-			#expect(await window.until { !window.center.isActive })
-			#expect(deleting.rows.isEmpty)
-			#expect(try await rows(workspace, .account(accountId: Self.checking)).contains { $0.id == row.id }, "Esc deletes nothing")
-			#expect(toasts.current == nil)
-		}
-	}
-
-	@Test func returnOnTheDeleteConfirmDeletesAndTheToastUndoesItExactlyOnce() async throws {
+	@Test func deletingDeletesAtOnceAndTheToastUndoesItExactlyOnce() async throws {
 		try await withBudget { workspace in
 			let earlier: Int64 = 22_200
 			try #require(await workspace.perform(.setBudget(month: Self.october, categoryId: Self.groceries, amount: earlier)))
 			let register = RegisterModel(workspace: workspace, scope: .account(accountId: Self.checking))
 			await register.load()
 			let row = try #require(register.loadedRows.first { !$0.isTransfer && !$0.reconciled })
-			let deleting = Deleting(rows: [row])
-			let toasts = ToastCenter()
-			let window = TakeoverWindow { DeletionHost(deleting: deleting, register: register, workspace: workspace).environment(toasts) }
-			defer { window.close() }
-			try #require(await window.until { window.center.isActive })
+			let toasts = ToastCenter.held()
 
-			await window.press(.return)
+			await RegisterDeletion.delete([row], from: register, in: workspace, toasts: toasts).value
 
-			#expect(await window.until { toasts.current != nil }, "the toast offers Undo")
 			#expect(toasts.current?.message == "Deleted the transaction")
 			#expect(!(try await rows(workspace, .account(accountId: Self.checking)).contains { $0.id == row.id }))
 
@@ -238,14 +213,9 @@ struct TakeoverJourneyTests {
 				let chosen = Array(register.loadedRows.filter { !$0.isTransfer && !$0.reconciled }.prefix(2))
 				try #require(chosen.count == 2)
 				let before = try await rows(workspace, .account(accountId: Self.checking))
-				let deleting = Deleting(rows: chosen)
-				let toasts = ToastCenter()
-				let window = TakeoverWindow { DeletionHost(deleting: deleting, register: register, workspace: workspace).environment(toasts) }
-				defer { window.close() }
-				try #require(await window.until { window.center.isActive })
-				await window.press(.return)
-				try #require(await window.until { toasts.current != nil })
-				#expect(toasts.current?.message == "Deleted 2 transactions")
+				let toasts = ToastCenter.held()
+				await RegisterDeletion.delete(chosen, from: register, in: workspace, toasts: toasts).value
+				#expect(toasts.current?.message == "Deleted 2 transactions and their matching rows in other accounts", "one is a split with a line to savings")
 				#expect(try await rows(workspace, .account(accountId: Self.checking)).count == before.count - 2)
 				if viaToast {
 					await toasts.undoCurrent()
@@ -270,17 +240,12 @@ struct TakeoverJourneyTests {
 			let register = RegisterModel(workspace: workspace, scope: .account(accountId: Self.checking))
 			await register.load()
 			let row = try #require(register.loadedRows.first { !$0.isTransfer && !$0.reconciled })
-			let deleting = Deleting(rows: [row])
-			let toasts = ToastCenter()
-			let window = TakeoverWindow { DeletionHost(deleting: deleting, register: register, workspace: workspace).environment(toasts) }
-			defer { window.close() }
-			try #require(await window.until { window.center.isActive }, "Delete this transaction? is showing")
+			let toasts = ToastCenter.held()
 
-			#expect(await workspace.perform(.deleteTransactions(transactionIds: [row.id])), "the row goes elsewhere while the confirm shows")
+			#expect(await workspace.perform(.deleteTransactions(transactionIds: [row.id])), "the row goes elsewhere first")
 			#expect(await workspace.perform(.setBudget(month: Self.october, categoryId: Self.groceries, amount: 33_300)), "and the person's last change is a budget edit")
 			let steps = workspace.stepCount
-			await window.press(.return)
-			await window.settle(1)
+			await RegisterDeletion.delete([row], from: register, in: workspace, toasts: toasts).value
 			#expect(workspace.stepCount == steps, "the core refused the delete, so nothing new can be undone")
 
 			let offered = toasts.current?.message
@@ -406,22 +371,5 @@ struct TakeoverJourneyTests {
 			throw error
 		}
 		await workspace.closeBudget()
-	}
-}
-
-@MainActor @Observable
-private final class Deleting {
-	var rows: [RegisterRow]
-	init(rows: [RegisterRow]) { self.rows = rows }
-}
-
-/// The register's delete confirmation, as `RegisterDeletion` attaches it to the table.
-private struct DeletionHost: View {
-	@Bindable var deleting: Deleting
-	let register: RegisterModel
-	let workspace: WorkspaceModel
-
-	var body: some View {
-		Color.clear.confirmsDeletion(of: $deleting.rows, payments: [], in: register, workspace: workspace)
 	}
 }

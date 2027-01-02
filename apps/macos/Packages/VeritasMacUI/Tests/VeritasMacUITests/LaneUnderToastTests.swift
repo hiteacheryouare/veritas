@@ -29,7 +29,7 @@ struct LaneUnderToastTests {
 			}
 			defer { window.close() }
 			_ = try await window.middle(of: "bills.paidLane")
-			toasts.show("Marked Electric paid") {}
+			toasts.show("Marked Electric paid", icon: .done) {}
 			await window.settle(1)
 
 			let scroll = try #require(window.scrollViews().filter { $0.convert($0.bounds, to: nil).midX > 400 }.max { ($0.documentView?.frame.height ?? 0) < ($1.documentView?.frame.height ?? 0) })
@@ -68,7 +68,7 @@ struct LaneUnderToastTests {
 			}
 			defer { window.close() }
 			_ = try await window.middle(of: "bills.paidLane")
-			toasts.show("Marked Electric paid") {}
+			toasts.show("Marked Electric paid", icon: .done) {}
 			await window.settle(1)
 			for scroll in window.scrollViews() {
 				let clip = scroll.contentView

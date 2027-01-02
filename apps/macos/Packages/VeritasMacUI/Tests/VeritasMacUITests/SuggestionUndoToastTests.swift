@@ -89,7 +89,7 @@ struct SuggestionUndoToastTests {
 			let decided = workspace.stepCount
 			try #require(await workspace.perform(.setBudget(month: J.october, categoryId: J.groceries, amount: 33_300)))
 			let toasts = ToastCenter.held()
-			toasts.offerUndo("Changed the budgeted amount", in: workspace, step: decided)
+			toasts.offerUndo("Changed the budgeted amount", icon: .changed, in: workspace, step: decided)
 			#expect(toasts.current == nil, "its Undo would take back the later change")
 		}
 	}
@@ -104,7 +104,7 @@ struct SuggestionUndoToastTests {
 			Issue.record("the suggestion has a card")
 			return
 		}
-		await model.approve(suggestion) { toasts.offerUndo(ProposalWords.approved(suggestion.card.op), in: workspace, step: $0) }
+		await model.approve(suggestion) { toasts.offerUndo(ProposalWords.approved(suggestion.card.op), icon: .approved(suggestion.card.op), in: workspace, step: $0) }
 	}
 
 	private struct NoPasteboard: TextPasteboard {

@@ -406,15 +406,9 @@ fn kept_opening(data: &BudgetData, valuation: &AssetValuation) -> Option<Money> 
 	(others || real).then_some(row.amount)
 }
 
-/// VAL-3.4's delete prompt, when the delete keeps a starting balance.
-pub fn delete_prompt(data: &BudgetData, id: &ValuationId) -> Result<Option<String>, CoreError> {
-	let valuation = existing(data, id)?;
-	Ok(kept_opening(data, valuation).map(|amount| {
-		format!(
-			"Deleting the opening value keeps it as the account's starting balance of {}.",
-			money_text(data, amount.minor())
-		)
-	}))
+/// VAL-3.4: the starting balance a delete leaves on the account, if any.
+pub fn kept_by_delete(data: &BudgetData, id: &ValuationId) -> Result<Option<Money>, CoreError> {
+	Ok(kept_opening(data, existing(data, id)?))
 }
 
 pub fn delete_value(

@@ -219,9 +219,9 @@ final class ReportsJourneyTests: XCTestCase {
 		field.typeText("Taxes 2026")
 		app.buttons["namePrompt.save"].click()
 		XCTAssertTrue(waitUntil { page.value as? String == "Taxes 2026" }, "\(page.value ?? "")")
-		choose("Delete Page…")
-		app.buttons["Delete Page"].click()
+		choose("Delete Page")
 		XCTAssertTrue(waitUntil { page.value as? String == "Main" }, "\(page.value ?? "")")
+		XCTAssertTrue(app.buttons["toast.undo"].waitForExistence(timeout: 5), "the toast offers Undo")
 	}
 
 	@MainActor
