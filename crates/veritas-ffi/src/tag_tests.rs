@@ -215,7 +215,7 @@ fn deleting_hiding_and_reviving_a_tag_are_named_undo_steps_that_never_hard_delet
 		tag: "kept".to_owned(),
 	})
 	.unwrap();
-	assert_eq!(undo_name(&core).as_deref(), Some("Create Tag"));
+	assert_eq!(undo_name(&core).as_deref(), Some("Add Tag"));
 	set_color(&core, "kept", Some("#112233"));
 
 	core.perform(Command::SetTagsHidden {

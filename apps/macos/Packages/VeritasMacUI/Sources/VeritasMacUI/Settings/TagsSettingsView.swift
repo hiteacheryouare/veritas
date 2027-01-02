@@ -173,7 +173,7 @@ private struct SelectedTagsBar: View {
 				}
 				Button(TagWords.hide) { Task { await model.setHidden(names, true) } }
 					.accessibilityIdentifier("tags.selected.hide")
-				Button(TagWords.unhide) { Task { await model.setHidden(names, false) } }
+				Button(TagWords.show) { Task { await model.setHidden(names, false) } }
 					.accessibilityIdentifier("tags.selected.unhide")
 				Button(TagWords.delete, role: .destructive) { delete(names) }
 					.accessibilityIdentifier("tags.selected.delete")
@@ -285,13 +285,13 @@ private struct TagRow: View {
 				Button(TagWords.rename) { model.edit(.name(tag.name)) }
 			}
 			if tag.hidden {
-				Button(TagWords.unhide(names.count)) { Task { await model.setHidden(names, false) } }
+				Button(TagWords.show(names.count)) { Task { await model.setHidden(names, false) } }
 			} else {
 				Button(TagWords.hide(names.count)) { Task { await model.setHidden(names, true) } }
 			}
 		}
 		.disabled(model.isReadOnly)
-		Button(TagWords.viewTransactions) { model.showTransactions(tag.name) }
+		Button(TagWords.showTransactions) { model.showTransactions(tag.name) }
 		Divider()
 		Button(TagWords.delete(names.count), role: .destructive) { delete(names) }
 			.disabled(model.isReadOnly)
@@ -406,7 +406,7 @@ private struct NewTagCard: View {
 
 	private var shownName: String {
 		let name = model.draft?.name ?? ""
-		return name.isEmpty ? TagWords.newName.lowercased().replacing(" ", with: "-") : name
+		return name.isEmpty ? TagWords.sampleName : name
 	}
 
 	private func leaveColor() {

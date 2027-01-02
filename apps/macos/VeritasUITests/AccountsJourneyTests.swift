@@ -109,7 +109,7 @@ final class AccountsJourneyTests: XCTestCase {
 		XCTAssertTrue(pane.buttons["tag.road-trip"].waitForDisappearance())
 
 		pane.buttons["tag.medical"].rightClick()
-		app.menuItems["View Transactions"].click()
+		app.menuItems["Show Transactions"].click()
 		XCTAssertTrue(pane.waitForDisappearance())
 		XCTAssertTrue(waitUntil { app.staticTexts["register.title"].exists && app.staticTexts["register.count"].exists }, "All accounts, filtered")
 	}

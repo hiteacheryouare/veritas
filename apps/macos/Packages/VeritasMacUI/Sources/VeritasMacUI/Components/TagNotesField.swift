@@ -144,7 +144,7 @@ private struct TagNotesFieldRepresentable: NSViewRepresentable {
 	}
 }
 
-/// The tags under the field, as Actual lists them: each a chip, a "Create tag"
+/// The tags under the field, as Actual lists them: each a chip, an "Add tag"
 /// row last when the word isn't a tag yet.
 private struct TagSuggestionList: View {
 	let model: TagCompletionModel
@@ -185,7 +185,7 @@ private struct TagSuggestionList: View {
 		case .create(let name):
 			HStack(spacing: Spacing.s2) {
 				Image(systemName: "plus").imageScale(.small).foregroundStyle(.textSecondary)
-				Text("Create tag").font(.text(.caption)).foregroundStyle(.textSecondary)
+				Text("Add tag").font(.text(.caption)).foregroundStyle(.textSecondary)
 				TagChip(name: name, color: nil, font: .text(.body, weight: .medium))
 			}
 		}

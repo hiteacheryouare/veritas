@@ -132,7 +132,7 @@ enum SettingsCatalog {
 		SettingsEntry(group: .dates, title: "Date format", keywords: "day month year order iso slash write", target: "dates.format"),
 		SettingsEntry(group: .dates, title: "First day of the week", keywords: "week start monday sunday saturday calendar", target: "dates.weekStart"),
 		SettingsEntry(group: .dates, title: "Fiscal year starts in", keywords: "fiscal financial year start month reports quarter", target: "dates.fiscalYear"),
-		SettingsEntry(group: .tags, title: TagWords.add, keywords: "create make hashtag label color colour description", target: "tags.add"),
+		SettingsEntry(group: .tags, title: TagWords.add, keywords: "add create make hashtag label color colour description", target: "tags.add"),
 		SettingsEntry(group: .tags, title: TagWords.discover, keywords: "find existing hashtag notes show hidden", target: "tags.more"),
 		SettingsEntry(group: .nudges, title: celebrateTitle(format: format), keywords: "confetti animation burst motion zero assigned party celebration", target: "budget.celebrate"),
 		SettingsEntry(group: .nudges, title: Celebrations.monthCoveredTitle, keywords: "glow drain bar overspent covered month celebration animation", target: "nudges.monthCovered"),

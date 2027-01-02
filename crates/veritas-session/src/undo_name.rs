@@ -186,7 +186,7 @@ undo_names! {
 	ChangeTaxTag => "Change Tax Tag",
 
 	SetTagColor => "Set Tag Color",
-	CreateTag => "Create Tag",
+	CreateTag => "Add Tag",
 	RenameTag => "Rename Tag",
 	EditTagDescription => "Edit Tag Description",
 	HideTag => "Hide Tag",

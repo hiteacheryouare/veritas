@@ -92,7 +92,7 @@ fn tag_name(text: &str) -> Result<&str, CoreError> {
 		Ok(name)
 	} else {
 		Err(CoreError::Invalid(
-			"A tag name can't be empty, hold spaces or contain #.".to_owned(),
+			"A tag name can't be blank or have spaces or #.".to_owned(),
 		))
 	}
 }
@@ -209,7 +209,7 @@ pub fn add_tag(
 }
 
 fn name_taken() -> CoreError {
-	CoreError::Invalid("A tag with that name already exists.".to_owned())
+	CoreError::Invalid("You already have a tag with that name.".to_owned())
 }
 
 /// `tags-update` with a description alone, kept as typed. No description and
@@ -243,7 +243,7 @@ pub fn rename_tag(data: &BudgetData, name: &str, to: &str) -> Result<Vec<Row>, C
 		Some(taken) if !taken.tombstone => return Err(name_taken()),
 		Some(_) => {
 			return Err(CoreError::Invalid(
-				"A deleted tag has that name. Create it again, or pick another name.".to_owned(),
+				"A tag you deleted had that name, so choose another one.".to_owned(),
 			));
 		}
 		None => {}
@@ -1351,12 +1351,12 @@ mod tests {
 	fn a_name_in_use_or_kept_by_a_deleted_tag_is_refused() {
 		let data = budget();
 		for (to, why) in [
-			("foo", "already exists"),
-			("old", "already exists"),
-			("gone", "deleted tag"),
-			("two words", "can't be empty"),
-			("", "can't be empty"),
-			("#x", "can't be empty"),
+			("foo", "already have a tag"),
+			("old", "already have a tag"),
+			("gone", "tag you deleted"),
+			("two words", "can't be blank"),
+			("", "can't be blank"),
+			("#x", "can't be blank"),
 		] {
 			let Err(CoreError::Invalid(message)) = rename_tag(&data, "food", to) else {
 				panic!("{to:?} was taken");

@@ -386,11 +386,11 @@ final class StubAccounts: @unchecked Sendable {
 			case .setTagColor(let tag, let color): setTag(tag) { $0.color = color }
 			case .createTag(let tag): setTag(tag) { $0.color = nil }
 			case .addTag(let tag, let color, let description):
-				guard !tagState.contains(where: { $0.name == tag }) else { throw FfiError.Invalid(message: "A tag with that name already exists.") }
+				guard !tagState.contains(where: { $0.name == tag }) else { throw FfiError.Invalid(message: "You already have a tag with that name.") }
 				setTag(tag) { $0.color = color }
 				tagDescriptions[tag] = description
 			case .renameTag(let tag, let name):
-				guard !tagState.contains(where: { $0.name == name }) else { throw FfiError.Invalid(message: "A tag with that name already exists.") }
+				guard !tagState.contains(where: { $0.name == name }) else { throw FfiError.Invalid(message: "You already have a tag with that name.") }
 				setTag(tag) { $0.name = name }
 				tagDescriptions[name] = tagDescriptions.removeValue(forKey: tag)
 			case .setTagDescription(let tag, let description): tagDescriptions[tag] = description

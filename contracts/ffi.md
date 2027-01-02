@@ -10,7 +10,7 @@
   - New commands: `addTag(tag:color:description:)`, `renameTag(tag:name:)`, which rewrites the notes that carry the tag and takes its tax bucket along, `setTagDescription(tag:description:)` and `discoverTags`, which adds a row for every tag in the notes that has none. With none to add, `discoverTags` is no change and no undo step.
   - `setTagHidden(tag:hidden:)` is now `setTagsHidden(tags:hidden:)`, and `deleteTag(tag:)` is `deleteTags(tags:)`. Each is one undo step, and one tag it can't find leaves them all alone.
   - New function `checkTagColor(color:) throws`, which refuses what `setTagColor` and `addTag` would, for a tag that isn't added yet.
-  - Undo names "Rename Tag", "Edit Tag Description", "Hide Tags", "Show Tags", "Delete Tags" and "Discover Tags".
+  - Undo names "Rename Tag", "Edit Tag Description", "Hide Tags", "Show Tags", "Delete Tags" and "Discover Tags". "Create Tag" is now "Add Tag".
 <!-- v94 end -->
 <!-- v93 begin (a loan counted twice, ws/escrow-note). Built on v92. -->
 - **v93:** The forecast says when a loan and a bill may be the same payment (docs/finance/forecasting.md FC-2). Additive.
