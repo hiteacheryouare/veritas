@@ -805,17 +805,41 @@ pub enum Command {
 	CreateTag {
 		tag: String,
 	},
-	/// v40. Hides a tag from the suggestions, or shows it again. A tag with
-	/// no row gets one.
-	SetTagHidden {
+	/// v94. A tag made in the tag list, with its color and description. A
+	/// name a live tag has is `Invalid`; a deleted one's row comes back.
+	AddTag {
 		tag: String,
+		color: Option<String>,
+		description: Option<String>,
+	},
+	/// v94. Actual's `tags-rename`: the tag's name, and the tag in every note
+	/// that carries it. What it means on the tax summary follows it. A name
+	/// another tag has or had is `Invalid`; a tag with no live row is
+	/// `NotFound`.
+	RenameTag {
+		tag: String,
+		name: String,
+	},
+	/// v94. A tag's description, as typed. A tag with no live row is
+	/// `NotFound`.
+	SetTagDescription {
+		tag: String,
+		description: String,
+	},
+	/// v94. Hides tags from the suggestions, or shows them again. A tag with
+	/// no row gets one.
+	SetTagsHidden {
+		tags: Vec<String>,
 		hidden: bool,
 	},
-	/// v40. Deletes the tag's row and leaves every note as written. A tag
-	/// with no live row is `NotFound`.
-	DeleteTag {
-		tag: String,
+	/// v94. Deletes the tags' rows and leaves every note as written. One with
+	/// no live row is `NotFound`, and then none is deleted.
+	DeleteTags {
+		tags: Vec<String>,
 	},
+	/// v94. Actual's `tags-discover`: a row for every tag in the notes that
+	/// has no live one. With none to add it's no change and no undo step.
+	DiscoverTags,
 	/// v16. A new what-if (R-FC-2). Its id comes back as the `scenario`
 	/// entity. A blank name, or one another what-if has
 	/// (case-insensitively), is `Invalid`. v17: `firstEvent` makes the
@@ -2163,10 +2187,20 @@ impl Command {
 				veritas_session::tags::set_tag_color(data, tag, color.as_deref())
 			}
 			Command::CreateTag { tag } => veritas_session::tags::create_tag(data, tag),
-			Command::SetTagHidden { tag, hidden } => {
-				veritas_session::tags::set_tag_hidden(data, tag, *hidden)
+			Command::AddTag {
+				tag,
+				color,
+				description,
+			} => veritas_session::tags::add_tag(data, tag, color.as_deref(), description.as_deref()),
+			Command::RenameTag { tag, name } => veritas_session::tags::rename_tag(data, tag, name),
+			Command::SetTagDescription { tag, description } => {
+				veritas_session::tags::set_tag_description(data, tag, description)
 			}
-			Command::DeleteTag { tag } => veritas_session::tags::delete_tag(data, tag),
+			Command::SetTagsHidden { tags, hidden } => {
+				veritas_session::tags::set_tags_hidden(data, tags, *hidden)
+			}
+			Command::DeleteTags { tags } => veritas_session::tags::delete_tags(data, tags),
+			Command::DiscoverTags => Ok(veritas_session::tags::discover_tags(data)),
 			_ => Err(CoreError::Internal(
 				"a budget command was planned without the envelope sheet".to_owned(),
 			)),

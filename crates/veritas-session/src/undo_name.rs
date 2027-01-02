@@ -187,9 +187,15 @@ undo_names! {
 
 	SetTagColor => "Set Tag Color",
 	CreateTag => "Create Tag",
+	RenameTag => "Rename Tag",
+	EditTagDescription => "Edit Tag Description",
 	HideTag => "Hide Tag",
+	HideTags => "Hide Tags",
 	ShowTag => "Show Tag",
+	ShowTags => "Show Tags",
 	DeleteTag => "Delete Tag",
+	DeleteTags => "Delete Tags",
+	DiscoverTags => "Discover Tags",
 
 	AddWhatIf => "Add What-If",
 	RenameWhatIf => "Rename What-If",
@@ -262,6 +268,7 @@ mod tests {
 			"Cover",
 			"Create",
 			"Delete",
+			"Discover",
 			"Dismiss",
 			"Duplicate",
 			"Edit",

@@ -381,6 +381,14 @@ export const opHandlers: Record<string, OpHandler> = {
 		}
 		await api.createTag({ tag: op.tag, color: op.color ?? null, description: op.description ?? null });
 	},
+	// The tag page's own handlers. Tags are named, since Actual makes the ids of the ones it discovers.
+	renameTag: async ({ internal }, op) => {
+		required(op, 'tag', 'name');
+		const row = await internal.db.first('SELECT id FROM tags WHERE tag = ? AND tombstone = 0', [op.tag]);
+		if (!row) throw new Error(`No tag named ${op.tag} to rename`);
+		await internal.send('tags-rename', { id: row.id, tag: op.name });
+	},
+	discoverTags: ({ internal }) => internal.send('tags-discover'),
 	createCustomReport: (session, op) => {
 		required(op, 'id');
 		// reportText keeps the key order of nested JSON such as conditions.

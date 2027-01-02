@@ -1030,19 +1030,23 @@ Source: `lc/server/accounts/app.ts:596-706`. The handler is `mutator` without `u
 
 ### 4.10 Tags and tag colors
 
-A tag is a row of `tags` (`id, tag, color, description, tombstone, hidden`; `tag` is `UNIQUE`, so a deleted tag keeps its name). `#word` in a transaction's notes never writes a row: rows come from the tag UI (`tags-create`, `tags-update`) or `tags-discover` (`lc/server/tags/app.ts:152-169`). A tag only written in notes has no color, no `hidden` and no row. `color` is a CSS color text; the tag manager's picker stores `#rrggbb`. Veritas reads any text and writes only `#RRGGBB`, in the case it was given. `description` is never written by Veritas.
+A tag is a row of `tags` (`id, tag, color, description, tombstone, hidden`; `tag` is `UNIQUE`, so a deleted tag keeps its name). `#word` in a transaction's notes never writes a row: rows come from the tag UI (`tags-create`, `tags-update`) or `tags-discover` (`lc/server/tags/app.ts:152-169`). A tag only written in notes has no color, no `hidden` and no row. `color` is a CSS color text; the tag manager's picker stores `#rrggbb`. Veritas reads any text and writes only `#RRGGBB`, in the case it was given. `description` is free text, and the tag page stores an empty string for a tag added without one.
 
 What Veritas matches (`dc` is `desktop-client/src`, `lc` is `loot-core/src`; paths under `reference/actual/packages/`):
 
 | Operation | Actual | Veritas command |
 |---|---|---|
-| Create | `createTag` looks for a row of that name among all rows, deleted ones included. If there is one it updates `{tag, color, description, tombstone: 0}`, so a live tag comes back with **no color and no description** (`lc/server/tags/app.ts:42-59`); otherwise it inserts `{tag: tag.trim(), color: color?.trim() ?? null, description}` (`:61-65`). | `createTag(tag:)`, and `setTagColor` on a tag with no row or a deleted one (which brings it back with the color given). |
+| Create | `createTag` looks for a row of that name among all rows, deleted ones included. If there is one it updates `{tag, color, description, tombstone: 0}`, so a live tag comes back with **no color and no description** (`lc/server/tags/app.ts:42-59`); otherwise it inserts `{tag: tag.trim(), color: color?.trim() ?? null, description}` (`:61-65`). | `addTag(tag:color:description:)` from the tag list, where a live tag's name is refused instead (Actual's form won't send one it shows, `dc/components/tags/TagCreationRow.tsx`). `createTag(tag:)` from the autocomplete, and `setTagColor` on a tag with no row or a deleted one (which brings it back with the color given). |
 | Color | `tags-update` with `{id, color}` changes only `color` (`:104-113`). | `setTagColor(tag:color:)` on a live row. `nil` clears it. |
-| Hide | `tags-update` with `{id, hidden}` (`:104-113`, `:85-92`). | `setTagHidden(tag:hidden:)`. A tag with no row gets one with `hidden = 1`, as discovering it and then hiding it would. |
-| Delete | `deleteTag` tombstones the row and leaves every note as written (`:70-73`). | `deleteTag(tag:)`; a tag with no live row is `NotFound`. |
+| Hide | `tags-update` with `{id, hidden}` (`:104-113`, `:85-92`). | `setTagsHidden(tags:hidden:)`. A tag with no row gets one with `hidden = 1`, as discovering it and then hiding it would. |
+| Delete | `deleteTag` tombstones the row and leaves every note as written (`:70-73`). | `deleteTags(tags:)`; when one has no live row it's `NotFound` and none is deleted. |
+| Description | `tags-update` with `{id, description}` changes only `description` (`:104-113`). | `setTagDescription(tag:description:)` on a live row, as typed. |
+| Rename | `renameTag` trims and checks the name, does nothing when it's the same, and refuses one any other row has, deleted rows included (`:115-136`). It then rewrites the tag in every live transaction's notes that carry it (`:141-146`, `lc/shared/tags.ts:24-32`). | `renameTag(tag:name:)`. The tag's tax bucket follows it (EXP-6.3). |
+| Discover | `discoverTags` adds a row for every tag in live notes that has no live one, and brings a deleted row back (`:152-173`). Actual can't undo it (`lc/server/tags/app.ts:30`). | `discoverTags`, one undo step. |
+| List | `getTags` sorts by name without regard to case, accents or the width of a number (`:32-40`). The page filters by name only and leaves hidden tags out unless `show-hidden-tags` is on. | `tagList(search:withHidden:)`. Whether hidden tags show is kept by the app, and Actual's `show-hidden-tags` row comes through a round trip as it was. |
 | Name | `/^[^#\s]+$/` after `trim()` (`:119-123`). | Every tag command trims and checks it. |
 
-Each command is one undo step and finds the row by exact, case-sensitive name. Veritas never deletes a row and never replaces one. Renaming a tag, which also rewrites notes (`lc/server/tags/app.ts:115-150`), isn't offered.
+Each command is one undo step and finds the row by exact, case-sensitive name. Veritas never deletes a row and never replaces one.
 
 Notes are split into text and tags by `parseNotes` and `parseTagsInWord` (`dc/notes/linkParser.ts:65-112`, `:225-265`): a word is a run of non-whitespace characters, it splits at `#`, and a `#` right after another `#` is an escape that shows as one literal `#` (`:72-99`). Veritas runs that for tags only, so URLs, markdown links and file paths are not detected. The tags it yields are the ones `extractTagsFromText` finds (`lc/shared/tags.ts:34-48`, `register::tags`), once each, in order.
 

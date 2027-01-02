@@ -4,10 +4,16 @@
 //! `components/autocomplete/TagAutocomplete.tsx`. A `#tag` in notes never
 //! writes a `tags` row on its own; rows come from these commands.
 
-use veritas_actual::new_id;
-use veritas_domain::{BudgetData, CoreError, Row, Tag, TagId, is_js_whitespace};
+use std::cmp::Ordering;
+use std::collections::BTreeSet;
 
-use crate::register::{TagSummary, tag_summaries};
+use veritas_actual::new_id;
+use veritas_domain::{
+	BudgetData, CoreError, Row, Tag, TagId, TaxTag, Transaction, is_js_whitespace,
+};
+use veritas_reports::normalise;
+
+use crate::register::{self, TagSummary, tag_summaries};
 
 /// The most matches the autocomplete lists (`useTags.ts` `limit: 100`).
 const MATCH_LIMIT: usize = 100;
@@ -103,6 +109,11 @@ fn tag_color(text: &str) -> Result<String, CoreError> {
 	}
 }
 
+/// Whether a tag can have this color, before there is a tag to give it to.
+pub fn check_tag_color(color: &str) -> Result<(), CoreError> {
+	tag_color(color).map(drop)
+}
+
 /// The row for `name`, a live one before a deleted one.
 fn find<'a>(data: &'a BudgetData, name: &str) -> Option<&'a Tag> {
 	let mut deleted = None;
@@ -175,33 +186,293 @@ pub fn create_tag(data: &BudgetData, name: &str) -> Result<Vec<Row>, CoreError> 
 	})])
 }
 
-pub fn set_tag_hidden(data: &BudgetData, name: &str, hidden: bool) -> Result<Vec<Row>, CoreError> {
+/// Creating a tag from the tag list. A name a live tag has is refused, as
+/// Actual's Add button is off for one (`TagCreationRow.tsx` `isTagValid`); a
+/// deleted tag's row comes back with the color and description given.
+pub fn add_tag(
+	data: &BudgetData,
+	name: &str,
+	color: Option<&str>,
+	description: Option<&str>,
+) -> Result<Vec<Row>, CoreError> {
 	let name = tag_name(name)?;
-	Ok(vec![Row::Tag(match find(data, name) {
-		Some(tag) if !tag.tombstone => Tag {
-			hidden,
-			..tag.clone()
-		},
-		Some(tag) => Tag {
-			hidden,
-			..revived(tag, None)
-		},
-		None => new_tag(name, None, hidden),
+	let color = color.map(tag_color).transpose()?;
+	let tag = match find(data, name) {
+		Some(tag) if !tag.tombstone => return Err(name_taken()),
+		Some(tag) => revived(tag, color),
+		None => new_tag(name, color, false),
+	};
+	Ok(vec![Row::Tag(Tag {
+		description: description.map(str::to_owned),
+		..tag
 	})])
 }
 
-/// Tombstones the row and leaves every note as it is (`deleteTag`).
-pub fn delete_tag(data: &BudgetData, name: &str) -> Result<Vec<Row>, CoreError> {
-	let name = tag_name(name)?;
-	match find(data, name) {
-		Some(tag) if !tag.tombstone => Ok(vec![Row::Tag(Tag {
+fn name_taken() -> CoreError {
+	CoreError::Invalid("A tag with that name already exists.".to_owned())
+}
+
+/// `tags-update` with a description alone, kept as typed. No description and
+/// an empty one read the same, so going between them writes nothing.
+pub fn set_tag_description(
+	data: &BudgetData,
+	name: &str,
+	description: &str,
+) -> Result<Vec<Row>, CoreError> {
+	let tag = live(data, tag_name(name)?)?;
+	if tag.description.as_deref().unwrap_or_default() == description {
+		return Ok(Vec::new());
+	}
+	Ok(vec![Row::Tag(Tag {
+		description: Some(description.to_owned()),
+		..tag.clone()
+	})])
+}
+
+/// `renameTag`: the row, and the tag in the notes of every transaction that
+/// isn't deleted. A deleted tag keeps its name (`tags.tag` is `UNIQUE`), so
+/// that name is taken too. What the tag means on the tax summary follows it,
+/// as it does for one renamed in Actual (EXP-6.3).
+pub fn rename_tag(data: &BudgetData, name: &str, to: &str) -> Result<Vec<Row>, CoreError> {
+	let to = tag_name(to)?;
+	let tag = live(data, tag_name(name)?)?;
+	if tag.name == to {
+		return Ok(Vec::new());
+	}
+	match find(data, to) {
+		Some(taken) if !taken.tombstone => return Err(name_taken()),
+		Some(_) => {
+			return Err(CoreError::Invalid(
+				"A deleted tag has that name. Create it again, or pick another name.".to_owned(),
+			));
+		}
+		None => {}
+	}
+	let mut rows = vec![Row::Tag(Tag {
+		name: to.to_owned(),
+		..tag.clone()
+	})];
+	rows.extend(tagged_notes(data).filter_map(|(row, notes)| {
+		let renamed = rename_in_notes(notes, &tag.name, to)?;
+		Some(Row::Transaction(Transaction {
+			notes: Some(renamed),
+			..row.clone()
+		}))
+	}));
+	if let Some(bucket) = data.tax_tags.get(&tag.name)
+		&& !data.tax_tags.contains_key(to)
+	{
+		rows.push(Row::TaxTag(TaxTag {
+			tag: tag.name.clone(),
+			bucket: None,
+		}));
+		rows.push(Row::TaxTag(TaxTag {
+			tag: to.to_owned(),
+			bucket: Some(bucket.clone()),
+		}));
+	}
+	Ok(rows)
+}
+
+/// `findTags` (`server/db/index.ts`): every row that isn't deleted and has a
+/// `#` in its notes.
+fn tagged_notes(data: &BudgetData) -> impl Iterator<Item = (&Transaction, &str)> {
+	data.transactions
+		.values()
+		.filter(|row| !row.tombstone)
+		.filter_map(|row| Some((row, row.notes.as_deref()?)))
+		.filter(|(_, notes)| notes.contains('#'))
+}
+
+/// `renameTagInNotes` (`shared/tags.ts`), or `None` when the notes don't
+/// carry the tag.
+fn rename_in_notes(notes: &str, old: &str, new: &str) -> Option<String> {
+	let mut renamed = String::with_capacity(notes.len());
+	let mut kept = 0;
+	for (at, _) in notes.match_indices('#') {
+		let start = at + 1;
+		if notes[..at].ends_with('#') || !notes[start..].starts_with(old) {
+			continue;
+		}
+		let end = start + old.len();
+		if notes[end..]
+			.chars()
+			.next()
+			.is_some_and(|next| next != '#' && !is_js_whitespace(next))
+		{
+			continue;
+		}
+		renamed.push_str(&notes[kept..start]);
+		renamed.push_str(new);
+		kept = end;
+	}
+	(kept > 0).then(|| {
+		renamed.push_str(&notes[kept..]);
+		renamed
+	})
+}
+
+/// `discoverTags`: a row for every tag in the notes that has no live one. A
+/// deleted tag still in a note comes back.
+pub fn discover_tags(data: &BudgetData) -> Vec<Row> {
+	let names: BTreeSet<String> = tagged_notes(data)
+		.flat_map(|(_, notes)| register::tags(Some(notes)))
+		.collect();
+	names
+		.iter()
+		.filter_map(|name| missing_tag(data, name))
+		.collect()
+}
+
+/// Hides tags, or shows them again, in one go (`hideAllTags`). A tag with no
+/// live row gets one.
+pub fn set_tags_hidden(
+	data: &BudgetData,
+	names: &[String],
+	hidden: bool,
+) -> Result<Vec<Row>, CoreError> {
+	each_name(names, |name| {
+		Ok(Row::Tag(match find(data, name) {
+			Some(tag) if !tag.tombstone => Tag {
+				hidden,
+				..tag.clone()
+			},
+			Some(tag) => Tag {
+				hidden,
+				..revived(tag, None)
+			},
+			None => new_tag(name, None, hidden),
+		}))
+	})
+}
+
+/// Tombstones the rows and leaves every note as it is (`deleteAllTags`).
+pub fn delete_tags(data: &BudgetData, names: &[String]) -> Result<Vec<Row>, CoreError> {
+	each_name(names, |name| {
+		Ok(Row::Tag(Tag {
 			tombstone: true,
-			..tag.clone()
-		})]),
-		_ => Err(CoreError::NotFound {
+			..live(data, name)?.clone()
+		}))
+	})
+}
+
+/// One row for each name, however often it's given.
+fn each_name(
+	names: &[String],
+	row: impl Fn(&str) -> Result<Row, CoreError>,
+) -> Result<Vec<Row>, CoreError> {
+	names
+		.iter()
+		.map(|name| tag_name(name))
+		.collect::<Result<BTreeSet<_>, _>>()?
+		.into_iter()
+		.map(row)
+		.collect()
+}
+
+fn live<'a>(data: &'a BudgetData, name: &str) -> Result<&'a Tag, CoreError> {
+	find(data, name)
+		.filter(|tag| !tag.tombstone)
+		.ok_or_else(|| CoreError::NotFound {
 			entity: "tag",
 			id: name.to_owned(),
-		}),
+		})
+}
+
+/// A row of Actual's `tags` table, as its tag list shows it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ListedTag {
+	pub name: String,
+	pub color: Option<String>,
+	pub description: Option<String>,
+	pub hidden: bool,
+	/// Live rows whose notes carry the tag.
+	pub count: usize,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TagList {
+	pub tags: Vec<ListedTag>,
+	/// How many there are before the search.
+	pub unfiltered: usize,
+}
+
+/// The tag list (`ManageTags.tsx`, `getTags`): tags with a live row, in
+/// Actual's order, whose names hold `search` without regard to case or
+/// accents. A tag only written in notes isn't one until it's discovered. The
+/// search's own leading `#`s are dropped, since no name has one.
+pub fn tag_list(data: &BudgetData, search: &str, with_hidden: bool) -> TagList {
+	let wanted = normalise(
+		search
+			.trim_matches(is_js_whitespace)
+			.trim_start_matches('#'),
+	);
+	let counts: std::collections::HashMap<String, usize> = tag_summaries(data)
+		.into_iter()
+		.map(|tag| (tag.name, tag.count))
+		.collect();
+	let shown: Vec<&Tag> = data
+		.tags
+		.values()
+		.filter(|tag| !tag.tombstone && (with_hidden || !tag.hidden))
+		.collect();
+	let unfiltered = shown.len();
+	let mut tags: Vec<ListedTag> = shown
+		.into_iter()
+		.filter(|tag| normalise(&tag.name).contains(&wanted))
+		.map(|tag| ListedTag {
+			name: tag.name.clone(),
+			color: tag.color.clone(),
+			description: tag.description.clone().filter(|text| !text.is_empty()),
+			hidden: tag.hidden,
+			count: counts.get(&tag.name).copied().unwrap_or_default(),
+		})
+		.collect();
+	tags.sort_by(|a, b| collate(&a.name, &b.name).then_with(|| a.name.cmp(&b.name)));
+	TagList { tags, unfiltered }
+}
+
+/// `Intl.Collator` with `numeric` and `sensitivity: 'base'` (`tags/app.ts`),
+/// close enough for names: no case or accents, a run of digits by its value,
+/// and symbols before digits before letters.
+fn collate(a: &str, b: &str) -> Ordering {
+	let (a, b) = (normalise(a), normalise(b));
+	let (mut a, mut b) = (a.as_str(), b.as_str());
+	loop {
+		let (Some(first), Some(second)) = (a.chars().next(), b.chars().next()) else {
+			return a.len().cmp(&b.len());
+		};
+		if first.is_ascii_digit() && second.is_ascii_digit() {
+			let (left, right) = (digits(a), digits(b));
+			let (x, y) = (left.trim_start_matches('0'), right.trim_start_matches('0'));
+			let order = x.len().cmp(&y.len()).then_with(|| x.cmp(y));
+			if order.is_ne() {
+				return order;
+			}
+			a = &a[left.len()..];
+			b = &b[right.len()..];
+			continue;
+		}
+		let order = (kind(first), first).cmp(&(kind(second), second));
+		if order.is_ne() {
+			return order;
+		}
+		a = &a[first.len_utf8()..];
+		b = &b[second.len_utf8()..];
+	}
+}
+
+fn digits(text: &str) -> &str {
+	&text[..text
+		.find(|c: char| !c.is_ascii_digit())
+		.unwrap_or(text.len())]
+}
+
+fn kind(c: char) -> u8 {
+	if c.is_alphabetic() {
+		2
+	} else {
+		u8::from(c.is_numeric())
 	}
 }
 
@@ -788,6 +1059,10 @@ mod tests {
 		}
 	}
 
+	fn named(names: &[&str]) -> Vec<String> {
+		names.iter().map(|name| (*name).to_owned()).collect()
+	}
+
 	fn apply(
 		data: &mut BudgetData,
 		plan: impl FnOnce(&BudgetData) -> Result<Vec<Row>, CoreError>,
@@ -904,7 +1179,9 @@ mod tests {
 	fn hiding_and_showing_a_tag_changes_only_hidden() {
 		let mut data = budget();
 		let food = data.tags.get(&TagId::new("id-food")).unwrap().clone();
-		let hidden = apply(&mut data, |data| set_tag_hidden(data, "food", true));
+		let hidden = apply(&mut data, |data| {
+			set_tags_hidden(data, &named(&["food"]), true)
+		});
 		assert_eq!(
 			hidden,
 			Tag {
@@ -912,10 +1189,14 @@ mod tests {
 				..food.clone()
 			}
 		);
-		let shown = apply(&mut data, |data| set_tag_hidden(data, "food", false));
+		let shown = apply(&mut data, |data| {
+			set_tags_hidden(data, &named(&["food"]), false)
+		});
 		assert_eq!(shown, food);
 
-		let made = apply(&mut data, |data| set_tag_hidden(data, "hobby", true));
+		let made = apply(&mut data, |data| {
+			set_tags_hidden(data, &named(&["hobby"]), true)
+		});
 		assert!(made.hidden && made.color.is_none());
 		assert_eq!(suggest_tags(&data, "#hob", 4).unwrap().matches, []);
 	}
@@ -928,7 +1209,7 @@ mod tests {
 			.values()
 			.map(|t| t.notes.clone())
 			.collect();
-		let gone = apply(&mut data, |data| delete_tag(data, "food"));
+		let gone = apply(&mut data, |data| delete_tags(data, &named(&["food"])));
 		assert!(gone.tombstone);
 		assert_eq!(gone.id.as_str(), "id-food");
 		let notes_after: Vec<_> = data
@@ -948,11 +1229,281 @@ mod tests {
 		for name in ["food", "hobby", "never-seen", "gone"] {
 			assert!(
 				matches!(
-					delete_tag(&data, name),
+					delete_tags(&data, &named(&[name])),
 					Err(CoreError::NotFound { entity: "tag", .. })
 				),
 				"{name}"
 			);
 		}
+	}
+
+	fn write(data: &mut BudgetData, rows: Vec<Row>) {
+		for row in rows {
+			match row {
+				Row::Tag(tag) => {
+					data.tags.insert(tag.id.clone(), tag);
+				}
+				Row::Transaction(row) => {
+					data.transactions.insert(row.id.clone(), row);
+				}
+				Row::TaxTag(TaxTag {
+					tag,
+					bucket: Some(bucket),
+				}) => {
+					data.tax_tags.insert(tag, bucket);
+				}
+				Row::TaxTag(TaxTag { tag, bucket: None }) => {
+					data.tax_tags.remove(&tag);
+				}
+				other => panic!("an unexpected row: {other:?}"),
+			}
+		}
+	}
+
+	fn notes_of(data: &BudgetData, id: &str) -> String {
+		data.transactions[&TransactionId::new(id)]
+			.notes
+			.clone()
+			.unwrap()
+	}
+
+	fn listed(data: &BudgetData, search: &str, with_hidden: bool) -> Vec<String> {
+		tag_list(data, search, with_hidden)
+			.tags
+			.into_iter()
+			.map(|tag| tag.name)
+			.collect()
+	}
+
+	/// The cases of `renameTagInNotes` in `loot-core/src/shared/tags.test.ts`,
+	/// and a few more.
+	#[test]
+	fn a_tag_is_renamed_in_notes_as_actual_renames_it() {
+		let renamed = |notes: &str| rename_in_notes(notes, "old", "new");
+		for (notes, expected) in [
+			("#old", "#new"),
+			("lunch #old today", "lunch #new today"),
+			("#old #old", "#new #new"),
+			("#old#old", "#new#new"),
+			("word#old", "word#new"),
+			("#a#old#b", "#a#new#b"),
+			("##old #old", "##old #new"),
+			("#old\u{a0}x", "#new\u{a0}x"),
+			("#older #old", "#older #new"),
+			("é#old\n#old", "é#new\n#new"),
+			("#old##old", "#new##old"),
+		] {
+			assert_eq!(renamed(notes).as_deref(), Some(expected), "{notes:?}");
+		}
+		for notes in ["", "old", "##old", "#older", "#Old", "#old-1", "# old"] {
+			assert_eq!(renamed(notes), None, "{notes:?}");
+		}
+		assert_eq!(
+			rename_in_notes("#a.b #axb", "a.b", "$&").as_deref(),
+			Some("#$& #axb"),
+			"names are text, never patterns"
+		);
+	}
+
+	proptest! {
+		#[test]
+		fn renaming_changes_exactly_the_tags_the_register_reads(
+			notes in proptest::collection::vec(
+				prop_oneof![
+					Just('#'), Just('#'), Just('a'), Just('a'), Just('b'), Just(' '),
+					Just('\u{a0}'), Just('\u{feff}'), Just('\u{85}'), Just('é'),
+				],
+				0..40,
+			).prop_map(|chars| chars.into_iter().collect::<String>())
+		) {
+			let before = register::tags(Some(&notes));
+			let renamed = rename_in_notes(&notes, "a", "zz");
+			prop_assert_eq!(renamed.is_some(), before.iter().any(|tag| tag == "a"));
+			if let Some(renamed) = renamed {
+				let expected: Vec<String> = before
+					.iter()
+					.map(|tag| if tag == "a" { "zz".to_owned() } else { tag.clone() })
+					.collect();
+				prop_assert_eq!(register::tags(Some(&renamed)), expected);
+			}
+		}
+	}
+
+	#[test]
+	fn renaming_a_tag_rewrites_the_notes_that_carry_it_and_no_others() {
+		let mut data = budget();
+		let mut deleted = note_row("4", "#food");
+		deleted.tombstone = true;
+		data.transactions.insert(deleted.id.clone(), deleted);
+		data.transactions
+			.insert(TransactionId::new("5"), note_row("5", "#food-court ##food"));
+		let rows = rename_tag(&data, "food", " meals ").unwrap();
+		assert_eq!(rows.len(), 4, "the tag and three notes");
+		write(&mut data, rows);
+		assert_eq!(data.tags[&TagId::new("id-food")].name, "meals");
+		assert_eq!(notes_of(&data, "1"), "#meals #hobby");
+		assert_eq!(notes_of(&data, "3"), "#meals #old");
+		assert_eq!(notes_of(&data, "4"), "#food");
+		assert_eq!(notes_of(&data, "5"), "#food-court ##food");
+	}
+
+	#[test]
+	fn a_name_in_use_or_kept_by_a_deleted_tag_is_refused() {
+		let data = budget();
+		for (to, why) in [
+			("foo", "already exists"),
+			("old", "already exists"),
+			("gone", "deleted tag"),
+			("two words", "can't be empty"),
+			("", "can't be empty"),
+			("#x", "can't be empty"),
+		] {
+			let Err(CoreError::Invalid(message)) = rename_tag(&data, "food", to) else {
+				panic!("{to:?} was taken");
+			};
+			assert!(message.contains(why), "{to:?}: {message}");
+		}
+		assert_eq!(rename_tag(&data, "food", "food").unwrap(), []);
+		for name in ["gone", "hobby"] {
+			assert!(matches!(
+				rename_tag(&data, name, "x"),
+				Err(CoreError::NotFound { entity: "tag", .. })
+			));
+		}
+		assert_eq!(
+			rename_tag(&data, "food", "hobby").unwrap().len(),
+			4,
+			"a name only in notes is free, as in Actual"
+		);
+	}
+
+	#[test]
+	fn what_a_tag_means_for_tax_follows_its_name() {
+		let mut data = budget();
+		data.tax_tags
+			.insert("food".to_owned(), "business_expense".to_owned());
+		let rows = rename_tag(&data, "food", "meals").unwrap();
+		write(&mut data, rows);
+		assert_eq!(
+			data.tax_tags.iter().collect::<Vec<_>>(),
+			[(&"meals".to_owned(), &"business_expense".to_owned())]
+		);
+
+		data.tax_tags.insert("hobby".to_owned(), "none".to_owned());
+		let rows = rename_tag(&data, "meals", "hobby").unwrap();
+		write(&mut data, rows);
+		assert_eq!(data.tax_tags["hobby"], "none", "EXP-6.3: its own stays");
+	}
+
+	#[test]
+	fn adding_a_tag_takes_a_color_and_a_description_and_refuses_a_live_name() {
+		let mut data = budget();
+		let made = apply(&mut data, |data| {
+			add_tag(data, "trip", Some("#112233"), Some("Summer"))
+		});
+		assert_eq!(made.color.as_deref(), Some("#112233"));
+		assert_eq!(made.description.as_deref(), Some("Summer"));
+		for name in ["trip", "food", "old"] {
+			assert!(
+				matches!(add_tag(&data, name, None, None), Err(CoreError::Invalid(_))),
+				"{name}"
+			);
+		}
+		assert!(add_tag(&data, "x", Some("red"), None).is_err());
+		let back = apply(&mut data, |data| add_tag(data, "gone", None, Some("")));
+		assert_eq!((back.id.as_str(), back.tombstone), ("id-gone", false));
+		assert_eq!(back.description.as_deref(), Some(""));
+	}
+
+	#[test]
+	fn a_description_is_kept_as_typed_and_an_unchanged_one_writes_nothing() {
+		let mut data = budget();
+		assert_eq!(set_tag_description(&data, "food", "").unwrap(), []);
+		let said = apply(&mut data, |data| {
+			set_tag_description(data, "food", " Eating out ")
+		});
+		assert_eq!(said.description.as_deref(), Some(" Eating out "));
+		assert_eq!(
+			set_tag_description(&data, "food", " Eating out ").unwrap(),
+			[]
+		);
+		let cleared = apply(&mut data, |data| set_tag_description(data, "food", ""));
+		assert_eq!(cleared.description.as_deref(), Some(""));
+		assert!(set_tag_description(&data, "hobby", "x").is_err());
+	}
+
+	#[test]
+	fn discovering_adds_the_tags_only_in_notes_and_brings_back_deleted_ones() {
+		let mut data = budget();
+		data.tags.get_mut(&TagId::new("id-gone")).unwrap().color = Some("#112233".to_owned());
+		data.transactions.insert(
+			TransactionId::new("4"),
+			note_row("4", "#gone ##escaped #hobby"),
+		);
+		let mut deleted = note_row("5", "#unseen");
+		deleted.tombstone = true;
+		data.transactions.insert(deleted.id.clone(), deleted);
+		let rows = discover_tags(&data);
+		assert_eq!(rows.len(), 2);
+		write(&mut data, rows);
+		assert_eq!(
+			listed(&data, "", true),
+			["foo", "food", "food-court", "gone", "hobby", "old", "Roof"]
+		);
+		assert_eq!(data.tags[&TagId::new("id-gone")].color, None);
+		assert_eq!(discover_tags(&data), []);
+	}
+
+	#[test]
+	fn several_tags_are_deleted_or_hidden_together_or_not_at_all() {
+		let mut data = budget();
+		assert!(delete_tags(&data, &named(&["food", "never-seen"])).is_err());
+		assert!(set_tags_hidden(&data, &named(&["food", "a b"]), true).is_err());
+		let rows = set_tags_hidden(&data, &named(&["food", "foo", "food"]), true).unwrap();
+		assert_eq!(rows.len(), 2);
+		write(&mut data, rows);
+		assert_eq!(listed(&data, "", false), ["food-court", "Roof"]);
+		let rows = delete_tags(&data, &named(&["food", "Roof"])).unwrap();
+		write(&mut data, rows);
+		assert_eq!(listed(&data, "", true), ["foo", "food-court", "old"]);
+	}
+
+	#[test]
+	fn the_list_is_the_tags_table_searched_by_name() {
+		let mut data = budget();
+		data.tags
+			.get_mut(&TagId::new("id-food"))
+			.unwrap()
+			.description = Some("Roof garden".to_owned());
+		let list = tag_list(&data, "", false);
+		assert_eq!(list.unfiltered, 4, "hobby has no row and old is hidden");
+		let food = list.tags.iter().find(|tag| tag.name == "food").unwrap();
+		assert_eq!(food.count, 3);
+		assert_eq!(listed(&data, "FOO", false), ["foo", "food", "food-court"]);
+		assert_eq!(
+			listed(&data, " #roof", false),
+			["Roof"],
+			"names only, never descriptions"
+		);
+		assert_eq!(listed(&data, "old", false), Vec::<String>::new());
+		assert_eq!(listed(&data, "old", true), ["old"]);
+		assert_eq!(tag_list(&data, "zzz", true).unfiltered, 5);
+		let cafe = tag_row("Café", false, false);
+		data.tags.insert(cafe.id.clone(), cafe);
+		assert_eq!(listed(&data, "cafe", false), ["Café"]);
+	}
+
+	#[test]
+	fn the_list_is_in_actuals_order() {
+		let mut names = vec![
+			"trip10", "Trip2", "trip02", "étude", "Zoo", "_x", "2027", "apple", "trip", "300",
+		];
+		names.sort_by(|a, b| collate(a, b).then_with(|| a.cmp(b)));
+		assert_eq!(
+			names,
+			[
+				"_x", "300", "2027", "apple", "étude", "trip", "Trip2", "trip02", "trip10", "Zoo"
+			]
+		);
 	}
 }

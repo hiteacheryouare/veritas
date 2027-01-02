@@ -404,6 +404,26 @@ pub struct TagSummary {
 	pub count: u64,
 }
 
+/// v94. A tag in the tag list: a row of Actual's `tags` table.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct ListedTag {
+	pub name: String,
+	pub color: Option<String>,
+	/// `nil` when it has none or an empty one.
+	pub description: Option<String>,
+	pub hidden: bool,
+	/// Transactions whose notes carry it.
+	pub count: u64,
+}
+
+/// v94. The tag list, in Actual's order.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct TagList {
+	pub tags: Vec<ListedTag>,
+	/// How many there are before the search.
+	pub unfiltered: u64,
+}
+
 /// v40. One piece of a note: plain text, or a `#tag` (its name without the
 /// `#`). Joining the segments doesn't always give the note back, because a
 /// doubled `#` shows as one.
@@ -431,6 +451,12 @@ pub struct TagCompletion {
 pub struct TagEdit {
 	pub text: String,
 	pub cursor: u32,
+}
+
+/// v94. Refuses a color no tag can have, as the commands that set one do.
+#[uniffi::export]
+pub fn check_tag_color(color: String) -> Result<(), FfiError> {
+	Ok(tags::check_tag_color(&color)?)
 }
 
 /// v40. Notes split into text and tags, as Actual's notes display does for
@@ -802,6 +828,29 @@ impl Session {
 				.into_iter()
 				.map(tag_summary)
 				.collect())
+		})
+	}
+
+	/// v94. The tags with a row in Actual's `tags` table whose names hold
+	/// `search`, without regard to case or accents. One only written in notes
+	/// isn't there until `discoverTags`.
+	pub fn tag_list(&self, search: String, with_hidden: bool) -> Result<TagList, FfiError> {
+		self.core.call(|session| {
+			let list = tags::tag_list(session.data()?, &search, with_hidden);
+			Ok(TagList {
+				tags: list
+					.tags
+					.into_iter()
+					.map(|tag| ListedTag {
+						name: tag.name,
+						color: tag.color,
+						description: tag.description,
+						hidden: tag.hidden,
+						count: tag.count as u64,
+					})
+					.collect(),
+				unfiltered: list.unfiltered as u64,
+			})
 		})
 	}
 

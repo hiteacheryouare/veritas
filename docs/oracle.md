@@ -188,6 +188,8 @@ Ops run in order. The first failure stops the run and names the op's index. Amou
 | `updateTag` | `id`, `fields` (`tag?`, `color?`, `description?`, `hidden?`) | `api.updateTag` |
 | `deleteTag` | `id` | `api.deleteTag` (tombstones the row) |
 | `recreateTag` | `tag`, `color?`, `description?` | `api.createTag` for a name that already has a row, which Actual brings back with that color and description (`tags/app.ts` `createTag`) |
+| `renameTag` | `tag`, `name` | `internal.send('tags-rename')`, which also rewrites the tag in every note |
+| `discoverTags` | | `internal.send('tags-discover')`, which adds a row for every tag in the notes without one |
 | `createCustomReport` | `id`, `report` or `reportText` (a `CustomReportEntity` without `id`; as text, nested JSON such as `conditions` keeps its key order) | `internal.send('report/create')` |
 | `updateCustomReport` | `id`, `setText`, `appendConditionsText?` | `internal.send('report/update')` with the stored entity from `report/get`, the conditions appended and the fields in `setText` over it, as the report editor saves |
 | `createDashboardPage` | `id`, `name` | `internal.send('dashboard-create')` |
