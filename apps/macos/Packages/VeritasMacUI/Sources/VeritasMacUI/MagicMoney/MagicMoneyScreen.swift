@@ -60,7 +60,7 @@ struct MagicMoneyScreen: View {
 		}
 		.waits(!model.hasLoaded)
 		.background(.surfaceWindow)
-		.focusable(!waiting.isEmpty)
+		.focusable()
 		.focusEffectDisabled()
 		.focused($hasKeyFocus)
 		.restoresKeyFocus($hasKeyFocus)
@@ -103,10 +103,8 @@ struct MagicMoneyScreen: View {
 			workspace.isReplyPastePending = false
 			await takeReply { await model.paste() }
 		}
-		.onAppear { Task { @MainActor in hasKeyFocus = !waiting.isEmpty } }
-		.onChange(of: waiting.isEmpty) { _, isEmpty in
-			Task { @MainActor in hasKeyFocus = !isEmpty }
-		}
+		.onAppear { takeKeysIfWaiting() }
+		.onChange(of: waiting.isEmpty) { takeKeysIfWaiting() }
 		.containerIdentifier("screen.magicMoney")
 	}
 
@@ -203,6 +201,12 @@ struct MagicMoneyScreen: View {
 	private var waiting: [Suggestion] { model.items.flatMap(\.suggestions) }
 	private var selected: Suggestion? { waiting.first { $0.id == selection } }
 	private var selectedItem: SuggestionItem? { model.items.first { $0.suggestions.contains { $0.id == selection } } }
+
+	// Quirk: when the page lets go of the keys, they go to the window, which beeps at every one.
+	private func takeKeysIfWaiting() {
+		guard !waiting.isEmpty else { return }
+		Task { @MainActor in hasKeyFocus = true }
+	}
 
 	private func moveSelection(by step: Int) {
 		let ids = waiting.map(\.id)

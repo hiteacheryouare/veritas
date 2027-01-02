@@ -242,6 +242,7 @@ struct WorkspaceWindow: View {
 		.offersUpgradeThenTour(model, tour: tour)
 		.reloadsWaitForEditors(model)
 		.background(WindowReader(window: ownWindow))
+		.onBecomingKey { $0.silenceHeldKeys() }
 		.task {
 			Signposts.firstFrame()
 			OpenWorkspaces.shared.add(model, in: ownWindow)

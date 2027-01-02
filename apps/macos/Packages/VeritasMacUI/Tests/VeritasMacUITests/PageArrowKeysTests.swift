@@ -28,12 +28,27 @@ struct PageArrowKeysTests {
 	@Test func noPageBeepsWhileASuggestionWaits() async throws {
 		try await withAllFeaturesBudget { workspace in
 			try #require(await workspace.change { try await $0.importProposal(text: try await ConfirmedItemTests.reply(for: workspace), source: .paste) } != nil)
-			try await expectSilence("Magic Money, a suggestion waiting", takesKeys: true) { MagicMoneyScreen(workspace: workspace) }
+			try await expectSilence("Magic Money, a suggestion waiting") { MagicMoneyScreen(workspace: workspace) }
+		}
+	}
+
+	@Test func magicMoneyKeepsTheKeysOnceNothingWaits() async throws {
+		try await withAllFeaturesBudget { workspace in
+			try #require(await workspace.change { try await $0.importProposal(text: try await ConfirmedItemTests.reply(for: workspace), source: .paste) } != nil)
+			let id = try #require(try await workspace.quietly { try await $0.proposals() }?.first?.id)
+			let window = TakeoverWindow(size: CGSize(width: 1000, height: 1400)) { MagicMoneyScreen(workspace: workspace).environment(ToastCenter.held()) }
+			defer { window.close() }
+			try await ConfirmButtonPressTests.press("suggestions.dismissAll.\(id)", in: window)
+			try #require(await window.until { workspace.overview?.undoName == "Dismiss Suggestions" })
+			await window.settle(1)
+
+			#expect(window.window.firstResponder !== window.window, "the page let go of the keys")
+			#expect(try await arrowsLeftUnhandled(in: window) == 0)
 		}
 	}
 
 	private func expectSilence(_ workspace: WorkspaceModel, _ data: String) async throws {
-		try await expectSilence("Magic Money, \(data)", takesKeys: false) { MagicMoneyScreen(workspace: workspace) }
+		try await expectSilence("Magic Money, \(data)") { MagicMoneyScreen(workspace: workspace) }
 		workspace.chooseMonthCount(1)
 		try await expectSilence("Budget, \(data)") { BudgetScreen(workspace: workspace) }
 		try await expectSilence("Bills, \(data)") { BillsScreen(workspace: workspace) }
@@ -62,8 +77,13 @@ struct PageArrowKeysTests {
 		await window.settle(1.5)
 		workspaceAsks.count += 1
 		await window.settle(0.5)
-		let keys = try #require(window.window as? KeyWindow)
 		#expect(!(window.window.firstResponder is SidebarStandIn.Sink) == takesKeys, "\(page) \(takesKeys ? "never took" : "took") the keys, so the count says nothing")
+		let unhandled = try await arrowsLeftUnhandled(in: window)
+		#expect(unhandled == 0, "\(page) left \(unhandled) of 16 arrow presses unhandled")
+	}
+
+	private func arrowsLeftUnhandled(in window: TakeoverWindow) async throws -> Int {
+		let keys = try #require(window.window as? KeyWindow)
 		for key in [TakeoverWindow.Key.down, .up, .left, .right] {
 			for repeats in 0..<4 {
 				window.window.sendEvent(NSEvent.keyEvent(
@@ -74,7 +94,7 @@ struct PageArrowKeysTests {
 			}
 			await window.settle(0.1)
 		}
-		#expect(keys.unhandledKeys == 0, "\(page) left \(keys.unhandledKeys) of 16 arrow presses unhandled")
+		return keys.unhandledKeys
 	}
 }
 
