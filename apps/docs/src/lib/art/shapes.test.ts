@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { guilloche, lathe, ribbonPattern, rosette } from './shapes.ts';
+import { circle, guilloche, lathe, layers, ribbonPattern, rosette, strokes, ticks } from './shapes.ts';
 
 const anchors = (markup: string) => {
 	const cut = markup.match(/ d="(M[^"]+)"/)![1];
@@ -40,4 +40,21 @@ test('a ribbon tile hands each strand to the next one at the same height', () =>
 	assert.ok(Math.abs(points.at(-1)![0] - 7 * length) < 0.11);
 	assert.ok(Math.abs(points[0][1] - points.at(-1)![1]) < 0.11);
 	assert.ok(points.every(([, y]) => y >= 2.9 && y <= 57.1));
+});
+
+test('layers start one after another, from the first to the last', () => {
+	const starts = (count: number) => [...layers(Array(count).fill('')).matchAll(/--at:([\d.]+)/g)].map((m) => Number(m[1]));
+	assert.deepEqual(starts(5), [0, 0.25, 0.5, 0.75, 1]);
+	assert.deepEqual(starts(1), [0]);
+});
+
+test('a path of separate strokes counts its length in its longest stroke, so none is cut short', () => {
+	assert.match(strokes([[[0, 0], [10, 0]], [[0, 5], [10, 5]], [[0, 9], [10, 9]]]), /pathLength="3"/);
+	assert.match(strokes([[[0, 0], [10, 0]], [[0, 5], [5, 5]]]), /pathLength="1.5"/);
+});
+
+test('shapes with their own dashes keep them', () => {
+	assert.match(circle(40), /pathLength="1"/);
+	assert.match(ticks(40, 4, 60, 1), /class="dotted"/);
+	assert.doesNotMatch(ticks(40, 4, 60, 1), /pathLength/);
 });

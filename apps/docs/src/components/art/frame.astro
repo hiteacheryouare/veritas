@@ -1,5 +1,6 @@
 ---
 import { frameEdge, seal } from '../../lib/art/pieces.ts';
+import { layers } from '../../lib/art/shapes.ts';
 import Drawing from './drawing.astro';
 
 interface Props {
@@ -12,17 +13,18 @@ const reach = 3840;
 const flat = frameEdge(thickness, false);
 const upright = frameEdge(thickness, true);
 const samePattern = (markup: string) => markup.slice(markup.indexOf('<rect'));
+const stamped = layers(['<use href="#frame-seal"/>']);
 const corners = ['top-right', 'bottom-left', 'bottom-right'];
 ---
 
 <div class:list={['frame', className]}>
-	<Drawing class="edge top" markup={flat} viewBox={`0 0 ${reach} ${thickness}`} fit="slice" />
-	<Drawing class="edge bottom" markup={samePattern(flat)} viewBox={`0 0 ${reach} ${thickness}`} fit="slice" />
-	<Drawing class="edge left" markup={upright} viewBox={`0 0 ${thickness} ${reach}`} fit="slice" />
-	<Drawing class="edge right" markup={samePattern(upright)} viewBox={`0 0 ${thickness} ${reach}`} fit="slice" />
+	<Drawing class="edge top" markup={flat} viewBox={`0 0 ${reach} ${thickness}`} fit="slice" draws="across" />
+	<Drawing class="edge bottom" markup={samePattern(flat)} viewBox={`0 0 ${reach} ${thickness}`} fit="slice" draws="across" />
+	<Drawing class="edge left" markup={upright} viewBox={`0 0 ${thickness} ${reach}`} fit="slice" draws="down" />
+	<Drawing class="edge right" markup={samePattern(upright)} viewBox={`0 0 ${thickness} ${reach}`} fit="slice" draws="down" />
 	<div class="inner-rule" aria-hidden="true"></div>
-	<Drawing class="corner top-left" markup={`<symbol id="frame-seal" viewBox="-100 -100 200 200">${seal()}</symbol><use href="#frame-seal"/>`} />
-	{corners.map((place) => <Drawing class={`corner ${place}`} markup={'<use href="#frame-seal"/>'} />)}
+	<Drawing class="corner top-left" markup={`<symbol id="frame-seal" viewBox="-100 -100 200 200">${seal()}</symbol>${stamped}`} />
+	{corners.map((place) => <Drawing class={`corner ${place}`} markup={stamped} />)}
 	<div class="inside"><slot /></div>
 </div>
 

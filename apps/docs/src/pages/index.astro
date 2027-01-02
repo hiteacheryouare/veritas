@@ -23,7 +23,7 @@ const forecast = { height: 330, middle: 165, strands: 30, opensAt: 520, openBy: 
 >
 	<Band class="hero" labelledby="hero-title">
 		<div class="face">
-			<Drawing class="rings" markup={insideTheCoin()} viewBox="-400 -400 800 800" />
+			<Drawing class="rings" markup={insideTheCoin()} viewBox="-400 -400 800 800" onLoad />
 			<div class="container words">
 				<h1 id="hero-title">Own Your Finances</h1>
 				<p class="pitch">Veritas is an app for managing your money. It gives you the tools to budget, plan ahead and live your best life financially.</p>
@@ -97,7 +97,7 @@ const forecast = { height: 330, middle: 165, strands: 30, opensAt: 520, openBy: 
 		</Fragment>
 	</Group>
 
-	<div class="opening-out"><Drawing markup={braid(forecast)} viewBox={`0 0 ${braidWidth} ${forecast.height}`} fit="stretch" /></div>
+	<div class="opening-out"><Drawing markup={braid(forecast)} viewBox={`0 0 ${braidWidth} ${forecast.height}`} fit="stretch" draws="across" /></div>
 
 	<Group id="ahead" title="See where you're headed">
 		<p>The forecast shows where your net worth is headed over the next year if things keep going the way they are. It comes with a range, because a lot can happen in a year.</p>
@@ -205,13 +205,19 @@ const forecast = { height: 330, middle: 165, strands: 30, opensAt: 520, openBy: 
 			transform: translate(-50%, -50%);
 		}
 
+		@include below(1600px) { :global(.far) { display: none; } }
+
 		@include motion {
-			:global(.turns) { --from: 30deg; animation: turn-into-place 2.6s cubic-bezier(.15, .7, .2, 1) both; }
-			:global(.turns.back) { --from: -30deg; }
+			:global(.turns) { --from: 30deg; --around: -360deg; animation: turn-into-place 2.6s cubic-bezier(.15, .7, .2, 1) both; }
+			:global(.turns.back) { --from: -30deg; --around: 360deg; }
+			:global(.turning) { animation: keep-turning 240s linear infinite; }
 		}
 	}
 
+	:global(.away) .face :global(:is(.turns, .turning)) { animation-play-state: paused; }
+
 	@keyframes turn-into-place { from { transform: rotate(var(--from)); } }
+	@keyframes keep-turning { to { transform: rotate(var(--around)); } }
 
 	.face .words { position: relative; text-align: center; }
 
