@@ -12,7 +12,7 @@
 	}
 
 	:focus-visible {
-		outline: var(--bs-focus-ring);
+		outline: var(--bs-focus-ring-width) solid var(--bs-focus-ring-color);
 		outline-offset: var(--bs-focus-ring-offset);
 	}
 
