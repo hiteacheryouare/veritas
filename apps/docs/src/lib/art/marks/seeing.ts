@@ -102,12 +102,4 @@ export const seeing = {
 		p.cover(pin);
 		p.markSolid(pin);
 	},
-
-	coin: (p: Plate) => {
-		p.body(oval(24, 24, 20.5));
-		if (p.cut.large) p.line(spokes(24, 24, 17.8, 18.8, 48));
-		p.fine(oval(24, 24, 16.4));
-		if (p.cut.large) p.fine(lathework(24, 24, { inner: 6.5, outer: 15, lobes: 12, waves: 1, step: 6, swell: 3 }));
-		p.markSolid(rose(24, 24, p.cut.large ? 4.4 : 9, 6, 0.4));
-	},
 };

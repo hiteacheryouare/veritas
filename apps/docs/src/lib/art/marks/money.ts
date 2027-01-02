@@ -1,6 +1,6 @@
 import { arc, box, close, oval, poly, sample, shift, spin, spline, stroke, turned, within, type Line } from '../geometry.ts';
 import { turn, type Point } from '../path.ts';
-import { lathework, rings, rose, ruled, strip, twist, weave } from '../patterns.ts';
+import { lathework, rings, rose, ruled, spokes, strip, twist, weave } from '../patterns.ts';
 import type { Plate } from '../plate.ts';
 import { band, bow, card, cog, coin, coinStack, envelope, flag } from '../props.ts';
 
@@ -57,6 +57,14 @@ export const money = {
 		p.body(lean(oval(13, 25, 2.5)));
 		p.line(spline([[12, 31], [6.4, 33.5], [5, 40.5], [10.5, 43.5]]));
 		p.mark(lean(rose(27.5, 25, p.cut.large ? 7.6 : 7, p.cut.large ? 8 : 5, 0.18)));
+	},
+
+	coin: (p: Plate) => {
+		p.body(oval(24, 24, 20.5));
+		if (p.cut.large) p.line(spokes(24, 24, 17.8, 18.8, 48));
+		p.fine(oval(24, 24, 16.4));
+		if (p.cut.large) p.fine(lathework(24, 24, { inner: 6.5, outer: 15, lobes: 12, waves: 1, step: 6, swell: 3 }));
+		p.markSolid(rose(24, 24, p.cut.large ? 4.4 : 9, 6, 0.4));
 	},
 
 	coins: (p: Plate) => {

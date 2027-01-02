@@ -73,5 +73,5 @@ test('design/art holds what the code draws (run `npm run art` after a change)', 
 	const files = artFiles(readFileSync(new URL('../../styles/_palette.scss', import.meta.url), 'utf8'));
 	const saved = readdirSync(folder, { recursive: true, encoding: 'utf8' }).filter((name) => name.endsWith('.svg')).map((name) => name.replaceAll('\\', '/'));
 	assert.deepEqual(saved.toSorted(), [...files.keys()].toSorted());
-	assert.deepEqual(saved.filter((name) => readFileSync(new URL(name, folder), 'utf8') !== files.get(name)), []);
+	assert.deepEqual(saved.filter((name) => readFileSync(new URL(name, folder), 'utf8').replaceAll('\r\n', '\n') !== files.get(name)), []);
 });

@@ -12,7 +12,7 @@ interface Props {
 const { name, size = 240, onBand = false, class: className } = Astro.props;
 ---
 
-<span class:list={['vignette', { band: onBand }, className]} style={`--size: ${size / 16}rem`}>
+<span class:list={['vignette', { 'on-indigo': onBand }, className]} style={`--size: ${size / 16}rem`}>
 	<Drawing markup={drawVignette(name, size < 150 ? 'small' : 'large')} viewBox={`0 0 ${vignetteSize} ${vignetteSize}`} />
 </span>
 
@@ -26,6 +26,6 @@ const { name, size = 240, onBand = false, class: className } = Astro.props;
 		color: var(--vt-engrave);
 	}
 
-	.band { --mark: var(--vt-mint); color: var(--vt-band-line); }
+	.on-indigo { --mark: var(--vt-mint); color: var(--vt-band-line); }
 	.vignette > :global(svg) { width: 100%; height: 100%; }
 </style>
